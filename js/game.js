@@ -567,7 +567,7 @@ function stepZones(S) {
   for (let i = S.zones.length - 1; i >= 0; i--) {
     const z = S.zones[i]; if (--z.t > 0) continue;
     enemiesIn(S, z.src, z.x, z.y, z.r).forEach(function (w) { hurt(S, z.src, w, hitOpts(z.src, z.mv, z.frac)); });
-    ev(S, { t: 'nova', x: z.x, y: z.y, r: z.r, ty: z.mv.t, ult: false, mn: z.mv.n }); ev(S, { t: 'snd', n: 'boom', ty: z.mv.t, mn: z.mv.n, x: z.x, y: z.y });
+    ev(S, { t: 'nova', x: z.x, y: z.y, r: z.r, ty: z.mv.t, ult: false, mn: z.mv.n, zone: 1 }); ev(S, { t: 'snd', n: 'boom', ty: z.mv.t, mn: z.mv.n, x: z.x, y: z.y });
     S.zones.splice(i, 1);
   }
 }

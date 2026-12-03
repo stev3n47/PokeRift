@@ -8,7 +8,7 @@ for example PACKS_DIR/serenevillagerevamped/ for https://limezu.itch.io/serenevi
 Only the pieces the game draws are kept; the HD sheets are trimmed, scaled down and saved as WebP.
 Needs Pillow (with WebP) and numpy.
 """
-import json, os, sys
+import json, os, re, sys
 import numpy as np
 from PIL import Image
 
@@ -155,3 +155,54 @@ ban = Image.new('RGBA', (flag.width, flag.height * 2))
 ban.alpha_composite(recolor(flag, 214, lo=180, hi=260, centre=220, keep=0.3, cmin=12, crange=20, sat=1.6), (0, 0))
 ban.alpha_composite(recolor(flag, 356, lo=180, hi=260, centre=220, keep=0.3, cmin=12, crange=20, sat=1.7), (0, flag.height))
 save(ban, 'banners.png')
+
+# ----- ambient effects (Foozle, Spire Tileset 1): a gust of wind and a falling leaf -----
+sp = os.path.join(pack('spire-tileset-1'), 'Foozle_2DT0012_Spire_Tileset_1', 'Effects', 'Spritesheets')
+amb = Image.new('RGBA', (896, 64), (0, 0, 0, 0))
+amb.paste(load(sp, 'Wind Blowing.png'), (0, 0))     # 14 frames of 64x32
+amb.paste(load(sp, 'Leaves Falling.png'), (0, 32))  # 14 frames of 48x32
+save(amb, 'ambient.png')
+
+# ----- melee slashes (Craftpix, Free Elemental Attack Effects): one strip per slash, 10 frames each, quarter size -----
+# The game turns each slash to face the swing and tints it for types that have no slash of their own.
+# For each strip it needs the direction its brightest frame lies in from the frame's centre, and how far out that frame's arc sits.
+el = pack('free-elemental-attack-effects-2d-pack')
+SLASHES = ['Fire Slash', 'Water Slash', 'Lightning Slash', 'Poisonous Slashes', 'Double Wind Slashes', 'Ultimate Slash']
+SW, SH, SN = 200, 150, 10
+sl = Image.new('RGBA', (SW * SN, SH * len(SLASHES)), (0, 0, 0, 0))
+meta = []
+for r, name in enumerate(SLASHES):
+    d = os.path.join(el, name, 'PNG')
+    fs = sorted(os.listdir(d), key=lambda f: int(re.findall(r'(\d+)\.png$', f)[0]))
+    pick = [fs[round(i * (len(fs) - 1) / (SN - 1))] for i in range(SN)]
+    acc = None  # the brightest frame: the slash at full stretch, which the game puts in front of the attacker
+    for i, f in enumerate(pick):
+        fr = load(d, f).resize((SW, SH), Image.LANCZOS)
+        sl.paste(fr, (i * SW, r * SH))
+        al = np.asarray(fr)[:, :, 3] / 255.0
+        if acc is None or al.sum() > acc.sum():
+            acc = al
+    ys, xs = np.mgrid[0:SH, 0:SW]
+    dx, dy = xs - SW / 2, ys - SH / 2
+    w = acc.sum()
+    meta.append({'a': round(float(np.arctan2((acc * dy).sum() / w, (acc * dx).sum() / w)), 3), 'r': round(float((acc * np.hypot(dx, dy)).sum() / w), 1)})
+save(sl, 'slashes.webp', 84)
+print('  slash strips', json.dumps(dict(zip(SLASHES, meta))))
+
+# ----- fire and water spell effects (King Master, Blazing Arsenal and Tidal Arsenal free samples): 100x100 pixel-art frames -----
+ba = os.path.join(pack('blazing-arsenal-fire-vfx-icon-pack'), 'fire_skills_free_pack', 'spritesheets')
+ta = os.path.join(pack('tidal-arsenal-water-vfx-icon-pack'), 'water_skills_free_pack', 'spritesheets')
+def frames(path, first, last):
+    im = load(path)
+    return [im.crop(((i % 4) * 100, (i // 4) * 100, (i % 4) * 100 + 100, (i // 4) * 100 + 100)) for i in range(first, last + 1)]
+# The pillar and geyser skip their first three frames (a ring opening on the ground): the game's target marker already shows where they land.
+ARS = [('fire_burst', frames(os.path.join(ba, 'vfx_01_fireball_sheet.png'), 5, 15)),
+       ('fire_pillar', frames(os.path.join(ba, 'vfx_03_fire_pillar_sheet.png'), 3, 15)),
+       ('water_geyser', frames(os.path.join(ta, 'vfx_03_water_geyser_sheet.png'), 3, 15)),
+       ('water_burst', frames(os.path.join(ta, 'vfx_01_water_bolt_sheet.png'), 8, 12))]
+ars = Image.new('RGBA', (1600, 100 * len(ARS)), (0, 0, 0, 0))
+for r, (name, fr) in enumerate(ARS):
+    for i, f in enumerate(fr):
+        ars.paste(f, (i * 100, r * 100))
+    print('  arsenal', name, 'row', r, 'frames', len(fr), 'boxes', [f.getbbox() for f in fr[:3]], fr[-1].getbbox())
+save(ars, 'arsenal.png')

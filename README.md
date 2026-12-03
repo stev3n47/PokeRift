@@ -61,7 +61,7 @@ The sim prints each match's result and when each structure fell, then how fast P
 ## Credits
 
 - **Sprites and portraits:** load live from the [PMD Sprite Collab](https://sprites.pmdcollab.org) ([GitHub](https://github.com/PMDCollab/SpriteCollab)), CC BY-NC 4.0. Each Pokémon's page in the game names its sprite artists.
-- **Map, towers and effects:** free itch.io packs by LimeZu (Serene Village), Cainos (Pixel Art Top Down - Basic), Darlingames (the mage towers), dotPLAYS (Bastion Road effects), CreativeKind (Fire Totem) and Free Game Assets (banners). [img/CREDITS.md](img/CREDITS.md) has the links and which file came from where. These images are part of the game only and are not licensed for reuse; get them from their own pages.
+- **Map, towers and effects:** free itch.io packs by LimeZu (Serene Village), Cainos (Pixel Art Top Down - Basic), Darlingames (the mage towers), dotPLAYS (Bastion Road effects), CreativeKind (Fire Totem), Free Game Assets (banners and move slashes), King Master (Blazing and Tidal Arsenal fire and water spells) and Foozle (Spire wind and leaves). [img/CREDITS.md](img/CREDITS.md) has the links and which file came from where. These images are part of the game only and are not licensed for reuse; get them from their own pages.
 - **Data:** names, types, stats, moves and evolutions from [PokéAPI](https://pokeapi.co).
 - **Cries:** from the [PokéAPI cries archive](https://github.com/PokeAPI/cries).
 - **Move sounds:** from the [PMD Origins asset archive](https://github.com/audinowho/DumpAsset).

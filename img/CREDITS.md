@@ -15,6 +15,9 @@ They are not open for reuse. To use any of this art in something else, download 
 | `fx.webp` | [Bastion Road (HD isometric tower defense tileset)](https://dotplays.itch.io/bastion-road-hd-isometric-tower-defense-tileset) | dotPLAYS | Effects: a tower falling, tower-shot hits (recoloured per team), level-up sparkle, coins when scoring, dust on respawn and recall, smoke over ruins |
 | `totems.png` | [Fire Totem (free)](https://creativekind.itch.io/fire-totem-free) | CreativeKind | The fire totems at each base's gate (blue flames for blue, the normal ones for red) |
 | `banners.png` | [Free Fields Tileset for Tower Defense](https://free-game-assets.itch.io/free-fields-tileset-pixel-art-for-tower-defense) | Free Game Assets (craftpix.net) | The waving team banners behind each base (recoloured) |
+| `ambient.png` | [Spire - Tileset 1](https://foozlecc.itch.io/spire-tileset-1) | Foozle (CC0) | Gusts of wind and falling leaves drifting across the map |
+| `slashes.webp` | [Free Elemental Attack Effects 2D Pack](https://free-game-assets.itch.io/free-elemental-attack-effects-2d-pack) | Free Game Assets (craftpix.net) | The slash when a Pokémon uses a melee move: fire, water, lightning, poison, wind and gold slashes, tinted for the other types |
+| `arsenal.png` | [Blazing Arsenal](https://tiny-world-king-master.itch.io/blazing-arsenal-fire-vfx-icon-pack) and [Tidal Arsenal](https://tiny-world-king-master.itch.io/tidal-arsenal-water-vfx-icon-pack) (free samples) | King Master | Fire and Water moves: the pillar of fire and the water geyser where an area move lands, and the bursts when a big shot hits |
 
 To rebuild these files, unzip each pack into a folder named after its itch.io page (for example `packs/serenevillagerevamped/`) and run:
 

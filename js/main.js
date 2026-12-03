@@ -159,7 +159,7 @@ function resize() {
 // ----- art: sources and licences are listed in img/CREDITS.md; tools/build-art.py cuts these files from the packs -----
 // If the map sheets have not loaded, the map is painted by hand instead and swapped for the art once it arrives.
 const ART = {};
-['sv:serene-village.png', 'wv:serene-waves.png', 'cp:cainos-props.png', 'cs:cainos-stone.png', 'tw:towers.webp', 'fx:fx.webp', 'orb:orbs.webp', 'tot:totems.png', 'ban:banners.png'].forEach(function (s) {
+['sv:serene-village.png', 'wv:serene-waves.png', 'cp:cainos-props.png', 'cs:cainos-stone.png', 'tw:towers.webp', 'fx:fx.webp', 'orb:orbs.webp', 'tot:totems.png', 'ban:banners.png','amb:ambient.png','sl:slashes.webp','ars:arsenal.png'].forEach(function (s) {
   const k = s.split(':')[0], im = new Image(); im.ok = false; ART[k] = im;
   im.onload = function () { im.ok = true; if (mapArt() && bg && bg.proc) { bg = null; if (S) bakeMap(); } };
   im.src = 'img/' + s.split(':')[1];
@@ -349,10 +349,10 @@ function drainEvents() {
     switch (e.t) {
       case 'snd': if (vis && seen(e.x, e.y, 0)) { if (!msndPlay(e.mn, e.n)) sfx(e.n, e.ty); } break;
       case 'burst': if (vis) burstParts(e.ty < 0 ? 0 : e.ty, e.x, e.y - 18, e.n); break;
-      case 'impact': if (vis && e.tw) spr('burst' + (e.tw - 1), e.x, e.y + 22, 0.62); if (vis) impactFx({ x: e.x, y: e.y, ty: e.ty < 0 ? 0 : e.ty, vx: e.vx, vy: e.vy, big: e.big, quiet: e.small || !seen(e.x, e.y, 0) }); break;
-      case 'nova': if (vis) { novaFx(e); if (e.ult) trauma = Math.min(1, trauma + 0.35); } break;
+      case 'impact': if (vis && e.tw) spr('burst' + (e.tw - 1), e.x, e.y + 22, 0.62); if (vis && e.big && (e.ty === T_FIRE || e.ty === T_WATER)) spr(e.ty === T_FIRE ? 'fburst' : 'wburst', e.x, e.y + 4, 1.5); if (vis) impactFx({ x: e.x, y: e.y, ty: e.ty < 0 ? 0 : e.ty, vx: e.vx, vy: e.vy, big: e.big, quiet: e.small || !seen(e.x, e.y, 0) }); break;
+      case 'nova': if (vis) { novaFx(e); if (e.zone && (e.ty === T_FIRE || e.ty === T_WATER)) spr(e.ty === T_FIRE ? 'pillar' : 'geyser', e.x, e.y + 6, 2); if (e.ult) trauma = Math.min(1, trauma + 0.35); } break;
       case 'spray': if (vis) sprayFx(e); break;
-      case 'swing': if (vis) swingFx(e); break;
+      case 'swing': if (vis && !slashFx(e)) swingFx(e); break;
       case 'rally': if (vis) rallyFx(e); break;
       case 'txt': if (vis && texts.length < 70) texts.push({ x: e.x, y: e.y, s: e.s, c: e.c, big: e.big, life: 45 }); break;
       case 'die': if (vis) { emit('dust', e.x, e.y, 2, e.big ? 14 : 6, { spd: 1.6, up: 0.4, life: 20, s: 5 }); emit('spark', e.x, e.y, 14, 5, { spd: 3, up: 2, life: 12 }); } break;
@@ -438,13 +438,45 @@ function drawUnit(u, t) {
 const TWF = { w: 196, h: 214, ax: 76, ay: 152.7, top: [57.5, 10.5, 3], crys: [74, 44, 39] };
 // Effects: one strip per row of fx.webp (frame size, frames, frames per second and the anchor point).
 const FXS = { boom: { y: 0, w: 186, h: 163, n: 10, fps: 16, ax: 93.1, ay: 129.5 }, burst0: { y: 163, w: 163, h: 163, n: 9, fps: 16, ax: 81.5, ay: 126.5 }, burst1: { y: 326, w: 163, h: 163, n: 9, fps: 16, ax: 81.5, ay: 126.5 },
-  sparkle: { y: 489, w: 140, h: 140, n: 10, fps: 14, ax: 69.8, ay: 117.8 }, coins: { y: 629, w: 64, h: 96, n: 12, fps: 16, ax: 32, ay: 84 }, dust: { y: 725, w: 186, h: 128, n: 8, fps: 14, ax: 93.1, ay: 98.9 }, smoke: { y: 853, w: 116, h: 186, n: 12, fps: 10, ax: 50.9, ay: 180.4 } };
+  sparkle: { y: 489, w: 140, h: 140, n: 10, fps: 14, ax: 69.8, ay: 117.8 }, coins: { y: 629, w: 64, h: 96, n: 12, fps: 16, ax: 32, ay: 84 }, dust: { y: 725, w: 186, h: 128, n: 8, fps: 14, ax: 93.1, ay: 98.9 }, smoke: { y: 853, w: 116, h: 186, n: 12, fps: 10, ax: 50.9, ay: 180.4 },
+  // fire and water spells (arsenal.png, pixel art)
+  fburst: { im: 'ars', y: 0, w: 100, h: 100, n: 11, fps: 20, ax: 50.5, ay: 50.5 }, pillar: { im: 'ars', y: 100, w: 100, h: 100, n: 13, fps: 16, ax: 50, ay: 86 },
+  geyser: { im: 'ars', y: 200, w: 100, h: 100, n: 13, fps: 16, ax: 50, ay: 82 }, wburst: { im: 'ars', y: 300, w: 100, h: 100, n: 5, fps: 16, ax: 66, ay: 50 } };
 const sprites = [];
-function spr(k, x, y, s) { if (ART.fx.ok && sprites.length < 48) sprites.push({ k: k, x: x, y: y, s: s || 1, a: 0 }); }
-function fxFrame2(k, f, x, y, s) { const d = FXS[k]; ctx.drawImage(ART.fx, f * d.w, d.y, d.w, d.h, x - d.ax * s, y - d.ay * s, d.w * s, d.h * s); }
+function spr(k, x, y, s) { if (ART[FXS[k].im || 'fx'].ok && sprites.length < 48) sprites.push({ k: k, x: x, y: y, s: s || 1, a: 0 }); }
+function fxFrame2(k, f, x, y, s) { const d = FXS[k]; if (d.im) { x = Math.round(x / 2) * 2; y = Math.round(y / 2) * 2; } ctx.drawImage(ART[d.im || 'fx'], f * d.w, d.y, d.w, d.h, x - d.ax * s, y - d.ay * s, d.w * s, d.h * s); }
 function drawSprites() {
   ctx.imageSmoothingEnabled = true;
-  for (let i = sprites.length - 1; i >= 0; i--) { const p = sprites[i], d = FXS[p.k], f = Math.floor(p.a * d.fps / 60); if (f >= d.n) { sprites.splice(i, 1); continue; } fxFrame2(p.k, f, p.x, p.y, p.s); if (!paused) p.a++; }
+  for (let i = sprites.length - 1; i >= 0; i--) { const p = sprites[i], d = FXS[p.k], f = Math.floor(p.a * d.fps / 60); if (f >= d.n) { sprites.splice(i, 1); continue; } ctx.imageSmoothingEnabled = !d.im; fxFrame2(p.k, f, p.x, p.y, p.s); if (!paused) p.a++; }
+  ctx.imageSmoothingEnabled = false;
+}
+// Melee slashes (slashes.webp): one strip per slash, turned to face the swing and squashed to lie on the ground.
+// SLS: where each strip's brightest frame lies from the frame's centre (radians) and how far out its arc sits (frame pixels), as tools/build-art.py prints them.
+// SLT: the strip for each type and, for types without a slash of their own, the colour it is tinted to.
+const SLS = [{ a: 2.681, r: 48.7 }, { a: 2.712, r: 49.4 }, { a: 2.857, r: 45.4 }, { a: 2.488, r: 50.4 }, { a: -2.201, r: 39.5 }, { a: 0.668, r: 56.9 }];
+const SL_FIRE = 0, SL_WATER = 1, SL_BOLT = 2, SL_POISON = 3, SL_WIND = 4, SL_GOLD = 5;
+const SLT = [[SL_WIND, '#f4f4ec'], [SL_GOLD, '#e0482c'], [SL_WIND, '#a8d0f8'], [SL_POISON, null], [SL_GOLD, '#d8a850'], [SL_GOLD, '#b8a070'], [SL_WIND, '#a8c020'], [SL_POISON, '#7a58c0'], [SL_BOLT, '#c0c0d8'], [SL_FIRE, null],
+  [SL_WATER, null], [SL_WIND, '#58c048'], [SL_BOLT, '#ffd820'], [SL_POISON, '#f05088'], [SL_BOLT, null], [SL_GOLD, '#7050f0'], [SL_POISON, '#4a3448'], [SL_WIND, '#f088c0']];
+const slashes = []; let slC = null, slG = null;
+function slashFx(e) { if (!ART.sl.ok) return false; if (slashes.length < 16) slashes.push({ x: e.x, y: e.y - 14, a: e.a, r: Math.max(46, e.r), ty: e.ty < 0 ? 0 : e.ty, f: 0 }); return true; }
+function drawSlashes() {
+  if (!slashes.length) return;
+  ctx.imageSmoothingEnabled = true;
+  for (let i = slashes.length - 1; i >= 0; i--) {
+    const p = slashes[i], fr = p.f >> 1; if (fr >= 10) { slashes.splice(i, 1); continue; }
+    const L = SLT[p.ty], D = SLS[L[0]], k = p.r / D.r; let src = ART.sl, sx = fr * 200, sy = L[0] * 150;
+    if (L[1]) { // tint a copy of the frame: keep its light and shade, take the type's colour
+      if (!slC) { slC = document.createElement('canvas'); slC.width = 200; slC.height = 150; slG = slC.getContext('2d'); }
+      slG.globalCompositeOperation = 'copy'; slG.drawImage(ART.sl, sx, sy, 200, 150, 0, 0, 200, 150);
+      slG.globalCompositeOperation = 'color'; slG.fillStyle = L[1]; slG.fillRect(0, 0, 200, 150);
+      slG.globalCompositeOperation = 'destination-in'; slG.drawImage(ART.sl, sx, sy, 200, 150, 0, 0, 200, 150);
+      src = slC; sx = 0; sy = 0;
+    }
+    light(p.x, p.y + 14, p.r * 1.5, TRGB[p.ty], 0.3 * (1 - fr / 10));
+    ctx.save(); ctx.translate(p.x, p.y); ctx.scale(1, 0.7); ctx.rotate(Math.atan2(Math.sin(p.a) / 0.7, Math.cos(p.a)) - D.a);
+    ctx.drawImage(src, sx, sy, 200, 150, -100 * k, -75 * k, 200 * k, 150 * k); ctx.restore();
+    if (!paused) p.f++;
+  }
   ctx.imageSmoothingEnabled = false;
 }
 function drawDecor(d, t) {
@@ -462,6 +494,21 @@ function drawRiver(t) {
   ctx.globalAlpha = 1;
 }
 const RIVER_DEN = 224; // below the boss's den
+// Ambient life: gusts of wind and leaves drifting down in the jungle. Cosmetic only, so it uses Math.random and never touches the match.
+const AMB = [], AMBF = { wind: { y: 0, w: 64, n: 14, fps: 9, al: 0.6 }, leaf: { y: 32, w: 48, n: 14, fps: 7, al: 0.9 } };
+function drawAmbient() {
+  if (!ART.amb.ok) return;
+  if (!paused && AMB.length < 4 && Math.random() < 0.012) {
+    const leaf = Math.random() < 0.6, x = camX + (Math.random() * 2 - 1) * vw / 2 / zoom, y = camY + (Math.random() * 2 - 1) * vh / 2 / zoom;
+    if (!leaf || (Math.abs(y - MAP.LY) > MAP.LH + 50 && Math.abs(x - MAP.RX) > 110)) AMB.push({ k: leaf ? 'leaf' : 'wind', x: x, y: y, a: 0, vx: leaf ? 0.3 : 0.5 + Math.random() * 0.4, vy: leaf ? 0.2 : 0 });
+  }
+  for (let i = AMB.length - 1; i >= 0; i--) {
+    const p = AMB[i], d = AMBF[p.k], f = Math.floor(p.a * d.fps / 60); if (f >= d.n) { AMB.splice(i, 1); continue; }
+    ctx.globalAlpha = d.al; ctx.drawImage(ART.amb, f * d.w, d.y, d.w, 32, Math.round(p.x / 2) * 2 - d.w, Math.round(p.y / 2) * 2 - 32, d.w * 2, 64);
+    if (!paused) { p.a++; p.x += p.vx; p.y += p.vy; }
+  }
+  ctx.globalAlpha = 1;
+}
 function drawStruct(s, t) {
   const x = s.x, y = s.y, core = s.k === 'core', col = TEAMC[s.team], rgb = TEAMRGB[s.team], H = S.human;
   if (s.dead) { drawRuin(s, t); return; }
@@ -550,7 +597,7 @@ function render() {
   for (let i = 0; i < list.length; i++) { const u = list[i]; if (u.dec) drawDecor(u, t); else if (u.k === 'tow' || u.k === 'core') drawStruct(u, t); else drawUnit(u, t); }
   for (let i = 0; i < S.zones.length; i++) drawZone(S.zones[i]);
   for (let i = 0; i < S.proj.length; i++) { const p = S.proj[i]; if (seen(p.x, p.y, 60)) drawProj(p, t); }
-  drawSprites(); drawVfx(); drawParts();
+  drawAmbient(); drawSlashes(); drawSprites(); drawVfx(); drawParts();
   fxBlit(fxA); fxBlit(fxL, 'lighter', 0.45 + 0.55 * BRT);
   drawBars(list);
   ctx.textAlign = 'center';
