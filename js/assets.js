@@ -11,7 +11,7 @@ let assetCacheP = null, netPause = 0, netBack = 0; const inflight = {};
 function assetCache() { if (!assetCacheP) assetCacheP = Promise.resolve().then(function () { return window.caches && window.isSecureContext ? caches.open(ASSET_CACHE) : null; }).catch(function () { return null; }); return assetCacheP; }
 function wait(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
 function netFetch(url, tries) {
-  const d = netPause - Date.now(); if (d > 0) return wait(d).then(function () { return netFetch(url, tries); });
+  const d = netPause - Date.now(); if (d > 0) return wait(Math.min(d, 1000)).then(function () { return netFetch(url, tries); }); // checked each second, so coming back online resumes at once
   return fetch(url).then(function (r) { if (r.ok) { netBack = 0; return r; } const e = new Error('HTTP ' + r.status); e.missing = r.status === 404 || r.status === 410; throw e; }).catch(function (e) {
     if (e.missing || (tries | 0) >= 5) throw e;
     if (Date.now() >= netPause) { netBack = Math.min(240000, netBack ? netBack * 2 : 15000); netPause = Date.now() + netBack; }
@@ -48,6 +48,8 @@ function scGet(dex, urgent) {
   else if (set.st === 0 && urgent) { const i = scQ.indexOf(dex); if (i > 0) { scQ.splice(i, 1); scQ.unshift(dex); } }
   return set.st === 1 ? set : null;
 }
+// Free the sheets a match no longer needs: each species holds about 4.5 MB of decoded pictures, and iOS closes apps that keep too much.
+function scPrune(keep) { Object.keys(SC).forEach(function (d) { if (!keep[d] && SC[d].st !== 0) delete SC[d]; }); }
 function scPump() { while (scBusy < 4 && scQ.length) { scBusy++; scFetch(scQ.shift()); } }
 function scFetch(dex) {
   const set = SC[dex], dir = SC_BASE + 'sprite/' + pad4(dex) + '/';

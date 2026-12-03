@@ -9,7 +9,8 @@ This document describes the whole game and what the first playable version (phas
 - **Teams:** 5 v 5 in the full game. Phase 1 plays 1 v 1, 2 v 2 or 3 v 3 on one lane against CPU Pokémon.
 - **Length:** 10 to 15 minutes. Phase 1 offers 5, 10 or 15.
 - **Win:** destroy the enemy core, or have more points when time runs out, whichever comes first. Equal points is a draw.
-- **Final stretch:** in the last 2 minutes every point counts double (only in matches of 4 minutes or more).
+- **Final stretch:** in the last 2 minutes every point counts double (only in matches of 4 minutes or more). The XP and Ultimate charge a score gives are worked out from the doubled points, so they double too; the damage it deals to the tower does not.
+- **Forfeit:** from the pause menu, after a confirmation. It counts as a loss.
 
 ## Map
 
@@ -35,6 +36,7 @@ Full game: three lanes (top, middle, bottom) each with an outer and inner tower,
   - It takes 0.5 s plus 2 ticks per energy carried, so a full 50 takes about 2.2 s.
   - A hit from an enemy Pokémon restarts it. Minion and tower hits do not.
 - Each point also deals 40 damage to that structure, so scoring is the main way to push.
+- A score also gives the scorer XP (10 + 2 per point) and, once unlocked, Ultimate charge (4 + 0.4 per point).
 
 ## Lane, minions and towers
 
@@ -45,6 +47,7 @@ Full game: three lanes (top, middle, bottom) each with an outer and inner tower,
 - **Towers** shoot the nearest target, minions first. They switch to an enemy Pokémon that hits one of their team's Pokémon while in range. Tower shots get stronger over the match.
 - **Recall:** stand still for 3 seconds to return to base.
 - **Respawn:** 4 s + 0.9 s per level.
+- **KO credit:** a Pokémon finished off by a tower, minions or the enemy base counts as a KO for the last enemy Pokémon that hit it in the 10 s before, who also gets the energy and XP. Other enemy Pokémon that hit it in those 10 s get assists.
 
 ## Wild Pokémon (the jungle)
 
@@ -52,11 +55,13 @@ Full game: three lanes (top, middle, bottom) each with an outer and inner tower,
 
 | Camp | Pokémon | Where | First spawn | Respawn | Reward |
 |---|---|---|---|---|---|
-| Small (2 per side) | Bunnelby ×2 | upper jungle | 0:30 | 60 s | 55 XP, 3 ◆ |
-| Big (1 per side) | Ludicolo | lower jungle | 0:30 | 60 s | 160 XP, 10 ◆ |
-| Boss | Snorlax | top of the river | 2:00 | 2 min | 320 XP and 15 ◆ to the whole team |
+| Small (1 per side) | Bunnelby ×2 | blue's in the upper jungle, red's in the lower | 0:30 | 60 s | 55 XP, 3 ◆ each |
+| Big (1 per side) | Ludicolo | blue's in the lower jungle, red's in the upper | 0:30 | 60 s | 160 XP, 10 ◆ |
+| Boss | Snorlax | top of the river | 2:00 | 2 min | 320 XP and 15 ◆ to the whole team, knocked-out members included |
 
-The boss slams the ground every fourth attack. Wild Pokémon return to their camp and heal if pulled too far.
+- A camp's respawn time starts once all of its Pokémon are defeated. Its countdown is written on the ground where it will come back, and the boss's timer sits under the score.
+- Rewards go to the Pokémon that lands the last hit. Allies within 800 get 40% of a camp's XP.
+- The boss slams the ground every fourth attack. Wild Pokémon return to their camp and heal if pulled too far.
 
 Full game: legendary Pokémon as timed objectives (for example a mid-game legendary that buffs the team that defeats it, and a late-game one that pushes a lane), instead of being playable.
 
@@ -89,8 +94,11 @@ Each Pokémon has a basic attack, two moves and an Ultimate.
 - The kit is built from the evolution line's real move pool, sorted by power.
   - You start with the two weakest.
   - The upgrade choices are the four strongest, paired so each pair has one strong and one stronger option.
-- The **Ultimate** is the line's strongest move of its own type, turned into a big area attack (barrage, eruption, beam, blast, spray, charge, combo, fly, leap, burrow), or a team heal for support moves.
+- The **Ultimate** is the line's strongest move of its own type, turned into a big area attack (barrage, eruption, beam, blast, spray, charge, combo, fly, leap, burrow).
+  - A Supporter line that learns a healing move (16 of the 102 Supporter lines, for example Slowpoke and Illumise) gets a team heal instead: it heals and shields nearby allies, speeds them up, and hits enemies close by.
   - It charges from damage dealt and needs a full gauge.
+- A move upgrade picked after level 11 or 13 keeps its +.
+- A move interrupted by sleep or freeze during its wind-up is refunded: its cooldown (or the Ultimate's gauge) comes back.
 - Every move has a shape: strike, combo, charge, shot, volley, beam, spray, blast, fly, leap, burrow, status, heal, shield, speed up or power up.
   - On a phone, moves aim at the nearest enemy Pokémon by themselves. On a computer, the mouse aims.
 - **Damage:** power × 0.7 × attack ÷ defense × same-type bonus (1.2) × type effectiveness^0.6. Effectiveness is softened, and an immunity becomes ×0.5 instead of 0.
@@ -117,7 +125,10 @@ CPU Pokémon:
 - fight when they are stronger;
 - score when they carry enough energy and the goal is clear;
 - push towers while their minions tank;
-- farm behind their wave and take jungle camps when the lane is quiet.
+- farm behind their wave and take jungle camps when the lane is quiet, for about 7 s at a time before checking the lane again;
+- take the stronger damaging option at move upgrades most of the time;
+- save their Ultimate for an enemy Pokémon below 70% HP or the boss;
+- don't start a move while scoring, which would cancel the score.
 
 | Difficulty | Changes |
 |---|---|
@@ -126,6 +137,27 @@ CPU Pokémon:
 | Hard | Reacts every few frames, rarely misses, always uses its Ultimate when ready, scores at 14 ◆ |
 
 Dodging telegraphed moves is planned for Hard (the setting exists but the CPU does not use it yet).
+
+## Screens and HUD
+
+*(phase 1)*
+
+- **Before the match:** both teams' portraits, names and classes while their sprites download. The match starts once every Pokémon on the field has loaded (at least 1.5 s, at most 8 s), or when you tap.
+- **Top of the screen:**
+  - your card: HP, XP, energy and KO / out / assist;
+  - the points and clock;
+  - a pip for each structure still standing on each side;
+  - the boss's timer;
+  - the minimap and the KO feed.
+  - On a portrait phone the points move to the top right with the minimap under them, so nothing covers the clock.
+- **Effects row:** next to the pause button, a chip with seconds left for each status, shield, speed up, power up and the stun immunity after a stun.
+- **Over units:** health bars, levels, carried energy and status keep at least their normal size on screen, so they stay readable when a phone zooms the view out.
+- **Scoreboard:** tap the points, or hold Tab. It lists each Pokémon's level, KO / out / assist, energy carried (or seconds until it is back), points scored and damage dealt, plus each team's points and standing structures.
+- **Knocked out:** the world turns grey and a panel says who did it. It also shows the damage taken in the last 10 s by source (each enemy Pokémon, towers, minions, wild Pokémon, burn, poison, the enemy base) with their top moves, the energy lost and the seconds until you are back.
+- **Messages:** banners and level-up notes queue instead of replacing each other.
+- **Pause:** the pause menu holds Resume, Forfeit and the sound, screen shake and handedness settings. The phone's Back button closes an open sheet, or pauses and resumes a match, instead of leaving the page. Esc closes sheets on the menu.
+- **Moves pressed together:** a move pressed while another is winding up waits up to half a second, so Q then E fires both.
+- **Frame rate:** units move 60 times a second, so the screen is drawn at most 60 times a second too. On a 90 or 120 Hz screen this keeps effects at the right speed and saves battery.
 
 ## Cosmetics and items (later)
 
@@ -183,4 +215,5 @@ The plan is to turn PokeRift into an iOS app that is sideloaded (installed outsi
 - **Art licences:** the repository is public, so every image in it can be downloaded by anyone. The itch.io packs in `img/` allow use in games but not passing the files on by themselves, so `img/CREDITS.md` says they are part of the game only, and `tools/build-art.py` keeps just the pieces the game draws. Check each new pack's page before adding it.
 - **Staged for later:** the item icons (Cainos's RPG icon pack, LimeZu's RPG Arsenal), LimeZu's headgear and battlers were downloaded for held items and Styles (phase 4) but are not in the repository yet. So were ArslanEren-Dev's dungeon item sheets (CC0: potions, gems, berries, rings and amulets, four frames each), PonkPixels's growing grass tuft for phase 2's tall grass, and Foozle's Spire towers (CC0 pixel-art towers in three levels) in case the towers should match the pixel-art map.
 - **Assets:** sprites, portraits, cries and move sounds are downloaded live. They are kept 30 days in the browser's Cache Storage, under the same cache name as Pokémon Arena, so the two games share downloads.
-- **Downloads:** a rate limit or dropped connection pauses all downloads with a growing wait.
+- **Downloads:** a rate limit or dropped connection pauses all downloads with a growing wait. When the device comes back online, they retry within a second.
+- **Memory:** each Pokémon's sprite sheets take about 4.5 MB once decoded. A new match frees the sheets of Pokémon it doesn't use; they come back from Cache Storage if needed.

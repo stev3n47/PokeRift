@@ -38,16 +38,18 @@
 <div id="how" class="sheet hid"><div><div class="grab"></div>
   <h2>How to play</h2>
   <p><b>Win</b> by destroying the enemy core, or by having more points when time runs out, whichever comes first. Each team has an outer tower, an inner tower and a core, and they fall in that order: only the front one can be damaged or scored at.</p>
-  <p><b>Points:</b> defeating minions, wild Pokémon and enemy Pokémon gives you energy (◆, up to 50). Stand in the ring around the enemy's front tower to score it. Scoring takes longer the more you carry, a hit from an enemy Pokémon stops it, and every point you score also damages that tower. In the last two minutes, points count double.</p>
+  <p><b>Points:</b> defeating minions, wild Pokémon and enemy Pokémon gives you energy (◆, up to 50). Stand in the ring around the enemy's front tower to score it. Scoring takes longer the more you carry, a hit from an enemy Pokémon stops it, and every point you score also damages that tower. In the last two minutes, points count double. If you are knocked out, the energy you carry is lost, and half of it goes to whoever knocked you out.</p>
   <p><b>Grow:</b> experience comes from everything you defeat, and a little over time. Your Pokémon evolves at the levels shown on its page. You learn your second move at level 2, choose an upgrade for each move at levels 5 and 7, and unlock your ultimate at level 9. Levels 11 and 13 strengthen your moves (+).</p>
   <p><b>Towers</b> shoot whatever comes in range, minions first, but they switch to you if you hit an enemy Pokémon near them. Push with your minions. <b>Wild Pokémon</b> live in the jungle above and below the lane; the big one at the top of the river rewards your whole team. Your base heals you; the enemy base hurts.</p>
-  <p><b>Phone:</b> left thumb moves. Hold ATTACK. Moves aim at the nearest enemy Pokémon by themselves. RECALL takes you home after three seconds standing still. <b>Computer:</b> WASD or arrows move, the mouse aims, hold left click or Space to attack, Q and E (or 1 and 2) use moves, R (or 3) is the ultimate, B recalls, P pauses.</p>
+  <p><b>Phone:</b> left thumb moves. Hold ATTACK. Moves aim at the nearest enemy Pokémon by themselves. RECALL takes you home after three seconds standing still. <b>Computer:</b> WASD or arrows move, the mouse aims, hold left click or Space to attack, Q and E (or 1 and 2) use moves, R (or 3) is the ultimate, B recalls, P or Esc pauses. <b>Both:</b> tap the points (or hold Tab) for the scoreboard. The pause menu holds the settings and Forfeit, which counts as a loss.</p>
   <button class="btn primary" id="howx" type="button">Close</button>
 </div></div>
 <div id="battle" class="hid">
   <canvas id="cv"></canvas>
   <div id="me" class="glass"><img id="mep" alt=""><div class="mi"><div class="mn"><b id="men"></b><span id="mel"></span><i class="stt" id="mes"></i></div><div class="hp"><u id="meh"></u></div><div class="xp"><u id="mex"></u></div><div class="mrow"><span id="mee">◆ 0</span><span id="mek"></span></div></div></div>
-  <div id="score" class="glass"><b id="sb">0</b><div><span id="clock">10:00</span><em id="stretch" class="hid">×2</em></div><b id="sr">0</b></div>
+  <div id="score" class="glass" role="button" aria-label="Scoreboard"><i class="pips" id="pb"></i><b id="sb">0</b><div><span id="clock">10:00</span><em id="stretch" class="hid">×2</em></div><b id="sr">0</b><i class="pips" id="pr"></i></div>
+  <div id="boss" class="hid"></div>
+  <div id="buffs"></div>
   <canvas id="mini"></canvas>
   <div id="feed"></div>
   <div id="banner" class="hid"></div>
@@ -59,14 +61,17 @@
     <button class="mv glass" id="m0" type="button"></button><button class="mv glass" id="m1" type="button"></button><button class="mv glass" id="m2" type="button"></button>
     <button class="mv glass" id="basic" type="button"><b>ATTACK</b><span>hold</span><i class="key">SPACE</i></button><button class="mv glass" id="rec" type="button"><b>RECALL</b><div class="rf" id="recf"></div><i class="key">B</i></button>
   </div>
-  <div id="dead" class="hid"><b>Knocked out</b><span id="deadt"></span></div>
+  <div id="dead" class="hid"><b>Knocked out</b><span id="deadby"></span><div id="recap"></div><span id="deadl"></span><span id="deadt"></span></div>
+  <div id="board" class="glass hid"></div>
   <div id="coach" class="hid"><div class="glass"><b>PokeRift: the one-lane test</b>
     <p><i>1</i> Walk right along the lane with your minions. Hold ATTACK to fight.</p>
     <p><i>2</i> Defeat minions and wild Pokémon for experience and energy ◆.</p>
     <p><i>3</i> Carry energy into the ring around the enemy tower to score. Points also damage the tower.</p>
     <p><i>4</i> Destroy the enemy core, or lead on points when time runs out.</p>
-    <em>Tap anywhere to start</em></div></div>
-  <div id="paused" class="hid"><h2>Paused</h2><div class="row"><button class="btn primary" id="resume" type="button">Resume</button><button class="btn" id="quit" type="button">Quit</button></div></div>
+    <p class="kb"><i>⌨</i> WASD or arrows move, the mouse aims. Hold left click or Space to attack. Q, E and R use moves, B recalls, Tab shows the scoreboard, Esc pauses.</p>
+    <em id="coachgo">Tap anywhere to start</em></div></div>
+  <div id="paused" class="hid"><h2>Paused</h2><div class="row" id="prow"><button class="btn primary" id="resume" type="button">Resume</button><button class="btn" id="quit" type="button">Forfeit</button></div><div class="row hid" id="frow"><button class="btn danger" id="ffyes" type="button">Forfeit</button><button class="btn" id="ffno" type="button">Keep playing</button></div><p id="ffq" class="hid">Forfeit this match? It counts as a loss.</p><div class="pills" id="ppills"></div></div>
+  <div id="vs" class="hid"></div>
   <div id="over" class="hid"><h2 id="ot"></h2><div id="oi"></div><div class="row"><button class="btn primary" id="again" type="button">Play again</button><button class="btn" id="back" type="button">Menu</button></div></div>
 </div>
 <script src="js/data.js"></script>

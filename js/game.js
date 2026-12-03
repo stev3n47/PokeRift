@@ -86,10 +86,11 @@ MOVES.forEach(function (m) { m.q = mp(m); });
 const USTYLE = { 'Thunder': 'rain', 'Draco Meteor': 'rain', 'Origin Pulse': 'rain', 'Rock Slide': 'rain', 'Ancient Power': 'rain', 'Meteor Beam': 'rain', 'Make It Rain': 'rain', 'Wildbolt Storm': 'rain', 'Doom Desire': 'rain', 'Future Sight': 'rain', 'Icicle Crash': 'rain', 'Star Assault': 'rain', 'Diamond Storm': 'rain', 'Rock Wrecker': 'rain', 'Seed Flare': 'rain', 'Judgment': 'rain', 'Thunderbolt': 'rain', 'Hurricane': 'rain', 'Power Gem': 'rain', 'Blizzard': 'rain',
   'Blast Burn': 'erupt', 'Frenzy Plant': 'erupt', 'Eruption': 'erupt', 'Earth Power': 'erupt', 'Precipice Blades': 'erupt', 'Stone Edge': 'erupt', 'Magma Storm': 'erupt', 'Power Whip': 'erupt', 'Solar Beam': 'beam', 'Leaf Storm': 'erupt', 'Overheat': 'erupt', 'Fire Blast': 'erupt', 'Sludge Wave': 'erupt', 'Water Spout': 'erupt', 'Surf': 'erupt', 'Muddy Water': 'erupt', 'Inferno': 'erupt', 'Earthquake': 'nova', 'Petal Blizzard': 'nova', 'Explosion': 'nova' };
 const UQ = { rain: { wind: 40, n: 6, r: 85, frac: 0.45, range: 420 }, erupt: { wind: 40, n: 7, r: 70, frac: 0.6, range: 450 }, beam: { wind: 40, dur: 40, len: 560, w: 26, every: 5, range: 540 }, nova: { wind: 40, r: 210, range: 190 }, cone: { wind: 40, range: 290, half: 0.7 }, shot: { wind: 40, spd: 9, r: 22, life: 70, range: 560 }, dash: { wind: 40, t: 22, spd: 13, range: 280 }, flurry: { wind: 40, hits: 5, gap: 7, range: 96, arc: 1.4 }, air: { wind: 30, T: 64, r: 165, reach: 380, range: 370 }, leap: { wind: 30, T: 28, r: 150, reach: 360, range: 350 }, burrow: { wind: 30, T: 56, r: 160, reach: 360, range: 350 }, rally: { wind: 30, r: 170, ally: 440, range: 9999 } };
-function ultOf(m, pool) {
-  // the line's strongest move of its own type, so Lycanroc's ultimate is a rock move rather than Giga Impact
-  let bi = m.ult === undefined ? m.mv[0] : m.ult, bv = -1;
-  [bi].concat(pool || []).forEach(function (i) { const x = MOVES[i]; if (!(x.p > 0)) return; const v = x.p * (m.ty.indexOf(x.t) >= 0 ? 1.35 : 1) * (x.t === 0 && m.ty.indexOf(0) < 0 ? 0.8 : 1); if (v > bv) { bv = v; bi = i; } });
+function ultOf(m, pool, force) {
+  // the line's strongest move of its own type, so Lycanroc's ultimate is a rock move rather than Giga Impact.
+  // force: a healing move, which a Supporter line turns into a team heal instead
+  let bi = force !== undefined ? force : m.ult === undefined ? m.mv[0] : m.ult, bv = -1;
+  if (force === undefined) [bi].concat(pool || []).forEach(function (i) { const x = MOVES[i]; if (!(x.p > 0)) return; const v = x.p * (m.ty.indexOf(x.t) >= 0 ? 1.35 : 1) * (x.t === 0 && m.ty.indexOf(0) < 0 ? 0.8 : 1); if (v > bv) { bv = v; bi = i; } });
   const b = MOVES[bi];
   const k = SUP_K[b.k] && b.k !== 'hex' ? 'rally' : USTYLE[b.n] || (b.k === 'melee' ? 'flurry' : b.k === 'multi' || b.k === 'hex' ? 'shot' : UQ[b.k] ? b.k : 'nova');
   return { n: b.n, t: b.t, p: k === 'rally' ? 90 : Math.min(240, Math.max(110, b.p) * 1.6), k: k, sp: b.sp, drain: b.drain, ail: b.ail, ch: b.ch, ult: true, q: UQ[k] };
@@ -102,7 +103,9 @@ function makeKit(path) {
   pool.sort(function (a, b) { return val(a) - val(b) || a - b; });
   let a = pool.find(function (i) { return MOVES[i].p > 0; }); if (a === undefined) a = pool[0];
   const rest = pool.filter(function (i) { return i !== a; }), b = rest.length ? rest[0] : a, r = rest.slice(1), n = r.length;
-  return { a: a, b: b, opts: [[r[n - 1], r[n - 3]].filter(function (x) { return x !== undefined; }), [r[n - 2], r[n - 4]].filter(function (x) { return x !== undefined; })], ult: ultOf(BYDEX[path[path.length - 1][0]], pool) };
+  // a Supporter line that knows a healing move gets the team heal as its ultimate
+  const healer = classOf(path) === 'Supporter' ? pool.filter(function (i) { return MOVES[i].k === 'heal'; }).pop() : undefined;
+  return { a: a, b: b, opts: [[r[n - 1], r[n - 3]].filter(function (x) { return x !== undefined; }), [r[n - 2], r[n - 4]].filter(function (x) { return x !== undefined; })], ult: ultOf(BYDEX[path[path.length - 1][0]], pool, healer) };
 }
 function mvObj(i, plus) { const m = MOVES[i]; return { i: i, n: m.n, t: m.t, p: m.p * (plus ? 1.2 : 1), k: m.k, sp: m.sp, drain: m.drain, ail: m.ail, ch: m.ch, hm: m.hm, q: m.q, plus: !!plus }; }
 // Level milestones. Everything else a level gives is stats.
@@ -131,7 +134,7 @@ function mkMon(S, team, pick, ctl) {
   const u = mkUnit({ k: 'mon', team: team, r: 18, ctl: ctl, path: path, pi: 0, M: BYDEX[path[0][0]], lvl: 1, xp: 0, cls: cls, CL: CLS[cls],
     n: clamp(Math.pow(500 / fin.bst, 0.85), 0.8, 1.4), single: path.length === 1, kit: null, mv: [null, null], up: [0, 0], pend: [], ultOn: false, ultMv: null, ult: 0,
     cds: [0, 0, 0], basicCd: 0, basicN: 0, energy: 0, scoring: null, recall: null, cast: null, dash: null, beam: null, flurry: null, air: null,
-    haste: 0, power: 0, respawn: 0, kos: 0, deaths: 0, assists: 0, dealt: 0, scored: 0, hitBy: {}, mhit: -9999, inp: null, ai: null });
+    haste: 0, power: 0, respawn: 0, kos: 0, deaths: 0, assists: 0, dealt: 0, taken: 0, scored: 0, log: [], ko: null, hitBy: {}, mhit: -9999, inp: null, ai: null });
   u.kit = makeKit(path); u.ultMv = u.kit.ult; u.mv[0] = mvObj(u.kit.a);
   if (ctl === 'cpu') u.ai = { think: (rnd() * 20) | 0, mode: 'lane', scoreAt: S.diff.scoreAt + ((rnd() * 12) | 0), inp: idleInp(), jungle: 0, side: rnd() < 0.5 ? -1 : 1 };
   restat(u); u.hp = u.mhp; place(u, SPAWN[team]);
@@ -166,6 +169,8 @@ function newMatch(opts) {
 function ev(S, o) { if (S.ev.length < 400) S.ev.push(o); }
 function txt(S, x, y, s, c, big) { ev(S, { t: 'txt', x: x, y: y, s: s, c: c, big: big }); }
 function minute(S) { return S.t / 3600; }
+// The last ten seconds of damage a Pokémon took, for the knocked-out screen.
+function hitLog(S, u, id, n, mn, d) { const L = u.log; while (L.length && (S.t - L[0].t > 600 || L.length > 40)) L.shift(); L.push({ t: S.t, id: id, n: n, mn: mn, d: Math.round(d) }); }
 const enemy = function (a, b) { return a.team !== b.team && b.team !== undefined; };
 function targetable(u) { if (u.dead) return false; const a = u.air; if (!a) return true; return a.t < 5 || a.t > a.T - 5; } // in the air or underground nobody can hit you
 // The front structure of a team: the only one that can be damaged or scored at.
@@ -189,6 +194,7 @@ function hurt(S, src, tgt, o) {
   dmg = Math.max(1, Math.round(dmg));
   if (tgt.shield > 0) { const a = Math.min(tgt.shield, dmg); tgt.shield -= a; dmg = Math.round(dmg - a); if (dmg <= 0) { txt(S, tgt.x, tgt.y - 40, 'block', '#bfe6fa'); return 0; } }
   tgt.hp -= dmg; tgt.lastHurt = S.t; tgt.flash = Math.max(tgt.flash, o.kind === 'basic' || o.kind === 'minion' ? 4 : 10);
+  if (tgt.k === 'mon') { tgt.taken += dmg; hitLog(S, tgt, src.k === 'mon' ? src.id : 0, src.k === 'mon' ? src.M.name : src.k === 'tow' || src.k === 'core' ? 'Tower' : src.k === 'min' ? 'Minions' : src.M ? src.M.name : 'Wild', o.kind === 'basic' ? 'Attack' : o.mn || '', dmg); }
   if (src.k === 'mon') { src.dealt += dmg; if (src.ultOn && src.ult < 100) src.ult = Math.min(100, src.ult + dmg * (tgt.k === 'mon' ? 0.05 : 0.012)); }
   if (tgt.k === 'mon' && src.k === 'mon') {
     tgt.hitBy[src.id] = S.t; tgt.mhit = S.t;
@@ -215,7 +221,7 @@ function heal(S, u, n) { if (u.dead) return; const a = Math.min(u.mhp - u.hp, n)
 
 // ----- experience, levels and evolution -----
 function gainXp(S, u, n) { if (u.lvl >= MAXLV) return; u.xp += n; while (u.lvl < MAXLV && u.xp >= XP_AT[u.lvl + 1]) levelUp(S, u); }
-function gainEn(S, u, n) { if (u.dead || n <= 0) return; const a = Math.min(EN_MAX - u.energy, n); if (a <= 0) return; u.energy += a; if (u === S.human) txt(S, u.x + 18, u.y - 54, '+' + a + '◆', '#8fe3ff'); }
+function gainEn(S, u, n, any) { if ((u.dead && !any) || n <= 0) return; const a = Math.min(EN_MAX - u.energy, n); if (a <= 0) return; u.energy += a; if (u === S.human) txt(S, u.x + 18, u.y - 54, '+' + a + '◆', '#8fe3ff'); }
 function levelUp(S, u) {
   const was = u.mhp; u.lvl++;
   const nx = u.path[u.pi + 1];
@@ -224,31 +230,37 @@ function levelUp(S, u) {
   ev(S, { t: 'lvl', id: u.id, lvl: u.lvl });
   const w = UNLOCK[u.lvl];
   if (w === 'b') u.mv[1] = mvObj(u.kit.b);
-  else if (w === 'upA' || w === 'upB') { const s = w === 'upA' ? 0 : 1, o = u.kit.opts[s]; if (o.length >= 2) { if (u.ctl === 'human') u.pend.push(s); else pickUpgrade(S, u, s, (rnd() * 2) | 0); } else if (o.length === 1) pickUpgrade(S, u, s, 0); else plusMove(S, u, s); }
+  else if (w === 'upA' || w === 'upB') { const s = w === 'upA' ? 0 : 1, o = u.kit.opts[s]; if (o.length >= 2) { if (u.ctl === 'human') u.pend.push(s); else pickUpgrade(S, u, s, cpuPick(u, s)); } else if (o.length === 1) pickUpgrade(S, u, s, 0); else plusMove(S, u, s); }
   else if (w === 'ult') { u.ultOn = true; u.ult = 60; ev(S, { t: 'unlock', id: u.id, s: 2 }); }
   else if (w === 'plusA' || w === 'plusB') plusMove(S, u, w === 'plusA' ? 0 : 1);
 }
 function pickUpgrade(S, u, s, o) {
   const i = u.kit.opts[s][o]; if (i === undefined) return;
-  u.mv[s] = mvObj(i); u.up[s] = 1; u.cds[s] = 0; u.pend = u.pend.filter(function (x) { return x !== s; });
-  ev(S, { t: 'upg', id: u.id, s: s, n: u.mv[s].n });
+  const plus = !!(u.mv[s] && u.mv[s].plus); // picked after level 11 or 13: the new move keeps its +
+  u.mv[s] = mvObj(i, plus); u.up[s] = plus ? 2 : 1; u.cds[s] = 0; u.pend = u.pend.filter(function (x) { return x !== s; });
+  ev(S, { t: 'upg', id: u.id, s: s, n: u.mv[s].n + (plus ? '+' : '') });
 }
+// A CPU takes the stronger damaging option, with a little variety.
+function cpuPick(u, s) { const o = u.kit.opts[s], v = function (i) { return MOVES[i].p > 0 ? MOVES[i].p : 0; }; return v(o[0]) === v(o[1]) || rnd() < 0.2 ? (rnd() * 2) | 0 : v(o[0]) > v(o[1]) ? 0 : 1; }
 function plusMove(S, u, s) { const m = u.mv[s]; if (!m || m.plus) return; u.mv[s] = mvObj(m.i, true); u.up[s] = 2; ev(S, { t: 'upg', id: u.id, s: s, n: u.mv[s].n + '+' }); }
 
 // ----- defeats -----
 function nearAllies(S, team, x, y, r) { return S.mons.filter(function (m) { return m.team === team && !m.dead && Math.hypot(m.x - x, m.y - y) < r; }); }
 function kill(S, u, src) {
   u.dead = true; u.hp = 0; u.cast = u.dash = u.beam = u.flurry = u.air = u.scoring = u.recall = null; u.st = null;
-  const by = src && src.k === 'mon' ? src : null, team = src ? src.team : 2;
+  let by = src && src.k === 'mon' ? src : null;
+  if (!by && u.k === 'mon') { let bt = -1; S.mons.forEach(function (m) { const h = u.hitBy[m.id]; if (m.team !== u.team && h && S.t - h < 600 && h > bt) { bt = h; by = m; } }); }
+  const team = by ? by.team : src ? src.team : u.k === 'mon' ? 1 - u.team : 2;
   if (u.k === 'mon') {
     u.deaths++; u.respawn = Math.round((4 + 0.9 * u.lvl) * 60); const drop = u.energy; u.energy = 0;
+    u.ko = { t: S.t, by: by ? by.id : 0, n: by ? by.M.name : !src ? 'Enemy base' : src.k === 'tow' || src.k === 'core' ? 'Tower' : src.k === 'min' ? 'Minions' : 'Wild', lost: drop, wait: u.respawn };
     const xp = 110 + 22 * u.lvl;
     const helpers = S.mons.filter(function (m) { return m.team !== u.team && !m.dead && m !== by && u.hitBy[m.id] && S.t - u.hitBy[m.id] < 600; });
     if (by) { by.kos++; gainXp(S, by, xp); gainEn(S, by, Math.floor(drop / 2) + 4); }
     helpers.forEach(function (m) { m.assists++; gainXp(S, m, Math.round(xp * 0.6)); });
     if (!by) nearAllies(S, 1 - u.team, u.x, u.y, 800).forEach(function (m) { gainXp(S, m, Math.round(xp * 0.6)); });
     u.hitBy = {};
-    S.feed.push({ t: S.t, a: by ? by.M.name : src && (src.k === 'tow' || src.k === 'core') ? 'Tower' : src && src.k === 'min' ? 'Minions' : 'Wild', at: team, b: u.M.name, bt: u.team });
+    S.feed.push({ t: S.t, a: by ? by.M.name : !src ? 'Enemy base' : src.k === 'tow' || src.k === 'core' ? 'Tower' : src.k === 'min' ? 'Minions' : 'Wild', at: team, b: u.M.name, bt: u.team });
     ev(S, { t: 'ko', id: u.id, x: u.x, y: u.y, by: by ? by.id : 0 });
   } else if (u.k === 'min') {
     const mates = nearAllies(S, 1 - u.team, u.x, u.y, 720);
@@ -259,7 +271,7 @@ function kill(S, u, src) {
     const W = WILD[u.sz], camp = S.camps[u.camp];
     if (by) {
       const mates = nearAllies(S, by.team, u.x, u.y, 800);
-      if (u.boss) { S.mons.forEach(function (m) { if (m.team === by.team) { gainXp(S, m, W.xp); gainEn(S, m, W.en); } }); S.feed.push({ t: S.t, a: by.M.name, at: by.team, b: u.M.name, bt: 2, boss: true }); ev(S, { t: 'banner', s: (by.team === 0 ? 'Your team' : 'The red team') + ' defeated ' + u.M.name + '!', c: by.team === 0 ? '#8fd0ff' : '#ff8a8a' }); }
+      if (u.boss) { S.mons.forEach(function (m) { if (m.team === by.team) { gainXp(S, m, W.xp); gainEn(S, m, W.en, true); } }); S.feed.push({ t: S.t, a: by.M.name, at: by.team, b: u.M.name, bt: 2, boss: true }); ev(S, { t: 'banner', s: (by.team === 0 ? 'Your team' : 'The red team') + ' defeated ' + u.M.name + '!', c: by.team === 0 ? '#8fd0ff' : '#ff8a8a' }); }
       else { gainXp(S, by, W.xp); gainEn(S, by, W.en); mates.forEach(function (m) { if (m !== by) gainXp(S, m, Math.round(W.xp * 0.4)); }); }
     }
     if (camp) { camp.alive--; if (camp.alive <= 0) camp.at = S.t + W.again; }
@@ -392,7 +404,7 @@ function tickStatus(S, u) {
   if (u.flash > 0) u.flash--; if (u.ccImm > 0) u.ccImm--;
   if (u.shieldT > 0 && --u.shieldT === 0) u.shield = 0;
   if (u.haste > 0) u.haste--; if (u.power > 0) u.power--;
-  if (u.st) { const s = u.st; if (s.k === 4 && S.t % 30 === 0) { u.hp -= u.mhp * 0.0075; u.lastHurt = S.t; } else if (s.k === 5 && S.t % 30 === 0) { u.hp -= u.mhp * 0.01; u.lastHurt = S.t; }
+  if (u.st) { const s = u.st; if ((s.k === 4 || s.k === 5) && S.t % 30 === 0) { const d = u.mhp * (s.k === 4 ? 0.0075 : 0.01); u.hp -= d; u.lastHurt = S.t; if (u.k === 'mon') hitLog(S, u, 0, s.k === 4 ? 'Burn' : 'Poison', '', d); }
     if (u.hp <= 0) { u.hp = 1; } if (--s.t <= 0) { if (s.k === 2 || s.k === 3) u.ccImm = 120; u.st = null; } }
 }
 function moveUnit(S, u, dx, dy) {
@@ -411,11 +423,11 @@ function stepMon(S, u, inp) {
   if (inp.pick && u.pend.indexOf(inp.pick[0]) >= 0) pickUpgrade(S, u, inp.pick[0], inp.pick[1]);
   // the base heals your team and drives the other team out
   if (inBase(u, u.team)) { if (u.hp < u.mhp) u.hp = Math.min(u.mhp, u.hp + u.mhp * 0.0016); }
-  else if (inBase(u, 1 - u.team) && S.t % 10 === 0) { u.hp -= u.mhp * 0.03; u.lastHurt = S.t; if (u.hp <= 0) kill(S, u, null); if (u.dead) return; }
+  else if (inBase(u, 1 - u.team) && S.t % 10 === 0) { u.hp -= u.mhp * 0.03; u.lastHurt = S.t; hitLog(S, u, 0, 'Enemy base', '', u.mhp * 0.03); if (u.hp <= 0) kill(S, u, null); if (u.dead) return; }
   if (S.t - u.lastHurt > 300 && u.hp < u.mhp) u.hp = Math.min(u.mhp, u.hp + u.mhp * 0.00018);
   if (S.intro > 0) return;
   // moves in progress
-  if (u.cast) { if (stunned(u)) u.cast = null; else if (--u.cast.t <= 0) { const C = u.cast; u.cast = null; fire(S, u, C); } u.moving = false; }
+  if (u.cast) { if (stunned(u)) { const C = u.cast; u.cast = null; if (C.s === 2) u.ult = 100; else u.cds[C.s] = 0; } else if (--u.cast.t <= 0) { const C = u.cast; u.cast = null; fire(S, u, C); } u.moving = false; }
   if (u.flurry) { const F = u.flurry; if (F.t % F.gap === 0) { swing(S, u, F.mv, F.ax, F.ay, F.mv.q.range, F.mv.q.arc, F.mv.ult ? 0.38 : 0.5); u.sn++; } F.t++; if (F.t >= F.n * F.gap) u.flurry = null; u.moving = false; }
   if (u.dash) { const D = u.dash; moveUnit(S, u, D.dx, D.dy); u.moving = true; enemiesIn(S, u, u.x, u.y, u.r + 6).forEach(function (w) { if (!D.hit[w.id]) { D.hit[w.id] = 1; hurt(S, u, w, hitOpts(u, D.mv)); ev(S, { t: 'burst', ty: D.mv.t, x: w.x, y: w.y, n: 10 }); ev(S, { t: 'snd', n: 'heavy', ty: D.mv.t, mn: D.mv.n, x: w.x, y: w.y }); } }); if (--D.t <= 0) u.dash = null; return; }
   if (u.beam) { const B = u.beam; if (B.t % B.every === 0) enemiesIn(S, u, u.x, u.y, B.len).forEach(function (w) { const px = w.x - u.x, py = w.y - u.y, along = px * B.ax + py * B.ay; if (along < 0 || along > B.len) return; if (Math.abs(px * B.ay - py * B.ax) < B.w + w.r) hurt(S, u, w, hitOpts(u, B.mv, 0.24)); }); if (--B.t <= 0) u.beam = null; u.moving = false; return; }
@@ -591,7 +603,7 @@ function aiInput(S, u) {
   if (--A.think > 0) { const keep = A.inp; keep.cast = -1; keep.recall = A.recall; return keep; }
   A.think = D.think + ((rnd() * 6) | 0);
   const inp = A.inp = idleInp(); A.recall = false;
-  if (u.pend.length) inp.pick = [u.pend[0], (rnd() * 2) | 0];
+  if (u.pend.length) inp.pick = [u.pend[0], cpuPick(u, u.pend[0])];
   const dir = u.team ? -1 : 1, hpF = u.hp / u.mhp, home = SPAWN[u.team];
   const go = function (x, y, near) { const dx = x - u.x, dy = y - u.y, d = Math.hypot(dx, dy); if (d > (near || 12)) { inp.mx = dx / d; inp.my = dy / d; } };
   const foes = S.mons.filter(function (m) { return m.team !== u.team && !m.dead && dist(m, u) < 700; });
@@ -625,9 +637,8 @@ function aiInput(S, u) {
   }
   // jungle when the lane is quiet
   const wave = frontMinion(S, u.team);
-  if (A.jungle > 0) A.jungle--;
-  const camp = nearestCamp(S, u);
-  if (camp && (dist(camp, u) < 520 || A.jungle > 0) && (!wave || Math.abs(wave.x - u.x) > 600 || A.jungle > 0)) { if (!A.jungle) A.jungle = 420; go(camp.x, camp.y, u.range * 0.7); inp.basic = true; inp.target = camp.id; if (camp.hp > camp.mhp * 0.3) fightMoves(S, u, camp, inp); return inp; }
+  const camp = nearestCamp(S, u), jungling = A.jungle > S.t; // A.jungle: the tick until which it keeps at a camp
+  if (camp && (dist(camp, u) < 520 || jungling) && (!wave || Math.abs(wave.x - u.x) > 600 || jungling)) { if (!jungling) A.jungle = S.t + 420; go(camp.x, camp.y, u.range * 0.7); inp.basic = true; inp.target = camp.id; if (camp.hp > camp.mhp * 0.3) fightMoves(S, u, camp, inp); return inp; }
   if (pushTower(S, u, inp, go)) return inp;
   // farm the lane behind your own minions
   let px;
@@ -646,14 +657,14 @@ function fight(S, u, foe, inp, go) {
 }
 function fightMoves(S, u, foe, inp) {
   const d = dist(u, foe);
-  if (u.ultOn && u.ult >= 100 && rnd() < S.diff.ult) { const q = u.ultMv.q; if (q.range > 5000 ? u.hp < u.mhp * 0.5 || foe.hp < foe.mhp * 0.6 : d < q.range && (foe.hp / foe.mhp < 0.7 || foe.k !== 'mon')) { inp.cast = 2; return; } }
+  if (u.ultOn && u.ult >= 100 && rnd() < S.diff.ult) { const q = u.ultMv.q; if (q.range > 5000 ? u.hp < u.mhp * 0.5 || foe.hp < foe.mhp * 0.6 : d < q.range && (foe.hp / foe.mhp < 0.7 || foe.boss)) { inp.cast = 2; return; } }
   for (let s = 0; s < 2; s++) { const mv = u.mv[s]; if (!mv || u.cds[s] > 0) continue; const r = moveRange(mv); if (r > 5000 ? (mv.k === 'heal' ? u.hp < u.mhp * 0.7 : true) : d < r) { inp.cast = s; return; } }
 }
 function lanePoke(S, u, inp) {
   // last-hit low minions, otherwise hit whatever is closest; use a move on a crowd now and then
   let low = null, near = 0;
   for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.team === u.team || w.k !== 'min') continue; const d = dist(u, w); if (d < u.range + 60) { near++; if (!low || w.hp < low.hp) low = w; } }
-  if (low) { inp.basic = true; inp.target = low.id; if (near >= 3 && rnd() < 0.2) { for (let s = 0; s < 2; s++) { const mv = u.mv[s]; if (mv && u.cds[s] <= 0 && moveRange(mv) < 5000 && mv.p > 0) { inp.cast = s; break; } } } }
+  if (low) { inp.basic = true; inp.target = low.id; if (near >= 3 && !u.scoring && rnd() < 0.2) { for (let s = 0; s < 2; s++) { const mv = u.mv[s]; if (mv && u.cds[s] <= 0 && moveRange(mv) < 5000 && mv.p > 0) { inp.cast = s; break; } } } }
   else { const f = frontOf(S, 1 - u.team); if (f && dist(u, f) < u.range + f.r + 10) { inp.basic = true; inp.target = f.id; } }
 }
 // When your own minions are under the enemy tower and it is shooting them, walk in and hit the tower.

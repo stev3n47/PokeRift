@@ -15,9 +15,10 @@ This is the first playable test: one lane, 1 v 1 to 3 v 3 against CPU Pokémon. 
 | Moves | Tap the move buttons (they aim by themselves) | Q and E (or 1 and 2), aimed with the mouse |
 | Ultimate | The yellow button | R (or 3) |
 | Recall | RECALL | B |
-| Pause | II | P or Esc |
+| Pause | II, or the phone's Back button | P or Esc |
+| Scoreboard | Tap the points | Hold Tab |
 
-Left-handed controls are in Settings.
+Left-handed controls are in Settings and in the pause menu. Forfeit, in the pause menu, counts as a loss.
 
 ## Files
 

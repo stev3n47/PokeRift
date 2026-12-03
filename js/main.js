@@ -37,15 +37,24 @@ function buildMenu() {
   const q = $('q'); q.addEventListener('input', function () { fQ = q.value.trim().toLowerCase(); $('qx').classList.toggle('hid', !fQ); filter(); });
   $('qx').onclick = function () { q.value = ''; fQ = ''; $('qx').classList.add('hid'); filter(); };
   $('pick').onclick = function () { openDetail(LBYDEX[st.pick.base], st.pick.path); };
-  $('rand').onclick = function () { const L = LINES[(Math.random() * LINES.length) | 0]; st.pick = { base: L.m.dex, path: (Math.random() * L.paths.length) | 0 }; save(); drawPick(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  $('rand').onclick = function () { const pool = LINES.filter(function (L) { return !cards[L.m.dex].classList.contains('hid'); }), from = pool.length ? pool : LINES, L = from[(Math.random() * from.length) | 0], ok = L.paths.map(function (p, i) { return i; }).filter(function (i) { return !fCls || classOf(L.paths[i]) === fCls; }); st.pick = { base: L.m.dex, path: ok.length ? ok[(Math.random() * ok.length) | 0] : (Math.random() * L.paths.length) | 0 }; save(); drawPick(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   $('go').onclick = function () { startMatch(false); };
   $('gear').onclick = function () { openSheet('settings'); };
   ['detail', 'settings', 'credits', 'how'].forEach(function (id) { const s = $(id); s.addEventListener('click', function (e) { if (e.target === s) closeSheet(id); }); });
-  $('setx').onclick = function () { closeSheet('settings'); }; $('howb').onclick = function () { closeSheet('settings'); openSheet('how'); }; $('credb').onclick = function () { closeSheet('settings'); openSheet('credits'); };
+  $('setx').onclick = function () { closeSheet('settings'); }; $('howb').onclick = function () { swapSheet('settings', 'how'); }; $('credb').onclick = function () { swapSheet('settings', 'credits'); };
   $('howx').onclick = function () { closeSheet('how'); }; $('credx').onclick = function () { closeSheet('credits'); };
-  const sr = $('setrow'), mk = function (key, on, off) { const b = el('button', 'pill'); b.type = 'button'; const draw = function () { b.textContent = st[key] ? on : off; b.classList.toggle('on', !!st[key]); }; b.onclick = function () { st[key] = !st[key]; save(); draw(); if (key === 'snd') audio(); }; draw(); sr.appendChild(b); };
-  mk('snd', 'Sound on', 'Sound off'); mk('shake', 'Screen shake on', 'Screen shake off'); mk('left', 'Left-handed controls', 'Right-handed controls');
+  setPills($('setrow')); setPills($('ppills'));
   filter(); drawPick();
+}
+// Sound, shake and handedness: in Settings and in the pause menu, which redraw each other.
+const pills = [];
+function setPills(row) {
+  [['snd', 'Sound on', 'Sound off'], ['shake', 'Screen shake on', 'Screen shake off'], ['left', 'Left-handed controls', 'Right-handed controls']].forEach(function (d) {
+    const key = d[0], b = el('button', 'pill'); b.type = 'button';
+    b.draw = function () { b.textContent = st[key] ? d[1] : d[2]; b.classList.toggle('on', !!st[key]); };
+    b.onclick = function () { st[key] = !st[key]; save(); pills.forEach(function (x) { x.draw(); }); if (key === 'snd') audio(); if (key === 'left') $('battle').classList.toggle('lefty', !!st.left); };
+    b.draw(); pills.push(b); row.appendChild(b);
+  });
 }
 function filter() {
   let n = 0;
@@ -69,8 +78,18 @@ function drawPick() {
   $('gosub').textContent = finalOf(path).name + ' line · ' + st.size + ' v ' + st.size + ' · ' + st.diff + ' · ' + st.mins + ' min';
   const r = st.rec || {}; $('recs').textContent = (r.w || r.l || r.d) ? 'Record: ' + (r.w || 0) + ' won, ' + (r.l || 0) + ' lost' + (r.d ? ', ' + r.d + ' drawn' : '') : 'One-lane test of a 5 v 5 Pokémon battle arena';
 }
-function openSheet(id) { const s = $(id); s.classList.remove('hid'); void s.offsetWidth; s.classList.add('open'); }
-function closeSheet(id) { const s = $(id); s.classList.remove('open'); setTimeout(function () { if (!s.classList.contains('open')) s.classList.add('hid'); }, 260); }
+// Each open sheet and each match holds one history entry, so the phone's Back button closes the sheet or pauses the match
+// instead of leaving the page.
+function openSheet(id) { const s = $(id); if (!s.classList.contains('open')) history.pushState({ pr: 1, sheet: id }, ''); s.classList.remove('hid'); void s.offsetWidth; s.classList.add('open'); }
+function swapSheet(a, b) { hideSheet(a); if (history.state && history.state.sheet === a) history.replaceState({ pr: 1, sheet: b }, ''); const s = $(b); s.classList.remove('hid'); void s.offsetWidth; s.classList.add('open'); }
+function hideSheet(id) { const s = $(id); s.classList.remove('open'); setTimeout(function () { if (!s.classList.contains('open')) s.classList.add('hid'); }, 260); }
+function closeSheet(id) { if (history.state && history.state.sheet === id) history.back(); else hideSheet(id); }
+function openSheets() { return ['how', 'credits', 'settings', 'detail'].filter(function (id) { return $(id).classList.contains('open'); }); }
+window.addEventListener('popstate', function () {
+  const o = openSheets(); if (o.length) { o.forEach(hideSheet); return; }
+  if (S && S.over) { endMatch(); return; }
+  if (S && !S.over) { history.pushState({ pr: 1, match: 1 }, ''); if ($('vs').classList.contains('hid') && $('coach').classList.contains('hid')) togglePause(); }
+});
 function moveCard(mv, note) {
   const d = el('div'); d.style.setProperty('--c', TCOL[mv.t]);
   d.appendChild(el('b', '', mv.n)); d.appendChild(el('span', '', TY[mv.t] + ' · ' + KLABEL[mv.k] + (mv.p > 0 && !mv.ult ? ' · ' + mv.p : '') + (note ? ' · ' + note : '')));
@@ -105,7 +124,7 @@ function openDetail(L, pi) {
   box.appendChild(sw);
   const cr = el('p', '', 'Sprites: loading credits…'); box.appendChild(cr);
   scCredit(L.m.dex).then(function (n) { cr.textContent = n.length ? 'Sprites by ' + n.join(', ') + ' (PMD Sprite Collab)' : ''; });
-  const acts = el('div', 'acts'), go = el('button', 'btn primary', 'Choose ' + L.m.name); go.type = 'button';
+  const acts = el('div', 'acts'), go = el('button', 'btn primary', 'Choose ' + L.m.name + (L.paths.length > 1 ? ' → ' + fin.name : '')); go.type = 'button';
   go.onclick = function () { st.pick = { base: L.m.dex, path: pi }; save(); drawPick(); closeSheet('detail'); };
   acts.appendChild(go); box.appendChild(acts);
   if (!wasOpen) openSheet('detail');
@@ -113,8 +132,8 @@ function openDetail(L, pi) {
 
 // ----- the match -----
 const cv = $('cv'), ctx = cv.getContext('2d'), mini = $('mini'), mg = mini.getContext('2d');
-let S = null, vw = 0, vh = 0, dpr = 1, zoom = 1, camX = 0, camY = 0, bg = null, paused = false, raf = 0, last = 0, acc = 0, trauma = 0, mouseAim = null, useMouse = false, texts = [], lastTeams = null, wasDead = false;
-const held = { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, cast: -1, castT: 0, recT: 0, pick: null };
+let drawAcc = 0, S = null, vw = 0, vh = 0, dpr = 1, zoom = 1, camX = 0, camY = 0, bg = null, paused = false, raf = 0, last = 0, acc = 0, trauma = 0, mouseAim = null, useMouse = false, texts = [], lastTeams = null, wasDead = false;
+const held = { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, casts: [], recT: 0, pick: null };
 function cpuPicks(n, taken) {
   const out = [], have = {};
   for (let k = 0; k < n; k++) {
@@ -130,15 +149,33 @@ function startMatch(again) {
   if (!teams) { const taken = new Set([st.pick.base]); teams = { blue: [st.pick].concat(cpuPicks(st.size - 1, taken)), red: cpuPicks(st.size, taken) }; }
   lastTeams = teams;
   S = newMatch({ blue: teams.blue, red: teams.red, human: 0, diff: st.diff, minutes: st.mins, seed: (Math.random() * 2e9) | 0 });
+  const keep = {}; S.mons.forEach(function (m) { m.path.forEach(function (e) { keep[e[0]] = 1; }); }); MINION.forEach(function (p) { p.forEach(function (d) { keep[d] = 1; }); }); CAMPS.forEach(function (c) { keep[c.dex] = 1; }); scPrune(keep);
   preload(); maReset(); maPreload(S);
-  $('menu').classList.add('hid'); $('bar').classList.add('hid'); $('battle').classList.remove('hid'); $('over').classList.add('hid'); $('paused').classList.add('hid'); $('dead').classList.add('hid');
+  $('menu').classList.add('hid'); $('bar').classList.add('hid'); $('battle').classList.remove('hid'); $('over').classList.add('hid'); $('paused').classList.add('hid'); $('dead').classList.add('hid'); $('board').classList.add('hid'); $('battle').classList.remove('ko');
+  if (!history.state || !history.state.match) history.pushState({ pr: 1, match: 1 }, '');
   $('battle').classList.toggle('lefty', !!st.left);
   resize(); bakeMap(); buildHud();
   camX = S.human.x; camY = S.human.y; trauma = 0; parts = []; vfx = []; texts = []; wasDead = false;
-  Object.assign(held, { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, cast: -1, castT: 0, recT: 0, pick: null });
-  paused = !st.seen; $('coach').classList.toggle('hid', st.seen);
-  if (vh > vw * 1.15) toast('Turn your phone sideways for a wider view', 200);
-  last = performance.now(); acc = 0; cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
+  Object.assign(held, { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, casts: [], recT: 0, pick: null });
+  paused = true; $('coach').classList.add('hid'); vsScreen();
+  last = performance.now(); acc = 0; drawAcc = 1e3; cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
+}
+// Both teams while the Pokémon download: the match starts once every sprite is in (or after 8 s), so nobody starts as a coloured disc.
+let vsT = 0;
+function vsScreen() {
+  const v = $('vs'), H = S.human, t0 = performance.now(); v.textContent = ''; clearTimeout(vsT);
+  const side = function (team) { const d = el('div', 'side'); S.mons.filter(function (m) { return m.team === team; }).forEach(function (m) { const c = el('div', m === H ? 'me' : ''); c.style.setProperty('--c', TEAMC[team]); c.appendChild(pimg(m.M.dex, true)); const tx = el('div'); tx.appendChild(el('b', '', m.M.name)); tx.appendChild(el('span', '', m === H ? 'You' : CLS[classOf(m.path)] ? classOf(m.path) : '')); c.appendChild(tx); d.appendChild(c); }); return d; };
+  const mid = el('div', 'mid'); mid.appendChild(el('h3', '', 'VS')); mid.appendChild(el('span', '', st.size + ' v ' + st.size + ' · ' + st.diff + ' · ' + st.mins + ' min')); const l = el('span'); l.id = 'vsl'; mid.appendChild(l);
+  v.appendChild(side(0)); v.appendChild(mid); v.appendChild(side(1)); v.classList.remove('hid');
+  const go = function () { clearTimeout(vsT); if (v.classList.contains('hid')) return; v.classList.add('hid'); $('coach').classList.toggle('hid', !!st.seen); paused = !st.seen; last = performance.now(); if (vh > vw * 1.15) toast('Turn your phone sideways for a wider view', 200); };
+  v.onpointerdown = function (e) { e.preventDefault(); audio(); if (performance.now() - t0 > 700) go(); };
+  const tick = function () {
+    if (!S || S.human !== H) return;
+    const need = S.mons.map(function (m) { return m.M.dex; }), done = need.filter(function (d) { return SC[d] && SC[d].st !== 0; }).length, el2 = performance.now() - t0;
+    $('vsl').textContent = done < need.length ? 'Loading Pokémon ' + done + ' of ' + need.length + '…' : 'Ready';
+    if ((done === need.length && el2 > 1500) || el2 > 8000) go(); else vsT = setTimeout(tick, 120);
+  };
+  tick();
 }
 // The player's sprites come first, then everyone else on the field, then evolutions; sounds for the player's own moves.
 function preload() {
@@ -146,10 +183,10 @@ function preload() {
   scGet(H.M.dex, true); S.mons.forEach(function (m) { scGet(m.M.dex, true); });
   MINION.forEach(function (p) { p.forEach(function (d) { scGet(d); }); }); CAMPS.forEach(function (c) { scGet(c.dex); });
   S.mons.forEach(function (m) { m.path.forEach(function (e) { scGet(e[0]); }); });
-  if (AC) { S.mons.forEach(function (m) { cryLoad(m.M.dex); }); H.path.forEach(function (e) { cryLoad(e[0]); }); msndWant([H.kit.a, H.kit.b].concat(H.kit.opts[0], H.kit.opts[1]).map(function (i) { return MOVES[i].n; }).concat([H.ultMv.n])); }
+  if (AC) { S.mons.forEach(function (m) { m.path.forEach(function (e) { cryLoad(e[0]); }); }); msndWant([H.kit.a, H.kit.b].concat(H.kit.opts[0], H.kit.opts[1]).map(function (i) { return MOVES[i].n; }).concat([H.ultMv.n])); }
   pset($('mep'), H.M.dex); $('mep').dataset.dex = H.M.dex;
 }
-function endMatch() { cancelAnimationFrame(raf); S = null; $('battle').classList.add('hid'); $('menu').classList.remove('hid'); $('bar').classList.remove('hid'); drawPick(); }
+function endMatch() { cancelAnimationFrame(raf); clearTimeout(vsT); S = null; $('vs').classList.add('hid'); if (history.state && history.state.match) history.back(); $('battle').classList.add('hid'); $('menu').classList.remove('hid'); $('bar').classList.remove('hid'); drawPick(); }
 function resize() {
   dpr = Math.min(2, window.devicePixelRatio || 1); vw = cv.clientWidth; vh = cv.clientHeight; cv.width = Math.round(vw * dpr); cv.height = Math.round(vh * dpr);
   zoom = clamp(Math.min(vw / 780, vh / 470), 0.5, 1.6);
@@ -287,14 +324,16 @@ function playerInput() {
   const H = S.human;
   let mx = held.rt - held.lf, my = held.dn - held.up; const kl = Math.hypot(mx, my); if (kl > 1) { mx /= kl; my /= kl; }
   if (!kl) { mx = held.sx; my = held.sy; }
-  const inp = { mx: mx, my: my, basic: held.basic || held.basicT > 0, cast: held.castT > 0 ? held.cast : -1, aim: null, recall: held.recT > 0, pick: held.pick, target: 0 };
+  // Pressed moves queue (two at most): each waits up to half a second for the one before it to finish, so Q then E fires both,
+  // and leaves the queue once it has started or can't be used.
+  const Q = held.casts; while (Q.length && (Q[0].t-- <= 0 || (Q[0].s === 2 ? !H.ultOn || H.ult < 100 : !H.mv[Q[0].s] || H.cds[Q[0].s] > 0))) Q.shift();
+  const inp = { mx: mx, my: my, basic: held.basic || held.basicT > 0, cast: Q.length && !held.pick ? Q[0].s : -1, aim: null, recall: held.recT > 0, pick: held.pick, target: 0 };
   if (held.basicT > 0) held.basicT--; if (held.recT > 0) held.recT--;
-  if (held.castT > 0) { held.castT--; if (H.cast || H.dash || H.beam || H.air || H.flurry) held.castT = 0; }
   held.pick = null;
   if (useMouse && mouseAim && inp.cast >= 0) { const wx = (mouseAim.x - vw / 2) / zoom + camX, wy = (mouseAim.y - vh / 2) / zoom + camY, dx = wx - H.x, dy = wy - (H.y - 14), d = Math.hypot(dx, dy); if (d > 6) inp.aim = { x: dx / d, y: dy / d }; }
   return inp;
 }
-function press(s) { held.cast = s; held.castT = 24; }
+function press(s) { const Q = held.casts; if (Q.some(function (x) { return x.s === s; })) return; if (Q.length >= 2) Q.pop(); Q.push({ s: s, t: 30 }); if (Q.length > 1) Q[1].t = 60; }
 function bindBtn(id, fn, up2) {
   const b = $(id);
   b.addEventListener('pointerdown', function (e) { e.preventDefault(); audio(); if (e.pointerType !== 'mouse') useMouse = false; b.classList.add('dn'); fn(); });
@@ -312,12 +351,16 @@ function bindInput() {
   stick.addEventListener('pointerup', end); stick.addEventListener('pointercancel', end);
   const KM = { q: 0, '1': 0, e: 1, '2': 1, r: 2, '3': 2 };
   window.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && openSheets().length) { closeSheet(openSheets()[0]); e.preventDefault(); return; }
     if (!S || e.target.tagName === 'INPUT') return; const k = e.key.toLowerCase();
+    if (!$('coach').classList.contains('hid')) { if (!e.repeat) dismissCoach(); e.preventDefault(); return; }
+    if (!$('vs').classList.contains('hid')) return;
+    if (k === 'tab') { e.preventDefault(); if (!e.repeat) showBoard(true); return; }
     if (k === 'w' || k === 'arrowup') held.up = 1; else if (k === 's' || k === 'arrowdown') held.dn = 1; else if (k === 'a' || k === 'arrowleft') held.lf = 1; else if (k === 'd' || k === 'arrowright') held.rt = 1;
     else if (k in KM) { if (!e.repeat && !paused) press(KM[k]); } else if (k === ' ' || k === 'f') held.basic = true; else if (k === 'b') held.recT = 8; else if (k === 'p' || k === 'escape') togglePause(); else return;
     e.preventDefault();
   });
-  window.addEventListener('keyup', function (e) { const k = e.key.toLowerCase(); if (k === 'w' || k === 'arrowup') held.up = 0; else if (k === 's' || k === 'arrowdown') held.dn = 0; else if (k === 'a' || k === 'arrowleft') held.lf = 0; else if (k === 'd' || k === 'arrowright') held.rt = 0; else if (k === ' ' || k === 'f') held.basic = false; });
+  window.addEventListener('keyup', function (e) { const k = e.key.toLowerCase(); if (k === 'tab' && S) showBoard(false); if (k === 'w' || k === 'arrowup') held.up = 0; else if (k === 's' || k === 'arrowdown') held.dn = 0; else if (k === 'a' || k === 'arrowleft') held.lf = 0; else if (k === 'd' || k === 'arrowright') held.rt = 0; else if (k === ' ' || k === 'f') held.basic = false; });
   cv.addEventListener('pointermove', function (e) { if (e.pointerType === 'mouse') { useMouse = true; mouseAim = { x: e.clientX, y: e.clientY }; } });
   cv.addEventListener('pointerdown', function (e) { if (e.pointerType === 'mouse') { e.preventDefault(); audio(); useMouse = true; mouseAim = { x: e.clientX, y: e.clientY }; if (e.button === 2) press(0); else held.basic = true; } });
   window.addEventListener('pointerup', function (e) { if (e.pointerType === 'mouse' && e.button === 0) held.basic = false; });
@@ -325,17 +368,28 @@ function bindInput() {
   window.addEventListener('resize', function () { if (S) resize(); });
   $('pz').addEventListener('pointerdown', function (e) { e.preventDefault(); togglePause(); });
   window.addEventListener('blur', function () { held.up = held.dn = held.lf = held.rt = 0; held.basic = false; held.sx = held.sy = 0; });
-  $('resume').addEventListener('click', togglePause); $('quit').addEventListener('click', endMatch);
+  $('resume').addEventListener('click', togglePause); $('quit').addEventListener('click', function () { ffAsk(true); });
+  $('ffno').addEventListener('click', function () { ffAsk(false); }); $('ffyes').addEventListener('click', forfeit);
+  $('score').addEventListener('pointerdown', function (e) { e.preventDefault(); showBoard($('board').classList.contains('hid')); }); $('board').addEventListener('pointerdown', function (e) { e.preventDefault(); showBoard(false); });
   $('again').addEventListener('click', function () { startMatch(true); }); $('back').addEventListener('click', endMatch);
   document.addEventListener('visibilitychange', function () { if (document.hidden && S && !S.over && !paused) togglePause(); });
-  $('coach').addEventListener('pointerdown', function (e) { e.preventDefault(); audio(); $('coach').classList.add('hid'); st.seen = true; save(); paused = false; last = performance.now(); });
+  $('coach').addEventListener('pointerdown', function (e) { e.preventDefault(); dismissCoach(); });
+  if (matchMedia('(pointer:fine)').matches) $('coachgo').textContent = 'Click or press any key to start';
+  window.addEventListener('online', function () { netPause = 0; netBack = 0; }); // downloads waiting out a dropped connection retry at once
 }
-function togglePause() { if (!S || S.over || !$('coach').classList.contains('hid')) return; held.up = held.dn = held.lf = held.rt = 0; held.basic = false; paused = !paused; $('paused').classList.toggle('hid', !paused); last = performance.now(); }
+function dismissCoach() { audio(); $('coach').classList.add('hid'); st.seen = true; save(); paused = false; last = performance.now(); }
+// Forfeit asks first and counts as a loss, so a losing match can't be dodged by quitting.
+function ffAsk(on) { $('prow').classList.toggle('hid', on); $('frow').classList.toggle('hid', !on); $('ffq').classList.toggle('hid', !on); }
+function forfeit() { if (!S || S.over) return; ffAsk(false); paused = false; $('paused').classList.add('hid'); S.over = { win: 1 - S.human.team, why: 'ff' }; showOver(); }
+function togglePause() { if (!S || S.over || !$('coach').classList.contains('hid') || !$('vs').classList.contains('hid')) return; held.up = held.dn = held.lf = held.rt = 0; held.basic = false; held.sx = held.sy = 0; paused = !paused; ffAsk(false); $('paused').classList.toggle('hid', !paused); last = performance.now(); }
 function frame(now) {
   raf = requestAnimationFrame(frame); if (!S) return;
   let dt = now - last; last = now; if (dt > 100) dt = 100;
   if (!paused && !S.over) { acc += dt; let n = 0; while (acc >= 1000 / 60 && n < 4) { acc -= 1000 / 60; n++; step(S, { human: playerInput() }); if (S.over) { showOver(); break; } } if (n === 4) acc = 0; }
   if (!paused) trauma = Math.max(0, trauma - dt / 1000 * 1.2);
+  // Units move 60 times a second and every effect advances once per drawing, so a 90 or 120 Hz screen draws at 60 too:
+  // effects keep their speed and the phone saves battery.
+  drawAcc += dt; if (drawAcc < 1000 / 60 - 3) return; drawAcc = clamp(drawAcc - 1000 / 60, -3, 1000 / 60);
   drainEvents(); render(); updateHud();
 }
 
@@ -371,10 +425,15 @@ function drainEvents() {
   }
   S.ev.length = 0;
 }
-let banT = 0;
-function banner(s, c) { const b = $('banner'); b.textContent = s; b.style.color = c || '#fff'; b.classList.remove('hid', 'go'); void b.offsetWidth; b.classList.add('go'); clearTimeout(banT); banT = setTimeout(function () { b.classList.add('hid'); }, 2900); }
-let toastT = 0;
-function toast(s, ticks) { const b = $('toast'); b.textContent = s; b.classList.remove('hid'); clearTimeout(toastT); toastT = setTimeout(function () { b.classList.add('hid'); }, (ticks || 110) * 16); }
+// Banners and toasts queue rather than overwrite each other: a waiting message cuts the one on screen short, never before it has been read.
+function msgQ(id, long, short, anim) {
+  const q = []; let tm = 0, at = 0;
+  const next = function () { const b = $(id), x = q.shift(); clearTimeout(tm); if (!x) { b.classList.add('hid'); at = 0; return; } at = Date.now(); b.textContent = x[0]; b.style.color = x[1] || ''; b.classList.remove('hid'); if (anim) { b.classList.remove('go'); void b.offsetWidth; b.classList.add('go'); } tm = setTimeout(next, q.length ? short : x[2] || long); };
+  return { push: function (s, c, ms) { q.push([s, c, ms]); if (q.length > 3) q.shift(); if (!at) next(); else if (q.length === 1) { clearTimeout(tm); tm = setTimeout(next, Math.max(0, at + short - Date.now())); } }, clear: function () { q.length = 0; next(); } };
+}
+const BANQ = msgQ('banner', 2900, 1300, true), TOASTQ = msgQ('toast', 1760, 1100, false);
+function banner(s, c) { BANQ.push(s, c || '#fff'); }
+function toast(s, ticks) { TOASTQ.push(s, '', (ticks || 110) * 16); }
 
 // ----- drawing -----
 function animOf(u, t) {
@@ -555,22 +614,31 @@ function drawRuin(s, t) {
   } else for (let i = 0; i < 7; i++) { ctx.fillStyle = i % 2 ? '#5c6068' : '#7a8088'; ctx.beginPath(); ctx.arc(x + Math.cos(i * 2.4) * 18, y - 6 + Math.sin(i * 2.4) * 8, 9 + (i % 3) * 3, 0, 6.2832); ctx.fill(); }
   if (ART.fx.ok) { ctx.imageSmoothingEnabled = true; ctx.globalAlpha = 0.55; fxFrame2('smoke', Math.floor(t / 6 + s.id * 5) % 12, x + 4, y - 4, core ? 0.9 : 0.7); ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = false; }
 }
+// Bars and labels keep at least their nominal size on screen: on a phone the camera zooms out and they would shrink to 4 px.
 function drawBars(list) {
-  const H = S.human;
+  const H = S.human, K = Math.max(1, 1 / zoom), F = function (px) { return '800 ' + Math.round(px * K) + 'px system-ui,sans-serif'; };
   ctx.textAlign = 'center';
   for (let i = 0; i < list.length; i++) {
     const u = list[i]; if (u.dec || u.dead || u.top === undefined || (u.air && u.air.k === 'burrow')) continue;
-    const isS = u.k === 'tow' || u.k === 'core', w = isS ? (u.k === 'core' ? 96 : 76) : u.k === 'mon' ? 50 : u.k === 'wild' ? (u.boss ? 84 : 44) : u.big ? 32 : 24, h = isS ? 7 : u.k === 'mon' ? 6 : 4, x = u.x - w / 2, y = u.top - h, f = clamp(u.hp / u.mhp, 0, 1);
+    const isS = u.k === 'tow' || u.k === 'core', w = (isS ? (u.k === 'core' ? 96 : 76) : u.k === 'mon' ? 52 : u.k === 'wild' ? (u.boss ? 84 : 44) : u.big ? 32 : 24) * K, h = (isS ? 7 : u.k === 'mon' ? 7 : 5) * K, x = u.x - w / 2, y = u.top - h, f = clamp(u.hp / u.mhp, 0, 1);
     const col = u.k === 'wild' ? '#ffc83f' : u === H ? '#5ae06a' : TEAMC[u.team];
     ctx.fillStyle = 'rgba(10,14,30,.8)'; ctx.fillRect(x - 1, y - 1, w + 2, h + 2); ctx.fillStyle = col; ctx.fillRect(x, y, w * f, h);
     if (u.shield > 0) { ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.fillRect(x + w * f, y, Math.min(w * (1 - f), w * u.shield / u.mhp), h); }
     if (u.k === 'mon') {
       for (let k = 1; k < 8; k++) { const tx = x + w * k / 8; ctx.fillStyle = 'rgba(10,14,30,.55)'; ctx.fillRect(tx, y, 1, h); }
-      ctx.fillStyle = '#16203a'; ctx.fillRect(x - 15, y - 3, 14, 12); ctx.fillStyle = '#fff'; ctx.font = '800 9px system-ui,sans-serif'; ctx.fillText(u.lvl, x - 8, y + 6);
-      if (u.energy > 0) { ctx.font = '800 10px system-ui,sans-serif'; ctx.fillStyle = '#8fe3ff'; ctx.strokeStyle = '#16203a'; ctx.lineWidth = 3; const s = '◆' + u.energy; ctx.strokeText(s, u.x, y - 4); ctx.fillText(s, u.x, y - 4); }
-      if (u.st) { const s = STAT[u.st.k]; ctx.fillStyle = s.c; ctx.fillRect(x + w + 2, y - 3, 24, 11); ctx.fillStyle = '#16203a'; ctx.font = '800 8px system-ui,sans-serif'; ctx.fillText(s.n, x + w + 14, y + 5); }
+      const bx = 15 * K, by = h / 2; ctx.fillStyle = '#16203a'; ctx.fillRect(x - bx - 1, y + by - 6.5 * K, bx, 13 * K); ctx.fillStyle = '#fff'; ctx.font = F(10); ctx.fillText(u.lvl, x - bx / 2 - 1, y + by + 3.5 * K);
+      if (u.energy > 0) { ctx.font = F(11); ctx.fillStyle = '#8fe3ff'; ctx.strokeStyle = '#16203a'; ctx.lineWidth = 3 * K; const s = '◆' + u.energy; ctx.strokeText(s, u.x, y - 4 * K); ctx.fillText(s, u.x, y - 4 * K); }
+      if (u.st) { const s = STAT[u.st.k]; ctx.fillStyle = s.c; ctx.fillRect(x + w + 2, y + by - 6 * K, 26 * K, 12 * K); ctx.fillStyle = '#16203a'; ctx.font = F(9); ctx.fillText(s.n, x + w + 2 + 13 * K, y + by + 3 * K); }
     }
   }
+}
+// Seconds until an empty camp comes back, written where it will appear.
+function drawCampTimers() {
+  const K = Math.max(1, 1 / zoom); ctx.textAlign = 'center'; ctx.font = '800 ' + Math.round(12 * K) + 'px system-ui,sans-serif'; ctx.lineWidth = 3 * K; ctx.strokeStyle = 'rgba(10,14,30,.8)';
+  for (let i = 0; i < S.camps.length; i++) { const cp = S.camps[i], c = cp.c; if (cp.alive > 0 || cp.at > 1e11 || !seen(c.x, c.y, 40)) continue;
+    const n = Math.ceil((cp.at - S.t) / 60); if (n <= 0) continue; const s = n >= 60 ? Math.floor(n / 60) + ':' + ('0' + n % 60).slice(-2) : String(n);
+    ctx.globalAlpha = 0.85; ctx.fillStyle = c.sz === 'boss' ? '#ffd23f' : '#ffffff'; ctx.strokeText(s, c.x, c.y); ctx.fillText(s, c.x, c.y); }
+  ctx.globalAlpha = 1;
 }
 function drawProj(p, t) {
   if (p.mv && maTracks(p.id)) { gA.globalAlpha = 0.35; gA.fillStyle = TCOL[p.mv.t]; disc(gA, p.x, p.y, Math.max(4, p.r * 0.6)); gA.globalAlpha = 1; return; } // the move's own animation draws it
@@ -603,9 +671,9 @@ function render() {
   for (let i = 0; i < S.proj.length; i++) { const p = S.proj[i]; if (seen(p.x, p.y, 60)) drawProj(p, t); }
   drawAmbient(); drawSlashes(); drawMoveAnims(); drawSprites(); drawVfx(); drawParts();
   fxBlit(fxA); fxBlit(fxL, 'lighter', 0.45 + 0.55 * BRT);
-  drawBars(list);
+  drawBars(list); drawCampTimers();
   ctx.textAlign = 'center';
-  for (let i = texts.length - 1; i >= 0; i--) { const f = texts[i], k = f.life / 45, yy = f.y - (1 - k) * 24; ctx.globalAlpha = Math.min(1, k * 2.5); ctx.font = '800 ' + (f.big ? 17 : 12) + 'px system-ui,sans-serif'; ctx.lineWidth = 3.5; ctx.strokeStyle = '#16203a'; ctx.strokeText(f.s, f.x, yy); ctx.fillStyle = f.c; ctx.fillText(f.s, f.x, yy); if (!paused && --f.life <= 0) texts.splice(i, 1); }
+  for (let i = texts.length - 1; i >= 0; i--) { const f = texts[i], k = f.life / 45, yy = f.y - (1 - k) * 24; ctx.globalAlpha = Math.min(1, k * 2.5); ctx.font = '800 ' + Math.round((f.big ? 17 : 12) * Math.max(1, 0.85 / zoom)) + 'px system-ui,sans-serif'; ctx.lineWidth = 3.5; ctx.strokeStyle = '#16203a'; ctx.strokeText(f.s, f.x, yy); ctx.fillStyle = f.c; ctx.fillText(f.s, f.x, yy); if (!paused && --f.life <= 0) texts.splice(i, 1); }
   ctx.globalAlpha = 1;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (H.cast && H.cast.mv.ult) { ctx.fillStyle = 'rgba(6,6,24,' + 0.35 * (1 - H.cast.t / H.cast.t0) + ')'; ctx.fillRect(0, 0, vw, vh); }
@@ -632,7 +700,7 @@ const hc = {};
 function setTxt(id, v) { if (hc[id] !== v) { hc[id] = v; $(id).textContent = v; } }
 function buildHud() {
   for (let s = 0; s < 3; s++) { const b = $('m' + s); b.textContent = ''; if (s === 2) b.appendChild(el('div', 'fill')); b.appendChild(el('b')); b.appendChild(el('span')); b.appendChild(el('div', 'cdw')); b.appendChild(el('i', 'cdn')); b.appendChild(el('i', 'lk')); b.appendChild(el('i', 'key', ['Q', 'E', 'R'][s])); }
-  Object.keys(hc).forEach(function (k) { delete hc[k]; }); $('upg').classList.add('hid'); $('feed').textContent = ''; $('banner').classList.add('hid');
+  Object.keys(hc).forEach(function (k) { delete hc[k]; }); $('upg').classList.add('hid'); $('feed').textContent = ''; BANQ.clear(); TOASTQ.clear(); $('buffs').textContent = ''; $('boss').classList.add('hid');
 }
 function moveBtn(s) {
   const H = S.human, b = $('m' + s), mv = s === 2 ? H.ultMv : H.mv[s], locked = s === 2 ? !H.ultOn : !mv, k = 'mb' + s;
@@ -651,7 +719,7 @@ function updateHud() {
   setTxt('men', H.M.name); setTxt('mel', 'Lv ' + H.lvl); setTxt('mee', '◆ ' + H.energy + (H.energy >= EN_MAX ? ' full' : '')); setTxt('mek', H.kos + ' / ' + H.deaths + ' / ' + H.assists);
   const hpw = Math.round(clamp(H.hp / H.mhp, 0, 1) * 100); if (hc.hp !== hpw) { hc.hp = hpw; $('meh').style.width = hpw + '%'; $('meh').style.background = hpw > 50 ? '#48d868' : hpw > 22 ? '#f0c030' : '#f05040'; }
   const xw = H.lvl >= MAXLV ? 100 : Math.round((H.xp - XP_AT[H.lvl]) / (XP_AT[H.lvl + 1] - XP_AT[H.lvl]) * 100); if (hc.xp !== xw) { hc.xp = xw; $('mex').style.width = xw + '%'; }
-  const sk = H.st ? H.st.k : 0; if (hc.st !== sk) { hc.st = sk; const s = $('mes'); s.textContent = sk ? STAT[sk].n : ''; s.style.background = sk ? STAT[sk].c : ''; }
+  drawBuffs(H); drawPips(); drawBoss();
   for (let s = 0; s < 3; s++) moveBtn(s);
   const rf = H.recall ? Math.round(H.recall.t / 180 * 100) : 0; if (hc.rf !== rf) { hc.rf = rf; $('recf').style.width = rf + '%'; }
   // the upgrade picker
@@ -659,10 +727,60 @@ function updateHud() {
   if (hc.pend !== ps) { hc.pend = ps; const u = $('upg'); u.textContent = ''; u.classList.toggle('hid', ps < 0);
     if (ps >= 0) { u.appendChild(el('b', '', 'Level ' + (ps ? 7 : 5) + ': choose a new move ' + (ps + 1)));
       H.kit.opts[ps].forEach(function (i, o) { const m = MOVES[i], b = el('button'); b.type = 'button'; b.style.setProperty('--c', TCOL[m.t]); b.appendChild(el('b', '', m.n)); b.appendChild(el('span', '', TY[m.t] + ' · ' + KLABEL[m.k] + (m.p ? ' · ' + m.p : ''))); b.addEventListener('pointerdown', function (e) { e.preventDefault(); e.stopPropagation(); held.pick = [ps, o]; }); u.appendChild(b); }); } }
-  // knocked out
-  if (H.dead !== wasDead) { wasDead = H.dead; $('dead').classList.toggle('hid', !H.dead); }
-  if (H.dead) setTxt('deadt', 'Back in ' + Math.ceil(H.respawn / 60));
-  if (S.t % 15 === 0) drawFeed();
+  // knocked out: the world goes grey and a recap says what did it
+  const dd = H.dead && !S.over;
+  if (dd !== wasDead) { wasDead = dd; $('dead').classList.toggle('hid', !dd); $('battle').classList.toggle('ko', dd); if (dd) drawRecap(H); }
+  if (dd) setTxt('deadt', 'Back in ' + Math.ceil(H.respawn / 60) + ' s');
+  if (S.t % 15 === 0) { drawFeed(); if (!$('board').classList.contains('hid')) drawBoard(); }
+}
+// Timed effects on the player, each with its seconds left.
+function drawBuffs(H) {
+  const b = [];
+  if (H.st) b.push([STAT[H.st.k].n, STAT[H.st.k].c, H.st.t]);
+  if (H.shield > 0 && H.shieldT > 0) b.push(['Shield', '#e8f2ff', H.shieldT]);
+  if (H.haste > 0) b.push(['Speed', '#7ce0a0', H.haste]);
+  if (H.power > 0) b.push(['Power', '#ffb070', H.power]);
+  if (H.ccImm > 0) b.push(['Unstoppable', '#c8c0ff', H.ccImm]);
+  const key = b.map(function (x) { return x[0] + Math.ceil(x[2] / 60); }).join(); if (hc.buffs === key) return; hc.buffs = key;
+  const r = $('buffs'); r.textContent = ''; b.forEach(function (x) { const i = el('i', '', x[0] + ' ' + Math.ceil(x[2] / 60)); i.style.setProperty('--c', x[1]); r.appendChild(i); });
+}
+// Each side's outer tower, inner tower and core, next to its points.
+function drawPips() {
+  const key = S.structs.map(function (u) { return u.dead ? 0 : 1; }).join(''); if (hc.pips === key) return; hc.pips = key;
+  [0, 1].forEach(function (t) { const p = $(t ? 'pr' : 'pb'); p.textContent = ''; S.structs.filter(function (u) { return u.team === t; }).sort(function (a, b) { return b.o - a.o; }).forEach(function (u) { p.appendChild(el('i', u.dead ? 'x' : '')); }); p.title = (t ? 'Red' : 'Blue') + ' towers left'; });
+}
+// The boss's timer under the score: a countdown while it is away, its name while it is up.
+function drawBoss() {
+  const cp = S.camps.find(function (c) { return c.c.sz === 'boss'; }); if (!cp) return;
+  const nm = BYDEX[cp.c.dex].name, n = cp.alive > 0 ? -1 : Math.ceil((cp.at - S.t) / 60), s = n < 0 ? nm + ' is up' : n > 90 && S.t < 60 ? '' : nm + ' ' + Math.floor(n / 60) + ':' + ('0' + n % 60).slice(-2);
+  if (hc.boss === s) return; hc.boss = s; const b = $('boss'); b.textContent = s; b.classList.toggle('hid', !s); b.classList.toggle('dim', n >= 0);
+}
+// The knocked-out panel: who did it, the damage of the last ten seconds by source and move, and the energy lost.
+function drawRecap(H) {
+  const ko = H.ko || {}, by = {}, list = [];
+  H.log.forEach(function (e) { if (ko.t && ko.t - e.t > 600) return; let g = by[e.n]; if (!g) { g = by[e.n] = { n: e.n, d: 0, mv: {} }; list.push(g); } g.d += e.d; if (e.mn) g.mv[e.mn] = (g.mv[e.mn] || 0) + e.d; });
+  list.sort(function (a, b) { return b.d - a.d; });
+  const tot = list.reduce(function (a, g) { return a + g.d; }, 0) || 1, r = $('recap'); r.textContent = '';
+  setTxt('deadby', ko.n ? 'by ' + ko.n : '');
+  list.slice(0, 4).forEach(function (g) { const d = el('div'); d.appendChild(el('b', '', g.n)); d.appendChild(el('em', '', g.d + ' (' + Math.round(g.d / tot * 100) + '%)')); const u = el('u'), i = el('i'); i.style.width = Math.round(g.d / list[0].d * 100) + '%'; u.appendChild(i); d.appendChild(u);
+    const mv = Object.keys(g.mv).sort(function (a, b) { return g.mv[b] - g.mv[a]; }).slice(0, 3).map(function (k) { return k + ' ' + g.mv[k]; }).join(' · '); if (mv) d.appendChild(el('small', '', mv)); r.appendChild(d); });
+  setTxt('deadl', ko.lost ? 'Lost ' + ko.lost + ' ◆' : '');
+}
+// The scoreboard: tap the score (or hold Tab) for every Pokémon's level, KOs, energy, points and damage.
+function showBoard(on) { if (!S || S.over) on = false; $('board').classList.toggle('hid', !on); if (on) { hc.board = ''; drawBoard(); } }
+function drawBoard() {
+  const b = $('board'), key = S.mons.map(function (m) { return [m.M.dex, m.lvl, m.kos, m.deaths, m.assists, m.energy, m.scored, Math.round(m.dealt / 100), m.dead ? Math.ceil(m.respawn / 60) : -1].join(); }).join('|');
+  if (hc.board === key) return; hc.board = key; b.textContent = '';
+  [0, 1].forEach(function (t) {
+    const up = S.structs.filter(function (u) { return u.team === t && !u.dead; }).length;
+    b.appendChild(el('div', 't ' + (t ? 'r' : 'b'), (t ? 'Red' : 'Blue') + ' team · ' + S.score[t] + ' points · ' + up + ' of 3 standing'));
+    ['', 'Pokémon', 'KO / out / ast', '◆', 'Scored', 'Damage'].forEach(function (h) { b.appendChild(el('span', 'h', h)); });
+    S.mons.filter(function (m) { return m.team === t; }).forEach(function (m) {
+      const c = (m === S.human ? 'me' : t ? 'r' : 'b') + (m.dead ? ' dd' : ''), im = pimg(m.M.dex, true); if (m.dead) im.className = 'dd'; b.appendChild(im);
+      b.appendChild(el('b', c, m.M.name + ' · Lv ' + m.lvl)); b.appendChild(el('span', c, m.kos + ' / ' + m.deaths + ' / ' + m.assists));
+      b.appendChild(el('span', c, m.dead ? Math.ceil(m.respawn / 60) + ' s' : String(m.energy))); b.appendChild(el('span', c, String(m.scored))); b.appendChild(el('span', c, (m.dealt / 1000).toFixed(1) + 'k'));
+    });
+  });
 }
 function drawFeed() {
   const f = $('feed'), items = S.feed.filter(function (x) { return S.t - x.t < 420; }).slice(-4), key = items.map(function (x) { return x.t; }).join(',');
@@ -671,14 +789,15 @@ function drawFeed() {
 }
 function showOver() {
   const H = S.human, w = S.over.win, win = w === 0, draw = w === -1;
+  $('dead').classList.add('hid'); $('battle').classList.remove('ko'); $('board').classList.add('hid'); wasDead = false;
   $('ot').textContent = draw ? 'Draw' : win ? 'Victory!' : 'Defeat'; $('ot').style.color = draw ? '#fff' : win ? '#ffd23f' : '#ff8a8a';
   if (!st.rec) st.rec = { w: 0, l: 0, d: 0 }; if (draw) st.rec.d = (st.rec.d || 0) + 1; else if (win) st.rec.w = (st.rec.w || 0) + 1; else st.rec.l = (st.rec.l || 0) + 1; save();
   const oi = $('oi'); oi.textContent = '';
-  oi.appendChild(el('div', '', S.over.why === 'core' ? (win ? 'You destroyed the red core.' : 'Your core was destroyed.') : 'Time up. Points: blue ' + S.score[0] + ', red ' + S.score[1] + '.'));
+  oi.appendChild(el('div', '', S.over.why === 'ff' ? 'You forfeited. It counts as a loss.' : S.over.why === 'core' ? (win ? 'You destroyed the red core.' : 'Your core was destroyed.') : 'Time up. Points: blue ' + S.score[0] + ', red ' + S.score[1] + '.'));
   const g = el('div', 'stats'); ['Pokémon', '', 'KO / out / assist', 'Scored'].forEach(function (h) { g.appendChild(el('span', 'h', h)); });
   S.mons.slice().sort(function (a, b) { return a.team - b.team; }).forEach(function (m) { const c = m === H ? 'me' : m.team ? 'r' : 'b'; g.appendChild(el('span', c, m.M.name)); g.appendChild(el('span', '', 'Lv ' + m.lvl)); g.appendChild(el('span', '', m.kos + ' / ' + m.deaths + ' / ' + m.assists)); g.appendChild(el('span', '', m.scored)); });
   oi.appendChild(g);
-  setTimeout(function () { if (S && S.over) $('over').classList.remove('hid'); }, 1300);
+  setTimeout(function () { if (S && S.over) $('over').classList.remove('hid'); }, S.over.why === 'ff' ? 200 : 1300);
 }
 
 buildMenu(); bindInput();
