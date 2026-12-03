@@ -30,8 +30,9 @@ Left-handed controls are in Settings.
 | `js/audio.js` | Cries, move sounds and synthesized effects |
 | `js/fx.js` | Particles, projectiles, beams and blasts |
 | `js/main.js` | Pick screen, controls, drawing and the HUD |
-| `img/kenney-roguelike.png` | Map tiles, trees and tower stone: Kenney's Roguelike RPG Pack, CC0 (license file alongside) |
+| `img/` | Map, tower and effect art, cut from free itch.io packs. [img/CREDITS.md](img/CREDITS.md) lists each file's pack and author |
 | `tools/build-data.js` | Builds `js/data.js` |
+| `tools/build-art.py` | Builds the images in `img/` from the downloaded packs |
 | `tools/sim.js` | Runs CPU-only matches in Node for balance checks |
 
 There is no build step for the game itself: any static web server works. For example, run `python3 -m http.server` and open http://localhost:8000.
@@ -43,6 +44,10 @@ There is no build step for the game itself: any static web server works. For exa
 ```
 node tools/build-data.js path/to/pokemon-arena/index.html pokemon_species.csv pokemon_evolution.csv
 ```
+
+### Rebuilding the art
+
+The images in `img/` are cut from the packs listed in [img/CREDITS.md](img/CREDITS.md). Download them, unzip each into a folder named after its itch.io page (for example `packs/serenevillagerevamped/`), then run `python3 tools/build-art.py packs`. It needs Python 3 with Pillow and numpy.
 
 ### Balance runs
 
@@ -56,7 +61,7 @@ The sim prints each match's result and when each structure fell, then how fast P
 ## Credits
 
 - **Sprites and portraits:** load live from the [PMD Sprite Collab](https://sprites.pmdcollab.org) ([GitHub](https://github.com/PMDCollab/SpriteCollab)), CC BY-NC 4.0. Each Pokémon's page in the game names its sprite artists.
-- **Map tiles, trees and tower stone:** [Kenney's Roguelike RPG Pack](https://kenney.nl/assets/roguelike-rpg-pack), public domain (CC0).
+- **Map, towers and effects:** free itch.io packs by LimeZu (Serene Village), Cainos (Pixel Art Top Down - Basic), Darlingames (the mage towers), dotPLAYS (Bastion Road effects), CreativeKind (Fire Totem) and Free Game Assets (banners). [img/CREDITS.md](img/CREDITS.md) has the links and which file came from where. These images are part of the game only and are not licensed for reuse; get them from their own pages.
 - **Data:** names, types, stats, moves and evolutions from [PokéAPI](https://pokeapi.co).
 - **Cries:** from the [PokéAPI cries archive](https://github.com/PokeAPI/cries).
 - **Move sounds:** from the [PMD Origins asset archive](https://github.com/audinowho/DumpAsset).

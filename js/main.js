@@ -156,62 +156,87 @@ function resize() {
   mini.width = Math.round(mini.clientWidth * dpr); mini.height = Math.round(mini.clientHeight * dpr);
 }
 
-// ----- the map, painted once at half size: one pixel there is two world units, the tiles' own pixel size -----
-// Tiles: Kenney's Roguelike RPG Pack (kenney.nl), CC0 — 16×16 tiles with a 1-pixel gap between them.
-// If the sheet has not loaded, the map is painted by hand instead and swapped for tiles once it arrives.
-const TILES = new Image(); TILES.ok = false;
-TILES.onload = function () { TILES.ok = true; if (bg && bg.proc) { bg = null; if (S) bakeMap(); } };
-TILES.src = 'img/kenney-roguelike.png';
-function tile(g, col, row, x, y) { g.drawImage(TILES, col * 17, row * 17, 16, 16, Math.round(x), Math.round(y), 16, 16); }
+// ----- art: sources and licences are listed in img/CREDITS.md; tools/build-art.py cuts these files from the packs -----
+// If the map sheets have not loaded, the map is painted by hand instead and swapped for the art once it arrives.
+const ART = {};
+['sv:serene-village.png', 'wv:serene-waves.png', 'cp:cainos-props.png', 'cs:cainos-stone.png', 'tw:towers.webp', 'fx:fx.webp', 'orb:orbs.webp', 'tot:totems.png', 'ban:banners.png'].forEach(function (s) {
+  const k = s.split(':')[0], im = new Image(); im.ok = false; ART[k] = im;
+  im.onload = function () { im.ok = true; if (mapArt() && bg && bg.proc) { bg = null; if (S) bakeMap(); } };
+  im.src = 'img/' + s.split(':')[1];
+});
+function mapArt() { return ART.sv.ok && ART.cp.ok && ART.cs.ok; }
+// Fire totems at each base's gate and team banners at its back, drawn live so they can flicker and wave.
+const DECOR = [];
+[0, 1].forEach(function (t) { const sx = SPAWN[t].x, dir = t ? -1 : 1; [-1, 1].forEach(function (s) { DECOR.push({ dec: 'tot', team: t, x: sx + dir * 140, y: MAP.LY + s * (s < 0 ? 158 : 182) }, { dec: 'ban', team: t, x: sx - dir * 66, y: MAP.LY + s * (s < 0 ? 150 : 176) }); }); });
+// The map, painted once at half size: one pixel there is two world units, the art's own pixel size.
 function pdisc(g, cx, cy, r) { g.beginPath(); for (let y = -r; y <= r; y++) { const h = Math.floor(Math.sqrt(r * r - y * y)); g.rect(cx - h, cy + y, h * 2 + 1, 1); } g.fill(); } // a disc with pixel edges
-function bakeMap() { if (!bg) bg = TILES.ok ? bakeTiles() : bakeProc(); }
+function bakeMap() { if (!bg) bg = mapArt() ? bakeTiles() : bakeProc(); }
+// Sprite rectangles [x, y, w, h] in the sheets
+const SVR = { flowers: [[33, 194, 14, 13], [49, 194, 14, 13], [65, 194, 14, 13], [81, 194, 14, 13], [97, 194, 14, 13]], tiny: [[37, 211, 6, 7], [32, 224, 6, 7], [42, 225, 6, 7], [33, 232, 6, 7], [41, 233, 6, 7]],
+  trees: [[144, 200, 32, 40], [176, 200, 32, 40], [208, 200, 32, 40], [240, 200, 32, 40]], small: [274, 212, 26, 28], bush: [113, 194, 14, 14],
+  rocks: [[2, 242, 13, 12], [18, 242, 13, 12], [35, 269, 24, 19], [6, 270, 21, 18]], big: [[32, 296, 28, 23], [3, 298, 24, 22]], pebbles: [[5, 331, 8, 5], [20, 331, 10, 5]] };
+const CPR = { altar: [353, 269, 94, 72], lantern: [453, 118, 22, 38], ring: [420, 359, 55, 49],
+  rune: [[387, 2, 27, 61], [387, 98, 27, 61]], boulder: [3, 430, 57, 42], stones: [[68, 487, 24, 19], [100, 487, 24, 19], [130, 484, 27, 22]], rubble: [[289, 486, 31, 19], [231, 489, 18, 16], [263, 488, 19, 16]] };
 function bakeTiles() {
   const BW = MAP.W / 2, BH = MAP.H / 2, LY = MAP.LY / 2, RX = MAP.RX / 2, c = document.createElement('canvas'); c.width = BW; c.height = BH;
   const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
   let sd = 5; const R = function () { sd = (sd * 16807) % 2147483647; return sd / 2147483647; }, ri = function (n) { return (R() * n) | 0; };
-  const T = function (col, row, x, y) { tile(g, col, row, x, y); };
-  // a patch built from a 3×3 block of tiles (corners, edges, middle), w×h tiles, (c0, r0) its top-left tile
-  const patch = function (c0, r0, x, y, w, h) { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) T(c0 + (i === 0 ? 0 : i === w - 1 ? 2 : 1), r0 + (j === 0 ? 0 : j === h - 1 ? 2 : 1), x + i * 16, y + j * 16); };
-  const camps = CAMPS.reduce(function (a, cp) { a.push([cp.x / 2, cp.y / 2]); if (cp.sz !== 'boss') a.push([BW - cp.x / 2, cp.y / 2]); return a; }, []);
-  const nearCamp = function (x, y, d) { return camps.some(function (p) { return Math.abs(p[0] - x) < d && Math.abs(p[1] - y) < d * 0.8; }); };
-  // grass everywhere; the jungle above and below the lane a shade darker, with a dithered edge
-  for (let y = 0; y < BH; y += 16) for (let x = 0; x < BW; x += 16) T(5, ri(2), x, y);
-  g.fillStyle = 'rgba(16,64,28,.2)';
+  const SV = ART.sv, CP = ART.cp, CS = ART.cs;
+  const T = function (col, row, x, y) { g.drawImage(SV, col * 16, row * 16, 16, 16, Math.round(x), Math.round(y), 16, 16); };
+  const P = function (im, r, x, y) { g.drawImage(im, r[0], r[1], r[2], r[3], Math.round(x - r[2] / 2), Math.round(y - r[3]), r[2], r[3]); }; // a sprite standing at (x, y)
+  // a w×h patch of trodden dirt with grassy edges
+  const DIRT = [[[5, 2], [7, 3], [3, 2]], [[5, 3], [10, 2], [3, 3]], [[5, 1], [7, 1], [3, 1]]];
+  const dirt = function (x, y, w, h) { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const q = DIRT[j === 0 ? 0 : j === h - 1 ? 2 : 1][i === 0 ? 0 : i === w - 1 ? 2 : 1]; T(q[0] + (q[0] === 7 && i % 2 ? 1 : 0), q[1], x + i * 16, y + j * 16); } };
+  const nearCamp = function (x, y, d) { return CAMPS.some(function (cp) { return Math.abs(cp.x / 2 - x) < d && Math.abs(cp.y / 2 - y) < d * 0.8; }); };
+  const nearBase = function (x, y, d) { return SPAWN.some(function (p) { return Math.hypot(p.x / 2 - x, p.y / 2 - y) < MAP.baseR / 2 + d; }); };
+  const boss = CAMPS.filter(function (cp) { return cp.sz === 'boss'; })[0], bx = boss.x / 2, by = boss.y / 2;
+  const nearBoss = function (x, y, d) { return Math.abs(x - bx) < 60 + d && y < by + 40 + d; };
+  // grass; camps (below); then the jungle above and below the lane a shade darker with a dithered edge, and wild flowers
+  const GRASS = [[3, 0], [4, 0], [5, 0], [4, 1], [4, 2], [4, 3]];
+  for (let y = 0; y < BH; y += 16) for (let x = 0; x < BW; x += 16) { const q = GRASS[ri(GRASS.length)]; T(q[0], q[1], x, y); }
+  // camps: trampled dirt ringed with rocks; the boss rests in a rocky den at the top of the river, between two old standing stones
+  const props = [], push = function (im, r, x, y) { props.push([Math.round(y), im, r, x]); };
+  CAMPS.forEach(function (cp) { const x = cp.x / 2, y = cp.y / 2;
+    if (cp.sz === 'boss') { push(CP, CPR.rune[0], x - 70, y + 30); push(CP, CPR.rune[1], x + 72, y + 30); return; } // its den is drawn over the river, below
+    const w = cp.sz === 'big' ? 6 : 5, h = 4; dirt(Math.round(x - w * 8), Math.round(y - h * 8), w, h);
+    for (let i = 0; i < 4; i++) { const a = i * 1.57 + R(); push(SV, SVR.rocks[ri(4)], x + Math.cos(a) * (w * 8 + 10), y + Math.sin(a) * (h * 8 + 6) + 6); } });
+  g.fillStyle = 'rgba(16,64,28,.16)';
   for (let x = 0; x < BW; x++) { const w = Math.round(Math.sin(x / 23) * 3 + Math.sin(x / 7.3) * 1.5), a = LY - 94 + w, b = LY + 94 - w; g.fillRect(x, 0, 1, a); g.fillRect(x, b, 1, BH - b); g.fillRect(x, a + (x % 2 ? 1 : 3), 1, 1); g.fillRect(x, b - (x % 2 ? 2 : 4), 1, 1); }
-  for (let i = 0; i < 320; i++) { const x = ri(BW), y = ri(BH); if (Math.abs(y - LY) < 90 || Math.abs(x - RX) < 52 || nearCamp(x, y, 46)) continue; const k = R(); if (k < 0.45) T(22, 10 + ri(2), x - 8, y - 12); else if (k < 0.8) T(28 + ri(4), 9, x - 8, y - 12); else T(44, 23 + ri(2), x - 8, y - 12); }
-  // the lane: a dirt road ten tiles wide that runs off both ends of the map
-  const ly0 = LY - 80; patch(7, 9, -16, ly0, Math.ceil(BW / 16) + 2, 10);
-  for (let i = 0; i < 24; i++) { const x = ri(BW), y = R() < 0.5 ? ly0 + 10 + ri(14) : ly0 + 136 + ri(14); if (Math.abs(x - RX) > 60) T(55, 19, x - 8, y - 12); }
-  // the river: five tiles of water between grassy banks, with a few rocks, and a plank bridge where the lane crosses
+  for (let i = 0; i < 300; i++) { const x = ri(BW), y = ri(BH); if (Math.abs(y - LY) < 88 || Math.abs(x - RX) < 52 || nearCamp(x, y, 46) || nearBase(x, y, 4) || nearBoss(x, y, 8)) continue; P(SV, R() < 0.3 ? SVR.flowers[ri(5)] : SVR.tiny[ri(5)], x, y); }
+  // the lane: a dirt road ten tiles wide that runs off both ends of the map, with a few pebbles
+  const ly0 = LY - 80;
+  for (let i = -1, n = Math.ceil(BW / 16) + 1; i < n; i++) { const x = i * 16, k = i & 1; T(7 + k, 3, x, ly0); for (let j = 1; j < 9; j++) T(10, 2, x, ly0 + j * 16); T(7 + k, 1, x, ly0 + 144); }
+  for (let i = 0; i < 40; i++) { const x = ri(BW), y = ly0 + 20 + ri(124); if (Math.abs(x - RX) > 60 && !nearBase(x, y, 10)) P(SV, SVR.pebbles[ri(2)], x, y); }
+  // the river: five tiles of water between sandy banks, and a plank bridge where the lane crosses
   const rx0 = RX - 40;
-  for (let y = 0; y < BH; y += 16) { T(2, 1, rx0, y); T(3, 1, rx0 + 16, y); T(3, 1, rx0 + 32, y); T(3, 1, rx0 + 48, y); T(4, 1, rx0 + 64, y); }
-  [[1, 36], [3, 140], [2, 404], [1, 470]].forEach(function (q) { T(54 + ri(3), 23 + ri(2), rx0 + q[0] * 16, q[1]); });
-  for (let y = ly0 + 8; y < ly0 + 152; y += 16) for (let x = rx0 - 8; x < rx0 + 88; x += 16) T(8, 2, x, y);
-  for (let x = rx0 - 8; x < rx0 + 88; x += 16) { T(47, 23, x, ly0 - 4); T(47, 23, x, ly0 + 146); }
-  // camps: trampled dirt; the boss stands on a stone platform in the river
-  CAMPS.forEach(function (cp) { [cp.x, MAP.W - cp.x].forEach(function (wx, k) { if (k && cp.sz === 'boss') return; const x = wx / 2, y = cp.y / 2, boss = cp.sz === 'boss', w = boss ? 7 : cp.sz === 'big' ? 6 : 5, h = boss ? 5 : 4;
-    if (boss) patch(7, 15, x - w * 8, y - h * 8, w, h); else patch(7, 9, x - w * 8, y - h * 8, w, h);
-    for (let i = 0; i < 4; i++) { const a = R() * 6.28; T(54 + ri(3), 19 + ri(4), x + Math.cos(a) * w * 9 - 8, y + Math.sin(a) * h * 9 - 8); } }); });
-  // bases: a cobbled plaza tinted in the team's colour, a ring round it and a spawn pad in the middle
+  for (let y = 0; y < BH; y += 16) { T(11, 1, rx0, y); T(12, 1, rx0 + 16, y); T(12, 1, rx0 + 32, y); T(12, 1, rx0 + 48, y); T(13, 1, rx0 + 64, y); }
+  for (let x = rx0 - 8, i = 0; x < rx0 + 88; x += 16, i++) { const col = 13 + i % 2; T(col, 3, x, ly0 - 8); for (let j = 0; j < 9; j++) T(col, 4, x, ly0 + 8 + j * 16); T(col, 5, x, ly0 + 152); }
+  try { // the tiles show water between the planks; over the lane's width they become the shadowed boards of a wide deck
+    const d = g.getImageData(rx0 - 8, ly0 - 8, 96, 176), px = d.data;
+    for (let i = 0; i < px.length; i += 4) if (px[i + 2] > px[i] + 40 && px[i + 2] > px[i + 1]) { const k = px[i + 2] / 255; px[i] = 70 * k + 18; px[i + 1] = 44 * k + 12; px[i + 2] = 30 * k + 8; }
+    g.putImageData(d, rx0 - 8, ly0 - 8);
+  } catch (e) { /* a page opened from a file cannot read its own canvas back; the planks keep their gaps */ }
+  g.drawImage(SV, 0, 112, 96, 64, Math.round(bx - 47), Math.round(by - 38), 96, 64);
+  // bases: a stone plaza tinted in the team's colour with a ring round it, and an old altar where Pokémon appear
   [0, 1].forEach(function (t) {
     const cx = Math.round(SPAWN[t].x / 2), cy = Math.round(SPAWN[t].y / 2), r = Math.round(MAP.baseR / 2), dk = t ? '#6a2030' : '#1e3c74', p = document.createElement('canvas'), pg = p.getContext('2d');
     p.width = p.height = r * 2 + 1;
-    for (let y = 0; y < p.height; y += 16) for (let x = 0; x < p.width; x += 16) tile(pg, (x + y) % 32 ? 9 : 7, 0, x, y);
-    pg.fillStyle = t ? 'rgba(255,90,90,.2)' : 'rgba(74,168,255,.2)'; pg.fillRect(0, 0, p.width, p.height);
+    for (let y = 0; y < p.height; y += 32) for (let x = 0; x < p.width; x += 32) pg.drawImage(CS, 32, 32, 32, 32, x, y, 32, 32);
+    pg.fillStyle = t ? 'rgba(255,90,90,.18)' : 'rgba(74,168,255,.18)'; pg.fillRect(0, 0, p.width, p.height);
     pg.globalCompositeOperation = 'destination-in'; pg.fillStyle = '#000'; pdisc(pg, r, r, r - 4);
     g.fillStyle = dk; pdisc(g, cx, cy, r + 1); g.fillStyle = TEAMC[t]; pdisc(g, cx, cy, r - 2); g.drawImage(p, cx - r, cy - r);
-    g.fillStyle = dk; pdisc(g, cx, cy, 16); g.fillStyle = TEAMC[t]; pdisc(g, cx, cy, 14); g.fillStyle = 'rgba(255,255,255,.35)'; pdisc(g, cx, cy, 7);
+    const A = CPR.altar; g.drawImage(CP, A[0], A[1], A[2], A[3], cx - 47, cy - 34, A[2], A[3]);
+    g.globalAlpha = 0.4; g.fillStyle = TEAMC[t]; pdisc(g, cx, cy - 1, 13); g.globalAlpha = 1;
   });
-  // stone pads under every tower and core
-  STRUCTS.forEach(function (d) { [d.x, MAP.W - d.x].forEach(function (wx) { const n = d.k === 'core' ? 5 : 4; patch(7, 15, wx / 2 - n * 8, LY - n * 8, n, n); }); });
-  // trees and bushes, drawn back to front: forest along the top and bottom edges, thickets in the jungle
-  const props = [], TREES = [13, 13, 13, 15, 16, 16, 18], BUSH = [[19, 9], [19, 9], [21, 9], [25, 9], [23, 9], [24, 9], [25, 11]];
-  const tree = function (x, y) { if (Math.abs(x - RX) < 50) return; const col = TREES[ri(TREES.length)]; props.push([y, function () { T(col, 10, x - 8, y - 32); T(col, 11, x - 8, y - 16); }]); };
-  const bush = function (x, y) { const b = BUSH[ri(BUSH.length)]; props.push([y, function () { T(b[0], b[1], x - 8, y - 15); }]); };
-  for (let x = -6; x < BW + 8; x += 8 + ri(6)) { tree(x, 14 + ri(8)); tree(x + 4, 30 + ri(8)); if (R() < 0.5) tree(x + 2, 44 + ri(6)); tree(x, BH + 12 - ri(6)); tree(x + 4, BH - 4 - ri(6)); if (R() < 0.5) tree(x + 2, BH - 18 - ri(6)); }
-  for (let k = 0; k < 26; k++) { const top = k % 2 === 0, x = 130 + ri(BW - 260), y = top ? 62 + ri(80) : BH - 62 - ri(80); if (Math.abs(x - RX) < 70 || nearCamp(x, y, 70)) continue; const n = 3 + ri(4); for (let i = 0; i < n; i++) tree(x + ri(36) - 18, y + ri(24) - 12); if (R() < 0.7) bush(x + ri(40) - 20, y + 16); }
-  for (let i = 0; i < 90; i++) { const top = R() < 0.5, x = 40 + ri(BW - 80), y = top ? LY - 96 - ri(110) : LY + 96 + ri(110); if (Math.abs(x - RX) < 50 || nearCamp(x, y, 56) || Math.abs(x - SPAWN[0].x / 2) < 100 || Math.abs(x - SPAWN[1].x / 2) < 100) continue; bush(x, y); }
-  props.sort(function (a, b) { return a[0] - b[0]; }).forEach(function (p) { p[1](); });
+  // trees, bushes and stones, drawn back to front: forest along the top and bottom edges, thickets and boulders in the jungle
+  const clear = function (x, y) { return Math.abs(x - RX) < 50 || nearBoss(x, y, 10); };
+  const tree = function (x, y) { if (clear(x, y)) return; push(SV, R() < 0.1 ? SVR.small : SVR.trees[ri(4)], x, y); };
+  for (let x = -8; x < BW + 16; x += 13 + ri(8)) { tree(x, 30 + ri(8)); tree(x + 7, 46 + ri(8)); if (R() < 0.45) tree(x + 3, 60 + ri(6)); tree(x, BH + 8 - ri(4)); tree(x + 7, BH - 8 - ri(6)); if (R() < 0.45) tree(x + 3, BH - 22 - ri(6)); }
+  for (let k = 0; k < 28; k++) { const top = k % 2 === 0, x = 130 + ri(BW - 260), y = top ? 92 + ri(60) : BH - 50 - ri(60); if (Math.abs(x - RX) < 76 || nearCamp(x, y, 74) || nearBase(x, y, 30)) continue; const n = 3 + ri(4); for (let i = 0; i < n; i++) tree(x + ri(40) - 20, y + ri(22) - 11); if (R() < 0.7) push(SV, SVR.bush, x + ri(40) - 20, y + 18); }
+  for (let i = 0; i < 80; i++) { const top = R() < 0.5, x = 40 + ri(BW - 80), y = top ? LY - 96 - ri(100) : LY + 98 + ri(100); if (Math.abs(x - RX) < 52 || nearCamp(x, y, 56) || nearBase(x, y, 40) || nearBoss(x, y, 6)) continue; const q = R(); push(q < 0.7 ? SV : CP, q < 0.55 ? SVR.bush : q < 0.7 ? SVR.big[ri(2)] : q < 0.94 ? CPR.stones[ri(3)] : CPR.boulder, x, y); }
+  // by each core: a lantern either side of the lane
+  STRUCTS.forEach(function (d) { if (d.k !== 'core') return; [d.x, MAP.W - d.x].forEach(function (wx) { push(CP, CPR.lantern, wx / 2, ly0 + 2); push(CP, CPR.lantern, wx / 2, ly0 + 168); }); });
+  props.sort(function (a, b) { return a[0] - b[0]; }).forEach(function (p) { P(p[1], p[2], p[3], p[0]); });
   return c;
 }
 function bakeProc() {
@@ -324,22 +349,22 @@ function drainEvents() {
     switch (e.t) {
       case 'snd': if (vis && seen(e.x, e.y, 0)) { if (!msndPlay(e.mn, e.n)) sfx(e.n, e.ty); } break;
       case 'burst': if (vis) burstParts(e.ty < 0 ? 0 : e.ty, e.x, e.y - 18, e.n); break;
-      case 'impact': if (vis) impactFx({ x: e.x, y: e.y, ty: e.ty < 0 ? 0 : e.ty, vx: e.vx, vy: e.vy, big: e.big, quiet: e.small || !seen(e.x, e.y, 0) }); break;
+      case 'impact': if (vis && e.tw) spr('burst' + (e.tw - 1), e.x, e.y + 22, 0.62); if (vis) impactFx({ x: e.x, y: e.y, ty: e.ty < 0 ? 0 : e.ty, vx: e.vx, vy: e.vy, big: e.big, quiet: e.small || !seen(e.x, e.y, 0) }); break;
       case 'nova': if (vis) { novaFx(e); if (e.ult) trauma = Math.min(1, trauma + 0.35); } break;
       case 'spray': if (vis) sprayFx(e); break;
       case 'swing': if (vis) swingFx(e); break;
       case 'rally': if (vis) rallyFx(e); break;
       case 'txt': if (vis && texts.length < 70) texts.push({ x: e.x, y: e.y, s: e.s, c: e.c, big: e.big, life: 45 }); break;
       case 'die': if (vis) { emit('dust', e.x, e.y, 2, e.big ? 14 : 6, { spd: 1.6, up: 0.4, life: 20, s: 5 }); emit('spark', e.x, e.y, 14, 5, { spd: 3, up: 2, life: 12 }); } break;
-      case 'lvl': if (e.id === H.id) { sfx('lvl'); toast('Level ' + e.lvl + (UNLOCK[e.lvl] === 'b' ? ': move 2 learned' : UNLOCK[e.lvl] === 'ult' ? ': ultimate unlocked' : '')); } break;
-      case 'evo': { const u = unitById(e.id); if (u && seen(u.x, u.y)) { evoFx(u.x, u.y); cry(e.to, 1, 0.45); } scGet(e.to, true); if (e.id === H.id) { sfx('evo'); banner(BYDEX[e.from].name + ' evolved into ' + BYDEX[e.to].name + '!', '#ffffff'); pset($('mep'), e.to); $('mep').dataset.dex = e.to; } break; }
+      case 'lvl': { const u = unitById(e.id); if (u && u.k === 'mon' && seen(u.x, u.y)) spr('sparkle', u.x, u.y + 8, 0.9); } if (e.id === H.id) { sfx('lvl'); toast('Level ' + e.lvl + (UNLOCK[e.lvl] === 'b' ? ': move 2 learned' : UNLOCK[e.lvl] === 'ult' ? ': ultimate unlocked' : '')); } break;
+      case 'evo': { const u = unitById(e.id); if (u && seen(u.x, u.y)) { evoFx(u.x, u.y); spr('sparkle', u.x, u.y + 10, 1.4); cry(e.to, 1, 0.45); } scGet(e.to, true); if (e.id === H.id) { sfx('evo'); banner(BYDEX[e.from].name + ' evolved into ' + BYDEX[e.to].name + '!', '#ffffff'); pset($('mep'), e.to); $('mep').dataset.dex = e.to; } break; }
       case 'upg': if (e.id === H.id) toast('New move: ' + e.n); break;
       case 'ultgo': { const u = unitById(e.id); if (u && seen(u.x, u.y)) { cry(u.M.dex, 1, 0.5); trauma = Math.min(1, trauma + 0.2); } break; }
       case 'ko': if (seen(e.x, e.y)) { sfx('ko'); emit('spark', e.x, e.y, 14, 16, { spd: 4, up: 3, life: 18 }); } if (e.id === H.id) trauma = Math.min(1, trauma + 0.5); break;
-      case 'score': if (seen(e.x, e.y)) { scoreFx(e.x, e.y, e.team); sfx('score'); } if (e.id === H.id) banner('Scored ' + e.pts + '!', '#8fe3ff'); break;
-      case 'struct': if (seen(e.x, e.y)) { novaFx({ x: e.x, y: e.y, r: e.k === 'core' ? 260 : 190, ty: e.team ? 9 : 10, ult: true }); trauma = 1; } sfx('fall'); break;
+      case 'score': if (seen(e.x, e.y)) { scoreFx(e.x, e.y, e.team); sfx('score'); const u = unitById(e.id); if (u) spr('coins', u.x, u.y - 24, 1.3); } if (e.id === H.id) banner('Scored ' + e.pts + '!', '#8fe3ff'); break;
+      case 'struct': if (seen(e.x, e.y)) { spr('boom', e.x, e.y + 14, e.k === 'core' ? 2.2 : 1.7); novaFx({ x: e.x, y: e.y, r: e.k === 'core' ? 260 : 190, ty: e.team ? 9 : 10, ult: true }); trauma = 1; } sfx('fall'); break;
       case 'banner': banner(e.s, e.c); break;
-      case 'recalled': if (e.id === H.id) { camX = H.x; camY = H.y; } break;
+      case 'recalled': case 'spawn': { const u = unitById(e.id); if (u && seen(u.x, u.y)) spr('dust', u.x, u.y + 10, 0.7); } if (e.t === 'recalled' && e.id === H.id) { camX = H.x; camY = H.y; } break;
     }
   }
   S.ev.length = 0;
@@ -408,40 +433,56 @@ function drawUnit(u, t) {
   if (u.scoring) { const need = 30 + 2 * u.energy, k = Math.min(1, u.scoring.t / need); ctx.strokeStyle = 'rgba(0,0,0,.4)'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(x, y - 18, 30, 0, 6.2832); ctx.stroke(); ctx.strokeStyle = '#8fe3ff'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y - 18, 30, -1.5708, -1.5708 + 6.2832 * k); ctx.stroke(); }
   if (u.recall) { const k = u.recall.t / 180; ctx.strokeStyle = TEAMC[u.team]; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 26, -1.5708, -1.5708 + 6.2832 * k); ctx.stroke(); if (!paused && t % 3 === 0) emit('magic', x, y, 4, 1, { spd: 0.4, up: 2, life: 22, s: 4, jx: 30, ty: u.team ? 9 : 10 }); }
 }
-// A crystal in the tiles' pixel style, one per team and size (and a white one for the hit flash).
-const CRYS = {};
-function crystal(team, core, white) {
-  const key = team + (core ? 'c' : 't') + (white ? 'w' : ''); if (CRYS[key]) return CRYS[key];
-  const w = core ? 17 : 11, h = core ? 27 : 19, W = w + 2, HH = h + 2, cx = (W - 1) / 2, mid = Math.round(h * 0.4) + 1, c = document.createElement('canvas'); c.width = W; c.height = HH;
-  const g = c.getContext('2d'), im = g.createImageData(W, HH), d = im.data, n = parseInt(TEAMC[team].slice(1), 16);
-  const base = white ? [255, 255, 255] : [n >> 16, (n >> 8) & 255, n & 255], lt = base.map(function (v) { return Math.round(v + (255 - v) * 0.55); }), dk = white ? [214, 226, 240] : base.map(function (v) { return Math.round(v * 0.6); }), ol = white ? [190, 204, 228] : base.map(function (v) { return Math.round(v * 0.28); });
-  const set = function (x, y, col) { const i = (y * W + x) * 4; d[i] = col[0]; d[i + 1] = col[1]; d[i + 2] = col[2]; d[i + 3] = 255; }, on = function (x, y) { return x >= 0 && y >= 0 && x < W && y < HH && d[(y * W + x) * 4 + 3] === 255; };
-  for (let y = 1; y <= h; y++) { const k = y <= mid ? y / mid : (h + 1 - y) / (h + 1 - mid), hw = Math.round(k * (w - 1) / 2); for (let x = cx - hw; x <= cx + hw; x++) set(x, y, y <= mid ? (x <= cx ? lt : base) : (x < cx ? base : dk)); }
-  for (let y = 3; y < mid; y++) if (on(cx - 2, y)) set(cx - 2, y, [255, 255, 255]);
-  const edge = []; for (let y = 0; y < HH; y++) for (let x = 0; x < W; x++) if (!on(x, y) && (on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1))) edge.push(x, y);
-  for (let i = 0; i < edge.length; i += 2) set(edge[i], edge[i + 1], ol);
-  g.putImageData(im, 0, 0); return (CRYS[key] = c);
+// The towers and core: pre-rendered mage towers, one row per team and level (outer, inner, core), six frames of a turning crystal.
+// TWF: frame size, the ground point under the tower, and the top of each level's crystal (in frame pixels).
+const TWF = { w: 196, h: 214, ax: 76, ay: 152.7, top: [57.5, 10.5, 3], crys: [74, 44, 39] };
+// Effects: one strip per row of fx.webp (frame size, frames, frames per second and the anchor point).
+const FXS = { boom: { y: 0, w: 186, h: 163, n: 10, fps: 16, ax: 93.1, ay: 129.5 }, burst0: { y: 163, w: 163, h: 163, n: 9, fps: 16, ax: 81.5, ay: 126.5 }, burst1: { y: 326, w: 163, h: 163, n: 9, fps: 16, ax: 81.5, ay: 126.5 },
+  sparkle: { y: 489, w: 140, h: 140, n: 10, fps: 14, ax: 69.8, ay: 117.8 }, coins: { y: 629, w: 64, h: 96, n: 12, fps: 16, ax: 32, ay: 84 }, dust: { y: 725, w: 186, h: 128, n: 8, fps: 14, ax: 93.1, ay: 98.9 }, smoke: { y: 853, w: 116, h: 186, n: 12, fps: 10, ax: 50.9, ay: 180.4 } };
+const sprites = [];
+function spr(k, x, y, s) { if (ART.fx.ok && sprites.length < 48) sprites.push({ k: k, x: x, y: y, s: s || 1, a: 0 }); }
+function fxFrame2(k, f, x, y, s) { const d = FXS[k]; ctx.drawImage(ART.fx, f * d.w, d.y, d.w, d.h, x - d.ax * s, y - d.ay * s, d.w * s, d.h * s); }
+function drawSprites() {
+  ctx.imageSmoothingEnabled = true;
+  for (let i = sprites.length - 1; i >= 0; i--) { const p = sprites[i], d = FXS[p.k], f = Math.floor(p.a * d.fps / 60); if (f >= d.n) { sprites.splice(i, 1); continue; } fxFrame2(p.k, f, p.x, p.y, p.s); if (!paused) p.a++; }
+  ctx.imageSmoothingEnabled = false;
 }
+function drawDecor(d, t) {
+  const x = Math.round(d.x / 2) * 2, y = Math.round(d.y / 2) * 2;
+  if (d.dec === 'tot') { if (!ART.tot.ok) return; const f = Math.floor(t / 7 + d.x) % 7; ctx.drawImage(ART.tot, f * 64, d.team * 96, 64, 96, x - 48, y - 134, 96, 144); if (!paused) light(x, y - 30, 70, d.team ? '255,150,60' : '90,200,255', 0.3 + 0.05 * Math.sin(t * 0.3 + d.y)); }
+  else if (ART.ban.ok) { const f = Math.floor(t / 8 + d.y) % 6; ctx.drawImage(ART.ban, f * 32, d.team * 64, 32, 64, x - 24, y - 96, 48, 96); }
+}
+// The river's open water moves: its three middle columns are redrawn with the animated water tile (not under the bridge or the boss's den).
+function drawRiver(t) {
+  if (!ART.wv.ok) return;
+  const f = Math.floor(t / 9) % 14, y0 = Math.max(0, Math.floor((camY - vh / 2 / zoom) / 32) * 32), y1 = Math.min(MAP.H, camY + vh / 2 / zoom + 32), x0 = MAP.RX - 48;
+  if (Math.abs(x0 - camX) > vw / 2 / zoom + 96) return;
+  ctx.globalAlpha = 0.45;
+  for (let y = y0; y < y1; y += 32) { if (Math.abs(y + 16 - MAP.LY) < 196 || y < RIVER_DEN) continue; for (let i = 0; i < 3; i++) ctx.drawImage(ART.wv, f * 16, 0, 16, 16, x0 + i * 32, y, 32, 32); }
+  ctx.globalAlpha = 1;
+}
+const RIVER_DEN = 224; // below the boss's den
 function drawStruct(s, t) {
   const x = s.x, y = s.y, core = s.k === 'core', col = TEAMC[s.team], rgb = TEAMRGB[s.team], H = S.human;
-  if (s.dead) { if (TILES.ok) { const px = Math.round(x / 2) * 2, py = Math.round(y / 2) * 2; ctx.drawImage(TILES, 20 * 17, 18 * 17, 16, 16, px - 30, py - 30, 32, 32); ctx.drawImage(TILES, 21 * 17, 18 * 17, 16, 16, px - 2, py - 26, 32, 32); ctx.drawImage(TILES, 55 * 17, 21 * 17, 16, 16, px - 16, py - 16, 32, 32); if (core) ctx.drawImage(TILES, 54 * 17, 21 * 17, 16, 16, px + 18, py - 20, 32, 32); return; } for (let i = 0; i < 7; i++) { ctx.fillStyle = i % 2 ? '#5c6068' : '#7a8088'; ctx.beginPath(); ctx.arc(x + Math.cos(i * 2.4) * 18, y - 6 + Math.sin(i * 2.4) * 8, 9 + (i % 3) * 3, 0, 6.2832); ctx.fill(); } return; }
+  if (s.dead) { drawRuin(s, t); return; }
   const prot = !exposed(S, s);
   // the goal ring: brighter when it is the one you can score at
   const mine = s.team !== H.team && !prot; ctx.globalAlpha = mine ? 0.13 + (H.energy > 0 ? 0.08 * (1 + Math.sin(t * 0.12)) : 0) : 0.06; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, MAP.zoneR, 0, 6.2832); ctx.fill(); ctx.globalAlpha = 1;
   if (!prot) ring(x, y, MAP.zoneR, col, 3, [12, 8], 0.75);
   if (s.team !== H.team && !H.dead && dist(H, s) < towerRange(s) + 160) ring(x, y, towerRange(s), s.tgt === H.id ? '#ff3030' : 'rgba(255,90,90,.7)', s.tgt === H.id ? 3 : 2, [4, 8]);
-  ctx.globalAlpha = 0.3; ctx.fillStyle = '#000'; ctx.beginPath(); if (TILES.ok) ctx.ellipse(x, y - 2, core ? 54 : 22, core ? 12 : 8, 0, 0, 6.2832); else ctx.ellipse(x, y + 4, s.r + 8, (s.r + 8) * 0.45, 0, 0, 6.2832); ctx.fill(); ctx.globalAlpha = 1;
   const f = s.flash > 0;
-  if (TILES.ok) { // Kenney's stone pillar (a three-block plinth for the core) with a pixel crystal floating above
-    const px = Math.round(x / 2) * 2, py = Math.round(y / 2) * 2, bob = Math.round(Math.sin(t * 0.05 + x) * 2) * 2; let top;
-    if (core) { [20, 21, 23].forEach(function (cl, i) { ctx.drawImage(TILES, cl * 17, 17 * 17, 16, 16, px - 48 + i * 32, py - 32, 32, 32); ctx.drawImage(TILES, cl * 17, 16 * 17, 16, 16, px - 48 + i * 32, py - 64, 32, 32); }); ctx.fillStyle = col; ctx.fillRect(px - 40, py - 40, 80, 4); top = py - 64; }
-    else { ctx.drawImage(TILES, 20 * 17, 20 * 17, 16, 16, px - 16, py - 32, 32, 32); ctx.drawImage(TILES, 20 * 17, 19 * 17, 16, 16, px - 16, py - 64, 32, 32); ctx.save(); ctx.translate(px - 16, py - 64); ctx.scale(1, -1); ctx.drawImage(TILES, 20 * 17, 20 * 17, 16, 16, 0, 0, 32, 32); ctx.restore(); ctx.fillStyle = col; ctx.fillRect(px - 10, py - 52, 20, 4); top = py - 96; }
-    const cr = crystal(s.team, core, f), cw = cr.width * 2, ch = cr.height * 2, cy = top - 6 - ch / 2 + bob;
-    light(px, cy, core ? 150 : 100, rgb, prot ? 0.2 : 0.4);
-    ctx.drawImage(cr, px - cw / 2, cy - ch / 2, cw, ch);
-    if (prot) { ctx.globalAlpha = 0.18; ctx.fillStyle = '#e8f4ff'; ctx.beginPath(); ctx.arc(px, cy, ch / 2 + 10, 0, 6.2832); ctx.fill(); ctx.globalAlpha = 0.7; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.globalAlpha = 1; }
-    s.top = cy - ch / 2 - 8; return;
+  if (ART.tw.ok) {
+    const lv = core ? 2 : s.o === 0 ? 0 : 1, k = core ? 1.06 : 0.9, fr = Math.floor(t / 8 + s.id) % 6, sx = fr * TWF.w, sy = (s.team * 3 + lv) * TWF.h, dx = x - TWF.ax * k, dy = y - TWF.ay * k, dw = TWF.w * k, dh = TWF.h * k;
+    ctx.imageSmoothingEnabled = true; ctx.drawImage(ART.tw, sx, sy, TWF.w, TWF.h, dx, dy, dw, dh);
+    if (f) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.45; ctx.drawImage(ART.tw, sx, sy, TWF.w, TWF.h, dx, dy, dw, dh); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; }
+    ctx.imageSmoothingEnabled = false;
+    const cy = dy + TWF.crys[lv] * k;
+    light(x, cy, core ? 150 : 100, rgb, prot ? 0.2 : 0.4);
+    if (prot) { const r = core ? 40 : 30; ctx.globalAlpha = 0.16; ctx.fillStyle = '#e8f4ff'; ctx.beginPath(); ctx.arc(x, cy, r, 0, 6.2832); ctx.fill(); ctx.globalAlpha = 0.7; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.globalAlpha = 1; }
+    s.top = dy + TWF.top[lv] * k - 6; return;
   }
+  // hand-drawn fallback while the tower art loads
+  ctx.globalAlpha = 0.3; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(x, y + 4, s.r + 8, (s.r + 8) * 0.45, 0, 0, 6.2832); ctx.fill(); ctx.globalAlpha = 1;
   const w = core ? 30 : 20, h = core ? 46 : 62;
   ctx.fillStyle = '#6a6e78'; ctx.beginPath(); ctx.moveTo(x - w, y); ctx.lineTo(x - w * 0.6, y - h); ctx.lineTo(x + w * 0.6, y - h); ctx.lineTo(x + w, y); ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#8a909a'; ctx.beginPath(); ctx.moveTo(x - w, y); ctx.lineTo(x - w * 0.6, y - h); ctx.lineTo(x, y - h); ctx.lineTo(x, y); ctx.closePath(); ctx.fill();
@@ -454,11 +495,21 @@ function drawStruct(s, t) {
   if (prot) { ctx.globalAlpha = 0.18; ctx.fillStyle = '#e8f4ff'; ctx.beginPath(); ctx.arc(x, cy, cw + 18, 0, 6.2832); ctx.fill(); ctx.globalAlpha = 0.7; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.globalAlpha = 1; }
   s.top = cy - ch - 10;
 }
+// A fallen tower: broken stones (a ruined ring for the core) with smoke drifting up.
+function drawRuin(s, t) {
+  const x = Math.round(s.x / 2) * 2, y = Math.round(s.y / 2) * 2, core = s.k === 'core';
+  if (ART.cp.ok) {
+    const R2 = function (r, ox, oy) { ctx.drawImage(ART.cp, r[0], r[1], r[2], r[3], x + ox - r[2], y + oy - r[3] * 2, r[2] * 2, r[3] * 2); };
+    if (core) R2(CPR.ring, 0, 14);
+    R2(CPR.rubble[1], -34, -4); R2(CPR.rubble[2], 36, 0); R2(CPR.rubble[0], 0, 16);
+  } else for (let i = 0; i < 7; i++) { ctx.fillStyle = i % 2 ? '#5c6068' : '#7a8088'; ctx.beginPath(); ctx.arc(x + Math.cos(i * 2.4) * 18, y - 6 + Math.sin(i * 2.4) * 8, 9 + (i % 3) * 3, 0, 6.2832); ctx.fill(); }
+  if (ART.fx.ok) { ctx.imageSmoothingEnabled = true; ctx.globalAlpha = 0.55; fxFrame2('smoke', Math.floor(t / 6 + s.id * 5) % 12, x + 4, y - 4, core ? 0.9 : 0.7); ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = false; }
+}
 function drawBars(list) {
   const H = S.human;
   ctx.textAlign = 'center';
   for (let i = 0; i < list.length; i++) {
-    const u = list[i]; if (u.dead || u.top === undefined || (u.air && u.air.k === 'burrow')) continue;
+    const u = list[i]; if (u.dec || u.dead || u.top === undefined || (u.air && u.air.k === 'burrow')) continue;
     const isS = u.k === 'tow' || u.k === 'core', w = isS ? (u.k === 'core' ? 96 : 76) : u.k === 'mon' ? 50 : u.k === 'wild' ? (u.boss ? 84 : 44) : u.big ? 32 : 24, h = isS ? 7 : u.k === 'mon' ? 6 : 4, x = u.x - w / 2, y = u.top - h, f = clamp(u.hp / u.mhp, 0, 1);
     const col = u.k === 'wild' ? '#ffc83f' : u === H ? '#5ae06a' : TEAMC[u.team];
     ctx.fillStyle = 'rgba(10,14,30,.8)'; ctx.fillRect(x - 1, y - 1, w + 2, h + 2); ctx.fillStyle = col; ctx.fillRect(x, y, w * f, h);
@@ -475,7 +526,8 @@ function drawProj(p, t) {
   if (p.mv) { if (p.hex && !p.c) p.c = TCOL[p.mv.t]; drawShot(p, t); return; }
   const col = p.tower ? (p.team ? '#ff6a4a' : '#5ab8ff') : TCOL[p.ty || 0], r = p.tower ? 8 : p.r;
   light(p.x, p.y + 12, r * 5, p.tower ? TEAMRGB[p.team] : TRGB[p.ty || 0], p.tower ? 0.4 : 0.18);
-  gA.fillStyle = col; disc(gA, p.x, p.y, r); gL.fillStyle = '#ffffff'; disc(gL, p.x, p.y, r * 0.5);
+  if (p.tower && ART.orb.ok) { ctx.imageSmoothingEnabled = true; ctx.drawImage(ART.orb, p.team * 64, 0, 64, 64, p.x - 18, p.y - 18, 36, 36); ctx.imageSmoothingEnabled = false; }
+  else { gA.fillStyle = col; disc(gA, p.x, p.y, r); gL.fillStyle = '#ffffff'; disc(gL, p.x, p.y, r * 0.5); }
   if (!paused && (p.tower || p.boost)) emit(p.tower ? 'magic' : 'spark', p.x, p.y + 12, 12, 1, { spd: 0.3, up: 0.2, life: 10, s: 3, ty: p.ty || 0 });
 }
 function drawZone(z) { const k = 1 - z.t / z.t0, foe = z.team !== 0; reticle(z.x, z.y, z.r, k, foe, TCOL[z.mv.t]); if (z.k === 'rain' && k > 0.4) { const h = (1 - k) * 260; gL.fillStyle = TLT[z.mv.t]; disc(gL, z.x, z.y - h, 8); gA.fillStyle = TCOL[z.mv.t]; disc(gA, z.x, z.y - h, 11); } }
@@ -488,15 +540,17 @@ function render() {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#21451f'; ctx.fillRect(0, 0, cv.width, cv.height);
   ctx.setTransform(zoom * dpr, 0, 0, zoom * dpr, (vw / 2 - camX * zoom + ox) * dpr, (vh / 2 - camY * zoom + oy) * dpr); ctx.imageSmoothingEnabled = false;
   ctx.drawImage(bg, 0, 0, MAP.W, MAP.H);
+  drawRiver(t);
   fxFrame(); if (!paused) tickParts();
   drawLights();
   const list = [];
   for (let i = 0; i < S.units.length; i++) { const u = S.units[i]; if ((u.dead && u.k !== 'tow' && u.k !== 'core') || !seen(u.x, u.y, 200)) continue; list.push(u); }
+  for (let i = 0; i < DECOR.length; i++) if (seen(DECOR[i].x, DECOR[i].y, 160)) list.push(DECOR[i]);
   list.sort(function (a, b) { return a.y - b.y; });
-  for (let i = 0; i < list.length; i++) { const u = list[i]; if (u.k === 'tow' || u.k === 'core') drawStruct(u, t); else drawUnit(u, t); }
+  for (let i = 0; i < list.length; i++) { const u = list[i]; if (u.dec) drawDecor(u, t); else if (u.k === 'tow' || u.k === 'core') drawStruct(u, t); else drawUnit(u, t); }
   for (let i = 0; i < S.zones.length; i++) drawZone(S.zones[i]);
   for (let i = 0; i < S.proj.length; i++) { const p = S.proj[i]; if (seen(p.x, p.y, 60)) drawProj(p, t); }
-  drawVfx(); drawParts();
+  drawSprites(); drawVfx(); drawParts();
   fxBlit(fxA); fxBlit(fxL, 'lighter', 0.45 + 0.55 * BRT);
   drawBars(list);
   ctx.textAlign = 'center';

@@ -556,7 +556,7 @@ function stepProj(S) {
       if (p.tower) hurt(S, p.src, hit, { flat: p.flat, kind: 'tower' });
       else if (p.basic) hurt(S, p.src, hit, { t: -1, sp: true, pow: p.pow, kind: p.minion ? 'minion' : 'basic' });
       else { const o = hitOpts(p.src, p.mv, p.frac); if (p.hex) { o.pow = 24; o.kind = 'hex'; if (!o.ail) { hit.st || applyStatus(S, hit, 1); } } hurt(S, p.src, hit, o); }
-      ev(S, { t: 'impact', x: p.x, y: p.y, ty: p.mv ? p.mv.t : p.ty, vx: p.vx, vy: p.vy, big: !p.basic && !p.small, mn: p.mv ? p.mv.n : '', small: p.basic && !p.boost });
+      ev(S, { t: 'impact', x: p.x, y: p.y, ty: p.mv ? p.mv.t : p.ty, vx: p.vx, vy: p.vy, big: !p.basic && !p.small, mn: p.mv ? p.mv.n : '', small: p.basic && !p.boost, tw: p.tower ? p.team + 1 : 0 });
       if (!p.basic && p.mv && p.mv.ult && p.mv.k === 'shot') { enemiesIn(S, p.src, p.x, p.y, 90).forEach(function (w) { if (w !== hit) hurt(S, p.src, w, hitOpts(p.src, p.mv, 0.5)); }); }
       S.proj.splice(i, 1); continue;
     }

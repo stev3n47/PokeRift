@@ -1,0 +1,23 @@
+# Image credits
+
+Every image in this folder comes from a free asset pack on itch.io. The files here are trimmed, scaled or recoloured copies, cut by `tools/build-art.py`, and they are here only as part of PokeRift.
+
+They are not open for reuse. To use any of this art in something else, download the pack from its own page and follow that pack's licence.
+
+| File | Pack | Author | What it is in the game |
+|---|---|---|---|
+| `serene-village.png` | [Serene Village (revamped)](https://limezu.itch.io/serenevillagerevamped) | LimeZu | Grass, the lane, river, bridge, camps, the boss's den, trees, bushes, rocks and flowers (the 16×16 sheet without the houses) |
+| `serene-waves.png` | [Serene Village (revamped)](https://limezu.itch.io/serenevillagerevamped) | LimeZu | The river's moving water |
+| `cainos-props.png` | [Pixel Art Top Down - Basic](https://cainos.itch.io/pixel-art-top-down-basic) | Cainos | The spawn altars, lanterns, standing stones, boulders and tower rubble |
+| `cainos-stone.png` | [Pixel Art Top Down - Basic](https://cainos.itch.io/pixel-art-top-down-basic) | Cainos | The stone floor of each base |
+| `towers.webp` | [Stylized 2D Pre-Rendered Tower Defense Pack](https://darlingames.itch.io/stylized-2d-pre-rendered-tower-defense-pack-3d-quality-sprite-sheets-json) | Darlingames | The towers and cores: the three mage towers, recoloured blue and red, half size |
+| `orbs.webp` | [Stylized 2D Pre-Rendered Tower Defense Pack](https://darlingames.itch.io/stylized-2d-pre-rendered-tower-defense-pack-3d-quality-sprite-sheets-json) | Darlingames | Tower shots (the magic orb, recoloured blue and red) |
+| `fx.webp` | [Bastion Road (HD isometric tower defense tileset)](https://dotplays.itch.io/bastion-road-hd-isometric-tower-defense-tileset) | dotPLAYS | Effects: a tower falling, tower-shot hits (recoloured per team), level-up sparkle, coins when scoring, dust on respawn and recall, smoke over ruins |
+| `totems.png` | [Fire Totem (free)](https://creativekind.itch.io/fire-totem-free) | CreativeKind | The fire totems at each base's gate (blue flames for blue, the normal ones for red) |
+| `banners.png` | [Free Fields Tileset for Tower Defense](https://free-game-assets.itch.io/free-fields-tileset-pixel-art-for-tower-defense) | Free Game Assets (craftpix.net) | The waving team banners behind each base (recoloured) |
+
+To rebuild these files, unzip each pack into a folder named after its itch.io page (for example `packs/serenevillagerevamped/`) and run:
+
+```
+python3 tools/build-art.py packs
+```
