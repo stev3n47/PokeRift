@@ -144,7 +144,7 @@ Dodging telegraphed moves is planned for Hard (the setting exists but the CPU do
    - levels, evolution, kits and Ultimates;
    - CPU teams;
    - phone and computer controls.
-2. **Full map:** three lanes and jungle, 5 v 5, lane roles for CPU teammates, a bigger minimap, and pings.
+2. **Full map:** three lanes and jungle, 5 v 5, lane roles for CPU teammates, a bigger minimap, and pings. Tall grass that hides Pokémon inside it from the other team.
 3. **Pick screen:** pick order with the CPU team, bans, and a class balance check.
 4. **Styles and held items:** unlocks, a loadout screen, and saved progress.
 5. **Legendary objectives** and map events.
@@ -156,5 +156,7 @@ Dodging telegraphed moves is planned for Hard (the setting exists but the CPU do
 - **Scripts:** load in order and share globals: `data.js`, `game.js`, `assets.js`, `audio.js`, `fx.js`, `main.js`.
 - **`js/game.js`:** the whole rules engine, at 60 ticks per second with a seeded random number generator. It touches no page elements, so `tools/sim.js` can run hundreds of CPU matches in Node to check balance.
 - **Events:** the engine reports what happened (`S.ev`) as plain events (sounds, hits, level-ups, KOs). The page turns those into effects and sound.
+- **Map art:** the map is built once per match from the 16×16 tiles of Kenney's Roguelike RPG Pack (CC0), stored in `img/`. One tile pixel is two world units, close to the Pokémon sprites' pixel size. Towers are Kenney stone pillars with a crystal drawn in the same pixel style. If the tile sheet fails to load, the map is painted by hand instead.
+- **Art licences:** the repository is public, so every image in it can be downloaded by anyone. Only art whose licence allows that goes in `img/`, and CC0 is preferred. Many free itch.io packs allow use in games but forbid redistributing the files, so check each pack's page before adding it.
 - **Assets:** sprites, portraits, cries and move sounds are downloaded live. They are kept 30 days in the browser's Cache Storage, under the same cache name as Pokémon Arena, so the two games share downloads.
 - **Downloads:** a rate limit or dropped connection pauses all downloads with a growing wait.

@@ -156,9 +156,65 @@ function resize() {
   mini.width = Math.round(mini.clientWidth * dpr); mini.height = Math.round(mini.clientHeight * dpr);
 }
 
-// ----- the map, painted once at half size -----
-function bakeMap() {
-  if (bg) return;
+// ----- the map, painted once at half size: one pixel there is two world units, the tiles' own pixel size -----
+// Tiles: Kenney's Roguelike RPG Pack (kenney.nl), CC0 — 16×16 tiles with a 1-pixel gap between them.
+// If the sheet has not loaded, the map is painted by hand instead and swapped for tiles once it arrives.
+const TILES = new Image(); TILES.ok = false;
+TILES.onload = function () { TILES.ok = true; if (bg && bg.proc) { bg = null; if (S) bakeMap(); } };
+TILES.src = 'img/kenney-roguelike.png';
+function tile(g, col, row, x, y) { g.drawImage(TILES, col * 17, row * 17, 16, 16, Math.round(x), Math.round(y), 16, 16); }
+function pdisc(g, cx, cy, r) { g.beginPath(); for (let y = -r; y <= r; y++) { const h = Math.floor(Math.sqrt(r * r - y * y)); g.rect(cx - h, cy + y, h * 2 + 1, 1); } g.fill(); } // a disc with pixel edges
+function bakeMap() { if (!bg) bg = TILES.ok ? bakeTiles() : bakeProc(); }
+function bakeTiles() {
+  const BW = MAP.W / 2, BH = MAP.H / 2, LY = MAP.LY / 2, RX = MAP.RX / 2, c = document.createElement('canvas'); c.width = BW; c.height = BH;
+  const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+  let sd = 5; const R = function () { sd = (sd * 16807) % 2147483647; return sd / 2147483647; }, ri = function (n) { return (R() * n) | 0; };
+  const T = function (col, row, x, y) { tile(g, col, row, x, y); };
+  // a patch built from a 3×3 block of tiles (corners, edges, middle), w×h tiles, (c0, r0) its top-left tile
+  const patch = function (c0, r0, x, y, w, h) { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) T(c0 + (i === 0 ? 0 : i === w - 1 ? 2 : 1), r0 + (j === 0 ? 0 : j === h - 1 ? 2 : 1), x + i * 16, y + j * 16); };
+  const camps = CAMPS.reduce(function (a, cp) { a.push([cp.x / 2, cp.y / 2]); if (cp.sz !== 'boss') a.push([BW - cp.x / 2, cp.y / 2]); return a; }, []);
+  const nearCamp = function (x, y, d) { return camps.some(function (p) { return Math.abs(p[0] - x) < d && Math.abs(p[1] - y) < d * 0.8; }); };
+  // grass everywhere; the jungle above and below the lane a shade darker, with a dithered edge
+  for (let y = 0; y < BH; y += 16) for (let x = 0; x < BW; x += 16) T(5, ri(2), x, y);
+  g.fillStyle = 'rgba(16,64,28,.2)';
+  for (let x = 0; x < BW; x++) { const w = Math.round(Math.sin(x / 23) * 3 + Math.sin(x / 7.3) * 1.5), a = LY - 94 + w, b = LY + 94 - w; g.fillRect(x, 0, 1, a); g.fillRect(x, b, 1, BH - b); g.fillRect(x, a + (x % 2 ? 1 : 3), 1, 1); g.fillRect(x, b - (x % 2 ? 2 : 4), 1, 1); }
+  for (let i = 0; i < 320; i++) { const x = ri(BW), y = ri(BH); if (Math.abs(y - LY) < 90 || Math.abs(x - RX) < 52 || nearCamp(x, y, 46)) continue; const k = R(); if (k < 0.45) T(22, 10 + ri(2), x - 8, y - 12); else if (k < 0.8) T(28 + ri(4), 9, x - 8, y - 12); else T(44, 23 + ri(2), x - 8, y - 12); }
+  // the lane: a dirt road ten tiles wide that runs off both ends of the map
+  const ly0 = LY - 80; patch(7, 9, -16, ly0, Math.ceil(BW / 16) + 2, 10);
+  for (let i = 0; i < 24; i++) { const x = ri(BW), y = R() < 0.5 ? ly0 + 10 + ri(14) : ly0 + 136 + ri(14); if (Math.abs(x - RX) > 60) T(55, 19, x - 8, y - 12); }
+  // the river: five tiles of water between grassy banks, with a few rocks, and a plank bridge where the lane crosses
+  const rx0 = RX - 40;
+  for (let y = 0; y < BH; y += 16) { T(2, 1, rx0, y); T(3, 1, rx0 + 16, y); T(3, 1, rx0 + 32, y); T(3, 1, rx0 + 48, y); T(4, 1, rx0 + 64, y); }
+  [[1, 36], [3, 140], [2, 404], [1, 470]].forEach(function (q) { T(54 + ri(3), 23 + ri(2), rx0 + q[0] * 16, q[1]); });
+  for (let y = ly0 + 8; y < ly0 + 152; y += 16) for (let x = rx0 - 8; x < rx0 + 88; x += 16) T(8, 2, x, y);
+  for (let x = rx0 - 8; x < rx0 + 88; x += 16) { T(47, 23, x, ly0 - 4); T(47, 23, x, ly0 + 146); }
+  // camps: trampled dirt; the boss stands on a stone platform in the river
+  CAMPS.forEach(function (cp) { [cp.x, MAP.W - cp.x].forEach(function (wx, k) { if (k && cp.sz === 'boss') return; const x = wx / 2, y = cp.y / 2, boss = cp.sz === 'boss', w = boss ? 7 : cp.sz === 'big' ? 6 : 5, h = boss ? 5 : 4;
+    if (boss) patch(7, 15, x - w * 8, y - h * 8, w, h); else patch(7, 9, x - w * 8, y - h * 8, w, h);
+    for (let i = 0; i < 4; i++) { const a = R() * 6.28; T(54 + ri(3), 19 + ri(4), x + Math.cos(a) * w * 9 - 8, y + Math.sin(a) * h * 9 - 8); } }); });
+  // bases: a cobbled plaza tinted in the team's colour, a ring round it and a spawn pad in the middle
+  [0, 1].forEach(function (t) {
+    const cx = Math.round(SPAWN[t].x / 2), cy = Math.round(SPAWN[t].y / 2), r = Math.round(MAP.baseR / 2), dk = t ? '#6a2030' : '#1e3c74', p = document.createElement('canvas'), pg = p.getContext('2d');
+    p.width = p.height = r * 2 + 1;
+    for (let y = 0; y < p.height; y += 16) for (let x = 0; x < p.width; x += 16) tile(pg, (x + y) % 32 ? 9 : 7, 0, x, y);
+    pg.fillStyle = t ? 'rgba(255,90,90,.2)' : 'rgba(74,168,255,.2)'; pg.fillRect(0, 0, p.width, p.height);
+    pg.globalCompositeOperation = 'destination-in'; pg.fillStyle = '#000'; pdisc(pg, r, r, r - 4);
+    g.fillStyle = dk; pdisc(g, cx, cy, r + 1); g.fillStyle = TEAMC[t]; pdisc(g, cx, cy, r - 2); g.drawImage(p, cx - r, cy - r);
+    g.fillStyle = dk; pdisc(g, cx, cy, 16); g.fillStyle = TEAMC[t]; pdisc(g, cx, cy, 14); g.fillStyle = 'rgba(255,255,255,.35)'; pdisc(g, cx, cy, 7);
+  });
+  // stone pads under every tower and core
+  STRUCTS.forEach(function (d) { [d.x, MAP.W - d.x].forEach(function (wx) { const n = d.k === 'core' ? 5 : 4; patch(7, 15, wx / 2 - n * 8, LY - n * 8, n, n); }); });
+  // trees and bushes, drawn back to front: forest along the top and bottom edges, thickets in the jungle
+  const props = [], TREES = [13, 13, 13, 15, 16, 16, 18], BUSH = [[19, 9], [19, 9], [21, 9], [25, 9], [23, 9], [24, 9], [25, 11]];
+  const tree = function (x, y) { if (Math.abs(x - RX) < 50) return; const col = TREES[ri(TREES.length)]; props.push([y, function () { T(col, 10, x - 8, y - 32); T(col, 11, x - 8, y - 16); }]); };
+  const bush = function (x, y) { const b = BUSH[ri(BUSH.length)]; props.push([y, function () { T(b[0], b[1], x - 8, y - 15); }]); };
+  for (let x = -6; x < BW + 8; x += 8 + ri(6)) { tree(x, 14 + ri(8)); tree(x + 4, 30 + ri(8)); if (R() < 0.5) tree(x + 2, 44 + ri(6)); tree(x, BH + 12 - ri(6)); tree(x + 4, BH - 4 - ri(6)); if (R() < 0.5) tree(x + 2, BH - 18 - ri(6)); }
+  for (let k = 0; k < 26; k++) { const top = k % 2 === 0, x = 130 + ri(BW - 260), y = top ? 62 + ri(80) : BH - 62 - ri(80); if (Math.abs(x - RX) < 70 || nearCamp(x, y, 70)) continue; const n = 3 + ri(4); for (let i = 0; i < n; i++) tree(x + ri(36) - 18, y + ri(24) - 12); if (R() < 0.7) bush(x + ri(40) - 20, y + 16); }
+  for (let i = 0; i < 90; i++) { const top = R() < 0.5, x = 40 + ri(BW - 80), y = top ? LY - 96 - ri(110) : LY + 96 + ri(110); if (Math.abs(x - RX) < 50 || nearCamp(x, y, 56) || Math.abs(x - SPAWN[0].x / 2) < 100 || Math.abs(x - SPAWN[1].x / 2) < 100) continue; bush(x, y); }
+  props.sort(function (a, b) { return a[0] - b[0]; }).forEach(function (p) { p[1](); });
+  return c;
+}
+function bakeProc() {
   const K = 0.5, c = document.createElement('canvas'); c.width = MAP.W * K; c.height = MAP.H * K;
   const g = c.getContext('2d'); g.scale(K, K);
   let sd = 11; const R = function () { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
@@ -198,7 +254,7 @@ function bakeMap() {
   STRUCTS.forEach(function (d) { [d.x, W - d.x].forEach(function (x) { const r = d.k === 'core' ? 78 : 62; blob(x, LY, r + 6, '#5c6068'); blob(x, LY, r, '#9aa0aa'); for (let a = 0; a < 10; a++) { g.strokeStyle = '#7a8088'; g.lineWidth = 3; g.beginPath(); g.moveTo(x, LY); g.lineTo(x + Math.cos(a * 0.628) * r, LY + Math.sin(a * 0.628) * r); g.stroke(); } blob(x, LY, r * 0.45, '#b8bec8'); }); });
   // trees along the top and bottom edges
   for (let x = -20; x < W + 40; x += 34) { [[24, 1], [H - 18, -1]].forEach(function (q) { const y = q[0] + R() * 10 * q[1]; blob(x, y, 34 + R() * 8, '#2b6230'); blob(x - 6, y - 8, 22 + R() * 6, '#3d8a3f'); blob(x - 10, y - 14, 9, '#58a852'); }); }
-  bg = c;
+  c.proc = true; return c;
 }
 
 // ----- input -----
@@ -352,20 +408,45 @@ function drawUnit(u, t) {
   if (u.scoring) { const need = 30 + 2 * u.energy, k = Math.min(1, u.scoring.t / need); ctx.strokeStyle = 'rgba(0,0,0,.4)'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(x, y - 18, 30, 0, 6.2832); ctx.stroke(); ctx.strokeStyle = '#8fe3ff'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y - 18, 30, -1.5708, -1.5708 + 6.2832 * k); ctx.stroke(); }
   if (u.recall) { const k = u.recall.t / 180; ctx.strokeStyle = TEAMC[u.team]; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 26, -1.5708, -1.5708 + 6.2832 * k); ctx.stroke(); if (!paused && t % 3 === 0) emit('magic', x, y, 4, 1, { spd: 0.4, up: 2, life: 22, s: 4, jx: 30, ty: u.team ? 9 : 10 }); }
 }
+// A crystal in the tiles' pixel style, one per team and size (and a white one for the hit flash).
+const CRYS = {};
+function crystal(team, core, white) {
+  const key = team + (core ? 'c' : 't') + (white ? 'w' : ''); if (CRYS[key]) return CRYS[key];
+  const w = core ? 17 : 11, h = core ? 27 : 19, W = w + 2, HH = h + 2, cx = (W - 1) / 2, mid = Math.round(h * 0.4) + 1, c = document.createElement('canvas'); c.width = W; c.height = HH;
+  const g = c.getContext('2d'), im = g.createImageData(W, HH), d = im.data, n = parseInt(TEAMC[team].slice(1), 16);
+  const base = white ? [255, 255, 255] : [n >> 16, (n >> 8) & 255, n & 255], lt = base.map(function (v) { return Math.round(v + (255 - v) * 0.55); }), dk = white ? [214, 226, 240] : base.map(function (v) { return Math.round(v * 0.6); }), ol = white ? [190, 204, 228] : base.map(function (v) { return Math.round(v * 0.28); });
+  const set = function (x, y, col) { const i = (y * W + x) * 4; d[i] = col[0]; d[i + 1] = col[1]; d[i + 2] = col[2]; d[i + 3] = 255; }, on = function (x, y) { return x >= 0 && y >= 0 && x < W && y < HH && d[(y * W + x) * 4 + 3] === 255; };
+  for (let y = 1; y <= h; y++) { const k = y <= mid ? y / mid : (h + 1 - y) / (h + 1 - mid), hw = Math.round(k * (w - 1) / 2); for (let x = cx - hw; x <= cx + hw; x++) set(x, y, y <= mid ? (x <= cx ? lt : base) : (x < cx ? base : dk)); }
+  for (let y = 3; y < mid; y++) if (on(cx - 2, y)) set(cx - 2, y, [255, 255, 255]);
+  const edge = []; for (let y = 0; y < HH; y++) for (let x = 0; x < W; x++) if (!on(x, y) && (on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1))) edge.push(x, y);
+  for (let i = 0; i < edge.length; i += 2) set(edge[i], edge[i + 1], ol);
+  g.putImageData(im, 0, 0); return (CRYS[key] = c);
+}
 function drawStruct(s, t) {
   const x = s.x, y = s.y, core = s.k === 'core', col = TEAMC[s.team], rgb = TEAMRGB[s.team], H = S.human;
-  if (s.dead) { for (let i = 0; i < 7; i++) { ctx.fillStyle = i % 2 ? '#5c6068' : '#7a8088'; ctx.beginPath(); ctx.arc(x + Math.cos(i * 2.4) * 18, y - 6 + Math.sin(i * 2.4) * 8, 9 + (i % 3) * 3, 0, 6.2832); ctx.fill(); } return; }
+  if (s.dead) { if (TILES.ok) { const px = Math.round(x / 2) * 2, py = Math.round(y / 2) * 2; ctx.drawImage(TILES, 20 * 17, 18 * 17, 16, 16, px - 30, py - 30, 32, 32); ctx.drawImage(TILES, 21 * 17, 18 * 17, 16, 16, px - 2, py - 26, 32, 32); ctx.drawImage(TILES, 55 * 17, 21 * 17, 16, 16, px - 16, py - 16, 32, 32); if (core) ctx.drawImage(TILES, 54 * 17, 21 * 17, 16, 16, px + 18, py - 20, 32, 32); return; } for (let i = 0; i < 7; i++) { ctx.fillStyle = i % 2 ? '#5c6068' : '#7a8088'; ctx.beginPath(); ctx.arc(x + Math.cos(i * 2.4) * 18, y - 6 + Math.sin(i * 2.4) * 8, 9 + (i % 3) * 3, 0, 6.2832); ctx.fill(); } return; }
   const prot = !exposed(S, s);
   // the goal ring: brighter when it is the one you can score at
   const mine = s.team !== H.team && !prot; ctx.globalAlpha = mine ? 0.13 + (H.energy > 0 ? 0.08 * (1 + Math.sin(t * 0.12)) : 0) : 0.06; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, MAP.zoneR, 0, 6.2832); ctx.fill(); ctx.globalAlpha = 1;
   if (!prot) ring(x, y, MAP.zoneR, col, 3, [12, 8], 0.75);
   if (s.team !== H.team && !H.dead && dist(H, s) < towerRange(s) + 160) ring(x, y, towerRange(s), s.tgt === H.id ? '#ff3030' : 'rgba(255,90,90,.7)', s.tgt === H.id ? 3 : 2, [4, 8]);
-  ctx.globalAlpha = 0.3; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(x, y + 4, s.r + 8, (s.r + 8) * 0.45, 0, 0, 6.2832); ctx.fill(); ctx.globalAlpha = 1;
+  ctx.globalAlpha = 0.3; ctx.fillStyle = '#000'; ctx.beginPath(); if (TILES.ok) ctx.ellipse(x, y - 2, core ? 54 : 22, core ? 12 : 8, 0, 0, 6.2832); else ctx.ellipse(x, y + 4, s.r + 8, (s.r + 8) * 0.45, 0, 0, 6.2832); ctx.fill(); ctx.globalAlpha = 1;
+  const f = s.flash > 0;
+  if (TILES.ok) { // Kenney's stone pillar (a three-block plinth for the core) with a pixel crystal floating above
+    const px = Math.round(x / 2) * 2, py = Math.round(y / 2) * 2, bob = Math.round(Math.sin(t * 0.05 + x) * 2) * 2; let top;
+    if (core) { [20, 21, 23].forEach(function (cl, i) { ctx.drawImage(TILES, cl * 17, 17 * 17, 16, 16, px - 48 + i * 32, py - 32, 32, 32); ctx.drawImage(TILES, cl * 17, 16 * 17, 16, 16, px - 48 + i * 32, py - 64, 32, 32); }); ctx.fillStyle = col; ctx.fillRect(px - 40, py - 40, 80, 4); top = py - 64; }
+    else { ctx.drawImage(TILES, 20 * 17, 20 * 17, 16, 16, px - 16, py - 32, 32, 32); ctx.drawImage(TILES, 20 * 17, 19 * 17, 16, 16, px - 16, py - 64, 32, 32); ctx.save(); ctx.translate(px - 16, py - 64); ctx.scale(1, -1); ctx.drawImage(TILES, 20 * 17, 20 * 17, 16, 16, 0, 0, 32, 32); ctx.restore(); ctx.fillStyle = col; ctx.fillRect(px - 10, py - 52, 20, 4); top = py - 96; }
+    const cr = crystal(s.team, core, f), cw = cr.width * 2, ch = cr.height * 2, cy = top - 6 - ch / 2 + bob;
+    light(px, cy, core ? 150 : 100, rgb, prot ? 0.2 : 0.4);
+    ctx.drawImage(cr, px - cw / 2, cy - ch / 2, cw, ch);
+    if (prot) { ctx.globalAlpha = 0.18; ctx.fillStyle = '#e8f4ff'; ctx.beginPath(); ctx.arc(px, cy, ch / 2 + 10, 0, 6.2832); ctx.fill(); ctx.globalAlpha = 0.7; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.globalAlpha = 1; }
+    s.top = cy - ch / 2 - 8; return;
+  }
   const w = core ? 30 : 20, h = core ? 46 : 62;
   ctx.fillStyle = '#6a6e78'; ctx.beginPath(); ctx.moveTo(x - w, y); ctx.lineTo(x - w * 0.6, y - h); ctx.lineTo(x + w * 0.6, y - h); ctx.lineTo(x + w, y); ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#8a909a'; ctx.beginPath(); ctx.moveTo(x - w, y); ctx.lineTo(x - w * 0.6, y - h); ctx.lineTo(x, y - h); ctx.lineTo(x, y); ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#4a4e58'; ctx.fillRect(x - w - 3, y - 8, w * 2 + 6, 10);
-  const cy = y - h - (core ? 34 : 24) + Math.sin(t * 0.05 + x) * 4, cw = core ? 22 : 13, ch = core ? 34 : 22, f = s.flash > 0;
+  const cy = y - h - (core ? 34 : 24) + Math.sin(t * 0.05 + x) * 4, cw = core ? 22 : 13, ch = core ? 34 : 22;
   light(x, cy, core ? 150 : 100, rgb, prot ? 0.2 : 0.4);
   ctx.fillStyle = f ? '#ffffff' : col; ctx.beginPath(); ctx.moveTo(x, cy - ch); ctx.lineTo(x + cw, cy); ctx.lineTo(x, cy + ch); ctx.lineTo(x - cw, cy); ctx.closePath(); ctx.fill();
   ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.moveTo(x, cy - ch); ctx.lineTo(x + cw * 0.5, cy - ch * 0.1); ctx.lineTo(x, cy + ch * 0.3); ctx.closePath(); ctx.fill();
