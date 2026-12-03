@@ -1,0 +1,63 @@
+# PokeRift
+
+A Pokémon battle arena in the style of a MOBA, played in the browser on a phone or a computer. Pick a base-form Pokémon, push down the lane with your minions, level up and evolve during the match, and win by destroying the enemy core or by leading on points when time runs out.
+
+This is the first playable test: one lane, 1 v 1 to 3 v 3 against CPU Pokémon. The full plan (three lanes and jungle, 5 v 5, Styles, held items) is in [docs/DESIGN.md](docs/DESIGN.md).
+
+**Play:** https://stev3n47.github.io/PokeRift/ (once GitHub Pages is turned on for this repository)
+
+## Controls
+
+| | Phone | Computer |
+|---|---|---|
+| Move | Left thumb on the stick | WASD or arrow keys |
+| Basic attack | Hold ATTACK | Hold left click or Space |
+| Moves | Tap the move buttons (they aim by themselves) | Q and E (or 1 and 2), aimed with the mouse |
+| Ultimate | The yellow button | R (or 3) |
+| Recall | RECALL | B |
+| Pause | II | P or Esc |
+
+Left-handed controls are in Settings.
+
+## Files
+
+| Path | What it is |
+|---|---|
+| `index.html`, `css/style.css` | The page |
+| `js/data.js` | Pokémon, moves, types and evolution levels (generated, see below) |
+| `js/game.js` | The rules engine. No page code, so it also runs in Node |
+| `js/assets.js` | Downloads and the 30-day cache; sprites and portraits from the PMD Sprite Collab |
+| `js/audio.js` | Cries, move sounds and synthesized effects |
+| `js/fx.js` | Particles, projectiles, beams and blasts |
+| `js/main.js` | Pick screen, controls, drawing and the HUD |
+| `tools/build-data.js` | Builds `js/data.js` |
+| `tools/sim.js` | Runs CPU-only matches in Node for balance checks |
+
+There is no build step for the game itself: any static web server works. For example, run `python3 -m http.server` and open http://localhost:8000.
+
+### Rebuilding the data
+
+`js/data.js` is taken from Pokémon Arena's data, plus evolution levels from PokéAPI's CSV files (`pokemon_species.csv` and `pokemon_evolution.csv` from https://github.com/PokeAPI/pokeapi/tree/master/data/v2/csv):
+
+```
+node tools/build-data.js path/to/pokemon-arena/index.html pokemon_species.csv pokemon_evolution.csv
+```
+
+### Balance runs
+
+```
+node tools/sim.js [matches] [team size] [minutes] [easy|normal|hard]
+node tools/sim.js 20 3 10 normal
+```
+
+The sim prints each match's result and when each structure fell, then how fast Pokémon reached levels 5, 9 and 15. With 6 matches or fewer it also prints every Pokémon's line and per-class totals.
+
+## Credits
+
+- **Sprites and portraits:** load live from the [PMD Sprite Collab](https://sprites.pmdcollab.org) ([GitHub](https://github.com/PMDCollab/SpriteCollab)), CC BY-NC 4.0. Each Pokémon's page in the game names its sprite artists.
+- **Data:** names, types, stats, moves and evolutions from [PokéAPI](https://pokeapi.co).
+- **Cries:** from the [PokéAPI cries archive](https://github.com/PokeAPI/cries).
+- **Move sounds:** from the [PMD Origins asset archive](https://github.com/audinowho/DumpAsset).
+- **Rights:** cries and move sounds are official game audio. Pokémon and all related names © Nintendo, Creatures Inc. and GAME FREAK inc.
+
+This is an unofficial, non-commercial fan project and is not affiliated with them.

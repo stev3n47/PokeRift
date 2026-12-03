@@ -1,0 +1,197 @@
+'use strict';
+// ===== Effects =====
+// From the Pokémon Arena game. Effects are built from many small particles instead of drawn shapes, rendered at half
+// size and scaled up without smoothing so they share the sprites' pixel grain. Light (fire, energy) is added on top.
+// The camera (camX, camY, zoom, vw, vh), ctx and paused live in main.js.
+const TCOL = ['#9a9c7a', '#c8442c', '#8a9af0', '#a044a8', '#d8b050', '#b09a40', '#98b020', '#6a58a0', '#a8a8c0', '#f07828', '#4a8cf0', '#58b848', '#e8b818', '#f05088', '#70c8d8', '#6840e8', '#5a4a40', '#e888b0'];
+function mix(hex, k) { const n = parseInt(hex.slice(1), 16); let r = n >> 16, g = (n >> 8) & 255, b = n & 255; if (k > 0) { r += (255 - r) * k; g += (255 - g) * k; b += (255 - b) * k; } else { r *= 1 + k; g *= 1 + k; b *= 1 + k; } return 'rgb(' + (r | 0) + ',' + (g | 0) + ',' + (b | 0) + ')'; }
+const TLT = TCOL.map(function (c) { return mix(c, 0.55); }), TDK = TCOL.map(function (c) { return mix(c, -0.45); });
+// Effects are built from many small particles instead of drawn shapes, rendered at half size and scaled up without
+// smoothing so they share the sprites' pixel grain. Light (fire, energy) is added on top; smoke, dust and debris cover.
+// style groups: 0 flame, 1 water, 2 spark, 3 leaf, 4 shard, 5 rock, 6 spirit, 7 mind, 8 wind, 9 venom, 10 force
+const TSTY = [10, 10, 8, 9, 5, 5, 3, 6, 5, 0, 1, 3, 2, 7, 4, 7, 6, 7];
+const PKIND = ['fire', 'water', 'spark', 'leaf', 'ice', 'debris', 'shade', 'magic', 'wind', 'water', 'spark'];
+const SRAMP = TCOL.map(function (c, i) { return [TLT[i], c, TDK[i], '#1a1024', '#0c0814']; });
+const BRT = 0.8; // how much added light the grass can take before it washes out
+const TRGB = TCOL.map(function (c) { const n = parseInt(c.slice(1), 16); return (n >> 16) + ',' + ((n >> 8) & 255) + ',' + (n & 255); });
+const RAMP = { fire: ['#ffffff', '#fff3a0', '#ffd23f', '#ff9a2a', '#f0501a', '#a02a10', '#4a1a10'], ice: ['#ffffff', '#e4f8ff', '#a8dcf4', '#70b8e0', '#4a88c0'], elec: ['#ffffff', '#fffbd0', '#ffe860', '#e8b818'], spark: ['#ffffff', '#fff3a0', '#ffb040', '#c85a1a'] };
+const MRAMP = TCOL.map(function (c, i) { return ['#ffffff', TLT[i], c, c, TDK[i], TDK[i]]; });
+const DUSTC = '#d8ccb0', OBC = ['#a8adb6', '#6a6e78', '#d4d8e0'];
+const PXS = 2; let fxG = null, fxA = null, fxL = null, gG = null, gA = null, gL = null, fW = 0, fH = 0, vL = 0, vT = 0, lights = [], lightsNext = [];
+function fxFrame() {
+  if (!fxG) { fxG = document.createElement('canvas'); fxA = document.createElement('canvas'); fxL = document.createElement('canvas'); gG = fxG.getContext('2d'); gA = fxA.getContext('2d'); gL = fxL.getContext('2d'); }
+  const w = Math.ceil(vw / zoom / PXS) + 6, h = Math.ceil(vh / zoom / PXS) + 6; if (w !== fW || h !== fH) { fW = w; fH = h; fxG.width = fxA.width = fxL.width = w; fxG.height = fxA.height = fxL.height = h; }
+  vL = Math.floor((camX - vw / 2 / zoom) / PXS) * PXS - PXS * 2; vT = Math.floor((camY - vh / 2 / zoom) / PXS) * PXS - PXS * 2;
+  [gG, gA, gL].forEach(function (g) { g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, fW, fH); g.setTransform(1 / PXS, 0, 0, 1 / PXS, -vL / PXS, -vT / PXS); g.lineCap = 'butt'; g.setLineDash([]); });
+}
+function fxBlit(c, op, al) { ctx.globalAlpha = al || 1; ctx.globalCompositeOperation = op || 'source-over'; ctx.drawImage(c, vL, vT, fW * PXS, fH * PXS); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; }
+function light(x, y, r, rgb, a) { if (lightsNext.length < 300) lightsNext.push(x, y, r, rgb, a * BRT); }
+function drawLights() { ctx.globalCompositeOperation = 'lighter'; for (let i = 0; i < lights.length; i += 5) { const x = lights[i], y = lights[i + 1], r = lights[i + 2], gr = ctx.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(' + lights[i + 3] + ',' + lights[i + 4] + ')'); gr.addColorStop(1, 'rgba(' + lights[i + 3] + ',0)'); ctx.fillStyle = gr; ctx.save(); ctx.translate(x, y); ctx.scale(1, 0.66); ctx.translate(-x, -y); ctx.fillRect(x - r, y - r, r * 2, r * 2); ctx.restore(); } ctx.globalCompositeOperation = 'source-over'; lights = lightsNext; lightsNext = []; }
+function disc(g, x, y, r) { g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.fill(); }
+function P2(o) { if (parts.length < 720) parts.push(o); }
+// n particles of one kind. o: dir/arc (aimed) or all round, spd, up (rise speed), life, s (size), jx/jy/jz (scatter), delay, ty (type), c (colour)
+function emit(kind, x, y, z, n, o) {
+  o = o || {};
+  for (let i = 0; i < n; i++) { const a = o.dir !== undefined ? o.dir + (Math.random() * 2 - 1) * (o.arc || 0.4) : Math.random() * 6.2832, sp = (o.spd === undefined ? 2 : o.spd) * (0.35 + Math.random() * 0.85), life = (o.life || 24) * (0.6 + Math.random() * 0.7);
+    P2({ k: kind, x: x + (o.jx ? (Math.random() - 0.5) * o.jx : 0), y: y + (o.jy ? (Math.random() - 0.5) * o.jy : 0), z: z + (o.jz ? Math.random() * o.jz : 0), vx: Math.cos(a) * sp + (o.vx || 0), vy: Math.sin(a) * sp * 0.7 + (o.vy || 0), vz: (o.up || 0) * (0.5 + Math.random()), life: life, max: life, s: (o.s || 3) * 0.8 * (0.7 + Math.random() * 0.6), ty: o.ty || 0, c: o.c, d: o.delay ? Math.floor(Math.random() * o.delay) : 0 }); }
+}
+function tickParts() {
+  for (let i = parts.length - 1; i >= 0; i--) { const p = parts[i]; if (p.d > 0) { p.d--; continue; }
+    p.x += p.vx; p.y += p.vy; p.z += p.vz; const k = p.k;
+    if (k === 'fire') { p.vz += 0.05; p.vx *= 0.92; p.vy *= 0.92; } else if (k === 'magic' || k === 'shade') { p.vx *= 0.94; p.vy *= 0.94; p.vz += 0.015; } else if (k === 'smoke' || k === 'mist') { p.vx *= 0.95; p.vy *= 0.95; p.vz = p.vz * 0.96 + 0.02; }
+    else if (k === 'dust') { p.vx *= 0.88; p.vy *= 0.88; p.vz *= 0.9; } else if (k === 'spark') { p.vz -= 0.22; p.vx *= 0.97; p.vy *= 0.97; if (p.z < 0) { p.z = 0; p.vz *= -0.45; } } else if (k === 'elec') { p.x += (Math.random() - 0.5) * 3; p.z += (Math.random() - 0.5) * 3; }
+    else if (k === 'water') { p.vz -= 0.34; if (p.z < 0) p.life = 0; } else if (k === 'ice') { p.vz -= 0.3; if (p.z < 0) { p.z = 0; p.vz *= -0.3; p.vx *= 0.5; p.vy *= 0.5; } } else if (k === 'debris') { p.vz -= 0.36; if (p.z < 0) { p.z = 0; p.vz *= -0.38; p.vx *= 0.55; p.vy *= 0.55; } }
+    else if (k === 'leaf') { p.vz = p.vz * 0.92 - 0.02; p.vx = p.vx * 0.96 + Math.sin(p.life * 0.35) * 0.1; p.vy *= 0.96; if (p.z < 0) { p.z = 0; p.vx *= 0.7; } } else if (k === 'amb' && p.z < 0) p.life = 0;
+    if (--p.life <= 0) { if (k === 'fire' && Math.random() < 0.16) { p.k = 'smoke'; p.life = p.max = 26; p.vz = 0.5; p.s *= 1.4; } else parts.splice(i, 1); } }
+}
+function drawParts() {
+  for (let i = 0; i < parts.length; i++) { const p = parts[i]; if (p.d > 0) continue; const k = p.life / p.max, kd = p.k, y = p.y - p.z;
+    if (kd === 'fire' || kd === 'ice' || kd === 'elec' || kd === 'magic') { const R = kd === 'magic' ? MRAMP[p.ty] : RAMP[kd], s = Math.max(PXS, p.s * (0.45 + 0.55 * k)); const col = R[Math.min(R.length - 1, Math.floor((1 - k) * R.length))]; gA.fillStyle = col; gA.fillRect(p.x - s / 2, y - s / 2, s, s); gL.globalAlpha = 0.4; gL.fillStyle = col; gL.fillRect(p.x - s / 2 - 1, y - s / 2 - 1, s + 2, s + 2); gL.globalAlpha = 1; }
+    else if (kd === 'shade') { const R = SRAMP[p.ty], s = Math.max(PXS, p.s * (0.5 + 0.7 * k)); gA.fillStyle = R[Math.min(R.length - 1, Math.floor((1 - k) * R.length))]; gA.fillRect(p.x - s / 2, y - s / 2, s, s); }
+    else if (kd === 'spark') { const R = RAMP.spark; gL.strokeStyle = R[Math.min(3, Math.floor((1 - k) * 4))]; gL.lineWidth = PXS; gL.beginPath(); gL.moveTo(p.x, y); gL.lineTo(p.x - p.vx * 2.2, y - p.vy * 2.2 + p.vz * 2.2); gL.stroke(); }
+    else if (kd === 'wind') { gL.globalAlpha = 0.5 * k; gL.strokeStyle = '#ffffff'; gL.lineWidth = PXS; gL.beginPath(); gL.moveTo(p.x, y); gL.lineTo(p.x - p.vx * 3.5, y - p.vy * 3.5); gL.stroke(); gL.globalAlpha = 1; }
+    else if (kd === 'smoke' || kd === 'mist' || kd === 'dust') { const s = p.s * (2.2 - k * 1.2); gA.globalAlpha = (kd === 'smoke' ? 0.42 : 0.5) * k; gA.fillStyle = kd === 'smoke' ? '#3c363a' : kd === 'mist' ? '#f4fbff' : DUSTC; disc(gA, p.x, y, s / 2 + 1); gA.globalAlpha = 1; }
+    else { const s = Math.max(PXS, p.s); gA.globalAlpha = Math.min(1, k * 4); gA.fillStyle = p.c || '#ffffff'; gA.fillRect(p.x - s / 2, y - s / 2, s, s); if (kd === 'debris') { gA.fillStyle = 'rgba(0,0,0,.35)'; gA.fillRect(p.x - s / 2, y + s / 2 - PXS, s, PXS); } else if (kd === 'water') { gA.fillStyle = '#ffffff'; gA.fillRect(p.x - s / 2, y - s / 2, PXS, PXS); } gA.globalAlpha = 1; } }
+}
+const WATC = ['#bfe6ff', '#6ab4f0', '#3a80d0'];
+function pcol(kind, ty, i) { return kind === 'water' ? (ty === T_POISON ? [TLT[3], TCOL[3], TDK[3]][i % 3] : WATC[i % 3]) : kind === 'leaf' ? [TCOL[ty], TLT[ty], TDK[ty]][i % 3] : kind === 'debris' ? (i % 4 === 0 ? '#3a2c20' : OBC[i % 3]) : undefined; }
+// A hit throws off whatever the move is made of.
+function burstParts(ty, x, y, n) {
+  const sty = TSTY[ty], kd = PKIND[sty]; emit('spark', x, y + 16, 16, 2, { spd: 4, up: 2, life: 9 });
+  for (let i = 0; i < n; i++) { const c = pcol(kd, ty, i);
+    if (kd === 'fire') emit('fire', x, y + 16, 16, 1, { spd: 2.2, up: 1.1, life: 20, s: 4, ty: ty });
+    else if (kd === 'magic' || kd === 'shade') emit(kd, x, y + 16, 16, 1, { spd: 2, up: 0.9, life: 24, s: 4, ty: ty });
+    else if (kd === 'spark') { emit('spark', x, y + 16, 16, 1, { spd: 5, up: 2.4, life: 11 }); if (sty === 2 && i % 2) emit('elec', x, y + 16, 8, 1, { spd: 0.6, life: 6, jx: 24, jz: 24, s: 3 }); else if (i % 3 === 0) emit('dust', x, y + 18, 2, 1, { spd: 1.6, life: 18, s: 4 }); }
+    else if (kd === 'water') emit('water', x, y + 16, 16, 1, { spd: 2.6, up: 3, life: 30, s: 3, c: c });
+    else if (kd === 'ice') emit('ice', x, y + 16, 16, 1, { spd: 2.8, up: 2.8, life: 24, s: 3 });
+    else if (kd === 'leaf') emit('leaf', x, y + 16, 16, 1, { spd: 2.2, up: 1.8, life: 36, s: 3, c: c });
+    else if (kd === 'wind') emit('wind', x, y + 16, 16, 1, { spd: 4, life: 12 });
+    else { emit('debris', x, y + 16, 14, 1, { spd: 2.6, up: 3.2, life: 30, s: 3.5, c: c }); if (i % 2) emit('dust', x, y + 18, 2, 1, { spd: 1.8, life: 20, s: 4 }); } }
+}
+function trail(kd, ty, x, y, z, vx, vy) {
+  if (kd === 'fire') { emit('fire', x, y, z, 2, { spd: 0.5, up: 0.5, life: 14, s: 4, jx: 5, jz: 5, vx: -vx * 0.15, vy: -vy * 0.15, ty: ty }); }
+  else if (kd === 'magic' || kd === 'shade') emit(kd, x, y, z, 2, { spd: 0.5, up: 0.2, life: 16, s: 4, jx: 6, jz: 6, ty: ty });
+  else if (kd === 'water') emit('water', x, y, z, 1, { spd: 0.8, up: 0.8, life: 16, s: 3, jx: 4, c: pcol('water', ty, (Math.random() * 3) | 0) });
+  else if (kd === 'ice') emit('ice', x, y, z, 1, { spd: 0.6, up: 0.4, life: 14, s: 3, jx: 5, jz: 5 });
+  else if (kd === 'spark') emit(TSTY[ty] === 2 ? 'elec' : 'spark', x, y, z, 1, { spd: 1.4, up: 0.6, life: 7, jx: 8, jz: 8, s: 3 });
+  else if (kd === 'leaf') { if (Math.random() < 0.5) emit('leaf', x, y, z, 1, { spd: 0.8, up: 0.4, life: 22, s: 3, c: pcol('leaf', ty, (Math.random() * 3) | 0) }); }
+  else if (kd === 'wind') emit('wind', x, y, z, 1, { spd: 1.2, life: 9, vx: vx * 0.3, vy: vy * 0.3, jx: 8, jz: 8 });
+  else if (Math.random() < 0.6) emit('dust', x, y, z, 1, { spd: 0.5, life: 14, s: 3 });
+}
+function drawShot(p, t) {
+  const ty = p.mv.t, sty = TSTY[ty], kd = PKIND[sty], x = p.x, y = p.y, c = p.hex ? p.c : TCOL[ty], lt = TLT[ty], dk = TDK[ty];
+  const sp = Math.hypot(p.vx, p.vy) || 1, ux = p.vx / sp, uy = p.vy / sp, nx = -uy, ny = ux, r = p.small ? 7 : Math.max(8, p.r * 1.15), fl = 1 + Math.sin(t * 1.3 + x * 0.1) * 0.18;
+  light(x, y + 12, r * 5.5, TRGB[ty], p.small ? 0.22 : 0.34);
+  gA.globalAlpha = 0.22; gA.fillStyle = '#000'; gA.beginPath(); gA.ellipse(x, y + 13, r, r * 0.45, 0, 0, 6.2832); gA.fill(); gA.globalAlpha = 1;
+  const poly = function (g, col, pts) { g.fillStyle = col; g.beginPath(); for (let i = 0; i < pts.length; i += 2) { const px = x + ux * pts[i] + nx * pts[i + 1], py = y + uy * pts[i] + ny * pts[i + 1]; if (i) g.lineTo(px, py); else g.moveTo(px, py); } g.fill(); };
+  if (p.hex) { gA.globalAlpha = 0.3; gA.fillStyle = dk; disc(gA, x, y, r * 1.35); gA.globalAlpha = 1; gA.fillStyle = c; disc(gA, x, y, r * 1.1 * fl); gA.fillStyle = '#ffffff'; disc(gA, x, y, r * 0.72); gL.globalAlpha = 0.4; gL.fillStyle = c; disc(gL, x, y, r * 1.5); gL.globalAlpha = 1; }
+  else if (kd === 'fire') { // a comet: ragged flame tail behind a white-hot head
+    poly(gA, dk, [r * 1.15, 0, 0, r * 1.2, -r * 3.8 * fl, r * 0.25, -r * 2.2, 0, -r * 3.4 / fl, -r * 0.3, 0, -r * 1.2]); poly(gA, c, [r, 0, 0, r * 0.95, -r * 2.7 * fl, 0, 0, -r * 0.95]); gA.fillStyle = c; disc(gA, x, y, r * 0.98);
+    poly(gL, lt, [r * 0.8, 0, 0, r * 0.6, -r * 1.6 * fl, 0, 0, -r * 0.6]); gL.fillStyle = '#ffffff'; disc(gL, x + ux * r * 0.2, y + uy * r * 0.2, r * 0.44); }
+  else if (kd === 'water') { // a pressurised slug of liquid with a glint on its nose
+    poly(gA, dk, [r * 1.6, 0, r * 0.5, r * 1.05, -r * 3 * fl, 0, r * 0.5, -r * 1.05]); poly(gA, c, [r * 1.3, 0, r * 0.4, r * 0.78, -r * 2.1, 0, r * 0.4, -r * 0.78]); gA.fillStyle = lt; disc(gA, x + ux * r * 0.4, y + uy * r * 0.4, r * 0.52);
+    gA.fillStyle = '#ffffff'; gA.fillRect(x + ux * r * 0.75 + nx * r * 0.3 - PXS / 2, y + uy * r * 0.75 + ny * r * 0.3 - PXS / 2, PXS, PXS); gL.globalAlpha = 0.35; gL.fillStyle = lt; disc(gL, x, y, r * 1.2); gL.globalAlpha = 1; }
+  else if (sty === 2) { // a bolt that re-forks every frame
+    const pts = []; for (let k = 0; k < 6; k++) { const al = r * 1.5 - k * r * 0.95, of = k === 0 ? 0 : (k % 2 ? 1 : -1) * r * 0.6 * (0.5 + Math.random() * 0.8); pts.push(x + ux * al + nx * of, y + uy * al + ny * of); }
+    const st = function (g, col, w) { g.strokeStyle = col; g.lineWidth = w; g.lineJoin = 'miter'; g.beginPath(); g.moveTo(pts[0], pts[1]); for (let k = 2; k < pts.length; k += 2) g.lineTo(pts[k], pts[k + 1]); g.stroke(); };
+    st(gA, dk, r * 0.95); st(gA, c, r * 0.6); st(gL, '#ffffff', PXS); gL.fillStyle = '#ffffff'; disc(gL, pts[0], pts[1], r * 0.5);
+    if (Math.random() < 0.5) { gL.strokeStyle = lt; gL.lineWidth = PXS; gL.beginPath(); gL.moveTo(pts[4], pts[5]); gL.lineTo(pts[4] + nx * r * 1.6 * (Math.random() - 0.5) * 2 - ux * r, pts[5] + ny * r * 1.6 * (Math.random() - 0.5) * 2 - uy * r); gL.stroke(); } }
+  else if (kd === 'ice') { // a faceted shard, one face catching the light
+    poly(gA, dk, [r * 2.1, 0, 0, r * 0.85, -r * 2, 0, 0, -r * 0.85]); poly(gA, c, [r * 1.8, 0, 0, r * 0.6, -r * 1.6, 0, 0, -r * 0.6]); poly(gA, '#ffffff', [r * 1.7, 0, 0, r * 0.55, -r * 0.3, 0]);
+    if ((t >> 1) % 3 === 0) { gL.fillStyle = '#ffffff'; gL.fillRect(x + ux * r * 1.9 - PXS, y + uy * r * 1.9 - PXS / 2, PXS * 2, PXS); gL.fillRect(x + ux * r * 1.9 - PXS / 2, y + uy * r * 1.9 - PXS, PXS, PXS * 2); } }
+  else if (kd === 'debris') { const a = t * 0.3; gA.fillStyle = dk; gA.beginPath(); for (let i = 0; i < 5; i++) { const rr = r * (i % 2 ? 1.3 : 1), an = a + i * 1.257; if (i) gA.lineTo(x + Math.cos(an) * rr, y + Math.sin(an) * rr); else gA.moveTo(x + Math.cos(an) * rr, y + Math.sin(an) * rr); } gA.fill(); gA.fillStyle = c; disc(gA, x - r * 0.2, y - r * 0.25, r * 0.72); gA.fillStyle = lt; gA.fillRect(x - r * 0.5, y - r * 0.6, PXS * 2, PXS); }
+  else if (kd === 'leaf') { for (let i = 0; i < 3; i++) { const an = t * 0.5 + i * 2.094; gA.fillStyle = i % 2 ? c : dk; gA.beginPath(); gA.ellipse(x + Math.cos(an) * r * 0.7, y + Math.sin(an) * r * 0.7, r * 1.1, r * 0.4, an, 0, 6.2832); gA.fill(); } gL.fillStyle = lt; disc(gL, x, y, r * 0.35); }
+  else if (kd === 'shade') { // a dark heart dragging two wisps
+    poly(gA, dk, [r * 1.3, 0, 0, r * 1.25, -r * 3.2 * fl, r * 0.7, -r * 1.3, 0, -r * 3.4 / fl, -r * 0.7, 0, -r * 1.25]); gA.fillStyle = dk; disc(gA, x, y, r * 1.25 * fl); gA.fillStyle = '#140a1e'; disc(gA, x, y, r * 0.92); gA.fillStyle = c; disc(gA, x + ux * r * 0.2, y + uy * r * 0.2, r * 0.5); gL.fillStyle = lt; disc(gL, x + ux * r * 0.3, y + uy * r * 0.3, r * 0.24); }
+  else if (kd === 'magic') { // an orb with a ring turning round it
+    gA.globalAlpha = 0.35; gA.fillStyle = c; disc(gA, x, y, r * 1.5); gA.globalAlpha = 1; gA.fillStyle = c; disc(gA, x, y, r); gA.fillStyle = lt; disc(gA, x, y, r * 0.62); gL.fillStyle = '#ffffff'; disc(gL, x, y, r * 0.36);
+    gL.strokeStyle = lt; gL.lineWidth = PXS; gL.beginPath(); gL.ellipse(x, y, r * 1.8, r * 0.55, t * 0.35, 0, 6.2832); gL.stroke(); gL.beginPath(); gL.ellipse(x, y, r * 1.8, r * 0.55, t * 0.35 + 1.57, 0, 6.2832); gL.stroke(); }
+  else { // wind, normal and fighting: a crescent of force
+    poly(gA, kd === 'wind' ? '#b8d4f0' : dk, [r * 1.5, 0, r * 0.6, r * 1.5, -r * 0.9, r * 2.1, r * 0, r * 1.0, r * 0.3, 0, 0, -r * 1.0, -r * 0.9, -r * 2.1, r * 0.6, -r * 1.5]);
+    poly(gA, kd === 'wind' ? '#eef6ff' : lt, [r * 1.3, 0, r * 0.6, r * 1.2, -r * 0.3, r * 1.6, r * 0.5, r * 0.8, r * 0.75, 0, r * 0.5, -r * 0.8, -r * 0.3, -r * 1.6, r * 0.6, -r * 1.2]);
+    poly(gL, '#ffffff', [r * 1.25, 0, r * 0.75, r * 0.8, r * 0.95, 0, r * 0.75, -r * 0.8]); }
+  if (!paused && (!p.small || t % 2 === 0)) trail(p.hex ? 'magic' : kd, ty, x - p.vx, y + 12 - p.vy, 12, p.vx, p.vy);
+}
+// What a shot does when it lands: a flash, a ground ring, and a burst of whatever it was made of, thrown mostly onward.
+function impactFx(e) {
+  const ty = e.ty, sty = TSTY[ty], kd = PKIND[sty], m = e.big ? (e.pw >= 90 ? 1.3 : 1) : 0.62, x = e.x, y = e.y + 12, a = Math.atan2(e.vy, e.vx), z = 12, n = function (v) { return Math.round(v * m); };
+  vfx.push({ k: 'flash', x: x, y: e.y, r: 34 * m, life: 7, max: 7, c: TLT[ty], a: a, rgb: TRGB[ty] }); vfx.push({ k: 'shock', x: x, y: y, r: 46 * m, life: 12, max: 12, c: TLT[ty], rgb: TRGB[ty] });
+  if (kd === 'fire') { emit('fire', x, y, z, n(22), { spd: 3.2, up: 1.5, life: 22, s: 5, ty: ty }); emit('fire', x, y, z, n(10), { dir: a, arc: 0.6, spd: 5.5, up: 1, life: 16, s: 4, ty: ty }); emit('spark', x, y, z, n(12), { spd: 4.6, up: 3.2, life: 15 }); emit('smoke', x, y, z + 8, n(5), { spd: 0.9, up: 0.8, life: 32, s: 6, delay: 8 }); }
+  else if (kd === 'water') { for (let i = 0; i < n(24); i++) emit('water', x, y, 2, 1, { spd: 2.6, up: 4.8, life: 34, s: 3.5, c: pcol('water', ty, i) }); for (let i = 0; i < n(9); i++) emit('water', x, y, 8, 1, { dir: a, arc: 0.5, spd: 5, up: 2.6, life: 26, s: 3, c: pcol('water', ty, i) }); emit('mist', x, y, 6, n(5), { spd: 1.2, up: 0.5, life: 24, s: 6 }); vfx.push({ k: 'ripple', x: x, y: y, r: 54 * m, life: 22, max: 22 }); if (ty === T_POISON) emit('magic', x, y, z, n(10), { spd: 1.4, up: 0.9, life: 26, s: 4, ty: ty }); }
+  else if (sty === 2) { vfx.push({ k: 'bolts', x: x, y: y, r: 56 * m, life: 7, max: 7, ty: ty }); emit('spark', x, y, z, n(20), { spd: 5.2, up: 2.8, life: 12 }); emit('elec', x, y, z, n(12), { spd: 0.6, life: 9, jx: 46 * m, jz: 30, s: 3 }); }
+  else if (kd === 'ice') { emit('ice', x, y, z, n(24), { spd: 3.4, up: 3.2, life: 26, s: 3.5 }); emit('mist', x, y, 6, n(6), { spd: 1.2, up: 0.5, life: 26, s: 6 }); vfx.push({ k: 'frost', x: x, y: e.y, r: 38 * m, life: 14, max: 14, a: a }); }
+  else if (kd === 'leaf') { for (let i = 0; i < n(20); i++) emit('leaf', x, y, z, 1, { spd: 3.2, up: 2.2, life: 38, s: 3, c: pcol('leaf', ty, i) }); emit('dust', x, y, 2, n(5), { spd: 1.8, life: 20, s: 5 }); }
+  else if (kd === 'shade' || kd === 'magic') { emit(kd, x, y, z, n(26), { spd: 3.2, up: 0.9, life: 26, s: 5, ty: ty }); emit(kd, x, y, z, n(8), { dir: a, arc: 0.5, spd: 5, up: 0.5, life: 18, s: 4, ty: ty }); emit('spark', x, y, z, n(8), { spd: 4, up: 2.4, life: 12 }); }
+  else if (kd === 'wind') { emit('wind', x, y, z, n(24), { spd: 5.5, life: 13 }); emit('dust', x, y, 2, n(9), { spd: 2.6, up: 0.4, life: 22, s: 6 }); }
+  else if (kd === 'debris') { for (let i = 0; i < n(16); i++) emit('debris', x, y, z, 1, { spd: 3, up: 3.8, life: 30, s: 4, c: pcol('debris', 0, i) }); emit('dust', x, y, 2, n(10), { spd: 2.6, up: 0.5, life: 26, s: 6 }); emit('spark', x, y, z, n(6), { spd: 4, up: 2.6, life: 12 }); }
+  else { emit('spark', x, y, z, n(20), { spd: 5.6, up: 2.8, life: 12 }); emit('dust', x, y, 2, n(7), { spd: 2.4, up: 0.4, life: 22, s: 6 }); }
+  if (!e.quiet && AC && st.snd && AC.state === 'running' && sfxN < 6) { sfxN++; try { tsfx(ty, 1, e.big ? 0.8 : 0.4); } catch (er) { } }
+}
+function drawBeam(x1, y1, x2, y2, w, ty, t) {
+  const sty = TSTY[ty], kd = PKIND[sty], dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len, n = Math.max(3, Math.floor(len / 16));
+  light(x1, y1 + 12, w * 4, TRGB[ty], 0.3); light((x1 + x2) / 2, (y1 + y2) / 2 + 12, len * 0.55, TRGB[ty], 0.2); light(x2, y2 + 12, w * 7, TRGB[ty], 0.42);
+  const path = function (g, amp) { g.beginPath(); g.moveTo(x1, y1); for (let i = 1; i < n; i++) { const o = (Math.random() - 0.5) * amp; g.lineTo(x1 + dx * i / n + nx * o, y1 + dy * i / n + ny * o); } g.lineTo(x2, y2); g.stroke(); };
+  gA.globalAlpha = 0.22; gA.strokeStyle = '#000'; gA.lineWidth = w * 1.9; path(gA, 0); gA.globalAlpha = 1;
+  if (sty === 2) { gL.strokeStyle = TCOL[ty]; gL.lineWidth = w * 0.7; path(gL, w * 2.8); gL.strokeStyle = '#fffbd0'; gL.lineWidth = w * 0.4; path(gL, w * 2.2); gL.lineWidth = PXS; path(gL, w * 3.4); gL.strokeStyle = '#ffffff'; gL.lineWidth = PXS; path(gL, w * 1.4); }
+  else { const pu = 1 + Math.sin(t * 1.4) * 0.14; gA.globalAlpha = 0.6; gA.strokeStyle = TDK[ty]; gA.lineWidth = w * 2.2 * pu; path(gA, w * 0.6); gA.globalAlpha = 0.95; gA.strokeStyle = TCOL[ty]; gA.lineWidth = w * 1.5 * pu; path(gA, w * 0.5); gA.strokeStyle = TLT[ty]; gA.lineWidth = w * 0.8 * pu; path(gA, w * 0.35); gA.globalAlpha = 1; gL.globalAlpha = 0.35; gL.strokeStyle = TCOL[ty]; gL.lineWidth = w * 2.6; path(gL, w * 0.4); gL.globalAlpha = 1; gL.strokeStyle = '#ffffff'; gL.lineWidth = w * 0.32; path(gL, w * 0.2); }
+  gA.fillStyle = TCOL[ty]; disc(gA, x2, y2, w * 1.6); disc(gA, x1, y1, w * 1.1); gL.fillStyle = '#ffffff'; disc(gL, x1, y1, w * 0.7); disc(gL, x2, y2, w * (0.7 + Math.random() * 0.5));
+  if (paused) return;
+  for (let i = 0; i < 3; i++) { const k = Math.random(), px = x1 + dx * k, py = y1 + dy * k, side = Math.random() < 0.5 ? 1 : -1; trail(kd, ty, px + nx * side * w * 0.6, py + 12 + ny * side * w * 0.6, 12, dx / len * 3, dy / len * 3); }
+  burstParts(ty, x2, y2 - 16, 1); if (kd === 'fire' && Math.random() < 0.3) emit('smoke', x2, y2 + 12, 14, 1, { spd: 0.6, up: 0.6, life: 26, s: 5 });
+}
+let vfx = [];
+// A blast erupts as particles in a wave from the centre outward, behind a fast shock ring, and lights the ground.
+function novaFx(e) {
+  const ty = e.ty, sty = TSTY[ty], kd = PKIND[sty], R = e.r, m = e.ult ? 1.6 : 1, x = e.x, y = e.y; // an ultimate is made of the Pokemon's own element
+  vfx.push({ k: 'shock', x: x, y: y, r: R, life: 18, max: 18, c: e.ult ? '#fff6c0' : TLT[ty], rgb: e.ult ? '255,220,120' : TRGB[ty], ult: e.ult }); if (e.ult) vfx.push({ k: 'pillar', x: x, y: y, life: 30, max: 30, ty: ty });
+  const ring = function (kind, n, o) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.2832, q = Math.sqrt(Math.random()), rr = R * q * 0.92, sw = o.swirl || 0, lf = (o.life || 26) * (0.6 + Math.random() * 0.7); P2({ k: kind, x: x + Math.cos(a) * rr, y: y + Math.sin(a) * rr * 0.66, z: o.z || 2, vx: Math.cos(a) * (o.out || 0.6) - Math.sin(a) * sw, vy: (Math.sin(a) * (o.out || 0.6) + Math.cos(a) * sw) * 0.66, vz: (o.up || 2) * (0.5 + Math.random()), life: lf, max: lf, s: (o.s || 4) * (0.7 + Math.random() * 0.6), ty: ty, c: pcol(kind, ty, i), d: Math.floor(q * (o.wave || 9)) }); } };
+  if (e.ult) ring('spark', 30, { up: 5, out: 4, life: 18 });
+  if (kd === 'fire') { ring('fire', Math.round(95 * m), { up: 2.2, life: 26, s: 5 }); ring('smoke', 14, { up: 0.8, life: 34, s: 6, wave: 22 }); ring('spark', 16, { up: 4, out: 3, life: 16 }); }
+  else if (kd === 'water') { ring('water', Math.round(80 * m), { up: 4.6, out: 1.2, life: 34, s: 3.5 }); if (ty === T_POISON) ring('magic', 30, { up: 1, out: 0.6, life: 26, s: 4 }); ring('mist', 12, { up: 0.6, life: 26, s: 6 }); }
+  else if (kd === 'spark' && sty === 2) { vfx.push({ k: 'bolts', x: x, y: y, r: R, life: 9, max: 9, ty: ty }); ring('spark', 46, { up: 3.4, out: 3.2, life: 14 }); ring('elec', 34, { up: 0.2, out: 0.2, life: 9, s: 3, z: 10 }); }
+  else if (kd === 'spark') { ring('debris', 30, { up: 4.4, out: 1.8, life: 30, s: 3.5 }); ring('dust', 34, { up: 0.5, out: 2.2, life: 26, s: 6 }); ring('spark', 20, { up: 3.6, out: 3, life: 13 }); }
+  else if (kd === 'ice') { ring('ice', 64, { up: 3.6, out: 1.4, life: 28, s: 3.5 }); ring('mist', 18, { up: 0.5, out: 1, life: 30, s: 7 }); }
+  else if (kd === 'leaf') { ring('leaf', 64, { up: 2.4, out: 1, swirl: 2.2, life: 40, s: 3 }); ring('dust', 12, { out: 1.6, life: 22, s: 5 }); }
+  else if (kd === 'wind') { ring('wind', 60, { up: 0.6, out: 1, swirl: 4, life: 16, z: 10 }); ring('dust', 30, { up: 0.6, out: 1.4, swirl: 2, life: 26, s: 6 }); }
+  else if (kd === 'magic' || kd === 'shade') { ring(kd, Math.round(90 * m), { up: 1.5, out: 0.5, swirl: 1.6, life: 30, s: 5 }); ring('spark', 10, { up: 3, out: 2, life: 12 }); }
+  else { ring('debris', 52, { up: 5, out: 1.8, life: 34, s: 4 }); ring('dust', 40, { up: 0.6, out: 2.4, life: 30, s: 7 }); ring('spark', 8, { up: 3, out: 3, life: 12 }); }
+}
+function sprayFx(e) { // a spray fills its whole cone, sweeping outward
+  const ty = e.ty, kd0 = PKIND[TSTY[ty]], kd = kd0 === 'spark' && TSTY[ty] !== 2 ? 'dust' : kd0, sp = e.r / 13;
+  for (let i = 0; i < 110; i++) { const a = e.a + (Math.random() * 2 - 1) * e.h, q = Math.random(), d0 = 14 + q * e.r * 0.8, lf = 9 + Math.random() * 9;
+    P2({ k: kd, x: e.x + Math.cos(a) * d0, y: e.y + Math.sin(a) * d0 * 0.8, z: 8 + Math.random() * 14, vx: Math.cos(a) * sp * (0.5 + Math.random() * 0.6), vy: Math.sin(a) * sp * 0.8 * (0.5 + Math.random() * 0.6), vz: kd === 'water' || kd === 'debris' || kd === 'ice' ? 1.4 : 0.25, life: lf, max: lf, s: 3 + Math.random() * 2, ty: ty, c: pcol(kd, ty, i), d: Math.floor(q * 7) }); }
+  const mk = kd === 'fire' ? 'smoke' : kd === 'ice' || kd === 'water' ? 'mist' : kd === 'wind' || kd === 'leaf' ? 'dust' : null;
+  if (mk) for (let i = 0; i < 12; i++) { const a = e.a + (Math.random() * 2 - 1) * e.h, d0 = e.r * (0.3 + Math.random() * 0.6); emit(mk, e.x + Math.cos(a) * d0, e.y + Math.sin(a) * d0 * 0.8, 12, 1, { spd: 0.8, up: 0.5, life: 26, s: 7, delay: 10 }); }
+  light(e.x + Math.cos(e.a) * e.r * 0.5, e.y + Math.sin(e.a) * e.r * 0.5, e.r * 0.9, TRGB[ty], 0.4);
+}
+function drawVfx() {
+  for (let i = vfx.length - 1; i >= 0; i--) { const f = vfx[i], k = f.life / f.max, e = 1 - k * k * k;
+    if (f.k === 'shock') { light(f.x, f.y, f.r * 1.7, f.rgb, 0.55 * k); gA.globalAlpha = k * 0.8; gA.strokeStyle = f.c; gA.lineWidth = 2 + 4 * k; gA.beginPath(); gA.ellipse(f.x, f.y, f.r * e, f.r * e * 0.66, 0, 0, 6.2832); gA.stroke(); gA.globalAlpha = 1; gL.globalAlpha = k * 0.7 * BRT; gL.strokeStyle = '#ffffff'; gL.lineWidth = 2 + 3 * k; gL.beginPath(); gL.ellipse(f.x, f.y, f.r * e, f.r * e * 0.66, 0, 0, 6.2832); gL.stroke(); gL.globalAlpha = k * 0.6; gL.strokeStyle = f.c; gL.lineWidth = 3 + 9 * k; gL.beginPath(); gL.ellipse(f.x, f.y, f.r * e * 0.86, f.r * e * 0.57, 0, 0, 6.2832); gL.stroke(); if (k > 0.6) { gL.globalAlpha = (k - 0.6) * 2 * BRT; gL.fillStyle = '#ffffff'; gL.beginPath(); gL.ellipse(f.x, f.y, f.r * 0.5 * e, f.r * 0.33 * e, 0, 0, 6.2832); gL.fill(); } gL.globalAlpha = 1; }
+    else if (f.k === 'bolts') { for (let j = 0; j < 9; j++) { const a = j * 0.698 + f.x, ex = f.x + Math.cos(a) * f.r * 0.95, ey = f.y + Math.sin(a) * f.r * 0.62; gL.strokeStyle = j % 2 ? '#fffbd0' : TCOL[f.ty]; gL.lineWidth = j % 2 ? PXS : PXS * 2; gL.beginPath(); gL.moveTo(f.x, f.y - 14); for (let q = 1; q < 5; q++) gL.lineTo(f.x + (ex - f.x) * q / 5 + (Math.random() - 0.5) * 22, f.y - 14 + (ey - f.y + 14) * q / 5 + (Math.random() - 0.5) * 16); gL.lineTo(ex, ey); gL.stroke(); } }
+    else if (f.k === 'pillar') { light(f.x, f.y, 220, '255,230,150', 0.6 * k); if (!paused) { const kd = PKIND[TSTY[f.ty]], pk = kd === 'fire' || kd === 'ice' || kd === 'magic' || kd === 'shade' ? kd : kd === 'spark' && TSTY[f.ty] === 2 ? 'elec' : 'magic'; for (let q = 0; q < 9; q++) P2({ k: pk, x: f.x + (Math.random() - 0.5) * 70 * k, y: f.y + (Math.random() - 0.5) * 20, z: Math.random() * 40, vx: 0, vy: 0, vz: 7 + Math.random() * 6, life: 22, max: 22, s: 4, ty: f.ty, d: 0 }); emit('spark', f.x, f.y, 4, 2, { spd: 3, up: 6, life: 16 }); } }
+    else if (f.k === 'flash') { const s = f.r * (1.25 - k * 0.55); light(f.x, f.y + 12, f.r * 4, f.rgb, 0.7 * k); gL.globalAlpha = Math.min(1, k * 1.6) * BRT; gL.strokeStyle = '#ffffff'; gL.lineWidth = PXS * (k > 0.5 ? 2 : 1); gL.beginPath(); for (let j = 0; j < 4; j++) { const an = f.a + 0.785 + j * 1.5708, l2 = s * (j % 2 ? 1.7 : 1.1); gL.moveTo(f.x + Math.cos(an) * s * 0.3, f.y + Math.sin(an) * s * 0.3); gL.lineTo(f.x + Math.cos(an) * l2, f.y + Math.sin(an) * l2); } gL.stroke(); gL.fillStyle = f.c; disc(gL, f.x, f.y, s * 0.62 * k); gL.fillStyle = '#ffffff'; disc(gL, f.x, f.y, s * 0.4 * k); gL.globalAlpha = 1; }
+    else if (f.k === 'ripple') { gA.globalAlpha = k * 0.8; gA.strokeStyle = '#e8f6ff'; gA.lineWidth = PXS; gA.beginPath(); gA.ellipse(f.x, f.y, f.r * e, f.r * e * 0.6, 0, 0, 6.2832); gA.stroke(); gA.beginPath(); gA.ellipse(f.x, f.y, f.r * e * 0.55, f.r * e * 0.33, 0, 0, 6.2832); gA.stroke(); gA.globalAlpha = 1; }
+    else if (f.k === 'frost') { gL.globalAlpha = Math.min(1, k * 2); gL.strokeStyle = '#e6f8ff'; gL.lineWidth = PXS; gL.beginPath(); for (let j = 0; j < 6; j++) { const an = f.a + j * 1.0472, l2 = f.r * e, bx = f.x + Math.cos(an) * l2 * 0.6, by = f.y + Math.sin(an) * l2 * 0.6; gL.moveTo(f.x, f.y); gL.lineTo(f.x + Math.cos(an) * l2, f.y + Math.sin(an) * l2); gL.moveTo(bx, by); gL.lineTo(bx + Math.cos(an + 0.8) * l2 * 0.3, by + Math.sin(an + 0.8) * l2 * 0.3); gL.moveTo(bx, by); gL.lineTo(bx + Math.cos(an - 0.8) * l2 * 0.3, by + Math.sin(an - 0.8) * l2 * 0.3); } gL.stroke(); gL.globalAlpha = 1; }
+    else if (f.k === 'slash') drawSlash(f);
+    if (!paused && --f.life <= 0) vfx.splice(i, 1); }
+}
+
+let parts = [];
+// A melee strike: a bright crescent sweeping across the swing.
+function swingFx(e) {
+  vfx.push({ k: 'slash', x: e.x, y: e.y - 14, a: e.a, r: Math.max(46, e.r), life: 9, max: 9, ty: e.ty < 0 ? 0 : e.ty });
+}
+// A heal or a team-wide ultimate: a rising ring of green light.
+function rallyFx(e) {
+  vfx.push({ k: 'shock', x: e.x, y: e.y, r: e.r, life: 22, max: 22, c: '#8ff0a8', rgb: '143,240,168' });
+  for (let i = 0; i < 40; i++) { const a = Math.random() * 6.2832, rr = Math.sqrt(Math.random()) * e.r * 0.9; P2({ k: 'magic', x: e.x + Math.cos(a) * rr, y: e.y + Math.sin(a) * rr * 0.66, z: 2, vx: 0, vy: 0, vz: 1 + Math.random() * 1.5, life: 30, max: 30, s: 4, ty: T_GRASS, d: Math.floor(Math.random() * 12) }); }
+}
+// Evolution: a white column and a shower of sparkles.
+function evoFx(x, y) { vfx.push({ k: 'pillar', x: x, y: y, life: 40, max: 40, ty: 17 }); vfx.push({ k: 'shock', x: x, y: y, r: 120, life: 24, max: 24, c: '#ffffff', rgb: '255,255,255' }); emit('spark', x, y, 20, 30, { spd: 4, up: 4, life: 24 }); }
+// A goal: energy streaming up out of the ring.
+function scoreFx(x, y, team) { const c = team ? '255,120,120' : '120,190,255'; vfx.push({ k: 'shock', x: x, y: y, r: 160, life: 26, max: 26, c: team ? '#ffb0b0' : '#b0dcff', rgb: c }); for (let i = 0; i < 50; i++) { const a = Math.random() * 6.2832, rr = Math.random() * 120; P2({ k: 'magic', x: x + Math.cos(a) * rr, y: y + Math.sin(a) * rr * 0.6, z: 4, vx: -Math.cos(a) * 1.2, vy: -Math.sin(a) * 0.8, vz: 3 + Math.random() * 4, life: 34, max: 34, s: 5, ty: team ? 9 : 10, d: Math.floor(Math.random() * 14) }); } }
+function drawSlash(f) {
+  const k = f.life / f.max, e = 1 - k, a0 = f.a - 1.1 + e * 0.3, a1 = f.a + 1.1 * (0.3 + e * 0.9);
+  gL.globalAlpha = Math.min(1, k * 2); gL.strokeStyle = '#ffffff'; gL.lineWidth = PXS * 2; gL.beginPath(); gL.ellipse(f.x, f.y, f.r, f.r * 0.7, 0, a0, a1); gL.stroke();
+  gA.globalAlpha = Math.min(1, k * 2); gA.strokeStyle = TCOL[f.ty]; gA.lineWidth = PXS * 3; gA.beginPath(); gA.ellipse(f.x, f.y, f.r * 0.86, f.r * 0.6, 0, a0, a1); gA.stroke(); gA.globalAlpha = 1; gL.globalAlpha = 1;
+}
