@@ -113,9 +113,9 @@ function drawShot(p, t) {
   if (!paused && (!p.small || t % 2 === 0)) trail(p.hex ? 'magic' : kd, ty, x - p.vx, y + 12 - p.vy, 12, p.vx, p.vy);
 }
 // What a shot does when it lands: a flash, a ground ring, and a burst of whatever it was made of, thrown mostly onward.
-function impactFx(e) {
-  const ty = e.ty, sty = TSTY[ty], kd = PKIND[sty], m = e.big ? (e.pw >= 90 ? 1.3 : 1) : 0.62, x = e.x, y = e.y + 12, a = Math.atan2(e.vy, e.vx), z = 12, n = function (v) { return Math.round(v * m); };
-  vfx.push({ k: 'flash', x: x, y: e.y, r: 34 * m, life: 7, max: 7, c: TLT[ty], a: a, rgb: TRGB[ty] }); vfx.push({ k: 'shock', x: x, y: y, r: 46 * m, life: 12, max: 12, c: TLT[ty], rgb: TRGB[ty] });
+function impactFx(e) { // e.lite: the move has its own animation, so this is a smaller hit
+  const ty = e.ty, sty = TSTY[ty], kd = PKIND[sty], m = (e.big ? (e.pw >= 90 ? 1.3 : 1) : 0.62) * (e.lite ? 0.5 : 1), x = e.x, y = e.y + 12, a = Math.atan2(e.vy, e.vx), z = 12, n = function (v) { return Math.round(v * m); };
+  if (!e.lite) vfx.push({ k: 'flash', x: x, y: e.y, r: 34 * m, life: 7, max: 7, c: TLT[ty], a: a, rgb: TRGB[ty] }); vfx.push({ k: 'shock', x: x, y: y, r: 46 * m, life: 12, max: 12, c: TLT[ty], rgb: TRGB[ty] });
   if (kd === 'fire') { emit('fire', x, y, z, n(22), { spd: 3.2, up: 1.5, life: 22, s: 5, ty: ty }); emit('fire', x, y, z, n(10), { dir: a, arc: 0.6, spd: 5.5, up: 1, life: 16, s: 4, ty: ty }); emit('spark', x, y, z, n(12), { spd: 4.6, up: 3.2, life: 15 }); emit('smoke', x, y, z + 8, n(5), { spd: 0.9, up: 0.8, life: 32, s: 6, delay: 8 }); }
   else if (kd === 'water') { for (let i = 0; i < n(24); i++) emit('water', x, y, 2, 1, { spd: 2.6, up: 4.8, life: 34, s: 3.5, c: pcol('water', ty, i) }); for (let i = 0; i < n(9); i++) emit('water', x, y, 8, 1, { dir: a, arc: 0.5, spd: 5, up: 2.6, life: 26, s: 3, c: pcol('water', ty, i) }); emit('mist', x, y, 6, n(5), { spd: 1.2, up: 0.5, life: 24, s: 6 }); vfx.push({ k: 'ripple', x: x, y: y, r: 54 * m, life: 22, max: 22 }); if (ty === T_POISON) emit('magic', x, y, z, n(10), { spd: 1.4, up: 0.9, life: 26, s: 4, ty: ty }); }
   else if (sty === 2) { vfx.push({ k: 'bolts', x: x, y: y, r: 56 * m, life: 7, max: 7, ty: ty }); emit('spark', x, y, z, n(20), { spd: 5.2, up: 2.8, life: 12 }); emit('elec', x, y, z, n(12), { spd: 0.6, life: 9, jx: 46 * m, jz: 30, s: 3 }); }
@@ -127,7 +127,11 @@ function impactFx(e) {
   else { emit('spark', x, y, z, n(20), { spd: 5.6, up: 2.8, life: 12 }); emit('dust', x, y, 2, n(7), { spd: 2.4, up: 0.4, life: 22, s: 6 }); }
   if (!e.quiet && AC && st.snd && AC.state === 'running' && sfxN < 6) { sfxN++; try { tsfx(ty, 1, e.big ? 0.8 : 0.4); } catch (er) { } }
 }
-function drawBeam(x1, y1, x2, y2, w, ty, t) {
+function drawBeam(x1, y1, x2, y2, w, ty, t, soft) {
+  if (soft) { // the move has its own animation: only a faint band shows where the beam hurts
+    gA.globalAlpha = 0.22; gA.strokeStyle = TCOL[ty]; gA.lineWidth = w * 1.6; gA.beginPath(); gA.moveTo(x1, y1); gA.lineTo(x2, y2); gA.stroke();
+    gA.globalAlpha = 0.45; gA.strokeStyle = TLT[ty]; gA.lineWidth = w * 0.3; gA.stroke(); gA.globalAlpha = 1; return;
+  }
   const sty = TSTY[ty], kd = PKIND[sty], dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len, n = Math.max(3, Math.floor(len / 16));
   light(x1, y1 + 12, w * 4, TRGB[ty], 0.3); light((x1 + x2) / 2, (y1 + y2) / 2 + 12, len * 0.55, TRGB[ty], 0.2); light(x2, y2 + 12, w * 7, TRGB[ty], 0.42);
   const path = function (g, amp) { g.beginPath(); g.moveTo(x1, y1); for (let i = 1; i < n; i++) { const o = (Math.random() - 0.5) * amp; g.lineTo(x1 + dx * i / n + nx * o, y1 + dy * i / n + ny * o); } g.lineTo(x2, y2); g.stroke(); };
@@ -141,10 +145,10 @@ function drawBeam(x1, y1, x2, y2, w, ty, t) {
 }
 let vfx = [];
 // A blast erupts as particles in a wave from the centre outward, behind a fast shock ring, and lights the ground.
-function novaFx(e) {
-  const ty = e.ty, sty = TSTY[ty], kd = PKIND[sty], R = e.r, m = e.ult ? 1.6 : 1, x = e.x, y = e.y; // an ultimate is made of the Pokemon's own element
+function novaFx(e) { // e.lite: the move has its own animation (js/moveanim.js), so this only marks the blast's reach
+  const ty = e.ty, sty = TSTY[ty], kd = PKIND[sty], R = e.r, m = e.ult ? 1.6 : 1, x = e.x, y = e.y, L = e.lite ? 0.3 : 1; // an ultimate is made of the Pokemon's own element
   vfx.push({ k: 'shock', x: x, y: y, r: R, life: 18, max: 18, c: e.ult ? '#fff6c0' : TLT[ty], rgb: e.ult ? '255,220,120' : TRGB[ty], ult: e.ult }); if (e.ult) vfx.push({ k: 'pillar', x: x, y: y, life: 30, max: 30, ty: ty });
-  const ring = function (kind, n, o) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.2832, q = Math.sqrt(Math.random()), rr = R * q * 0.92, sw = o.swirl || 0, lf = (o.life || 26) * (0.6 + Math.random() * 0.7); P2({ k: kind, x: x + Math.cos(a) * rr, y: y + Math.sin(a) * rr * 0.66, z: o.z || 2, vx: Math.cos(a) * (o.out || 0.6) - Math.sin(a) * sw, vy: (Math.sin(a) * (o.out || 0.6) + Math.cos(a) * sw) * 0.66, vz: (o.up || 2) * (0.5 + Math.random()), life: lf, max: lf, s: (o.s || 4) * (0.7 + Math.random() * 0.6), ty: ty, c: pcol(kind, ty, i), d: Math.floor(q * (o.wave || 9)) }); } };
+  const ring = function (kind, n, o) { n = Math.round(n * L); for (let i = 0; i < n; i++) { const a = Math.random() * 6.2832, q = Math.sqrt(Math.random()), rr = R * q * 0.92, sw = o.swirl || 0, lf = (o.life || 26) * (0.6 + Math.random() * 0.7); P2({ k: kind, x: x + Math.cos(a) * rr, y: y + Math.sin(a) * rr * 0.66, z: o.z || 2, vx: Math.cos(a) * (o.out || 0.6) - Math.sin(a) * sw, vy: (Math.sin(a) * (o.out || 0.6) + Math.cos(a) * sw) * 0.66, vz: (o.up || 2) * (0.5 + Math.random()), life: lf, max: lf, s: (o.s || 4) * (0.7 + Math.random() * 0.6), ty: ty, c: pcol(kind, ty, i), d: Math.floor(q * (o.wave || 9)) }); } };
   if (e.ult) ring('spark', 30, { up: 5, out: 4, life: 18 });
   if (kd === 'fire') { ring('fire', Math.round(95 * m), { up: 2.2, life: 26, s: 5 }); ring('smoke', 14, { up: 0.8, life: 34, s: 6, wave: 22 }); ring('spark', 16, { up: 4, out: 3, life: 16 }); }
   else if (kd === 'water') { ring('water', Math.round(80 * m), { up: 4.6, out: 1.2, life: 34, s: 3.5 }); if (ty === T_POISON) ring('magic', 30, { up: 1, out: 0.6, life: 26, s: 4 }); ring('mist', 12, { up: 0.6, life: 26, s: 6 }); }
@@ -156,9 +160,9 @@ function novaFx(e) {
   else if (kd === 'magic' || kd === 'shade') { ring(kd, Math.round(90 * m), { up: 1.5, out: 0.5, swirl: 1.6, life: 30, s: 5 }); ring('spark', 10, { up: 3, out: 2, life: 12 }); }
   else { ring('debris', 52, { up: 5, out: 1.8, life: 34, s: 4 }); ring('dust', 40, { up: 0.6, out: 2.4, life: 30, s: 7 }); ring('spark', 8, { up: 3, out: 3, life: 12 }); }
 }
-function sprayFx(e) { // a spray fills its whole cone, sweeping outward
+function sprayFx(e) { // a spray fills its whole cone, sweeping outward (e.lite: thinner, the move has its own animation)
   const ty = e.ty, kd0 = PKIND[TSTY[ty]], kd = kd0 === 'spark' && TSTY[ty] !== 2 ? 'dust' : kd0, sp = e.r / 13;
-  for (let i = 0; i < 110; i++) { const a = e.a + (Math.random() * 2 - 1) * e.h, q = Math.random(), d0 = 14 + q * e.r * 0.8, lf = 9 + Math.random() * 9;
+  for (let i = 0, n = e.lite ? 40 : 110; i < n; i++) { const a = e.a + (Math.random() * 2 - 1) * e.h, q = Math.random(), d0 = 14 + q * e.r * 0.8, lf = 9 + Math.random() * 9;
     P2({ k: kd, x: e.x + Math.cos(a) * d0, y: e.y + Math.sin(a) * d0 * 0.8, z: 8 + Math.random() * 14, vx: Math.cos(a) * sp * (0.5 + Math.random() * 0.6), vy: Math.sin(a) * sp * 0.8 * (0.5 + Math.random() * 0.6), vz: kd === 'water' || kd === 'debris' || kd === 'ice' ? 1.4 : 0.25, life: lf, max: lf, s: 3 + Math.random() * 2, ty: ty, c: pcol(kd, ty, i), d: Math.floor(q * 7) }); }
   const mk = kd === 'fire' ? 'smoke' : kd === 'ice' || kd === 'water' ? 'mist' : kd === 'wind' || kd === 'leaf' ? 'dust' : null;
   if (mk) for (let i = 0; i < 12; i++) { const a = e.a + (Math.random() * 2 - 1) * e.h, d0 = e.r * (0.3 + Math.random() * 0.6); emit(mk, e.x + Math.cos(a) * d0, e.y + Math.sin(a) * d0 * 0.8, 12, 1, { spd: 0.8, up: 0.5, life: 26, s: 7, delay: 10 }); }

@@ -304,6 +304,7 @@ function startCast(S, u, s, aim) {
   if (tgt && !aim) { tx = tgt.x; ty = tgt.y; } else { tx = u.x + ax * Math.min(rng, 260); ty = u.y + ay * Math.min(rng, 260); }
   if (u.ai && S.diff.err) { const e = (rnd() - 0.5) * S.diff.err; const c = Math.cos(e), sn = Math.sin(e); const nx = ax * c - ay * sn; ay = ax * sn + ay * c; ax = nx; }
   u.cast = { s: s, mv: mv, t: q.wind, t0: q.wind, ax: ax, ay: ay, tx: tx, ty: ty };
+  ev(S, { t: 'cast', id: u.id, mn: mv.n, k: mv.k, ax: ax, ay: ay, tx: tx, ty: ty, tg: tgt ? tgt.id : 0, w: q.wind }); // for the move's animation
   u.fx = ax; u.fy = ay;
   if (s === 2) { u.ult = 0; ev(S, { t: 'ultgo', id: u.id }); } else u.cds[s] = Math.round(q.cd * (mv.plus ? 0.85 : 1));
   u.scoring = null; u.recall = null;
@@ -323,7 +324,8 @@ function fire(S, u, C) {
   } else if (k === 'dash') { u.dash = { mv: mv, t: q.t, dx: ax * q.spd, dy: ay * q.spd, hit: {} }; ev(S, { t: 'snd', n: 'dash', ty: mv.t, mn: mv.n, x: u.x, y: u.y }); }
   else if (k === 'shot' || k === 'multi' || k === 'hex') {
     const n = k === 'multi' ? q.count : 1;
-    for (let i = 0; i < n; i++) { const a = Math.atan2(ay, ax) + (n > 1 ? (i - (n - 1) / 2) * 0.17 : 0); S.proj.push({ x: u.x + Math.cos(a) * 20, y: u.y - 14 + Math.sin(a) * 20, vx: Math.cos(a) * q.spd, vy: Math.sin(a) * q.spd, r: q.r, life: q.life, src: u, team: u.team, mv: mv, hex: k === 'hex', small: k === 'multi', home: mv.hm ? C.tid || 0 : 0, frac: k === 'multi' ? 0.45 : 1 }); }
+    for (let i = 0; i < n; i++) { const a = Math.atan2(ay, ax) + (n > 1 ? (i - (n - 1) / 2) * 0.17 : 0); S.pid = (S.pid | 0) + 1; S.proj.push({ id: S.pid, x: u.x + Math.cos(a) * 20, y: u.y - 14 + Math.sin(a) * 20, vx: Math.cos(a) * q.spd, vy: Math.sin(a) * q.spd, r: q.r, life: q.life, src: u, team: u.team, mv: mv, hex: k === 'hex', small: k === 'multi', home: mv.hm ? C.tid || 0 : 0, frac: k === 'multi' ? 0.45 : 1 }); }
+    ev(S, { t: 'shot', id: u.id, pid: S.pid - (n - 1 >> 1), spd: q.spd }); // the middle shot, for the move's animation
     ev(S, { t: 'snd', n: k === 'multi' ? 'pew' : 'shot', ty: mv.t, mn: mv.n, x: u.x, y: u.y });
   } else if (k === 'beam') { u.beam = { mv: mv, t: q.dur, ax: ax, ay: ay, len: q.len, w: q.w, every: q.every, hit: {} }; ev(S, { t: 'snd', n: 'beam', ty: mv.t, mn: mv.n, x: u.x, y: u.y }); }
   else if (k === 'cone') {
@@ -356,7 +358,7 @@ function fire(S, u, C) {
 function swing(S, u, mv, ax, ay, range, half, frac) {
   let n = 0;
   enemiesIn(S, u, u.x, u.y, range).forEach(function (w) { if (n < 4 && inArc(u, w, range, ax, ay, half)) { n++; hurt(S, u, w, hitOpts(u, mv, frac)); ev(S, { t: 'burst', ty: mv.t, x: w.x, y: w.y, n: 8 }); } });
-  ev(S, { t: 'swing', x: u.x, y: u.y, a: Math.atan2(ay, ax), r: range, ty: mv.t }); ev(S, { t: 'snd', n: n ? 'hit' : 'swing', ty: mv.t, mn: mv.n, x: u.x, y: u.y });
+  ev(S, { t: 'swing', x: u.x, y: u.y, a: Math.atan2(ay, ax), r: range, ty: mv.t, mn: mv.n }); ev(S, { t: 'snd', n: n ? 'hit' : 'swing', ty: mv.t, mn: mv.n, x: u.x, y: u.y });
 }
 // Basic attacks: every third one is boosted. Melee classes strike, the others fire a shot that cannot miss.
 function basicAttack(S, u, prefer) {
@@ -556,11 +558,11 @@ function stepProj(S) {
       if (p.tower) hurt(S, p.src, hit, { flat: p.flat, kind: 'tower' });
       else if (p.basic) hurt(S, p.src, hit, { t: -1, sp: true, pow: p.pow, kind: p.minion ? 'minion' : 'basic' });
       else { const o = hitOpts(p.src, p.mv, p.frac); if (p.hex) { o.pow = 24; o.kind = 'hex'; if (!o.ail) { hit.st || applyStatus(S, hit, 1); } } hurt(S, p.src, hit, o); }
-      ev(S, { t: 'impact', x: p.x, y: p.y, ty: p.mv ? p.mv.t : p.ty, vx: p.vx, vy: p.vy, big: !p.basic && !p.small, mn: p.mv ? p.mv.n : '', small: p.basic && !p.boost, tw: p.tower ? p.team + 1 : 0 });
+      ev(S, { t: 'impact', x: p.x, y: p.y, ty: p.mv ? p.mv.t : p.ty, vx: p.vx, vy: p.vy, big: !p.basic && !p.small, mn: p.mv ? p.mv.n : '', small: p.basic && !p.boost, tw: p.tower ? p.team + 1 : 0, pid: p.id });
       if (!p.basic && p.mv && p.mv.ult && p.mv.k === 'shot') { enemiesIn(S, p.src, p.x, p.y, 90).forEach(function (w) { if (w !== hit) hurt(S, p.src, w, hitOpts(p.src, p.mv, 0.5)); }); }
       S.proj.splice(i, 1); continue;
     }
-    if (--p.life <= 0) { if (!p.basic) ev(S, { t: 'impact', x: p.x, y: p.y, ty: p.mv.t, vx: p.vx, vy: p.vy, big: false, mn: p.mv.n, miss: true }); S.proj.splice(i, 1); }
+    if (--p.life <= 0) { if (!p.basic) ev(S, { t: 'impact', x: p.x, y: p.y, ty: p.mv.t, vx: p.vx, vy: p.vy, big: false, mn: p.mv.n, miss: true, pid: p.id }); S.proj.splice(i, 1); }
   }
 }
 function stepZones(S) {

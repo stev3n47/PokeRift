@@ -130,7 +130,7 @@ function startMatch(again) {
   if (!teams) { const taken = new Set([st.pick.base]); teams = { blue: [st.pick].concat(cpuPicks(st.size - 1, taken)), red: cpuPicks(st.size, taken) }; }
   lastTeams = teams;
   S = newMatch({ blue: teams.blue, red: teams.red, human: 0, diff: st.diff, minutes: st.mins, seed: (Math.random() * 2e9) | 0 });
-  preload();
+  preload(); maReset(); maPreload(S);
   $('menu').classList.add('hid'); $('bar').classList.add('hid'); $('battle').classList.remove('hid'); $('over').classList.add('hid'); $('paused').classList.add('hid'); $('dead').classList.add('hid');
   $('battle').classList.toggle('lefty', !!st.left);
   resize(); bakeMap(); buildHud();
@@ -349,10 +349,12 @@ function drainEvents() {
     switch (e.t) {
       case 'snd': if (vis && seen(e.x, e.y, 0)) { if (!msndPlay(e.mn, e.n)) sfx(e.n, e.ty); } break;
       case 'burst': if (vis) burstParts(e.ty < 0 ? 0 : e.ty, e.x, e.y - 18, e.n); break;
-      case 'impact': if (vis && e.tw) spr('burst' + (e.tw - 1), e.x, e.y + 22, 0.62); if (vis && e.big && (e.ty === T_FIRE || e.ty === T_WATER)) spr(e.ty === T_FIRE ? 'fburst' : 'wburst', e.x, e.y + 4, 1.5); if (vis) impactFx({ x: e.x, y: e.y, ty: e.ty < 0 ? 0 : e.ty, vx: e.vx, vy: e.vy, big: e.big, quiet: e.small || !seen(e.x, e.y, 0) }); break;
-      case 'nova': if (vis) { novaFx(e); if (e.zone && (e.ty === T_FIRE || e.ty === T_WATER)) spr(e.ty === T_FIRE ? 'pillar' : 'geyser', e.x, e.y + 6, 2); if (e.ult) trauma = Math.min(1, trauma + 0.35); } break;
-      case 'spray': if (vis) sprayFx(e); break;
-      case 'swing': if (vis && !slashFx(e)) swingFx(e); break;
+      case 'impact': maImpact(e); if (vis && e.tw) spr('burst' + (e.tw - 1), e.x, e.y + 22, 0.62); if (vis && e.big && !maHas(e.mn) && (e.ty === T_FIRE || e.ty === T_WATER)) spr(e.ty === T_FIRE ? 'fburst' : 'wburst', e.x, e.y + 4, 1.5); if (vis) impactFx({ x: e.x, y: e.y, ty: e.ty < 0 ? 0 : e.ty, vx: e.vx, vy: e.vy, big: e.big, quiet: e.small || !seen(e.x, e.y, 0), lite: maHas(e.mn) }); break;
+      case 'nova': if (vis) { novaFx(maHas(e.mn) ? Object.assign({}, e, { lite: true }) : e); if (e.zone && !maHas(e.mn) && (e.ty === T_FIRE || e.ty === T_WATER)) spr(e.ty === T_FIRE ? 'pillar' : 'geyser', e.x, e.y + 6, 2); if (e.ult) trauma = Math.min(1, trauma + 0.35); } break;
+      case 'spray': if (vis) sprayFx(maHas(e.mn) ? Object.assign({}, e, { lite: true }) : e); break;
+      case 'swing': if (vis && !maHas(e.mn) && !slashFx(e)) swingFx(e); break; // a move with its own animation needs no slash
+      case 'cast': if (vis || seen(e.tx, e.ty)) maCast(e); break;
+      case 'shot': maShot(e); break;
       case 'rally': if (vis) rallyFx(e); break;
       case 'txt': if (vis && texts.length < 70) texts.push({ x: e.x, y: e.y, s: e.s, c: e.c, big: e.big, life: 45 }); break;
       case 'die': if (vis) { emit('dust', e.x, e.y, 2, e.big ? 14 : 6, { spd: 1.6, up: 0.4, life: 20, s: 5 }); emit('spark', e.x, e.y, 14, 5, { spd: 3, up: 2, life: 12 }); } break;
@@ -415,8 +417,9 @@ function drawUnit(u, t) {
   if (set) {
     u.alen = scAnim(set, u.an).tot;
     let lx = 0, ly = 0; if (u.an === 'Attack' && u.once && !A) { const o = Math.sin(clamp(time / (u.alen || 30), 0, 1) * 3.1416) * 9; lx = u.fx * o; ly = u.fy * o * 0.8; }
+    const mo = maOff[u.id]; if (mo) { lx += mo.x; ly += mo.y - mo.h; } // moved by its move's animation
     const hz = u.M.lo === 'f' ? 6 + Math.sin(t * 0.12 + u.id) * 2 : u.M.lo === 'h' ? 4 + Math.sin(t * 0.07 + u.id) * 2.5 : 0;
-    ctx.save(); if (u.dead) ctx.globalAlpha = 0.4; if (u.recall) ctx.globalAlpha = 0.75 + 0.25 * Math.sin(t * 0.3);
+    ctx.save(); if (u.dead) ctx.globalAlpha = 0.4; if (u.recall) ctx.globalAlpha = 0.75 + 0.25 * Math.sin(t * 0.3); if (mo) ctx.globalAlpha *= mo.a;
     scDraw(ctx, set, u.an, u.an === 'Walk' ? time * clamp(u.spd / 2.3, 0.9, 1.5) : time, u.row, x + lx, y + 2 - z + ly - hz, set.s * sc, wash);
     ctx.restore();
     u.top = y - z - hz - set.h * set.s * sc - 6;
@@ -428,7 +431,7 @@ function drawUnit(u, t) {
     if (u.dash) { const dt2 = u.dash.mv.t; for (let q = 0; q < 3; q++) trail(PKIND[TSTY[dt2]], dt2, x + (Math.random() - 0.5) * 22, y, 6 + Math.random() * 26, u.dash.dx * 4, u.dash.dy * 4); }
     else if (u.moving && u.k === 'mon' && t % 10 === 0 && u.M.lo !== 'f' && u.M.lo !== 'h') emit('dust', x - u.fx * 6, y + 4, 0, 1, { spd: 0.3, up: 0.15, life: 14, s: 3 });
   }
-  if (u.beam) { const B = u.beam; drawBeam(x + B.ax * 16, y - 12 + B.ay * 16, x + B.ax * B.len, y - 12 + B.ay * B.len, B.w, B.mv.t, t); }
+  if (u.beam) { const B = u.beam; drawBeam(x + B.ax * 16, y - 12 + B.ay * 16, x + B.ax * B.len, y - 12 + B.ay * B.len, B.w, B.mv.t, t, maHas(B.mv.n)); }
   // goal attempt and recall: rings filling around the feet
   if (u.scoring) { const need = 30 + 2 * u.energy, k = Math.min(1, u.scoring.t / need); ctx.strokeStyle = 'rgba(0,0,0,.4)'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(x, y - 18, 30, 0, 6.2832); ctx.stroke(); ctx.strokeStyle = '#8fe3ff'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y - 18, 30, -1.5708, -1.5708 + 6.2832 * k); ctx.stroke(); }
   if (u.recall) { const k = u.recall.t / 180; ctx.strokeStyle = TEAMC[u.team]; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 26, -1.5708, -1.5708 + 6.2832 * k); ctx.stroke(); if (!paused && t % 3 === 0) emit('magic', x, y, 4, 1, { spd: 0.4, up: 2, life: 22, s: 4, jx: 30, ty: u.team ? 9 : 10 }); }
@@ -570,6 +573,7 @@ function drawBars(list) {
   }
 }
 function drawProj(p, t) {
+  if (p.mv && maTracks(p.id)) { gA.globalAlpha = 0.35; gA.fillStyle = TCOL[p.mv.t]; disc(gA, p.x, p.y, Math.max(4, p.r * 0.6)); gA.globalAlpha = 1; return; } // the move's own animation draws it
   if (p.mv) { if (p.hex && !p.c) p.c = TCOL[p.mv.t]; drawShot(p, t); return; }
   const col = p.tower ? (p.team ? '#ff6a4a' : '#5ab8ff') : TCOL[p.ty || 0], r = p.tower ? 8 : p.r;
   light(p.x, p.y + 12, r * 5, p.tower ? TEAMRGB[p.team] : TRGB[p.ty || 0], p.tower ? 0.4 : 0.18);
@@ -597,7 +601,7 @@ function render() {
   for (let i = 0; i < list.length; i++) { const u = list[i]; if (u.dec) drawDecor(u, t); else if (u.k === 'tow' || u.k === 'core') drawStruct(u, t); else drawUnit(u, t); }
   for (let i = 0; i < S.zones.length; i++) drawZone(S.zones[i]);
   for (let i = 0; i < S.proj.length; i++) { const p = S.proj[i]; if (seen(p.x, p.y, 60)) drawProj(p, t); }
-  drawAmbient(); drawSlashes(); drawSprites(); drawVfx(); drawParts();
+  drawAmbient(); drawSlashes(); drawMoveAnims(); drawSprites(); drawVfx(); drawParts();
   fxBlit(fxA); fxBlit(fxL, 'lighter', 0.45 + 0.55 * BRT);
   drawBars(list);
   ctx.textAlign = 'center';

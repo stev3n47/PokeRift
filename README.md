@@ -29,10 +29,14 @@ Left-handed controls are in Settings.
 | `js/assets.js` | Downloads and the 30-day cache; sprites and portraits from the PMD Sprite Collab |
 | `js/audio.js` | Cries, move sounds and synthesized effects |
 | `js/fx.js` | Particles, projectiles, beams and blasts |
+| `js/moveanims.js` | Pokémon Showdown's move animations (generated, see below) |
+| `js/moveanim.js` | Plays those animations on the map |
 | `js/main.js` | Pick screen, controls, drawing and the HUD |
 | `img/` | Map, tower and effect art, cut from free itch.io packs. [img/CREDITS.md](img/CREDITS.md) lists each file's pack and author |
+| `img/fx/` | Pokémon Showdown's effect pictures for the move animations (CC0) |
 | `tools/build-data.js` | Builds `js/data.js` |
 | `tools/build-art.py` | Builds the images in `img/` from the downloaded packs |
+| `tools/build-moveanims.js` | Builds `js/moveanims.js` and `img/fx/` from the Pokémon Showdown client |
 | `tools/sim.js` | Runs CPU-only matches in Node for balance checks |
 
 There is no build step for the game itself: any static web server works. For example, run `python3 -m http.server` and open http://localhost:8000.
@@ -49,6 +53,15 @@ node tools/build-data.js path/to/pokemon-arena/index.html pokemon_species.csv po
 
 The images in `img/` are cut from the packs listed in [img/CREDITS.md](img/CREDITS.md). Download them, unzip each into a folder named after its itch.io page (for example `packs/serenevillagerevamped/`), then run `python3 tools/build-art.py packs`. It needs Python 3 with Pillow and numpy.
 
+### Rebuilding the move animations
+
+`js/moveanims.js` and `img/fx/` come from a checkout of the [Pokémon Showdown client](https://github.com/smogon/pokemon-showdown-client). The script needs esbuild to turn Showdown's TypeScript into plain JavaScript:
+
+```
+npm install esbuild
+node tools/build-moveanims.js path/to/pokemon-showdown-client
+```
+
 ### Balance runs
 
 ```
@@ -62,6 +75,7 @@ The sim prints each match's result and when each structure fell, then how fast P
 
 - **Sprites and portraits:** load live from the [PMD Sprite Collab](https://sprites.pmdcollab.org) ([GitHub](https://github.com/PMDCollab/SpriteCollab)), CC BY-NC 4.0. Each Pokémon's page in the game names its sprite artists.
 - **Map, towers and effects:** free itch.io packs by LimeZu (Serene Village), Cainos (Pixel Art Top Down - Basic), Darlingames (the mage towers), dotPLAYS (Bastion Road effects), CreativeKind (Fire Totem), Free Game Assets (banners and move slashes), King Master (Blazing and Tidal Arsenal fire and water spells) and Foozle (Spire wind and leaves). [img/CREDITS.md](img/CREDITS.md) has the links and which file came from where. These images are part of the game only and are not licensed for reuse; get them from their own pages.
+- **Move animations:** from [Pokémon Showdown](https://pokemonshowdown.com)'s client ([GitHub](https://github.com/smogon/pokemon-showdown-client)), by Guangcong Luo and Showdown's contributors. The animations and the pictures in `img/fx/` are CC0; the effect table is MIT. A few pictures under GPL or CC BY-SA (by Clint Bellanger and Gilad) are not in this repository; the game downloads them from Showdown's.
 - **Data:** names, types, stats, moves and evolutions from [PokéAPI](https://pokeapi.co).
 - **Cries:** from the [PokéAPI cries archive](https://github.com/PokeAPI/cries).
 - **Move sounds:** from the [PMD Origins asset archive](https://github.com/audinowho/DumpAsset).

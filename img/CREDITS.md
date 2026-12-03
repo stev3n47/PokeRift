@@ -1,6 +1,6 @@
 # Image credits
 
-Every image in this folder comes from a free asset pack on itch.io. The files here are trimmed, scaled or recoloured copies, cut by `tools/build-art.py`, and they are here only as part of PokeRift.
+Every image in this folder, except `fx/`, comes from a free asset pack on itch.io. The files here are trimmed, scaled or recoloured copies, cut by `tools/build-art.py`, and they are here only as part of PokeRift.
 
 They are not open for reuse. To use any of this art in something else, download the pack from its own page and follow that pack's licence.
 
@@ -18,6 +18,14 @@ They are not open for reuse. To use any of this art in something else, download 
 | `ambient.png` | [Spire - Tileset 1](https://foozlecc.itch.io/spire-tileset-1) | Foozle (CC0) | Gusts of wind and falling leaves drifting across the map |
 | `slashes.webp` | [Free Elemental Attack Effects 2D Pack](https://free-game-assets.itch.io/free-elemental-attack-effects-2d-pack) | Free Game Assets (craftpix.net) | The slash when a Pokémon uses a melee move: fire, water, lightning, poison, wind and gold slashes, tinted for the other types |
 | `arsenal.png` | [Blazing Arsenal](https://tiny-world-king-master.itch.io/blazing-arsenal-fire-vfx-icon-pack) and [Tidal Arsenal](https://tiny-world-king-master.itch.io/tidal-arsenal-water-vfx-icon-pack) (free samples) | King Master | Fire and Water moves: the pillar of fire and the water geyser where an area move lands, and the bursts when a big shot hits |
+
+## fx/
+
+The pictures in `fx/` are copied unchanged from Pokémon Showdown's client (`play.pokemonshowdown.com/fx/` in https://github.com/smogon/pokemon-showdown-client) by `tools/build-moveanims.js`. Showdown releases them as CC0 (public domain), so these can be reused freely. The move animations use them.
+
+Showdown's `icicle.png`, `lightning.png` (Clint Bellanger, GPL or CC BY-SA 3.0), `rocks.png`, `rock1.png`, `rock2.png` (Gilad, GPLv3), `bone.png` and `icicle-pink.png` are not CC0 or not clearly so. They are not in this folder; the game downloads them from Showdown's repository when a move uses them.
+
+## Rebuilding
 
 To rebuild these files, unzip each pack into a folder named after its itch.io page (for example `packs/serenevillagerevamped/`) and run:
 
