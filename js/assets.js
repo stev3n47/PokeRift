@@ -41,10 +41,14 @@ const SC_ANIMS = ['Walk', 'Idle', 'Attack', 'Shoot', 'Charge', 'Hurt']; // six s
 const SC_FALL = { Walk: ['Walk', 'Idle'], Idle: ['Idle', 'Walk'], Attack: ['Attack', 'Shoot', 'Walk'], Shoot: ['Shoot', 'Attack', 'Walk'], Charge: ['Charge', 'Idle', 'Walk'], Hurt: ['Hurt', 'Idle', 'Walk'] };
 const SC = {}, scQ = []; let scBusy = 0;
 const scTmp = document.createElement('canvas'), scTG = scTmp.getContext('2d', { willReadFrequently: true });
-function portrait(dex) { return SC_BASE + 'portrait/' + pad4(dex) + '/Normal.png'; }
+// SPRITE (data.js) points a few Pokémon elsewhere: Pyroar's sprites are under its female form, and an evolution the
+// Sprite Collab has no sprites for is drawn as its previous stage, a size bigger.
+function spSrc(dex) { return SPRITE[dex]; }
+function spDir(dex) { const sp = spSrc(dex); return SC_BASE + 'sprite/' + pad4(sp ? sp[0] : dex) + '/' + (sp && sp[1] ? sp[1] + '/' : ''); }
+function portrait(dex) { const sp = spSrc(dex); return SC_BASE + 'portrait/' + pad4(sp && sp[3] ? sp[0] : dex) + '/Normal.png'; }
 function scGet(dex, urgent) {
   let set = SC[dex];
-  if (!set) { set = SC[dex] = { st: 0, an: {}, h: 24, foot: 8, s: 1.7 }; if (urgent) scQ.unshift(dex); else scQ.push(dex); scPump(); }
+  if (!set) { set = SC[dex] = { st: 0, an: {}, h: 24, foot: 8 }; if (urgent) scQ.unshift(dex); else scQ.push(dex); scPump(); }
   else if (set.st === 0 && urgent) { const i = scQ.indexOf(dex); if (i > 0) { scQ.splice(i, 1); scQ.unshift(dex); } }
   return set.st === 1 ? set : null;
 }
@@ -52,7 +56,7 @@ function scGet(dex, urgent) {
 function scPrune(keep) { Object.keys(SC).forEach(function (d) { if (!keep[d] && SC[d].st !== 0) delete SC[d]; }); }
 function scPump() { while (scBusy < 4 && scQ.length) { scBusy++; scFetch(scQ.shift()); } }
 function scFetch(dex) {
-  const set = SC[dex], dir = SC_BASE + 'sprite/' + pad4(dex) + '/';
+  const set = SC[dex], dir = spDir(dex);
   const done = function (ok, e) { set.st = ok ? 1 : -1; scBusy--; scPump(); if (!ok && !(e && e.missing)) setTimeout(function () { if (SC[dex] === set) delete SC[dex]; }, 20000); };
   getAsset(dir + 'AnimData.xml').then(function (r) { return r.text(); }).then(function (xml) {
     const doc = new DOMParser().parseFromString(xml, 'text/xml'), meta = {}, list = doc.getElementsByTagName('Anim');
@@ -68,13 +72,33 @@ function scFetch(dex) {
       return getAsset(dir + file + '-Anim.png').then(function (r) { return r.blob(); }).then(function (b) {
         return new Promise(function (res) {
           const im = new Image(), u = URL.createObjectURL(b);
-          im.onload = function () { URL.revokeObjectURL(u); let tot = 0; for (let j = 0; j < m.dur.length; j++) tot += m.dur[j]; set.an[name] = { img: im, fw: m.fw, fh: m.fh, dur: m.dur, tot: tot }; res(); };
+          im.onload = function () { URL.revokeObjectURL(u); let tot = 0; for (let j = 0; j < m.dur.length; j++) tot += m.dur[j]; const sp = SPRITE[dex], z = sp && sp[2] !== 1 ? scScale(im, m.fw, m.fh, sp[2]) : null; set.an[name] = { img: z ? z.c : im, fw: z ? z.fw : m.fw, fh: z ? z.fh : m.fh, dur: m.dur, tot: tot }; res(); };
           im.onerror = function () { URL.revokeObjectURL(u); res(); };
           im.src = u;
         });
       }, function () { });
     }));
   }).then(function () { if (!set.an.Walk && !set.an.Idle) throw new Error('no sheets'); scMeasure(set, dex); done(true); }).catch(function (e) { done(false, e); });
+}
+// An evolution drawn with its previous stage's sprites is drawn bigger (SPRITE's size factor, 1.2 or 1.44). Pixel art scaled
+// by that straight off gets uneven pixels, so each sheet is doubled once with Scale2x (which rounds off stair-steps the way an
+// artist would) and each frame sampled down from that to the new size. Then it is drawn one pixel to one art pixel like any other.
+function scScale(im, fw, fh, f) {
+  const w = im.width, h = im.height, c0 = document.createElement('canvas'); c0.width = w; c0.height = h;
+  const g0 = c0.getContext('2d', { willReadFrequently: true }); g0.drawImage(im, 0, 0);
+  const src = new Uint32Array(g0.getImageData(0, 0, w, h).data.buffer), c2 = document.createElement('canvas'); c2.width = w * 2; c2.height = h * 2;
+  const g2 = c2.getContext('2d'), out = g2.createImageData(w * 2, h * 2), dst = new Uint32Array(out.data.buffer);
+  const P = function (x, y) { return src[(y < 0 ? 0 : y >= h ? h - 1 : y) * w + (x < 0 ? 0 : x >= w ? w - 1 : x)]; };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const E = P(x, y), B = P(x, y - 1), D = P(x - 1, y), F = P(x + 1, y), H = P(x, y + 1), o = y * 2 * w * 2 + x * 2;
+    const ok = B !== H && D !== F;
+    dst[o] = ok && D === B ? D : E; dst[o + 1] = ok && B === F ? F : E; dst[o + w * 2] = ok && D === H ? D : E; dst[o + w * 2 + 1] = ok && H === F ? F : E;
+  }
+  g2.putImageData(out, 0, 0);
+  const FW = Math.round(fw * f), FH = Math.round(fh * f), cols = Math.round(w / fw), rows = Math.round(h / fh), c = document.createElement('canvas'); c.width = FW * cols; c.height = FH * rows;
+  const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+  for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) g.drawImage(c2, k * fw * 2, r * fh * 2, fw * 2, fh * 2, k * FW, r * FH, FW, FH);
+  return { c: c, fw: FW, fh: FH };
 }
 // Sheets have wide empty margins: measure the visible body once so every Pokémon stands on its feet at a sensible size.
 function scMeasure(set, dex) {
@@ -85,14 +109,14 @@ function scMeasure(set, dex) {
     for (let y = 0; y < a.fh; y++) for (let x = 0; x < a.fw; x++) if (d[(y * a.fw + x) * 4 + 3] > 40) { if (t0 < 0) t0 = y; b0 = y; break; }
     if (t0 >= 0) { top = t0; bot = b0 + 1; }
   } catch (e) { }
-  set.h = Math.max(8, bot - top); set.foot = bot - a.fh / 2; const hs = clamp(0.8 + 0.35 * Math.log2(((BYDEX[dex] ? BYDEX[dex].h : 10) / 10) / 0.7), 0.72, 1.85); set.s = clamp(42 * hs, 28, 86) / set.h; // real height drives on-screen size
+  set.h = Math.max(8, bot - top); set.foot = bot - a.fh / 2; // drawn at the sheet's own size: one sprite pixel is one art pixel (main.js unitPx)
 }
 function scAnim(set, name) { const f = SC_FALL[name] || SC_FALL.Idle; for (let i = 0; i < f.length; i++) if (set.an[f[i]]) return set.an[f[i]]; return set.an.Walk || set.an.Idle; }
-// One frame, feet at (x, y). Rows run: down, down-right, right, up-right, up, up-left, left, down-left.
+// One frame, feet at (x, y), sc world units per sprite pixel. Rows run: down, down-right, right, up-right, up, up-left, left, down-left.
 function scDraw(g, set, name, time, row, x, y, sc, wash) {
   const a = scAnim(set, name); let col = 0;
   let tm = time < 0 ? 0 : time; if (name === 'Attack' || name === 'Shoot' || name === 'Hurt') tm = Math.min(tm, a.tot - 0.01); else tm %= a.tot; while (col < a.dur.length - 1 && tm >= a.dur[col]) { tm -= a.dur[col]; col++; }
-  const rows = Math.max(1, Math.round(a.img.height / a.fh)), r = rows >= 8 ? row : 0, sx = col * a.fw, sy = r * a.fh, w = a.fw * sc, h = a.fh * sc, dx = x - w / 2, dy = y - set.foot * sc - h / 2;
+  const rows = Math.max(1, Math.round(a.img.height / a.fh)), r = rows >= 8 ? row : 0, sx = col * a.fw, sy = r * a.fh, w = a.fw * sc, h = a.fh * sc, dx = Math.round((x - w / 2) / 2) * 2, dy = Math.round((y - set.foot * sc - h / 2) / 2) * 2; // on the art-pixel grid
   if (!wash) { g.drawImage(a.img, sx, sy, a.fw, a.fh, dx, dy, w, h); return; }
   if (scTmp.width !== a.fw || scTmp.height !== a.fh) { scTmp.width = a.fw; scTmp.height = a.fh; }
   scTG.globalCompositeOperation = 'source-over'; scTG.clearRect(0, 0, a.fw, a.fh); scTG.drawImage(a.img, sx, sy, a.fw, a.fh, 0, 0, a.fw, a.fh);
@@ -103,7 +127,7 @@ let credNames = null;
 function scCredit(dex) {
   const get = function (u) { return getAsset(u).then(function (r) { return r.text(); }).catch(function () { return ''; }); };
   if (!credNames) credNames = get(SC_BASE + 'credit_names.txt').then(function (txt) { const n = {}; txt.split('\n').forEach(function (ln) { const c = ln.split('\t'); if (c.length >= 2) n[c[1].trim()] = c[0].trim(); }); return n; });
-  return Promise.all([credNames, get(SC_BASE + 'sprite/' + pad4(dex) + '/credits.txt')]).then(function (r) {
+  return Promise.all([credNames, get(SC_BASE + 'sprite/' + pad4(spSrc(dex) ? spSrc(dex)[0] : dex) + '/credits.txt')]).then(function (r) {
     const seen = {}, out = [];
     r[1].split('\n').forEach(function (ln) { const k = (ln.split('\t')[1] || '').trim(); if (!k || seen[k]) return; seen[k] = 1; out.push(r[0][k] || (k.charAt(0) === '<' ? 'SpriteCollab contributor' : k)); });
     return out;

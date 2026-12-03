@@ -189,7 +189,7 @@ function drawMoveAnims() {
       const P = maMap(F, o.x, o.y, o.z), h = P.h + o.arc * (o.arcLen * MA_K * 0.35);
       if (f.self) { // a copy of the Pokémon itself, for after-images
         const v = f.self === 1 ? a.u : a.tg; const set = v && v.M && scGet(v.M.dex);
-        if (set) { ctx.globalAlpha = o.op * 0.6; scDraw(ctx, set, 'Idle', S.t, v.row, P.x, P.y + 2 - h, set.s * unitScale(v) * Math.min(o.xs, 1.5), null); }
+        if (set) { ctx.globalAlpha = o.op * 0.6; scDraw(ctx, set, 'Idle', S.t, v.row, P.x, P.y + 2 - h, unitPx(v) * Math.min(o.xs, 1.5), null); }
         continue;
       }
       const im = maPic(f.url); if (!im.ok) continue;

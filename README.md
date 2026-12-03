@@ -12,8 +12,8 @@ This is the first playable test: one lane, 1 v 1 to 3 v 3 against CPU Pokémon. 
 |---|---|---|
 | Move | Left thumb on the stick | WASD or arrow keys |
 | Basic attack | Hold ATTACK | Hold left click or Space |
-| Moves | Tap the move buttons (they aim by themselves) | Q and E (or 1 and 2), aimed with the mouse |
-| Ultimate | The yellow button | R (or 3) |
+| Moves | Tap a move button to cast at the nearest enemy, or drag off it to aim (drag back onto it to cancel) | Q and E (or 1 and 2), aimed with the mouse |
+| Ultimate | The yellow button, tapped or dragged the same way | R (or 3) |
 | Recall | RECALL | B |
 | Pause | II, or the phone's Back button | P or Esc |
 | Scoreboard | Tap the points | Hold Tab |
@@ -28,11 +28,12 @@ Left-handed controls are in Settings and in the pause menu. Forfeit, in the paus
 | `js/data.js` | Pokémon, moves, types and evolution levels (generated, see below) |
 | `js/game.js` | The rules engine. No page code, so it also runs in Node |
 | `js/assets.js` | Downloads and the 30-day cache; sprites and portraits from the PMD Sprite Collab |
+| `js/pixel.js` | Shapes and a pixel font drawn in whole art pixels |
 | `js/audio.js` | Cries, move sounds and synthesized effects |
 | `js/fx.js` | Particles, projectiles, beams and blasts |
 | `js/moveanims.js` | Pokémon Showdown's move animations (generated, see below) |
 | `js/moveanim.js` | Plays those animations on the map |
-| `js/main.js` | Pick screen, controls, drawing and the HUD |
+| `js/main.js` | Pick screen, controls, the pixel-art renderer and the HUD |
 | `img/` | Map, tower and effect art, cut from free itch.io packs. [img/CREDITS.md](img/CREDITS.md) lists each file's pack and author |
 | `img/fx/` | Pokémon Showdown's effect pictures for the move animations (CC0) |
 | `tools/build-data.js` | Builds `js/data.js` |
@@ -44,11 +45,13 @@ There is no build step for the game itself: any static web server works. For exa
 
 ### Rebuilding the data
 
-`js/data.js` is taken from Pokémon Arena's data, plus evolution levels from PokéAPI's CSV files (`pokemon_species.csv` and `pokemon_evolution.csv` from https://github.com/PokeAPI/pokeapi/tree/master/data/v2/csv):
+`js/data.js` is built from Pokémon Arena's data, PokéAPI's CSV files and the PMD Sprite Collab's `tracker.json`. PokéAPI gives the evolution levels and the evolutions Pokémon Arena lacks (types, stats and the moves they learn). The tracker says which of those have sprites of their own, have them under a form, or must borrow their previous stage's.
 
 ```
-node tools/build-data.js path/to/pokemon-arena/index.html pokemon_species.csv pokemon_evolution.csv
+node tools/build-data.js path/to/pokemon-arena/index.html path/to/pokeapi/data/v2/csv path/to/SpriteCollab/tracker.json
 ```
+
+The CSV folder is `data/v2/csv` in https://github.com/PokeAPI/pokeapi and needs `pokemon`, `pokemon_species`, `pokemon_species_names`, `pokemon_evolution`, `pokemon_types`, `pokemon_stats`, `pokemon_moves` and `moves`. `tracker.json` is at the root of https://github.com/PMDCollab/SpriteCollab.
 
 ### Rebuilding the art
 

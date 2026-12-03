@@ -74,6 +74,7 @@ Full game: legendary Pokémon as timed objectives (for example a mid-game legend
   - third stage: level 8 to 11;
   - lines that evolve without a level (stones, trade, friendship) get level 5 and 9.
   - When a line can branch (Eevee, Oddish, Poliwag, Slowpoke, Ralts and others), you choose the branch before the match.
+  - Every line evolves as far as it really does. Pokémon Arena's data only has Pokémon the Sprite Collab had sprites for, which cut lines like Pansear, Pidove, Rolycoly and Gimmighoul short; the 32 Pokémon it lacks are added from PokéAPI (types, stats and four moves picked from what they really learn), giving 995 Pokémon, 436 lines to pick and 329 that evolve. An evolution with no sprites of its own (Simisear, Carkol, Coalossal and 12 more) is drawn as its previous stage, 1.2 times bigger per stage, and Pyroar, Falinks and a few others use a form's sprites.
 - **Single-stage Pokémon** start at 85% strength and reach full strength by level 9.
 - **Stats** come from the Pokémon's real base stats, scaled so lines of different total strength stay playable (a weak line gets up to +40%, a very strong one down to −20%), and grow 7.5% per level.
 
@@ -100,7 +101,8 @@ Each Pokémon has a basic attack, two moves and an Ultimate.
 - A move upgrade picked after level 11 or 13 keeps its +.
 - A move interrupted by sleep or freeze during its wind-up is refunded: its cooldown (or the Ultimate's gauge) comes back.
 - Every move has a shape: strike, combo, charge, shot, volley, beam, spray, blast, fly, leap, burrow, status, heal, shield, speed up or power up.
-  - On a phone, moves aim at the nearest enemy Pokémon by themselves. On a computer, the mouse aims.
+  - On a phone, tapping a move's button casts it at the nearest enemy when the finger lifts. Dragging off the button aims it instead, as in Wild Rift: an arrow, cone or circle on the map shows where it will go, and lifting the finger casts it there. For leaps, flying, burrowing and moves that land on a spot, how far you drag is how far it goes, up to its reach, so a leap can also be used to get away. Dragging back onto the button cancels it.
+  - On a computer, the mouse aims, and leaps and moves that land on a spot go to where it points.
 - **Damage:** power × 0.7 × attack ÷ defense × same-type bonus (1.2) × type effectiveness^0.6. Effectiveness is softened, and an immunity becomes ×0.5 instead of 0.
 - **Status:** paralysis, sleep, freeze, burn and poison, all short.
 
@@ -151,7 +153,11 @@ Dodging telegraphed moves is planned for Hard (the setting exists but the CPU do
   - the minimap and the KO feed.
   - On a portrait phone the points move to the top right with the minimap under them, so nothing covers the clock.
 - **Effects row:** next to the pause button, a chip with seconds left for each status, shield, speed up, power up and the stun immunity after a stun.
-- **Over units:** health bars, levels, carried energy and status keep at least their normal size on screen, so they stay readable when a phone zooms the view out.
+- **Over units:** health bars drawn in the map's own pixels, with a pale chunk for damage just taken that drains away after a moment; the level in a badge; carried energy; status.
+  - A minion or wild Pokémon your next attack would finish gets a white frame round its bar, since the last hit is what gives energy.
+  - Red corner brackets mark the enemy your attack button would hit.
+- **Damage numbers:** like LoL, only the damage you deal and take and fights between Pokémon show numbers, so a lane full of minions stays readable. They pop in, float up and fade; big hits (an Ultimate, or a fifth of a Pokémon's health) are twice the size, and numbers at the same spot stack instead of covering each other.
+- **Feel:** a big hit you deal or take holds the action still for 3 ticks (hit-stop), and a KO on screen for 3 to 6. Your own KOs, your falls and a falling tower play for half a second in slow motion. A hit flashes the Pokémon white and knocks it a pixel back and forth. The camera runs a little ahead of where you walk.
 - **Scoreboard:** tap the points, or hold Tab. It lists each Pokémon's level, KO / out / assist, energy carried (or seconds until it is back), points scored and damage dealt, plus each team's points and standing structures.
 - **Knocked out:** the world turns grey and a panel says who did it. It also shows the damage taken in the last 10 s by source (each enemy Pokémon, towers, minions, wild Pokémon, burn, poison, the enemy base) with their top moves, the energy lost and the seconds until you are back.
 - **Messages:** banners and level-up notes queue instead of replacing each other.
@@ -191,16 +197,23 @@ The plan is to turn PokeRift into an iOS app that is sideloaded (installed outsi
 - **Sound:** iOS only starts web audio after a tap, which the start button gives. The silent switch mutes web audio unless the shell sets its audio session to playback.
 - **Downloads:** sprites, portraits, cries, move sounds and the seven non-CC0 effect pictures are downloaded from GitHub while playing and kept in Cache Storage. Inside the app, check that Cache Storage works from the shell's own address (Capacitor serves the page from `capacitor://localhost`); if not, keep them in the app's files instead.
 - **Bundling for offline play:** the move animations and their CC0 pictures are already in the repository, so they work offline. Bundling the rest means passing those files on: the sprites are CC BY-NC (fine for a free app, with the credits kept), the seven effect pictures need their GPL or CC BY-SA terms followed (credit, and the same licence for those files) or replacing, and cries and move sounds are official game audio.
-- **Performance:** the game holds 60 frames per second in a phone-sized browser test with effects on; it still needs checking on a real iPhone.
+- **Performance:** the game holds 60 frames per second in a phone-sized browser test with effects on, and draws a frame in under 2 ms there; it still needs checking on a real iPhone.
 
 ## Engineering notes
 
 - **Static site:** plain HTML, CSS and JavaScript files with no build step, served from GitHub Pages.
-- **Scripts:** load in order and share globals: `data.js`, `game.js`, `assets.js`, `audio.js`, `fx.js`, `moveanims.js`, `moveanim.js`, `main.js`.
+- **Scripts:** load in order and share globals: `data.js`, `game.js`, `assets.js`, `pixel.js`, `audio.js`, `fx.js`, `moveanims.js`, `moveanim.js`, `main.js`.
+- **Pixel rendering:** the world is drawn onto a small canvas with one pixel per art pixel (two world units), then blown up onto the screen by a whole number of device pixels. So every pixel of the map, the Pokémon, the towers and the effects is the same size and square, with nothing blurred or uneven.
+  - The zoom is snapped to that whole number (3 on a 1280 × 720 screen, 5 on an iPhone 13 held sideways), and the canvas uses the screen's full pixel density, up to 3. The camera still moves smoothly: the world is placed on the small canvas by whole pixels and the rest of the offset is applied when it is blown up.
+  - Pokémon are drawn at their sprite's own size, one sprite pixel to one art pixel, and the jungle boss at twice that. Sprite Collab sprites are drawn to a common scale, so sizes still differ (Joltik is 12 pixels tall, Gyarados 55).
+  - An evolution drawn with its previous stage's sprites has each sheet doubled with Scale2x and sampled down to 1.2 or 1.44 times its size once, when it loads, so it stays clean pixel art.
+  - Shapes and text are drawn in whole pixels too (`js/pixel.js`): ovals, rings, dashed circles, lines and a small pixel font (5 × 7 for numbers and labels, 3 × 5 for health bars), because canvas arcs, lines and text are always smoothed.
+  - The pre-rendered towers are turned into pixel art as they load: shrunk to the size they are drawn at, sharpened, cut to fewer shades, given hard edges and a dark outline. Smooth effect sheets (explosions, smoke, slashes, tower shots) are shrunk to half size once with good filtering, so they do not shimmer.
+  - It is faster than drawing at full resolution: about 1.5 to 1.8 ms a frame against 3.9 to 4.4 ms before, in the same headless phone-sized test, even with three times the screen pixels.
 - **`js/game.js`:** the whole rules engine, at 60 ticks per second with a seeded random number generator. It touches no page elements, so `tools/sim.js` can run hundreds of CPU matches in Node to check balance.
 - **Events:** the engine reports what happened (`S.ev`) as plain events (sounds, hits, level-ups, KOs). The page turns those into effects and sound.
-- **Map art:** the map is built once per match from LimeZu's Serene Village 16×16 tiles (ground, lane, river, bridge, trees) and Cainos's Top Down Basic (base floors, spawn altars, standing stones). One tile pixel is two world units, close to the Pokémon sprites' pixel size. The river's open water, the fire totems at each base's gate and the team banners are animated live. Gusts of wind and falling leaves (from Foozle's Spire tileset) drift across whatever is on screen; they are cosmetic and use `Math.random`, so they never touch the simulation.
-- **Towers:** Darlingames's pre-rendered mage towers (outer, inner, core), recoloured blue or red, with a six-frame crystal loop. Effects (a tower falling, tower-shot hits, level-ups, scoring coins, respawn dust, smoke over ruins) are dotPLAYS's Bastion Road sprite strips.
+- **Map art:** the map is built once per match from LimeZu's Serene Village 16×16 tiles (ground, lane, river, bridge, trees) and Cainos's Top Down Basic (base floors, spawn altars, standing stones). One tile pixel is two world units, the same as a Pokémon sprite pixel. The river's open water, the fire totems at each base's gate and the team banners are animated live. Gusts of wind and falling leaves (from Foozle's Spire tileset) drift across whatever is on screen; they are cosmetic and use `Math.random`, so they never touch the simulation.
+- **Towers:** Darlingames's pre-rendered mage towers (outer, inner, core), recoloured blue or red, with a six-frame crystal loop, turned into pixel art as they load (see Pixel rendering). Effects (a tower falling, tower-shot hits, level-ups, scoring coins, respawn dust, smoke over ruins) are dotPLAYS's Bastion Road sprite strips.
 - **Move animations:** each move plays its own animation from Pokémon Showdown, so Flamethrower, Shadow Ball, Crunch or Swords Dance look like themselves. 378 of the game's 380 moves have one (Alluring Voice and Double Iron Bash do not, and keep the drawn effects below).
   - `js/moveanims.js` holds Showdown's animation code for 934 moves, built from the Showdown client by `tools/build-moveanims.js`; `js/moveanim.js` plays it. Each animation is run once against stand-ins for Showdown's battle scene, and the effects it asks for are recorded and replayed on the map.
   - Showdown's battle is seen from the side: depth runs from the user to the target. On the map that line runs from the caster to the target, sideways offsets lie across it, and height lifts the effect off the ground. A Showdown pixel is half a world unit.

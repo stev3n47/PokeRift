@@ -131,8 +131,15 @@ function openDetail(L, pi) {
 }
 
 // ----- the match -----
-const cv = $('cv'), ctx = cv.getContext('2d'), mini = $('mini'), mg = mini.getContext('2d');
+const cv = $('cv'), sctx = cv.getContext('2d'), mini = $('mini'), mg = mini.getContext('2d');
+// The world is drawn onto a small canvas with one pixel per art pixel (two world units), then blown up onto the screen by a
+// whole number PXN of device pixels, so the map, the Pokémon, the towers and the effects all share the same square pixels.
+// ctx is that small canvas while the world is drawn and the screen canvas after.
+const wv = document.createElement('canvas'), wg = wv.getContext('2d', { alpha: false }); let ctx = sctx, PXN = 3;
 let drawAcc = 0, S = null, vw = 0, vh = 0, dpr = 1, zoom = 1, camX = 0, camY = 0, bg = null, paused = false, raf = 0, last = 0, acc = 0, trauma = 0, mouseAim = null, useMouse = false, texts = [], lastTeams = null, wasDead = false;
+// Game feel: stopT ticks the match holds still after a big hit (hit-stop), slowT drawings left of slow motion after a KO,
+// the camera's lead ahead of where you walk, the enemy your attack would hit, and a move being aimed by dragging its button.
+let stopT = 0, slowT = 0, leadX = 0, leadY = 0, tgtMark = null, aimUI = null;
 const held = { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, casts: [], recT: 0, pick: null };
 function cpuPicks(n, taken) {
   const out = [], have = {};
@@ -188,8 +195,9 @@ function preload() {
 }
 function endMatch() { cancelAnimationFrame(raf); clearTimeout(vsT); S = null; $('vs').classList.add('hid'); if (history.state && history.state.match) history.back(); $('battle').classList.add('hid'); $('menu').classList.remove('hid'); $('bar').classList.remove('hid'); drawPick(); }
 function resize() {
-  dpr = Math.min(2, window.devicePixelRatio || 1); vw = cv.clientWidth; vh = cv.clientHeight; cv.width = Math.round(vw * dpr); cv.height = Math.round(vh * dpr);
-  zoom = clamp(Math.min(vw / 780, vh / 470), 0.5, 1.6);
+  dpr = Math.min(3, window.devicePixelRatio || 1); vw = cv.clientWidth; vh = cv.clientHeight; cv.width = Math.round(vw * dpr); cv.height = Math.round(vh * dpr);
+  PXN = Math.max(1, Math.round(clamp(Math.min(vw / 780, vh / 470), 0.5, 1.6) * 2 * dpr)); zoom = PXN / 2 / dpr; // the nearest whole number of device pixels per art pixel
+  wv.width = Math.ceil(cv.width / PXN) + 2; wv.height = Math.ceil(cv.height / PXN) + 2;
   mini.width = Math.round(mini.clientWidth * dpr); mini.height = Math.round(mini.clientHeight * dpr);
 }
 
@@ -330,17 +338,62 @@ function playerInput() {
   const inp = { mx: mx, my: my, basic: held.basic || held.basicT > 0, cast: Q.length && !held.pick ? Q[0].s : -1, aim: null, recall: held.recT > 0, pick: held.pick, target: 0 };
   if (held.basicT > 0) held.basicT--; if (held.recT > 0) held.recT--;
   held.pick = null;
-  if (useMouse && mouseAim && inp.cast >= 0) { const wx = (mouseAim.x - vw / 2) / zoom + camX, wy = (mouseAim.y - vh / 2) / zoom + camY, dx = wx - H.x, dy = wy - (H.y - 14), d = Math.hypot(dx, dy); if (d > 6) inp.aim = { x: dx / d, y: dy / d }; }
+  if (inp.cast >= 0 && Q[0].aim) inp.aim = Q[0].aim; // dragged on its button
+  else if (useMouse && mouseAim && inp.cast >= 0) { const wx = (mouseAim.x - vw / 2) / zoom + camX, wy = (mouseAim.y - vh / 2) / zoom + camY, dx = wx - H.x, dy = wy - (H.y - 14), d = Math.hypot(dx, dy); if (d > 6) inp.aim = { x: dx / d, y: dy / d, d: d }; }
   return inp;
 }
-function press(s) { const Q = held.casts; if (Q.some(function (x) { return x.s === s; })) return; if (Q.length >= 2) Q.pop(); Q.push({ s: s, t: 30 }); if (Q.length > 1) Q[1].t = 60; }
+function press(s, aim) { const Q = held.casts, o = Q.find(function (x) { return x.s === s; }); if (o) { if (aim) o.aim = aim; return; } if (Q.length >= 2) Q.pop(); Q.push({ s: s, t: 30, aim: aim }); if (Q.length > 1) Q[1].t = 60; }
+// Move buttons: a tap casts on release, aimed at the nearest enemy. Dragging off the button aims instead: an arrow or circle on
+// the map shows where it will go, and letting go casts it there (for leaps and moves that land on a spot, how far you drag is how
+// far it goes). Dragging back onto the button cancels.
+function bindAim(i) {
+  const b = $('m' + i); let pid = null, x0 = 0, y0 = 0;
+  const upd = function (e) {
+    const r = b.getBoundingClientRect(), over = e.clientX > r.left - 6 && e.clientX < r.right + 6 && e.clientY > r.top - 6 && e.clientY < r.bottom + 6, dx = e.clientX - x0, dy = e.clientY - y0, d = Math.hypot(dx, dy);
+    if (!aimUI && !over) aimUI = { s: i, x: 0, y: 0, k: 0, cancel: false };
+    if (!aimUI) return;
+    if (d > 4) { aimUI.x = dx / d; aimUI.y = dy / d; } aimUI.k = clamp((d - 20) / 120, 0.08, 1); aimUI.cancel = over;
+    b.classList.toggle('aim', !over); b.classList.toggle('cancel', over);
+  };
+  b.addEventListener('pointerdown', function (e) { e.preventDefault(); audio(); if (pid !== null) return; pid = e.pointerId; try { b.setPointerCapture(pid); } catch (err) { } if (e.pointerType !== 'mouse') useMouse = false; x0 = e.clientX; y0 = e.clientY; aimUI = null; b.classList.add('dn'); });
+  b.addEventListener('pointermove', function (e) { if (e.pointerId === pid && e.pointerType !== 'mouse') upd(e); });
+  const end = function (e, ok) {
+    if (e.pointerId !== pid) return; pid = null; b.classList.remove('dn', 'aim', 'cancel');
+    const A = aimUI && aimUI.s === i ? aimUI : null; if (A) aimUI = null;
+    if (!ok || (A && A.cancel)) return;
+    if (!A) press(i); else press(i, { x: A.x, y: A.y, d: aimDist(i, A.k) });
+  };
+  b.addEventListener('pointerup', function (e) { end(e, true); }); b.addEventListener('pointercancel', function (e) { end(e, false); });
+}
+function aimMove(i) { const H = S && S.human; return !H ? null : i === 2 ? (H.ultOn ? H.ultMv : null) : H.mv[i]; }
+// How far a dragged move goes: moves that land on a spot go as far as the drag says, up to their reach; the rest only need a direction.
+function aimDist(i, k) { const mv = aimMove(i); if (!mv) return 0; const q = mv.q, P = mv.k === 'leap' || mv.k === 'air' || mv.k === 'burrow' || mv.k === 'rain'; return P ? Math.max(40, k * (q.reach || q.range)) : 0; }
+// The aim being dragged, drawn on the map with a dark pixel shadow so it shows on any ground: red while it would be cancelled.
+function drawAim() {
+  if (!aimUI || S.human.dead) return; const mv = aimMove(aimUI.s); if (!mv) return;
+  const H = S.human, q = mv.q, k = mv.k, ax = aimUI.x, ay = aimUI.y, col = aimUI.cancel ? '#ff4a4a' : '#b8ecff';
+  const D = aimDist(aimUI.s, aimUI.k), r = q.r || 120, a = Math.atan2(ay, ax), L = k === 'beam' ? q.len : k === 'erupt' ? 60 + q.n * 64 : k === 'dash' ? q.spd * q.t : q.range;
+  const shape = function (x, y, fill) {
+    if (q.range > 5000 || k === 'rally') pxCircle(ctx, x, y + 2, 44, 2, [8, 6, S.t]); // on itself
+    else if (k === 'nova') { pxCircle(ctx, x, y, q.r, 2, [8, 6, S.t]); if (fill) { ctx.globalAlpha = 0.14; pxOval(ctx, x, y, Math.round(q.r / 2), Math.round(q.r / 2)); } }
+    else if (k === 'leap' || k === 'air' || k === 'burrow' || k === 'rain') {
+      const tx = x + ax * D, ty = y + ay * D, al = ctx.globalAlpha;
+      ctx.globalAlpha = al * 0.45; pxCircle(ctx, x, y, q.reach || q.range, 1, [4, 10]); ctx.globalAlpha = al;
+      pxLine(ctx, x, y - 8, tx, ty, 2, [6, 6]); pxCircle(ctx, tx, ty, r, 2); if (fill) { ctx.globalAlpha = 0.18; pxOval(ctx, tx, ty, Math.round(r / 2), Math.round(r / 2)); }
+    } else if (k === 'cone') { [a - q.half, a + q.half].forEach(function (b) { pxLine(ctx, x, y - 10, x + Math.cos(b) * q.range, y - 10 + Math.sin(b) * q.range, 2); }); pxCircle(ctx, x, y - 10, q.range, 2, null, a - q.half, a + q.half); }
+    else { const ex = x + ax * L, ey = y - 12 + ay * L; pxLine(ctx, x + ax * 20, y - 12 + ay * 20, ex, ey, k === 'beam' || mv.ult ? 4 : 3); [a + 2.5, a - 2.5].forEach(function (b) { pxLine(ctx, ex, ey, ex + Math.cos(b) * 22, ey + Math.sin(b) * 22, 3); }); } // a line out to its reach, with an arrowhead
+  };
+  ctx.fillStyle = '#0c1424'; ctx.globalAlpha = 0.55; shape(H.x, H.y + 2, false); // the shadow, a pixel lower
+  ctx.fillStyle = col; ctx.globalAlpha = 0.95; shape(H.x, H.y, true);
+  ctx.globalAlpha = 1;
+}
 function bindBtn(id, fn, up2) {
   const b = $(id);
   b.addEventListener('pointerdown', function (e) { e.preventDefault(); audio(); if (e.pointerType !== 'mouse') useMouse = false; b.classList.add('dn'); fn(); });
   const up = function () { b.classList.remove('dn'); if (up2) up2(); }; b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('pointerleave', up);
 }
 function bindInput() {
-  for (let i = 0; i < 3; i++) bindBtn('m' + i, function () { press(i); });
+  for (let i = 0; i < 3; i++) bindAim(i);
   bindBtn('basic', function () { held.basic = true; held.basicT = 6; }, function () { held.basic = false; });
   bindBtn('rec', function () { held.recT = 8; });
   const stick = $('stick'), knob = $('knob'); let sid = null;
@@ -385,11 +438,12 @@ function togglePause() { if (!S || S.over || !$('coach').classList.contains('hid
 function frame(now) {
   raf = requestAnimationFrame(frame); if (!S) return;
   let dt = now - last; last = now; if (dt > 100) dt = 100;
-  if (!paused && !S.over) { acc += dt; let n = 0; while (acc >= 1000 / 60 && n < 4) { acc -= 1000 / 60; n++; step(S, { human: playerInput() }); if (S.over) { showOver(); break; } } if (n === 4) acc = 0; }
+  if (!paused && !S.over) { acc += slowT > 0 ? dt * 0.35 : dt; let n = 0; while (acc >= 1000 / 60 && n < 4) { acc -= 1000 / 60; n++; if (stopT > 0) { stopT--; continue; } step(S, { human: playerInput() }); if (S.over) { showOver(); break; } } if (n === 4) acc = 0; }
   if (!paused) trauma = Math.max(0, trauma - dt / 1000 * 1.2);
   // Units move 60 times a second and every effect advances once per drawing, so a 90 or 120 Hz screen draws at 60 too:
   // effects keep their speed and the phone saves battery.
   drawAcc += dt; if (drawAcc < 1000 / 60 - 3) return; drawAcc = clamp(drawAcc - 1000 / 60, -3, 1000 / 60);
+  if (slowT > 0 && !paused) slowT--;
   drainEvents(); render(); updateHud();
 }
 
@@ -403,22 +457,24 @@ function drainEvents() {
     switch (e.t) {
       case 'snd': if (vis && seen(e.x, e.y, 0)) { if (!msndPlay(e.mn, e.n)) sfx(e.n, e.ty); } break;
       case 'burst': if (vis) burstParts(e.ty < 0 ? 0 : e.ty, e.x, e.y - 18, e.n); break;
-      case 'impact': maImpact(e); if (vis && e.tw) spr('burst' + (e.tw - 1), e.x, e.y + 22, 0.62); if (vis && e.big && !maHas(e.mn) && (e.ty === T_FIRE || e.ty === T_WATER)) spr(e.ty === T_FIRE ? 'fburst' : 'wburst', e.x, e.y + 4, 1.5); if (vis) impactFx({ x: e.x, y: e.y, ty: e.ty < 0 ? 0 : e.ty, vx: e.vx, vy: e.vy, big: e.big, quiet: e.small || !seen(e.x, e.y, 0), lite: maHas(e.mn) }); break;
+      case 'impact': maImpact(e); if (vis && e.tw) spr('burst' + (e.tw - 1), e.x, e.y + 22, 0.62); if (vis && e.big && !maHas(e.mn) && (e.ty === T_FIRE || e.ty === T_WATER)) spr(e.ty === T_FIRE ? 'fburst' : 'wburst', e.x, e.y + 4, 2); if (vis) impactFx({ x: e.x, y: e.y, ty: e.ty < 0 ? 0 : e.ty, vx: e.vx, vy: e.vy, big: e.big, quiet: e.small || !seen(e.x, e.y, 0), lite: maHas(e.mn) }); break;
       case 'nova': if (vis) { novaFx(maHas(e.mn) ? Object.assign({}, e, { lite: true }) : e); if (e.zone && !maHas(e.mn) && (e.ty === T_FIRE || e.ty === T_WATER)) spr(e.ty === T_FIRE ? 'pillar' : 'geyser', e.x, e.y + 6, 2); if (e.ult) trauma = Math.min(1, trauma + 0.35); } break;
       case 'spray': if (vis) sprayFx(maHas(e.mn) ? Object.assign({}, e, { lite: true }) : e); break;
       case 'swing': if (vis && !maHas(e.mn) && !slashFx(e)) swingFx(e); break; // a move with its own animation needs no slash
       case 'cast': if (vis || seen(e.tx, e.ty)) maCast(e); break;
       case 'shot': maShot(e); break;
       case 'rally': if (vis) rallyFx(e); break;
-      case 'txt': if (vis && texts.length < 70) texts.push({ x: e.x, y: e.y, s: e.s, c: e.c, big: e.big, life: 45 }); break;
+      case 'txt': if (vis && texts.length < 70) { let y = e.y; for (let i = 0; i < texts.length; i++) { const f = texts[i]; if (f.life > 33 && Math.abs(f.x - e.x) < 34 && Math.abs(f.y - y) < 16) y = f.y - 16; } texts.push({ x: e.x, y: y, s: e.s, c: e.c, big: e.big, life: 45 }); } break; // stacked above any number just shown there
       case 'die': if (vis) { emit('dust', e.x, e.y, 2, e.big ? 14 : 6, { spd: 1.6, up: 0.4, life: 20, s: 5 }); emit('spark', e.x, e.y, 14, 5, { spd: 3, up: 2, life: 12 }); } break;
       case 'lvl': { const u = unitById(e.id); if (u && u.k === 'mon' && seen(u.x, u.y)) spr('sparkle', u.x, u.y + 8, 0.9); } if (e.id === H.id) { sfx('lvl'); toast('Level ' + e.lvl + (UNLOCK[e.lvl] === 'b' ? ': move 2 learned' : UNLOCK[e.lvl] === 'ult' ? ': ultimate unlocked' : '')); } break;
       case 'evo': { const u = unitById(e.id); if (u && seen(u.x, u.y)) { evoFx(u.x, u.y); spr('sparkle', u.x, u.y + 10, 1.4); cry(e.to, 1, 0.45); } scGet(e.to, true); if (e.id === H.id) { sfx('evo'); banner(BYDEX[e.from].name + ' evolved into ' + BYDEX[e.to].name + '!', '#ffffff'); pset($('mep'), e.to); $('mep').dataset.dex = e.to; } break; }
       case 'upg': if (e.id === H.id) toast('New move: ' + e.n); break;
       case 'ultgo': { const u = unitById(e.id); if (u && seen(u.x, u.y)) { cry(u.M.dex, 1, 0.5); trauma = Math.min(1, trauma + 0.2); } break; }
-      case 'ko': if (seen(e.x, e.y)) { sfx('ko'); emit('spark', e.x, e.y, 14, 16, { spd: 4, up: 3, life: 18 }); } if (e.id === H.id) trauma = Math.min(1, trauma + 0.5); break;
+      case 'ko': if (seen(e.x, e.y)) { sfx('ko'); emit('spark', e.x, e.y, 14, 16, { spd: 4, up: 3, life: 18 }); stopT = Math.max(stopT, 3); } if (e.id === H.id) trauma = Math.min(1, trauma + 0.5);
+        if (e.id === H.id || e.by === H.id) { stopT = Math.max(stopT, 6); slowT = 30; } break; // your KOs and your falls play in slow motion
+      case 'jolt': stopT = Math.max(stopT, e.n); break;
       case 'score': if (seen(e.x, e.y)) { scoreFx(e.x, e.y, e.team); sfx('score'); const u = unitById(e.id); if (u) spr('coins', u.x, u.y - 24, 1.3); } if (e.id === H.id) banner('Scored ' + e.pts + '!', '#8fe3ff'); break;
-      case 'struct': if (seen(e.x, e.y)) { spr('boom', e.x, e.y + 14, e.k === 'core' ? 2.2 : 1.7); novaFx({ x: e.x, y: e.y, r: e.k === 'core' ? 260 : 190, ty: e.team ? 9 : 10, ult: true }); trauma = 1; } sfx('fall'); break;
+      case 'struct': if (seen(e.x, e.y)) { spr('boom', e.x, e.y + 14, e.k === 'core' ? 2.2 : 1.7); novaFx({ x: e.x, y: e.y, r: e.k === 'core' ? 260 : 190, ty: e.team ? 9 : 10, ult: true }); trauma = 1; stopT = Math.max(stopT, 6); slowT = 24; } sfx('fall'); break;
       case 'banner': banner(e.s, e.c); break;
       case 'recalled': case 'spawn': { const u = unitById(e.id); if (u && seen(u.x, u.y)) spr('dust', u.x, u.y + 10, 0.7); } if (e.t === 'recalled' && e.id === H.id) { camX = H.x; camY = H.y; } break;
     }
@@ -448,42 +504,54 @@ function animOf(u, t) {
   if (u.fx || u.fy) u.row = ((2 - Math.round(Math.atan2(u.fy, u.fx) / 0.7854)) % 8 + 8) % 8;
   return (t - u.at0) * (u.an === 'Attack' || u.an === 'Shoot' ? 1.4 : 1);
 }
-function ring(x, y, r, col, w, dash, a) { ctx.globalAlpha = a === undefined ? 1 : a; ctx.strokeStyle = col; ctx.lineWidth = w; if (dash) ctx.setLineDash(dash); ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; }
-function reticle(x, y, r, k, foe, col) { ctx.globalAlpha = 0.08 + 0.16 * k; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832); ctx.fill(); ctx.globalAlpha = 1; ring(x, y, r, foe ? '#ff4040' : '#8fd0ff', 2, foe ? null : [8, 6], 0.9); ring(x, y, r * k, foe ? '#ff4040' : '#8fd0ff', 1.5, null, 0.9); }
-const USCALE = { mon: 1, min: 0.78, wild: 1 };
-function unitScale(u) { return u.k === 'wild' ? (u.boss ? 1.35 : u.sz === 'big' ? 1.1 : 0.9) : u.k === 'min' ? (u.big ? 1 : 0.78) : 1; }
+// Rings and target circles in whole art pixels (pixel.js). w: line width in world units; dash: [on, off, shift].
+function ring(x, y, r, col, w, dash, a) { ctx.globalAlpha = a === undefined ? 1 : a; ctx.fillStyle = col; pxCircle(ctx, x, y, r, w >= 3 ? 2 : 1, dash); ctx.globalAlpha = 1; }
+function reticle(x, y, r, k, foe, col) {
+  const R = Math.round(r / 2), c = foe ? '#ff4040' : '#8fd0ff'; ctx.globalAlpha = 0.08 + 0.16 * k; ctx.fillStyle = col; pxOval(ctx, x, y, R, R); ctx.globalAlpha = 1;
+  ring(x, y, r, c, 2, foe ? null : [8, 6, S.t * 0.5], 0.9); ring(x, y, r * k, c, 2, null, 0.9);
+}
+// World units per sprite pixel: a Pokémon is drawn at its own size in the Sprite Collab (one sprite pixel to one art pixel),
+// and the jungle boss at twice that. (An evolution borrowing its previous stage's sprites has them enlarged on loading: assets.js.)
+function unitPx(u) { return u.boss ? 4 : 2; }
 function drawUnit(u, t) {
-  const A = u.air, x = u.x, y = u.y, foe = u.team !== 0, H = S.human;
+  const A = u.air, x = Math.round(u.x / 2) * 2, y = Math.round(u.y / 2) * 2, foe = u.team !== 0, H = S.human;
   let z = 0, hidden = false;
   if (A) { const k = A.t / A.T; if (A.k === 'leap') z = 190 * k * (1 - k); else if (A.k === 'air') z = k < 0.25 ? 80 * k / 0.25 : k > 0.8 ? 80 * (1 - k) / 0.2 : 80; else hidden = A.t > 8 && A.t < A.T - 6; reticle(A.tx, A.ty, A.r, k, foe, TCOL[A.mv.t]); }
-  if (hidden) { gA.fillStyle = '#6a5030'; gA.globalAlpha = 0.85; gA.beginPath(); gA.ellipse(x, y + 3, 20 + Math.sin(t * 0.5) * 2, 9, 0, 0, 6.2832); gA.fill(); gA.globalAlpha = 1; if (!paused) emit('debris', x, y, 2, 1, { spd: 1.6, up: 2.6, life: 20, s: 3, jx: 20, c: '#8a6a44' }); return; }
-  const sc = unitScale(u), set = scGet(u.M.dex, u.k === 'mon'), time = animOf(u, t);
-  ctx.globalAlpha = z > 0 ? 0.4 : 0.3; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(x, y + 2, 17 * sc, 7 * sc, 0, 0, 6.2832); ctx.fill(); ctx.globalAlpha = 1;
-  if (u.k === 'mon') { ctx.globalAlpha = 0.85; ctx.strokeStyle = u === H ? '#ffd23f' : TEAMC[u.team]; ctx.lineWidth = u === H ? 2.5 : 2; ctx.beginPath(); ctx.ellipse(x, y + 2, 22, 10, 0, 0, 6.2832); ctx.stroke(); ctx.globalAlpha = 1; }
-  else if (u.k === 'min') { ctx.globalAlpha = 0.6; ctx.strokeStyle = TEAMC[u.team]; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(x, y + 2, 15 * sc, 6 * sc, 0, 0, 6.2832); ctx.stroke(); ctx.globalAlpha = 1; }
+  if (hidden) { gA.fillStyle = '#6a5030'; gA.globalAlpha = 0.85; pxOval(gA, x, y + 3, 10 + Math.round(Math.sin(t * 0.5)), 4); gA.globalAlpha = 1; if (!paused) emit('debris', x, y, 2, 1, { spd: 1.6, up: 2.6, life: 20, s: 3, jx: 20, c: '#8a6a44' }); return; }
+  const set = scGet(u.M.dex, u.k === 'mon'), px = unitPx(u), time = animOf(u, t);
+  // a shadow as wide as the body, and under a Pokémon a ring in its team's colour (yellow for you)
+  const rx = Math.round(clamp((set ? set.h : 20) * 0.21 * px, 6, 30)), ry = Math.max(2, Math.round(rx * 0.4));
+  ctx.globalAlpha = z > 0 ? 0.22 : 0.3; ctx.fillStyle = '#000'; pxOval(ctx, x, y + 2, z > 0 ? rx - 2 : rx, z > 0 ? ry - 1 : ry); ctx.globalAlpha = 1;
+  if (u.k === 'mon') { ctx.globalAlpha = 0.9; ctx.fillStyle = u === H ? '#ffd23f' : TEAMC[u.team]; pxRing(ctx, x, y + 2, rx + 3, ry + 2); if (u === H) pxRing(ctx, x, y + 2, rx + 4, ry + 3); ctx.globalAlpha = 1; }
+  else if (u.k === 'min') { ctx.globalAlpha = 0.55; ctx.fillStyle = TEAMC[u.team]; pxRing(ctx, x, y + 2, rx + 1, ry + 1); ctx.globalAlpha = 1; }
   // telegraphs for a move being wound up
   if (u.cast) { const C = u.cast, mv = C.mv, q = mv.q, k = 1 - C.t / C.t0, tc = TCOL[mv.t], warn = foe ? '#ff4040' : '#8fd0ff', an = Math.atan2(C.ay, C.ax);
-    ctx.lineWidth = 2.5; ctx.strokeStyle = warn; ctx.fillStyle = tc;
     if (mv.k === 'nova' || mv.k === 'rally') reticle(x, y, q.r, k, foe, tc);
-    else if (mv.k === 'cone') { ctx.globalAlpha = 0.14 + 0.2 * k; ctx.beginPath(); ctx.moveTo(x, y - 10); ctx.arc(x, y - 10, q.range, an - q.half, an + q.half); ctx.closePath(); ctx.fill(); ctx.globalAlpha = 0.9; ctx.stroke(); }
-    else if (mv.k === 'beam' || mv.k === 'erupt') { ctx.globalAlpha = 0.3 + 0.5 * k; ctx.setLineDash([10, 8]); ctx.beginPath(); ctx.moveTo(x, y - 12); const L = mv.k === 'beam' ? q.len : 60 + q.n * 64; ctx.lineTo(x + C.ax * L, y - 12 + C.ay * L); ctx.stroke(); ctx.setLineDash([]); }
-    else if (mv.k === 'dash') { ctx.globalAlpha = 0.3 + 0.5 * k; ctx.setLineDash([6, 6]); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + C.ax * q.spd * q.t, y + C.ay * q.spd * q.t); ctx.stroke(); ctx.setLineDash([]); }
+    else if (mv.k === 'cone') { ctx.globalAlpha = 0.14 + 0.2 * k; ctx.fillStyle = tc; ctx.beginPath(); ctx.moveTo(x, y - 10); ctx.arc(x, y - 10, q.range, an - q.half, an + q.half); ctx.closePath(); ctx.fill();
+      ctx.globalAlpha = 0.9; ctx.fillStyle = warn; [an - q.half, an + q.half].forEach(function (b) { pxLine(ctx, x, y - 10, x + Math.cos(b) * q.range, y - 10 + Math.sin(b) * q.range); }); pxCircle(ctx, x, y - 10, q.range, 1, null, an - q.half, an + q.half); }
+    else if (mv.k === 'beam' || mv.k === 'erupt') { ctx.globalAlpha = 0.3 + 0.5 * k; ctx.fillStyle = warn; const L = mv.k === 'beam' ? q.len : 60 + q.n * 64; pxLine(ctx, x, y - 12, x + C.ax * L, y - 12 + C.ay * L, 2, [10, 8]); }
+    else if (mv.k === 'dash') { ctx.globalAlpha = 0.3 + 0.5 * k; ctx.fillStyle = warn; pxLine(ctx, x, y, x + C.ax * q.spd * q.t, y + C.ay * q.spd * q.t, 2, [6, 6]); }
     else if (mv.k === 'rain') reticle(C.tx, C.ty, 130, k, foe, tc);
     else if (mv.k === 'leap' || mv.k === 'air' || mv.k === 'burrow') { let tx = C.tx, ty = C.ty; const d = Math.hypot(tx - x, ty - y); if (d > q.reach) { tx = x + (tx - x) / d * q.reach; ty = y + (ty - y) / d * q.reach; } reticle(tx, ty, q.r, k, foe, tc); }
-    ctx.globalAlpha = 0.35 + 0.4 * k; ctx.fillStyle = tc; ctx.beginPath(); ctx.arc(x + C.ax * 16, y - 14 + C.ay * 16, 4 + k * (mv.ult ? 14 : 8), 0, 6.2832); ctx.fill(); ctx.globalAlpha = 1;
+    const R = Math.round((4 + k * (mv.ult ? 14 : 8)) / 2); ctx.globalAlpha = 0.35 + 0.4 * k; ctx.fillStyle = tc; pxOval(ctx, x + C.ax * 16, y - 14 + C.ay * 16, R, R); ctx.globalAlpha = 1;
     if (!paused && mv.ult) light(x, y, 60 + k * 80, '255,210,63', 0.2 + 0.3 * k); }
-  const frozen = u.st && u.st.k === 3, wash = u.flash > 7 ? 'rgba(255,255,255,.6)' : frozen ? 'rgba(170,220,250,.7)' : u.power > 0 && (t >> 3) % 2 ? 'rgba(255,90,60,.3)' : null;
+  if (u === tgtMark) { // your attack's target: red corner brackets round its feet
+    const bx = rx + 5 + ((t >> 4) & 1), by = ry + 3 + ((t >> 4) & 1), X = Math.round(x / 2), Y = Math.round(y / 2) + 1;
+    ctx.globalAlpha = 0.95; [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (c) { const cx = X + c[0] * bx, cy = Y + c[1] * by; pxBox(ctx, c[0] < 0 ? cx : cx - 2, cy, 3, 1, '#ff3b3b'); pxBox(ctx, cx, c[1] < 0 ? cy : cy - 2, 1, 3, '#ff3b3b'); }); ctx.globalAlpha = 1; }
+  // a hit flashes the sprite white and knocks it a pixel back and forth
+  const frozen = u.st && u.st.k === 3, wash = u.flash > 7 ? 'rgba(255,255,255,.7)' : u.flash > 1 ? 'rgba(255,255,255,.45)' : frozen ? 'rgba(170,220,250,.7)' : u.power > 0 && (t >> 3) % 2 ? 'rgba(255,90,60,.3)' : null;
   if (set) {
     u.alen = scAnim(set, u.an).tot;
     let lx = 0, ly = 0; if (u.an === 'Attack' && u.once && !A) { const o = Math.sin(clamp(time / (u.alen || 30), 0, 1) * 3.1416) * 9; lx = u.fx * o; ly = u.fy * o * 0.8; }
+    if (u.flash > 1 && !u.dead) lx += u.flash & 2 ? 2 : -2;
     const mo = maOff[u.id]; if (mo) { lx += mo.x; ly += mo.y - mo.h; } // moved by its move's animation
     const hz = u.M.lo === 'f' ? 6 + Math.sin(t * 0.12 + u.id) * 2 : u.M.lo === 'h' ? 4 + Math.sin(t * 0.07 + u.id) * 2.5 : 0;
     ctx.save(); if (u.dead) ctx.globalAlpha = 0.4; if (u.recall) ctx.globalAlpha = 0.75 + 0.25 * Math.sin(t * 0.3); if (mo) ctx.globalAlpha *= mo.a;
-    scDraw(ctx, set, u.an, u.an === 'Walk' ? time * clamp(u.spd / 2.3, 0.9, 1.5) : time, u.row, x + lx, y + 2 - z + ly - hz, set.s * sc, wash);
+    scDraw(ctx, set, u.an, u.an === 'Walk' ? time * clamp(u.spd / 2.3, 0.9, 1.5) : time, u.row, x + lx, y + 2 - z + ly - hz, px, wash);
     ctx.restore();
-    u.top = y - z - hz - set.h * set.s * sc - 6;
-  } else { ctx.fillStyle = u.flash > 7 ? '#fff' : TCOL[u.ty[0] || 0]; ctx.beginPath(); ctx.arc(x, y - 14 * sc - z, 14 * sc, 0, 6.2832); ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,.4)'; ctx.lineWidth = 2; ctx.stroke(); u.top = y - z - 34 * sc; }
-  if (u.shield > 0) { gA.globalAlpha = 0.22; gA.fillStyle = '#bfe6fa'; gA.beginPath(); gA.ellipse(x, y - 16, 28, 30, 0, 0, 6.2832); gA.fill(); gA.globalAlpha = 0.9; gA.strokeStyle = (t >> 2) % 2 ? '#ffffff' : '#8fd0ff'; gA.lineWidth = PXS; gA.stroke(); gA.globalAlpha = 1; }
+    u.top = y - z - hz - set.h * px - 6;
+  } else { ctx.fillStyle = u.flash > 7 ? '#fff' : TCOL[u.ty[0] || 0]; pxOval(ctx, x, y - 14 - z, 7, 7); u.top = y - z - 34; }
+  if (u.shield > 0) { gA.globalAlpha = 0.22; gA.fillStyle = '#bfe6fa'; pxOval(gA, x, y - 16, 14, 15); gA.globalAlpha = 0.9; gA.fillStyle = (t >> 2) % 2 ? '#ffffff' : '#8fd0ff'; pxRing(gA, x, y - 16, 14, 15); gA.globalAlpha = 1; }
   if (!paused) {
     if (u.st) { const k = u.st.k; if (k === 4 && t % 4 === 0) emit('fire', x, y, 8, 1, { spd: 0.3, up: 0.9, life: 16, s: 4, jx: 20, jz: 20 }); else if (k === 5 && t % 8 === 0) emit('magic', x, y, 14, 1, { spd: 0.2, up: 0.5, life: 22, s: 4, jx: 20, jz: 16, ty: T_POISON }); else if (k === 1 && t % 5 === 0) emit('elec', x, y, 6, 1, { spd: 0.5, life: 6, s: 3, jx: 26, jz: 28 }); else if (k === 3 && t % 6 === 0) emit('ice', x, y, 20, 1, { spd: 0.6, up: 0.5, life: 16, s: 3, jx: 22 }); }
     if (u.haste > 0 && u.moving && t % 2 === 0) emit('wind', x - u.fx * 14, y, 4 + Math.random() * 26, 1, { dir: Math.atan2(-u.fy, -u.fx), arc: 0.2, spd: 3, life: 9 });
@@ -492,8 +560,8 @@ function drawUnit(u, t) {
   }
   if (u.beam) { const B = u.beam; drawBeam(x + B.ax * 16, y - 12 + B.ay * 16, x + B.ax * B.len, y - 12 + B.ay * B.len, B.w, B.mv.t, t, maHas(B.mv.n)); }
   // goal attempt and recall: rings filling around the feet
-  if (u.scoring) { const need = 30 + 2 * u.energy, k = Math.min(1, u.scoring.t / need); ctx.strokeStyle = 'rgba(0,0,0,.4)'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(x, y - 18, 30, 0, 6.2832); ctx.stroke(); ctx.strokeStyle = '#8fe3ff'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y - 18, 30, -1.5708, -1.5708 + 6.2832 * k); ctx.stroke(); }
-  if (u.recall) { const k = u.recall.t / 180; ctx.strokeStyle = TEAMC[u.team]; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 26, -1.5708, -1.5708 + 6.2832 * k); ctx.stroke(); if (!paused && t % 3 === 0) emit('magic', x, y, 4, 1, { spd: 0.4, up: 2, life: 22, s: 4, jx: 30, ty: u.team ? 9 : 10 }); }
+  if (u.scoring) { const need = 30 + 2 * u.energy, k = Math.min(1, u.scoring.t / need); ctx.globalAlpha = 0.5; ctx.fillStyle = '#101624'; pxCircle(ctx, x, y - 18, 30, 3); ctx.globalAlpha = 1; ctx.fillStyle = '#8fe3ff'; pxCircle(ctx, x, y - 18, 30, 2, null, -1.5708, -1.5708 + 6.2832 * k); }
+  if (u.recall) { const k = u.recall.t / 180; ctx.fillStyle = TEAMC[u.team]; pxCircle(ctx, x, y, 26, 2, null, -1.5708, -1.5708 + 6.2832 * k); if (!paused && t % 3 === 0) emit('magic', x, y, 4, 1, { spd: 0.4, up: 2, life: 22, s: 4, jx: 30, ty: u.team ? 9 : 10 }); }
 }
 // The towers and core: pre-rendered mage towers, one row per team and level (outer, inner, core), six frames of a turning crystal.
 // TWF: frame size, the ground point under the tower, and the top of each level's crystal (in frame pixels).
@@ -506,7 +574,19 @@ const FXS = { boom: { y: 0, w: 186, h: 163, n: 10, fps: 16, ax: 93.1, ay: 129.5 
   geyser: { im: 'ars', y: 200, w: 100, h: 100, n: 13, fps: 16, ax: 50, ay: 82 }, wburst: { im: 'ars', y: 300, w: 100, h: 100, n: 5, fps: 16, ax: 66, ay: 50 } };
 const sprites = [];
 function spr(k, x, y, s) { if (ART[FXS[k].im || 'fx'].ok && sprites.length < 48) sprites.push({ k: k, x: x, y: y, s: s || 1, a: 0 }); }
-function fxFrame2(k, f, x, y, s) { const d = FXS[k]; if (d.im) { x = Math.round(x / 2) * 2; y = Math.round(y / 2) * 2; } ctx.drawImage(ART[d.im || 'fx'], f * d.w, d.y, d.w, d.h, x - d.ax * s, y - d.ay * s, d.w * s, d.h * s); }
+// Smooth (pre-rendered) sheets are shrunk once to half size with good filtering: drawn into the art-pixel world at full
+// size they would be sampled every other pixel and shimmer.
+const HALF = {};
+function half(k) {
+  let c = HALF[k]; if (c) return c; const im = ART[k];
+  c = HALF[k] = document.createElement('canvas'); c.width = Math.ceil(im.width / 2); c.height = Math.ceil(im.height / 2);
+  const g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, c.width, c.height); return c;
+}
+function fxFrame2(k, f, x, y, s) {
+  const d = FXS[k];
+  if (d.im) ctx.drawImage(ART[d.im], f * d.w, d.y, d.w, d.h, Math.round((x - d.ax * s) / 2) * 2, Math.round((y - d.ay * s) / 2) * 2, d.w * s, d.h * s); // pixel art: on the grid
+  else ctx.drawImage(half('fx'), f * d.w / 2, d.y / 2, d.w / 2, d.h / 2, x - d.ax * s, y - d.ay * s, d.w * s, d.h * s);
+}
 function drawSprites() {
   ctx.imageSmoothingEnabled = true;
   for (let i = sprites.length - 1; i >= 0; i--) { const p = sprites[i], d = FXS[p.k], f = Math.floor(p.a * d.fps / 60); if (f >= d.n) { sprites.splice(i, 1); continue; } ctx.imageSmoothingEnabled = !d.im; fxFrame2(p.k, f, p.x, p.y, p.s); if (!paused) p.a++; }
@@ -526,25 +606,25 @@ function drawSlashes() {
   ctx.imageSmoothingEnabled = true;
   for (let i = slashes.length - 1; i >= 0; i--) {
     const p = slashes[i], fr = p.f >> 1; if (fr >= 10) { slashes.splice(i, 1); continue; }
-    const L = SLT[p.ty], D = SLS[L[0]], k = p.r / D.r; let src = ART.sl, sx = fr * 200, sy = L[0] * 150;
+    const L = SLT[p.ty], D = SLS[L[0]], k = p.r / D.r, sh = half('sl'); let src = sh, sx = fr * 100, sy = L[0] * 75; // the half-size sheet: 100×75 frames
     if (L[1]) { // tint a copy of the frame: keep its light and shade, take the type's colour
-      if (!slC) { slC = document.createElement('canvas'); slC.width = 200; slC.height = 150; slG = slC.getContext('2d'); }
-      slG.globalCompositeOperation = 'copy'; slG.drawImage(ART.sl, sx, sy, 200, 150, 0, 0, 200, 150);
-      slG.globalCompositeOperation = 'color'; slG.fillStyle = L[1]; slG.fillRect(0, 0, 200, 150);
-      slG.globalCompositeOperation = 'destination-in'; slG.drawImage(ART.sl, sx, sy, 200, 150, 0, 0, 200, 150);
+      if (!slC) { slC = document.createElement('canvas'); slC.width = 100; slC.height = 75; slG = slC.getContext('2d'); }
+      slG.globalCompositeOperation = 'copy'; slG.drawImage(sh, sx, sy, 100, 75, 0, 0, 100, 75);
+      slG.globalCompositeOperation = 'color'; slG.fillStyle = L[1]; slG.fillRect(0, 0, 100, 75);
+      slG.globalCompositeOperation = 'destination-in'; slG.drawImage(sh, sx, sy, 100, 75, 0, 0, 100, 75);
       src = slC; sx = 0; sy = 0;
     }
     light(p.x, p.y + 14, p.r * 1.5, TRGB[p.ty], 0.3 * (1 - fr / 10));
     ctx.save(); ctx.translate(p.x, p.y); ctx.scale(1, 0.7); ctx.rotate(Math.atan2(Math.sin(p.a) / 0.7, Math.cos(p.a)) - D.a);
-    ctx.drawImage(src, sx, sy, 200, 150, -100 * k, -75 * k, 200 * k, 150 * k); ctx.restore();
+    ctx.drawImage(src, sx, sy, 100, 75, -100 * k, -75 * k, 200 * k, 150 * k); ctx.restore();
     if (!paused) p.f++;
   }
   ctx.imageSmoothingEnabled = false;
 }
 function drawDecor(d, t) {
   const x = Math.round(d.x / 2) * 2, y = Math.round(d.y / 2) * 2;
-  if (d.dec === 'tot') { if (!ART.tot.ok) return; const f = Math.floor(t / 7 + d.x) % 7; ctx.drawImage(ART.tot, f * 64, d.team * 96, 64, 96, x - 48, y - 134, 96, 144); if (!paused) light(x, y - 30, 70, d.team ? '255,150,60' : '90,200,255', 0.3 + 0.05 * Math.sin(t * 0.3 + d.y)); }
-  else if (ART.ban.ok) { const f = Math.floor(t / 8 + d.y) % 6; ctx.drawImage(ART.ban, f * 32, d.team * 64, 32, 64, x - 24, y - 96, 48, 96); }
+  if (d.dec === 'tot') { if (!ART.tot.ok) return; const f = Math.floor(t / 7 + d.x) % 7; ctx.drawImage(ART.tot, f * 64, d.team * 96, 64, 96, x - 64, y - 178, 128, 192); if (!paused) light(x, y - 70, 80, d.team ? '255,150,60' : '90,200,255', 0.3 + 0.05 * Math.sin(t * 0.3 + d.y)); }
+  else if (ART.ban.ok) { const f = Math.floor(t / 8 + d.y) % 6; ctx.drawImage(ART.ban, f * 32, d.team * 64, 32, 64, x - 32, y - 128, 64, 128); }
 }
 // The river's open water moves: its three middle columns are redrawn with the animated water tile (not under the bridge or the boss's den).
 function drawRiver(t) {
@@ -571,24 +651,49 @@ function drawAmbient() {
   }
   ctx.globalAlpha = 1;
 }
+// The towers are pre-rendered 3D art. Each is shrunk once to the size it is drawn at, then given hard edges (every pixel
+// solid or empty) and a dark outline, so it sits in the pixel-art map like everything else. One canvas per team and level.
+const TWP = {};
+function towerPx(row, k) {
+  let P = TWP[row]; if (P) return P;
+  const s = k / 2, w = Math.round(TWF.w * s), h = Math.round(TWF.h * s), W = w + 2, HH = h + 2, hw = Math.ceil(TWF.w / 2), hh = Math.ceil(TWF.h / 2);
+  const m = document.createElement('canvas'); m.width = hw * 6; m.height = hh; const mg2 = m.getContext('2d'); mg2.imageSmoothingQuality = 'high';
+  mg2.drawImage(ART.tw, 0, row * TWF.h, TWF.w * 6, TWF.h, 0, 0, m.width, m.height); // halve first: one big step would skip pixels
+  const c = document.createElement('canvas'); c.width = W * 6; c.height = HH; const g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high';
+  for (let f = 0; f < 6; f++) g.drawImage(m, f * hw, 0, hw, hh, f * W + 1, 1, w, h);
+  const im = g.getImageData(0, 0, c.width, c.height), d = im.data, CW = c.width, N = CW * HH, solid = new Uint8Array(N);
+  for (let i = 0; i < N; i++) solid[i] = d[i * 4 + 3] >= 120 ? 1 : 0;
+  // sharpen (each pixel pushed away from the average of its solid neighbours), then fewer shades: shrinking left it soft
+  const src = d.slice();
+  for (let i = 0; i < N; i++) { if (!solid[i]) continue; const x = i % CW;
+    for (let ch = 0; ch < 3; ch++) { let sum = 0, n = 0; const q = function (j) { if (solid[j]) { sum += src[j * 4 + ch]; n++; } };
+      if (x > 0) q(i - 1); if (x < CW - 1) q(i + 1); if (i >= CW) q(i - CW); if (i + CW < N) q(i + CW);
+      const v = src[i * 4 + ch], sh = n ? v + (v - sum / n) * 0.7 : v; d[i * 4 + ch] = Math.max(0, Math.min(255, Math.round(sh / 12) * 12)); } }
+  for (let i = 0; i < N; i++) {
+    const o = i * 4; if (solid[i]) { d[o + 3] = 255; continue; }
+    const x = i % CW, y = (i / CW) | 0;
+    if ((x > 0 && solid[i - 1]) || (x < CW - 1 && solid[i + 1]) || (y > 0 && solid[i - CW]) || (y < HH - 1 && solid[i + CW])) { d[o] = 18; d[o + 1] = 20; d[o + 2] = 34; d[o + 3] = 255; } else d[o + 3] = 0;
+  }
+  g.putImageData(im, 0, 0);
+  return (TWP[row] = { c: c, w: W, h: HH, ax: Math.round(TWF.ax * s) + 1, ay: Math.round(TWF.ay * s) + 1 });
+}
 function drawStruct(s, t) {
   const x = s.x, y = s.y, core = s.k === 'core', col = TEAMC[s.team], rgb = TEAMRGB[s.team], H = S.human;
   if (s.dead) { drawRuin(s, t); return; }
   const prot = !exposed(S, s);
   // the goal ring: brighter when it is the one you can score at
-  const mine = s.team !== H.team && !prot; ctx.globalAlpha = mine ? 0.13 + (H.energy > 0 ? 0.08 * (1 + Math.sin(t * 0.12)) : 0) : 0.06; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, MAP.zoneR, 0, 6.2832); ctx.fill(); ctx.globalAlpha = 1;
-  if (!prot) ring(x, y, MAP.zoneR, col, 3, [12, 8], 0.75);
+  const mine = s.team !== H.team && !prot, ZR = Math.round(MAP.zoneR / 2); ctx.globalAlpha = mine ? 0.13 + (H.energy > 0 ? 0.08 * (1 + Math.sin(t * 0.12)) : 0) : 0.06; ctx.fillStyle = col; pxOval(ctx, x, y, ZR, ZR); ctx.globalAlpha = 1;
+  if (!prot) ring(x, y, MAP.zoneR, col, 3, [12, 8, mine ? t * 0.6 : 0], 0.75);
   if (s.team !== H.team && !H.dead && dist(H, s) < towerRange(s) + 160) ring(x, y, towerRange(s), s.tgt === H.id ? '#ff3030' : 'rgba(255,90,90,.7)', s.tgt === H.id ? 3 : 2, [4, 8]);
   const f = s.flash > 0;
   if (ART.tw.ok) {
-    const lv = core ? 2 : s.o === 0 ? 0 : 1, k = core ? 1.06 : 0.9, fr = Math.floor(t / 8 + s.id) % 6, sx = fr * TWF.w, sy = (s.team * 3 + lv) * TWF.h, dx = x - TWF.ax * k, dy = y - TWF.ay * k, dw = TWF.w * k, dh = TWF.h * k;
-    ctx.imageSmoothingEnabled = true; ctx.drawImage(ART.tw, sx, sy, TWF.w, TWF.h, dx, dy, dw, dh);
-    if (f) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.45; ctx.drawImage(ART.tw, sx, sy, TWF.w, TWF.h, dx, dy, dw, dh); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; }
-    ctx.imageSmoothingEnabled = false;
-    const cy = dy + TWF.crys[lv] * k;
+    const lv = core ? 2 : s.o === 0 ? 0 : 1, k = core ? 1.06 : 0.9, fr = Math.floor(t / 8 + s.id) % 6, P = towerPx(s.team * 3 + lv, k), dx = (Math.round(x / 2) - P.ax) * 2, dy = (Math.round(y / 2) - P.ay) * 2;
+    ctx.drawImage(P.c, fr * P.w, 0, P.w, P.h, dx, dy, P.w * 2, P.h * 2);
+    if (f) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.45; ctx.drawImage(P.c, fr * P.w, 0, P.w, P.h, dx, dy, P.w * 2, P.h * 2); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; }
+    const cy = y + (TWF.crys[lv] - TWF.ay) * k;
     light(x, cy, core ? 150 : 100, rgb, prot ? 0.2 : 0.4);
-    if (prot) { const r = core ? 40 : 30; ctx.globalAlpha = 0.16; ctx.fillStyle = '#e8f4ff'; ctx.beginPath(); ctx.arc(x, cy, r, 0, 6.2832); ctx.fill(); ctx.globalAlpha = 0.7; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.globalAlpha = 1; }
-    s.top = dy + TWF.top[lv] * k - 6; return;
+    if (prot) { const r = core ? 20 : 15; ctx.globalAlpha = 0.16; ctx.fillStyle = '#e8f4ff'; pxOval(ctx, x, cy, r, r); ctx.globalAlpha = 0.7; ctx.fillStyle = '#ffffff'; pxCircle(ctx, x, cy, r * 2, 1); ctx.globalAlpha = 1; }
+    s.top = y + (TWF.top[lv] - TWF.ay) * k - 6; return;
   }
   // hand-drawn fallback while the tower art loads
   ctx.globalAlpha = 0.3; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(x, y + 4, s.r + 8, (s.r + 8) * 0.45, 0, 0, 6.2832); ctx.fill(); ctx.globalAlpha = 1;
@@ -614,30 +719,45 @@ function drawRuin(s, t) {
   } else for (let i = 0; i < 7; i++) { ctx.fillStyle = i % 2 ? '#5c6068' : '#7a8088'; ctx.beginPath(); ctx.arc(x + Math.cos(i * 2.4) * 18, y - 6 + Math.sin(i * 2.4) * 8, 9 + (i % 3) * 3, 0, 6.2832); ctx.fill(); }
   if (ART.fx.ok) { ctx.imageSmoothingEnabled = true; ctx.globalAlpha = 0.55; fxFrame2('smoke', Math.floor(t / 6 + s.id * 5) % 12, x + 4, y - 4, core ? 0.9 : 0.7); ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = false; }
 }
-// Bars and labels keep at least their nominal size on screen: on a phone the camera zooms out and they would shrink to 4 px.
+// Health bars in whole art pixels: a dark frame, a lighter top row, and a pale chunk for damage just taken that then drains away.
 function drawBars(list) {
-  const H = S.human, K = Math.max(1, 1 / zoom), F = function (px) { return '800 ' + Math.round(px * K) + 'px system-ui,sans-serif'; };
-  ctx.textAlign = 'center';
+  const H = S.human, g = ctx;
   for (let i = 0; i < list.length; i++) {
     const u = list[i]; if (u.dec || u.dead || u.top === undefined || (u.air && u.air.k === 'burrow')) continue;
-    const isS = u.k === 'tow' || u.k === 'core', w = (isS ? (u.k === 'core' ? 96 : 76) : u.k === 'mon' ? 52 : u.k === 'wild' ? (u.boss ? 84 : 44) : u.big ? 32 : 24) * K, h = (isS ? 7 : u.k === 'mon' ? 7 : 5) * K, x = u.x - w / 2, y = u.top - h, f = clamp(u.hp / u.mhp, 0, 1);
-    const col = u.k === 'wild' ? '#ffc83f' : u === H ? '#5ae06a' : TEAMC[u.team];
-    ctx.fillStyle = 'rgba(10,14,30,.8)'; ctx.fillRect(x - 1, y - 1, w + 2, h + 2); ctx.fillStyle = col; ctx.fillRect(x, y, w * f, h);
-    if (u.shield > 0) { ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.fillRect(x + w * f, y, Math.min(w * (1 - f), w * u.shield / u.mhp), h); }
-    if (u.k === 'mon') {
-      for (let k = 1; k < 8; k++) { const tx = x + w * k / 8; ctx.fillStyle = 'rgba(10,14,30,.55)'; ctx.fillRect(tx, y, 1, h); }
-      const bx = 15 * K, by = h / 2; ctx.fillStyle = '#16203a'; ctx.fillRect(x - bx - 1, y + by - 6.5 * K, bx, 13 * K); ctx.fillStyle = '#fff'; ctx.font = F(10); ctx.fillText(u.lvl, x - bx / 2 - 1, y + by + 3.5 * K);
-      if (u.energy > 0) { ctx.font = F(11); ctx.fillStyle = '#8fe3ff'; ctx.strokeStyle = '#16203a'; ctx.lineWidth = 3 * K; const s = '◆' + u.energy; ctx.strokeText(s, u.x, y - 4 * K); ctx.fillText(s, u.x, y - 4 * K); }
-      if (u.st) { const s = STAT[u.st.k]; ctx.fillStyle = s.c; ctx.fillRect(x + w + 2, y + by - 6 * K, 26 * K, 12 * K); ctx.fillStyle = '#16203a'; ctx.font = F(9); ctx.fillText(s.n, x + w + 2 + 13 * K, y + by + 3 * K); }
+    const isS = u.k === 'tow' || u.k === 'core', mon = u.k === 'mon', w = isS ? (u.k === 'core' ? 48 : 38) : mon ? 26 : u.k === 'wild' ? (u.boss ? 42 : 22) : u.big ? 16 : 12, h = isS || mon ? 3 : 2;
+    const X = Math.round(u.x / 2) - (w >> 1), Y = Math.round(u.top / 2) - h, fw = Math.ceil(w * clamp(u.hp / u.mhp, 0, 1));
+    if (u.hpLag === undefined || u.hp > u.hpLag) u.hpLag = u.hp;
+    if (!paused) { if (u.hp < u.hpWas) u.hpHold = 24; else if (u.hpHold > 0) u.hpHold--; else u.hpLag = Math.max(u.hp, u.hpLag - u.mhp * 0.015); }
+    u.hpWas = u.hp;
+    const col = u.k === 'wild' ? '#ffc83f' : u === H ? '#5ae06a' : TEAMC[u.team], lw = Math.ceil(w * clamp(u.hpLag / u.mhp, 0, 1));
+    const fin = (u.k === 'min' || u.k === 'wild') && u.team !== H.team && !H.dead && dist(H, u) < H.range + 140 && u.hp <= basicMin(H, u); // your next attack would finish it
+    pxBox(g, X - 1, Y - 1, w + 2, h + 2, fin ? '#ffffff' : '#101624');
+    if (lw > fw) pxBox(g, X + fw, Y, lw - fw, h, '#f4e4c0');
+    if (fw > 0) { pxBox(g, X, Y, fw, h, col); pxBox(g, X, Y, fw, 1, lit(col)); }
+    if (u.shield > 0 && fw < w) pxBox(g, X + fw, Y, Math.min(w - fw, Math.ceil(w * u.shield / u.mhp)), h, '#e8f4ff');
+    if (mon) {
+      for (let k = 1; k < 4; k++) pxBox(g, X + Math.round(w * k / 4), Y + 1, 1, h - 1, 'rgba(16,22,36,.55)');
+      const lv = String(u.lvl), bw = lv.length * 4 + 1, OX = X - bw - 2; // the level, in a badge on the bar's left
+      pxBox(g, OX, Y - 3, bw + 2, 9, '#101624'); pxBox(g, OX + 1, Y - 2, bw, 7, u === H ? '#3a4a20' : '#26365a'); ptext(g, lv, (OX + 2) * 2, (Y + 1) * 2, '#ffffff', 5, null, 1, -1);
+      if (u.energy > 0) ptext(g, '◆' + u.energy, u.x, (Y - 7) * 2, '#8fe3ff', 5, '#101624');
+      if (u.st) { const q = STAT[u.st.k]; pxBox(g, X + w + 1, Y - 2, 13, 7, q.c); ptext(g, q.n, (X + w + 2) * 2, (Y + 1) * 2, '#16203a', 5, null, 1, -1); }
     }
   }
 }
 // Seconds until an empty camp comes back, written where it will appear.
 function drawCampTimers() {
-  const K = Math.max(1, 1 / zoom); ctx.textAlign = 'center'; ctx.font = '800 ' + Math.round(12 * K) + 'px system-ui,sans-serif'; ctx.lineWidth = 3 * K; ctx.strokeStyle = 'rgba(10,14,30,.8)';
   for (let i = 0; i < S.camps.length; i++) { const cp = S.camps[i], c = cp.c; if (cp.alive > 0 || cp.at > 1e11 || !seen(c.x, c.y, 40)) continue;
     const n = Math.ceil((cp.at - S.t) / 60); if (n <= 0) continue; const s = n >= 60 ? Math.floor(n / 60) + ':' + ('0' + n % 60).slice(-2) : String(n);
-    ctx.globalAlpha = 0.85; ctx.fillStyle = c.sz === 'boss' ? '#ffd23f' : '#ffffff'; ctx.strokeText(s, c.x, c.y); ctx.fillText(s, c.x, c.y); }
+    ctx.globalAlpha = 0.9; ptext(ctx, s, c.x, c.y, c.sz === 'boss' ? '#ffd23f' : '#ffffff', 7, '#101624'); }
+  ctx.globalAlpha = 1;
+}
+// Damage and healing numbers: they pop in big, settle to their size and float up.
+function drawTexts() {
+  for (let i = texts.length - 1; i >= 0; i--) {
+    const f = texts[i], age = 45 - f.life, e = 1 - Math.pow(1 - Math.min(1, age / 16), 3), yy = f.y - 6 - 26 * e - Math.max(0, age - 16) * 0.3;
+    ctx.globalAlpha = f.life < 10 ? f.life / 10 : 1; ptext(ctx, f.s, f.x, yy, f.c, 7, '#16203a', f.big ? 2 : age < 3 ? 2 : 1);
+    if (!paused && --f.life <= 0) texts.splice(i, 1);
+  }
   ctx.globalAlpha = 1;
 }
 function drawProj(p, t) {
@@ -645,19 +765,25 @@ function drawProj(p, t) {
   if (p.mv) { if (p.hex && !p.c) p.c = TCOL[p.mv.t]; drawShot(p, t); return; }
   const col = p.tower ? (p.team ? '#ff6a4a' : '#5ab8ff') : TCOL[p.ty || 0], r = p.tower ? 8 : p.r;
   light(p.x, p.y + 12, r * 5, p.tower ? TEAMRGB[p.team] : TRGB[p.ty || 0], p.tower ? 0.4 : 0.18);
-  if (p.tower && ART.orb.ok) { ctx.imageSmoothingEnabled = true; ctx.drawImage(ART.orb, p.team * 64, 0, 64, 64, p.x - 18, p.y - 18, 36, 36); ctx.imageSmoothingEnabled = false; }
+  if (p.tower && ART.orb.ok) { ctx.imageSmoothingEnabled = true; ctx.drawImage(half('orb'), p.team * 32, 0, 32, 32, p.x - 18, p.y - 18, 36, 36); ctx.imageSmoothingEnabled = false; }
   else { gA.fillStyle = col; disc(gA, p.x, p.y, r); gL.fillStyle = '#ffffff'; disc(gL, p.x, p.y, r * 0.5); }
   if (!paused && (p.tower || p.boost)) emit(p.tower ? 'magic' : 'spark', p.x, p.y + 12, 12, 1, { spd: 0.3, up: 0.2, life: 10, s: 3, ty: p.ty || 0 });
 }
 function drawZone(z) { const k = 1 - z.t / z.t0, foe = z.team !== 0; reticle(z.x, z.y, z.r, k, foe, TCOL[z.mv.t]); if (z.k === 'rain' && k > 0.4) { const h = (1 - k) * 260; gL.fillStyle = TLT[z.mv.t]; disc(gL, z.x, z.y - h, 8); gA.fillStyle = TCOL[z.mv.t]; disc(gA, z.x, z.y - h, 11); } }
 function render() {
   const H = S.human, t = S.t;
-  if (!H.dead) { camX += (H.x - camX) * 0.16; camY += (H.y - 10 - camY) * 0.16; }
+  if (!H.dead) { // the camera runs a little ahead of where you walk, so you see what you walk into
+    const w = H.moving && !paused ? 1 : 0; leadX += (H.fx * 40 * w - leadX) * 0.04; leadY += (H.fy * 26 * w - leadY) * 0.04;
+    camX += (H.x + leadX - camX) * 0.16; camY += (H.y - 10 + leadY - camY) * 0.16;
+  }
+  tgtMark = H.dead || H.air ? null : pickTarget(S, H, H.range, true, false); // what your attack button would hit
   const hw = vw / 2 / zoom, hh = vh / 2 / zoom;
   camX = MAP.W > hw * 2 ? clamp(camX, hw, MAP.W - hw) : MAP.W / 2; camY = MAP.H > hh * 2 ? clamp(camY, hh, MAP.H - hh) : MAP.H / 2;
   const sh = st.shake && !paused ? trauma * trauma * 14 : 0, ox = (Math.random() - 0.5) * sh, oy = (Math.random() - 0.5) * sh;
-  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#21451f'; ctx.fillRect(0, 0, cv.width, cv.height);
-  ctx.setTransform(zoom * dpr, 0, 0, zoom * dpr, (vw / 2 - camX * zoom + ox) * dpr, (vh / 2 - camY * zoom + oy) * dpr); ctx.imageSmoothingEnabled = false;
+  // the view's top-left corner in art pixels: its whole part places the world on the small canvas, the rest places that canvas on screen
+  const ax = (camX + ox) / 2 - cv.width / PXN / 2, ay = (camY + oy) / 2 - cv.height / PXN / 2, ix = Math.floor(ax), iy = Math.floor(ay);
+  ctx = wg; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = '#21451f'; ctx.fillRect(0, 0, wv.width, wv.height);
+  ctx.setTransform(0.5, 0, 0, 0.5, -ix, -iy);
   ctx.drawImage(bg, 0, 0, MAP.W, MAP.H);
   drawRiver(t);
   fxFrame(); if (!paused) tickParts();
@@ -669,15 +795,16 @@ function render() {
   for (let i = 0; i < list.length; i++) { const u = list[i]; if (u.dec) drawDecor(u, t); else if (u.k === 'tow' || u.k === 'core') drawStruct(u, t); else drawUnit(u, t); }
   for (let i = 0; i < S.zones.length; i++) drawZone(S.zones[i]);
   for (let i = 0; i < S.proj.length; i++) { const p = S.proj[i]; if (seen(p.x, p.y, 60)) drawProj(p, t); }
+  drawAim();
   drawAmbient(); drawSlashes(); drawMoveAnims(); drawSprites(); drawVfx(); drawParts();
   fxBlit(fxA); fxBlit(fxL, 'lighter', 0.45 + 0.55 * BRT);
-  drawBars(list); drawCampTimers();
-  ctx.textAlign = 'center';
-  for (let i = texts.length - 1; i >= 0; i--) { const f = texts[i], k = f.life / 45, yy = f.y - (1 - k) * 24; ctx.globalAlpha = Math.min(1, k * 2.5); ctx.font = '800 ' + Math.round((f.big ? 17 : 12) * Math.max(1, 0.85 / zoom)) + 'px system-ui,sans-serif'; ctx.lineWidth = 3.5; ctx.strokeStyle = '#16203a'; ctx.strokeText(f.s, f.x, yy); ctx.fillStyle = f.c; ctx.fillText(f.s, f.x, yy); if (!paused && --f.life <= 0) texts.splice(i, 1); }
-  ctx.globalAlpha = 1;
+  drawBars(list); drawCampTimers(); drawTexts();
+  // onto the screen, each art pixel PXN device pixels across
+  ctx = sctx; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(wv, Math.round((ix - ax) * PXN), Math.round((iy - ay) * PXN), wv.width * PXN, wv.height * PXN);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (H.cast && H.cast.mv.ult) { ctx.fillStyle = 'rgba(6,6,24,' + 0.35 * (1 - H.cast.t / H.cast.t0) + ')'; ctx.fillRect(0, 0, vw, vh); }
-  if (S.intro > 0 && !paused) { ctx.font = '800 40px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 6; ctx.strokeStyle = '#16203a'; const s = S.intro > 50 ? 'READY' : 'GO!'; ctx.strokeText(s, vw / 2, vh * 0.36); ctx.fillStyle = '#ffd23f'; ctx.fillText(s, vw / 2, vh * 0.36); }
+  if (S.intro > 0 && !paused) { const c = ptCanvas(S.intro > 50 ? 'READY' : 'GO!', '#ffd23f', 7, '#16203a'), k = Math.max(2, Math.round(44 * dpr / c.height)); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(c, Math.round(cv.width / 2 - c.width * k / 2), Math.round(cv.height * 0.36 - c.height * k / 2), c.width * k, c.height * k); }
   drawMini();
 }
 function drawMini() {

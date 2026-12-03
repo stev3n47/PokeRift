@@ -206,8 +206,10 @@ function hurt(S, src, tgt, o) {
   if (tgt.k === 'wild' && src.team !== 2) { tgt.tgt = src.id; tgt.tgtT = S.t + 300; }
   if (o.drain && src.k === 'mon') src.hp = Math.min(src.mhp, src.hp + dmg * o.drain / 100);
   if (o.ail && tgt.k !== 'tow' && tgt.k !== 'core' && (o.kind === 'hex' || rnd() * 100 < (o.ch || 30))) applyStatus(S, tgt, o.ail);
-  const show = src === S.human || tgt === S.human || src.k === 'mon' || tgt.k === 'mon';
-  if (show) txt(S, tgt.x + (rnd() - 0.5) * 16, tgt.y - (tgt.r + 22), String(dmg), tgt === S.human ? '#ff8a8a' : o.eff > 1.2 ? '#ffd23f' : '#ffffff', o.kind === 'ult' || dmg > tgt.mhp * 0.2);
+  const show = src === S.human || tgt === S.human || (src.k === 'mon' && tgt.k === 'mon'); // like LoL: your own numbers, and fights between Pokémon
+  const big = o.kind === 'ult' || (tgt.k === 'mon' && dmg > tgt.mhp * 0.2);
+  if (show) txt(S, tgt.x + (rnd() - 0.5) * 16, tgt.y - (tgt.r + 22), String(dmg), tgt === S.human ? '#ff8a8a' : o.eff > 1.2 ? '#ffd23f' : '#ffffff', big);
+  if (big && (src === S.human || tgt === S.human)) ev(S, { t: 'jolt', n: 3 }); // the screen holds still for a moment
   if (tgt.hp <= 0) kill(S, tgt, src);
   return dmg;
 }
@@ -313,7 +315,8 @@ function startCast(S, u, s, aim) {
   let ax = u.fx, ay = u.fy, tx, ty;
   if (aim) { ax = aim.x; ay = aim.y; } else if (tgt) { const d = dist(u, tgt) || 1; ax = (tgt.x - u.x) / d; ay = (tgt.y - u.y) / d; }
   const l = Math.hypot(ax, ay) || 1; ax /= l; ay /= l;
-  if (tgt && !aim) { tx = tgt.x; ty = tgt.y; } else { tx = u.x + ax * Math.min(rng, 260); ty = u.y + ay * Math.min(rng, 260); }
+  if (aim && aim.d > 0) { tx = u.x + ax * aim.d; ty = u.y + ay * aim.d; } // dragged or clicked to a spot
+  else if (tgt && !aim) { tx = tgt.x; ty = tgt.y; } else { tx = u.x + ax * Math.min(rng, 260); ty = u.y + ay * Math.min(rng, 260); }
   if (u.ai && S.diff.err) { const e = (rnd() - 0.5) * S.diff.err; const c = Math.cos(e), sn = Math.sin(e); const nx = ax * c - ay * sn; ay = ax * sn + ay * c; ax = nx; }
   u.cast = { s: s, mv: mv, t: q.wind, t0: q.wind, ax: ax, ay: ay, tx: tx, ty: ty };
   ev(S, { t: 'cast', id: u.id, mn: mv.n, k: mv.k, ax: ax, ay: ay, tx: tx, ty: ty, tg: tgt ? tgt.id : 0, w: q.wind }); // for the move's animation
@@ -372,6 +375,9 @@ function swing(S, u, mv, ax, ay, range, half, frac) {
   enemiesIn(S, u, u.x, u.y, range).forEach(function (w) { if (n < 4 && inArc(u, w, range, ax, ay, half)) { n++; hurt(S, u, w, hitOpts(u, mv, frac)); ev(S, { t: 'burst', ty: mv.t, x: w.x, y: w.y, n: 8 }); } });
   ev(S, { t: 'swing', x: u.x, y: u.y, a: Math.atan2(ay, ax), r: range, ty: mv.t, mn: mv.n }); ev(S, { t: 'snd', n: n ? 'hit' : 'swing', ty: mv.t, mn: mv.n, x: u.x, y: u.y });
 }
+// The least u's next basic attack can do to t, for the HUD to mark a minion it would finish: the same sum as hurt() with the
+// lowest roll. A ranged attack's shot always uses Sp. Atk.
+function basicMin(u, t) { const sp = u.range > 100 || u.spa > u.atk, pow = (30 + 2.6 * (u.lvl - 1)) * ((u.basicN + 1) % 3 === 0 ? 1.7 : 1), A = (sp ? u.spa : u.atk) * (u.power > 0 ? 1.25 : 1); return Math.max(1, Math.round(pow * 0.7 * A / (sp ? t.sdf : t.def) * 0.92)); }
 // Basic attacks: every third one is boosted. Melee classes strike, the others fire a shot that cannot miss.
 function basicAttack(S, u, prefer) {
   if (u.basicCd > 0 || u.cast || u.dash || u.beam || u.flurry || u.air || stunned(u)) return false;
