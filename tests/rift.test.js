@@ -200,3 +200,80 @@ test('pings: what is at the spot sets the meaning, and CPU teammates follow it',
   S.t += 60; const open = S.map.camps.find(function (c) { return !c.boss && S.structs.every(function (x) { return Math.hypot(x.x - c.x, x.y - c.y) > 500; }); }); ping(S, H, open.x, open.y); assert.strictEqual(S.ping[0].k, 'go'); G.get('teamCalls')(S); assert.strictEqual(S.plan[0].k, 'boss');
   assert.ok(S.ev.some(function (e) { return e.t === 'ping' && e.s === 'On my way'; }));
 });
+
+// ----- the jungle (camps, Smite, the companion, crabs) -----
+const spawnAll = function (G, S) { S.camps.forEach(function (c) { if (!c.c.boss) c.at = 0; }); G.get('camps')(S); S.ev.length = 0; };
+const wildsOf = function (S, cp) { return S.units.filter(function (u) { return u.k === 'wild' && !u.dead && u.camp === cp.i; }); };
+const jungler = function (S, team) { return S.mons.find(function (m) { return m.team === team && m.role === 'jungle'; }); };
+
+test('jungle: Rift camps are tougher packs paid in coins; Skirmish keeps its own camps', function () {
+  const { G, S } = rift(5), RW = G.get('RWILD'); S.intro = 0; spawnAll(G, S);
+  const buff = S.camps.find(function (c) { return c.c.buff; }), pack = S.camps.find(function (c) { return c.c.sz === 'small' && c.c.n === 3; }), rng = S.camps.find(function (c) { return c.c.rng; });
+  assert.strictEqual(wildsOf(S, buff)[0].mhp, RW.buff.hp);
+  assert.strictEqual(wildsOf(S, pack).length, 3, 'a pack of three'); assert.ok(wildsOf(S, rng).every(function (u) { return u.rng; }), 'a ranged camp');
+  assert.strictEqual(S.camps.filter(function (c) { return c.c.sz === 'crab'; }).length, 2, 'two river crabs');
+  const Gs = load(), pk = picker(1), Sk = Gs.newMatch({ blue: [pk(Gs)], red: [pk(Gs)], human: -1, minutes: 5, seed: 3 });
+  spawnAll(Gs, Sk); const W = Gs.get('WILD');
+  Sk.camps.forEach(function (cp) { if (!cp.c.boss) wildsOf(Sk, cp).forEach(function (u) { assert.strictEqual(u.mhp, W[cp.c.sz].hp); }); });
+  assert.ok(!Sk.mons.some(function (m) { return m.pet; }), 'no Smite on Skirmish');
+});
+
+test('jungle: hitting one wild Pokémon brings its whole pack', function () {
+  const { G, S } = rift(5); S.intro = 0; spawnAll(G, S);
+  const pack = S.camps.find(function (c) { return c.c.sz === 'small' && c.c.n === 3; }), ws = wildsOf(S, pack), a = jungler(S, 0);
+  a.x = pack.c.x + 60; a.y = pack.c.y;
+  G.get('hurt')(S, a, ws[0], { t: -1, pow: 20, kind: 'basic' });
+  assert.ok(ws.every(function (w) { return w.tgt === a.id; }), 'all three turn on the attacker');
+});
+
+test('jungle: only the jungler smites; it finishes a wild Pokémon, pays, heals, grows the companion and starts the cooldown', function () {
+  const { G, S } = rift(5), SM = G.get('SMITE'); S.intro = 0; spawnAll(G, S);
+  const big = S.camps.find(function (c) { return c.c.sz === 'big' && !c.c.buff; }), w = wildsOf(S, big)[0], j = jungler(S, 0), laner = S.mons.find(function (m) { return m.team === 0 && m.role !== 'jungle'; });
+  j.x = laner.x = w.x + 200; j.y = laner.y = w.y;
+  assert.ok(!G.get('canSmite')(S, laner, w), 'a laner has no Smite');
+  assert.ok(G.get('canSmite')(S, j, w));
+  w.hp = 100; j.hp = Math.round(j.mhp / 2); const hp = j.hp, coin = j.coin;
+  assert.strictEqual(G.get('smiteTarget')(S, j, true), w, 'the one it would finish');
+  assert.ok(G.get('smite')(S, j, w));
+  assert.ok(w.dead, 'finished'); assert.ok(j.coin > coin, 'the coins are the jungler\'s');
+  assert.ok(j.hp > hp, 'heals'); assert.strictEqual(j.smiteCd, SM.cd); assert.strictEqual(j.pet.n, 1);
+  assert.ok(!G.get('smite')(S, j, wildsOf(S, S.camps.find(function (c) { return c.c.buff; }))[0]), 'on cooldown');
+});
+
+test('jungle: the companion grows in stages; grown, Smite reaches an enemy Pokémon and slows it', function () {
+  const { G, S } = rift(5), P = G.get('PET'), stage = G.get('petStage'), j = jungler(S, 0), foe = S.mons.find(function (m) { return m.team === 1; });
+  S.intro = 0; foe.x = j.x + 200; foe.y = j.y;
+  assert.strictEqual(stage(j), 0); assert.ok(!G.get('canSmite')(S, j, foe), 'not at first');
+  j.pet.n = P.at[1]; assert.strictEqual(stage(j), 1); assert.ok(!G.get('canSmite')(S, j, foe));
+  j.pet.n = P.at[2]; assert.strictEqual(stage(j), 2); assert.ok(G.get('canSmite')(S, j, foe));
+  const hp = foe.hp; assert.ok(G.get('smite')(S, j, foe));
+  assert.ok(foe.hp < hp); assert.ok(foe.smSlow > S.t, 'slowed');
+  assert.strictEqual(j.smiteCd, Math.round(G.get('SMITE').cd * P.cd[2]), 'a grown companion shortens the cooldown');
+});
+
+test('jungle: a river crab never fights; taking it leaves a shrine that speeds the team and sees into tall grass', function () {
+  const { G, S } = rift(5); S.intro = 0;
+  const cp = S.camps.find(function (c) { return c.c.sz === 'crab'; }); cp.at = 0; G.get('camps')(S);
+  const crab = wildsOf(S, cp)[0], j = jungler(S, 0); assert.ok(crab.crab);
+  j.x = crab.x + 40; j.y = crab.y; const hp = j.hp;
+  for (let i = 0; i < 120; i++) { G.get('hurt')(S, j, crab, { t: -1, pow: 1, kind: 'basic' }); G.get('stepWild')(S, crab); S.t++; }
+  assert.strictEqual(j.hp, hp, 'it never hits back');
+  crab.hp = 0; G.get('kill')(S, crab, j);
+  assert.strictEqual(S.shrines.length, 1); const sh = S.shrines[0]; assert.strictEqual(sh.team, 0);
+  assert.strictEqual(j.pet.n, 3, 'a crab counts three');
+  j.x = sh.x; j.y = sh.y; j.haste = 0; G.get('stepMon')(S, j, G.get('idleInp')()); assert.ok(j.haste > 0, 'speeds an ally at the shrine');
+  const foe = S.mons.find(function (m) { return m.team === 1; }); foe.x = sh.x + 300; foe.y = sh.y;
+  assert.ok(!G.get('hidden')(S, 0, foe), 'seen near the shrine');
+});
+
+test('jungle: laners leave the camps to their jungler', function () {
+  const { G, S } = rift(5); S.intro = 0; S.t = 3000; spawnAll(G, S);
+  const big = S.camps.find(function (c) { return c.c.sz === 'big' && !c.c.buff; }), w = wildsOf(S, big)[0];
+  const laner = S.mons.find(function (m) { return m.team === 0 && m.role === 'top'; });
+  S.units.forEach(function (u) { if (u.k === 'min') u.dead = true; });
+  laner.x = w.x + 150; laner.y = w.y; laner.ai.think = 0; laner.ai.jungle = 0;
+  assert.notStrictEqual(G.get('aiInput')(S, laner).target, w.id, 'a laner with a jungler skips it');
+  // a team without a jungler still takes the camps
+  S.mons.forEach(function (m) { if (m.team === 0 && m.role === 'jungle') m.role = 'mid'; }); laner.ai.think = 0;
+  assert.strictEqual(G.get('aiInput')(S, laner).target, w.id, 'with no jungler the laner farms it');
+});

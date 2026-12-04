@@ -158,7 +158,7 @@ let drawAcc = 0, S = null, vw = 0, vh = 0, dpr = 1, zoom = 1, camX = 0, camY = 0
 // Game feel: stopT ticks the match holds still after a big hit (hit-stop), slowT drawings left of slow motion after a KO,
 // the camera's lead ahead of where you walk, the enemy your attack would hit, and a move being aimed by dragging its button.
 let stopT = 0, slowT = 0, leadX = 0, leadY = 0, tgtMark = null, aimUI = null;
-const held = { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, basicN: 0, casts: [], recT: 0, pick: null, lh: false, tw: false, mon: false, focus: 0, buy: '', sell: -1, ping: null };
+const held = { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, basicN: 0, casts: [], recT: 0, pick: null, lh: false, tw: false, mon: false, focus: 0, buy: '', sell: -1, ping: null, smite: 0 };
 function cpuPicks(n, taken) {
   const out = [], have = {};
   for (let k = 0; k < n; k++) {
@@ -176,7 +176,7 @@ function startMatch(again) {
   lastTeams = teams;
   const M = mode();
   S = newMatch({ blue: teams.blue, red: teams.red, human: 0, diff: st.diff, minutes: M.mins, map: M.map, role: M.role, seed: (Math.random() * 2e9) | 0 });
-  $('battle').classList.toggle('rift', M.rift);
+  $('battle').classList.toggle('rift', M.rift); $('battle').classList.toggle('jg', !!S.human.pet); // the jungler's Smite button
   const keep = {}; S.mons.forEach(function (m) { m.path.forEach(function (e) { keep[e[0]] = 1; }); }); MINION.forEach(function (p) { p.forEach(function (d) { keep[d] = 1; }); }); MAP.camps.forEach(function (c) { keep[c.dex] = 1; }); scPrune(keep);
   preload(); maReset(); maPreload(S);
   $('menu').classList.add('hid'); $('bar').classList.add('hid'); $('battle').classList.remove('hid'); $('over').classList.add('hid'); $('paused').classList.add('hid'); $('dead').classList.add('hid'); $('board').classList.add('hid'); $('battle').classList.remove('ko');
@@ -402,7 +402,7 @@ function bakeRift(art) {
   // camps: trampled dirt ringed with rocks
   const props = [], push = function (im, r, x, y) { props.push([Math.round(y), im, r, Math.round(x)]); };
   const dirtFill = tile(10, 2, '#c9b083');
-  camps.forEach(function (cp) { if (cp.sz === 'boss') return; const x = H2(cp.x), y = H2(cp.y), w = cp.sz === 'big' ? 46 : 38;
+  camps.forEach(function (cp) { if (cp.sz === 'boss' || cp.sz === 'crab') return; const x = H2(cp.x), y = H2(cp.y), w = cp.sz === 'big' ? 46 : 38;
     layer(function (mg) { mg.beginPath(); mg.ellipse(x, y, w, w * 0.7, 0, 0, 6.2832); mg.fill(); for (let i = 0; i < 9; i++) { const a = i * 0.7 + R(); mg.beginPath(); mg.arc(x + Math.cos(a) * w * 0.95, y + Math.sin(a) * w * 0.65, 4 + R() * 6, 0, 6.2832); mg.fill(); } }, dirtFill);
     if (art) for (let i = 0; i < 4; i++) { const a = i * 1.57 + R(); push(SV, SVR.rocks[ri(4)], x + Math.cos(a) * (w + 8), y + Math.sin(a) * (w * 0.7 + 6) + 6); } });
   // the river: sandy banks, then water
@@ -473,6 +473,7 @@ function playerInput() {
   const Q = held.casts; while (Q.length && (Q[0].t-- <= 0 || (Q[0].s === 2 ? !H.ultOn || H.ult < 100 : !H.mv[Q[0].s] || H.cds[Q[0].s] > 0))) Q.shift();
   if (held.basicT > 0 && H.basicN !== held.basicN) held.basicT = 0; // a tapped attack waits for the next swing, then stops
   const inp = { mx: mx, my: my, basic: held.basic || held.basicT > 0 || held.lh || held.tw, cast: Q.length && !held.pick ? Q[0].s : -1, aim: null, recall: held.recT > 0, pick: held.pick, target: 0, only: '', buy: held.buy, sell: held.sell, ping: held.ping }; held.buy = ''; held.sell = -1; held.ping = null;
+  if (held.smite) { held.smite = 0; const t = H.pet ? smiteTarget(S, H, false) : null; if (t) inp.smite = t.id; else if (H.pet && !(H.smiteCd > 0)) toast('Nothing in reach to Smite'); } // the best target in reach (game.js smiteTarget)
   if (inp.basic) { const T = attackTarget(H); inp.only = T.only; if (T.t) { inp.target = T.t.id; const d = dist(H, T.t) - T.t.r; if (T.walk && d > H.range && !mx && !my) { inp.mx = (T.t.x - H.x) / (d + T.t.r); inp.my = (T.t.y - H.y) / (d + T.t.r); } } } // walk into reach
   if (held.basicT > 0) held.basicT--; if (held.recT > 0) held.recT--;
   held.pick = null;
@@ -539,6 +540,7 @@ function bindInput() {
   for (let i = 0; i < 3; i++) bindAim(i);
   bindBtn('basic', tapAttack, function () { held.basic = false; });
   bindBtn('rec', function () { held.recT = 8; });
+  bindBtn('smb', function () { held.smite = 1; });
   bindBtn('lh', function () { held.lh = true; }, function () { held.lh = false; });
   bindBtn('tw', function () { held.tw = true; }, function () { held.tw = false; });
   // The stick: a thumb anywhere in the lower corner on its side (#szone, sized in layoutZone) moves it there, so a thumb that
@@ -568,7 +570,7 @@ function bindInput() {
     if (k === 'i') { e.preventDefault(); if (!e.repeat) showShop($('shop').classList.contains('hid')); return; }
     if (k === 'w' || k === 'arrowup') held.up = 1; else if (k === 's' || k === 'arrowdown') held.dn = 1; else if (k === 'a' || k === 'arrowleft') held.lf = 1; else if (k === 'd' || k === 'arrowright') held.rt = 1;
     else if (k === 'g') { if (!e.repeat && !paused && MAP.river) { const H = S.human, at = useMouse && mouseAim ? { x: (mouseAim.x - vw / 2) / zoom + camX, y: (mouseAim.y - vh / 2) / zoom + camY } : { x: H.x, y: H.y }; held.ping = at; } } // ping where the cursor is
-    else if (k in KM) { if (!e.repeat && !paused) press(KM[k]); } else if (k === ' ' || k === 'f') { if (!e.repeat) tapAttack(); } else if (k === 'z') held.lh = true; else if (k === 'x') held.tw = true; else if (k === 'c') held.mon = true; else if (k === 'b') held.recT = 8; else if (k === 'p' || k === 'escape') togglePause(); else return;
+    else if (k in KM) { if (!e.repeat && !paused) press(KM[k]); } else if (k === ' ' || k === 'f') { if (!e.repeat) tapAttack(); } else if (k === 'z') held.lh = true; else if (k === 'x') held.tw = true; else if (k === 'c') held.mon = true; else if (k === 'b') held.recT = 8; else if (k === 'v') held.smite = 1; else if (k === 'p' || k === 'escape') togglePause(); else return;
     e.preventDefault();
   });
   window.addEventListener('keyup', function (e) { const k = e.key.toLowerCase(); if (k === 'tab' && S) showBoard(false); if (k === 'w' || k === 'arrowup') held.up = 0; else if (k === 's' || k === 'arrowdown') held.dn = 0; else if (k === 'a' || k === 'arrowleft') held.lf = 0; else if (k === 'd' || k === 'arrowright') held.rt = 0; else if (k === ' ' || k === 'f') held.basic = false; else if (k === 'z') held.lh = false; else if (k === 'x') held.tw = false; else if (k === 'c') held.mon = false; });
@@ -592,9 +594,9 @@ function bindInput() {
   // controls and the map are taken over (their pointer events still arrive, which is all they use); the buttons that act on
   // click (pause, the upgrade choice, the pause and end menus) keep their taps, and a second tap within 350 ms is stopped there.
   const bt = $('battle'); let lastEnd = 0;
-  const clicky = function (t) { return t.closest && t.closest('#pz,#upg,#paused,#over,#board'); };
+  const clicky = function (t) { return t.closest && t.closest('#pz,#upg,#paused,#over,#board,#shopb,#shop'); }, shopT = function (t) { return t.closest && t.closest('#shopb,#shop'); };
   bt.addEventListener('touchstart', function (e) { if (!clicky(e.target)) e.preventDefault(); }, { passive: false });
-  bt.addEventListener('touchend', function (e) { const now = Date.now(); if (now - lastEnd < 350 && e.cancelable) e.preventDefault(); lastEnd = now; }, { passive: false });
+  bt.addEventListener('touchend', function (e) { if (shopT(e.target)) return; /* quick taps to buy: touch-action stops the zoom there */ const now = Date.now(); if (now - lastEnd < 350 && e.cancelable) e.preventDefault(); lastEnd = now; }, { passive: false });
   bt.addEventListener('dblclick', function (e) { e.preventDefault(); });
   ['gesturestart', 'gesturechange'].forEach(function (n) { document.addEventListener(n, function (e) { if (S) e.preventDefault(); }, { passive: false }); });
   window.addEventListener('online', function () { netPause = 0; netBack = 0; }); // downloads waiting out a dropped connection retry at once
@@ -605,7 +607,7 @@ function keysUp() { held.up = held.dn = held.lf = held.rt = 0; held.mon = false;
 // The stick's touch area: the lower part of the screen on the stick's side, up to the buttons.
 function layoutZone() {
   const z = $('szone'), W = window.innerWidth, Hh = window.innerHeight; let L = W, R = 0;
-  ['m0', 'm1', 'm2', 'basic', 'rec', 'lh', 'tw'].forEach(function (id) { const r = $(id).getBoundingClientRect(); if (!r.width) return; L = Math.min(L, r.left); R = Math.max(R, r.right); });
+  ['m0', 'm1', 'm2', 'basic', 'rec', 'lh', 'tw', 'smb'].forEach(function (id) { const r = $(id).getBoundingClientRect(); if (!r.width) return; L = Math.min(L, r.left); R = Math.max(R, r.right); });
   const top = Math.max($('pz').getBoundingClientRect().bottom + 12, Hh * (Hh > W ? 0.5 : 0.36));
   if (st.left) { z.style.left = (R + 10) + 'px'; z.style.right = '0px'; } else { z.style.left = '0px'; z.style.right = (W - L + 10) + 'px'; }
   z.style.top = top + 'px'; z.style.bottom = '0px';
@@ -672,6 +674,8 @@ function drainEvents() {
       case 'orb': if (e.id === H.id) { sfx('pick'); spr('v_ping', H.x, H.y - 26, 2); } else if (vis && seen(e.x, e.y, 0)) emit('spark', e.x, e.y, 10, 3, { spd: 1.4, up: 1.4, life: 10 }); break;
       case 'buff': sfx(e.team === H.team ? 'evo' : 'bad'); break;
       case 'campbuff': if (e.id === H.id) sfx('evo'); break;
+      case 'smite': if (seen(e.x, e.y)) { spr('sparkle', e.x, e.y + 6, 1.4); emit('spark', e.x, e.y, 30, 18, { spd: 4, up: 4, life: 16, c: '#c8ff7a' }); sfx('boom'); stopT = Math.max(stopT, 2); } break;
+      case 'pet': if (e.id === H.id) { sfx('evo'); banner(e.st === 2 ? 'Your companion is fully grown: Smite now hits enemy Pokémon and slows them' : 'Your companion grew: you deal more to wild Pokémon and take less', '#c8ff7a'); } break;
       case 'ping': if (e.team === H.team) { sfx('pick'); const u = unitById(e.id); toast((e.id === H.id ? 'You' : u ? u.M.name : 'Ally') + ': ' + e.s); } break;
       case 'score': if (seen(e.x, e.y)) { scoreFx(e.x, e.y, e.team); sfx('score'); const u = unitById(e.id); if (u) spr('coins', u.x, u.y - 24, 1.3); } if (e.id === H.id) banner('Scored ' + e.pts + '!' + (e.bon ? ' Bounty +' + e.bon : ''), '#8fe3ff'); else if (e.bon && e.team !== H.team) banner('Red claimed a bounty: +' + e.bon, '#ff8a8a'); break;
       case 'struct': scarEvent(e); if (seen(e.x, e.y)) { spr('boom', e.x, e.y + 14, e.k === 'core' ? 2.2 : 1.7); for (let i = 0; i < 3; i++) emit('debris', e.x, e.y + 4, 40, 9, { spd: 3.4, up: 5, life: 42, s: 4.5, jx: 60, c: OBC[i] }); spr('v_rocks', e.x, e.y - 30, 4); novaFx({ x: e.x, y: e.y, r: e.k === 'core' ? 260 : 190, ty: e.team ? 9 : 10, ult: true }); trauma = 1; stopT = Math.max(stopT, 6); slowT = 24; } sfx('fall'); break;
@@ -988,6 +992,12 @@ function drawBars(list) {
     }
   }
 }
+// The river crabs' shrines (game.js SHRINE): a slow ring in the team's colour where the crab fell, while it lasts.
+function drawShrines(t) {
+  for (let i = 0; i < S.shrines.length; i++) { const h = S.shrines[i]; if (S.t >= h.until || !seen(h.x, h.y, SHRINE.r)) continue; const fade = Math.min(1, (h.until - S.t) / 300);
+    ctx.fillStyle = TEAMC[h.team]; ctx.globalAlpha = (0.25 + 0.15 * Math.sin(t * 0.08)) * fade; pxCircle(ctx, h.x, h.y, SHRINE.r, 2, [8, 6, t * 0.3]);
+    ctx.globalAlpha = 0.5 * fade; pxRing(ctx, h.x, h.y, 14, 7); ctx.globalAlpha = 1; }
+}
 // Your team's last ping (game.js ping) for a few seconds: rings closing in on the spot and what it means.
 const PINGC = { push: '#ff6a5a', defend: '#7cc8ff', boss: '#ffd23f', go: '#7ce0a0' };
 function livePing() { const p = S.ping && S.ping[S.human.team]; return p && S.t - p.t < PING.show ? p : null; }
@@ -1051,7 +1061,7 @@ function render() {
   { // only the part of the painted map in view: copying all of it costs a phone a millisecond or more a frame
     const kb = bg.width / MAP.W, x0 = Math.max(0, ix * 2 - 4), y0 = Math.max(0, iy * 2 - 4), x1 = Math.min(MAP.W, (ix + wv.width) * 2 + 4), y1 = Math.min(MAP.H, (iy + wv.height) * 2 + 4);
     if (x1 > x0 && y1 > y0) ctx.drawImage(bg, x0 * kb, y0 * kb, (x1 - x0) * kb, (y1 - y0) * kb, x0, y0, x1 - x0, y1 - y0); }
-  drawRiver(t); drawScars(t);
+  drawRiver(t); drawScars(t); drawShrines(t);
   fxFrame(); if (!paused) tickParts();
   drawLights();
   const list = [];
@@ -1100,6 +1110,7 @@ function drawMini() {
     else if (u.k === 'min') { g.fillStyle = TEAMC[u.team]; g.fillRect(x - dpr, y - dpr, 2 * dpr, 2 * dpr); }
     else if (u.k === 'wild') { g.fillStyle = '#ffc83f'; g.beginPath(); g.arc(x, y, (u.boss ? 4 : 2.5) * dpr, 0, 6.2832); g.fill(); } }
   for (let i = 0; i < S.mons.length; i++) { const u = S.mons[i]; if (u.dead || hidden(S, S.human.team, u)) continue; g.fillStyle = TEAMC[u.team]; g.beginPath(); g.arc(u.x * k, u.y * k, 3.5 * dpr, 0, 6.2832); g.fill(); g.strokeStyle = u === S.human ? '#ffd23f' : '#fff'; g.lineWidth = (u === S.human ? 2 : 1) * dpr; g.stroke(); }
+  S.shrines.forEach(function (h) { if (S.t < h.until) { g.strokeStyle = TEAMC[h.team]; g.globalAlpha = 0.8; g.lineWidth = dpr; g.beginPath(); g.arc(h.x * k, h.y * k, SHRINE.r * k, 0, 6.2832); g.stroke(); g.globalAlpha = 1; } }); // crab shrines
   const pg = livePing(); if (pg) { const q = ((S.t - pg.t) % 40) / 40; g.strokeStyle = PINGC[pg.k]; g.lineWidth = 2 * dpr; g.globalAlpha = 1 - q * 0.6; g.beginPath(); g.arc(pg.x * k, pg.y * k, (4 + 10 * (1 - q)) * dpr, 0, 6.2832); g.stroke(); g.globalAlpha = 1; } // your team's ping
   const hw = vw / 2 / zoom, hh = vh / 2 / zoom; g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = dpr; g.strokeRect((camX - hw) * k, (camY - hh) * k, hw * 2 * k, hh * 2 * k);
 }
@@ -1133,10 +1144,12 @@ function updateHud() {
   const xw = H.lvl >= MAXLV ? 100 : Math.round((H.xp - XP_AT[H.lvl]) / (XP_AT[H.lvl + 1] - XP_AT[H.lvl]) * 100); if (hc.xp !== xw) { hc.xp = xw; $('mex').style.width = xw + '%'; }
   drawBuffs(H); drawPips(); drawBoss();
   goalPtr(H);
-  { const sh = canShop(H), can = sh && ITEMS.some(function (it) { const c = itemCost(H, it.k); return c && H.coin >= c; }); setTxt('coin', '₽' + H.coin); if (hc.can !== can) { hc.can = can; $('shopb').classList.toggle('can', can); } if (!$('shop').classList.contains('hid')) drawShop(); }
+  { const sh = canShop(H), can = sh && ITEMS.some(function (it) { const c = itemCost(H, it.k); return c && H.coin >= c; }); setTxt('coin', '₽' + H.coin); if (hc.can !== can) { hc.can = can; $('shopb').classList.toggle('can', can); if (can && !hc.shopHint && $('shop').classList.contains('hid')) { hc.shopHint = 1; toast(document.body.classList.contains('touch') ? 'Tap ₽ to open the shop' : 'Click ₽ or press I to open the shop'); } } /* once a match, the first time something can be bought */ if (!$('shop').classList.contains('hid')) drawShop(); }
   if (H.energy > 0 && !st.tipEn) { st.tipEn = true; save(); toast("Bring ◆ to the enemy tower's ring to score", 260); } // once, the first time you carry energy
   // the Poké Ball and tower buttons dim when there is nothing for them to hit
   const farm = !H.dead && S.units.some(function (w) { return !w.dead && w.team !== H.team && (w.k === 'min' || w.k === 'wild') && dist(H, w) - w.r < H.range + 160; }), tf = hittable(S, H)[0], tow = !H.dead && !!tf && dist(H, tf) - tf.r < H.range + 260;
+  if (H.pet) { const cd = H.smiteCd > 0 ? Math.ceil(H.smiteCd / 60) : 0, fin = !cd && !H.dead && cpuSmite(S, H) ? 1 : 0, k = cd + ':' + fin; // Smite: seconds left, and a glow when it would finish a boss, a buff, a crab or a big one
+    if (hc.sm !== k) { hc.sm = k; const b = $('smb'); b.classList.toggle('cool', cd > 0); b.classList.toggle('fin', !!fin); b.querySelector('.cdn').textContent = cd ? String(cd) : ''; } }
   if (hc.lh !== farm) { hc.lh = farm; $('lh').classList.toggle('off', !farm); } if (hc.tw !== tow) { hc.tw = tow; $('tw').classList.toggle('off', !tow); }
   for (let s = 0; s < 3; s++) moveBtn(s);
   const rf = H.recall ? Math.round(H.recall.t / 180 * 100) : 0; if (hc.rf !== rf) { hc.rf = rf; $('rec').style.setProperty('--rf', (rf / 100).toFixed(2)); $('rec').classList.toggle('going', rf > 0); }
@@ -1214,6 +1227,7 @@ function drawBuffs(H) {
   if (S.buff[H.team] > S.t) { const bc = MAP.camps.filter(function (c) { return c.sz === 'boss' && c.boss !== 'dragon'; })[0]; b.push([BYDEX[bc.dex].name + ' buff', '#ffd23f', S.buff[H.team] - S.t]); }
   if (H.bb > S.t) b.push(['Blue buff', '#7cc8ff', H.bb - S.t]);
   if (H.rb > S.t) b.push(['Red buff', '#ff7a5a', H.rb - S.t]);
+  if (H.pet) { const st = petStage(H), nx = PET.at[st + 1]; b.push(['Companion ' + ['', '●', '●●'][st] + (nx ? ' ' + H.pet.n + '/' + nx : ' grown'), '#c8ff7a', -1]); } // the jungler's companion and its next stage
   if (S.stacks && S.stacks[H.team]) b.push(['Dragonite +' + Math.round(S.stacks[H.team] * RIFT.dragonK * 100) + '%', '#ff9a4a', -1]); // lasts the match
   const key = b.map(function (x) { return x[0] + Math.ceil(x[2] / 60); }).join(); if (hc.buffs === key) return; hc.buffs = key;
   const r = $('buffs'); r.textContent = ''; b.forEach(function (x) { const i = el('i', '', x[0] + (x[2] >= 0 ? ' ' + Math.ceil(x[2] / 60) : '')); i.style.setProperty('--c', x[1]); r.appendChild(i); });

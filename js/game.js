@@ -33,7 +33,7 @@ const WAVE_EVERY = 25 * 60, FIRST_WAVE = 12 * 60;
 // The buff camps (one of each in each jungle) give their killer 90 s of a personal buff, passed on to whoever KOs the holder
 // (for what was left of it, and at least 30 s): blue, moves recharge a third faster; red, basic attacks burn and slow. They come back three minutes after they fall.
 const RIFT = { towMin: 0.42, inhibBack: 3 * 3600, inhibHp: 0.5, heat: 0.25, heatMax: 4, bigEvery: 3, firstWave: 15 * 60, buffT: 90 * 60, dragonK: 0.05, dragonMax: 4,
-  camp: { t: 90 * 60, again: 3 * 3600, keep: 30 * 60, cdEvery: 3, burnT: 3 * 60, burn: 3, burnLv: 1.1, slow: 0.82 },
+  camp: { t: 90 * 60, keep: 30 * 60, cdEvery: 3, burnT: 3 * 60, burn: 3, burnLv: 1.1, slow: 0.82 },
   coin: { ko: 80, assist: 35, minion: 8, big: 18, super: 25, tower: 60, inhib: 40, boss: 120, dragon: 70 },
   boss: { snorlax: { first: 8 * 3600, again: 4 * 3600 }, dragon: { first: 2 * 3600, again: 3 * 3600 } } };
 function rift(S) { return S.rules === 'rift'; }
@@ -246,7 +246,7 @@ function newMatch(opts) {
   MAP = MAPS[opts.map] || MAPS.skirmish;
   const m = opts.minutes || 10, dB = DIFF[opts.diff] || DIFF.normal, human = opts.human !== undefined && opts.human >= 0;
   const S = { map: MAP, rules: MAP.rules, kills: [0, 0], fell: [0, 0], stacks: [0, 0], t: 0, end: Math.round(m * 3600), diff: dB, dif: human ? [DIFF.normal, dB] : [dB, DIFF[opts.diffRed] || dB], units: [], mons: [], structs: [], proj: [], zones: [], ev: [], score: [0, 0], feed: [],
-    over: null, wave: 0, nextWave: MAP.rules === 'rift' ? RIFT.firstWave : FIRST_WAVE, camps: [], plan: [null, null], ping: [null, null], stretch: false, intro: 120, human: null, mins: m,
+    over: null, wave: 0, nextWave: MAP.rules === 'rift' ? RIFT.firstWave : FIRST_WAVE, camps: [], plan: [null, null], ping: [null, null], shrines: [], stretch: false, intro: 120, human: null, mins: m,
     orbs: [], oid: 0, buff: [0, 0], breach: [0, 0], gb: [0, 0], firstKO: false,
     // Levelling keeps pace with the match: the Ultimate (level 9) comes at about 40% of it and level 15 at about 85%.
     xpK: 1.3 * Math.pow(10 / m, 1.05), respK: 0.7 + 0.03 * m };
@@ -255,7 +255,7 @@ function newMatch(opts) {
     (team ? opts.red : opts.blue).forEach(function (p, i) { const u = mkMon(S, team, p, team === 0 && i === opts.human ? 'human' : 'cpu'); S.mons.push(u); S.units.push(u); if (u.ctl === 'human') S.human = u; });
   });
   if (MAP.rules === 'rift') assignRoles(S, opts.role);
-  MAP.camps.forEach(function (c, i) { const B = c.boss && MAP.rules === 'rift' ? RIFT.boss[c.boss] : WILD[c.sz]; S.camps.push({ c: c, i: i, at: B.first, alive: 0 }); });
+  MAP.camps.forEach(function (c, i) { const B = c.boss && MAP.rules === 'rift' ? RIFT.boss[c.boss] : MAP.rules === 'rift' ? RWILD[c.buff ? 'buff' : c.sz] || WILD[c.sz] : WILD[c.sz]; S.camps.push({ c: c, i: i, at: B.first, alive: 0 }); });
   return S;
 }
 // Rift roles: who plays which lane. A side of n Pokémon fills ROLES[n] in order; the player's Pokémon takes the role they
@@ -268,6 +268,7 @@ function assignRoles(S, humanRole) {
     const h = mine.filter(function (m) { return m.ctl === 'human'; })[0];
     if (h) { const r = open.indexOf(humanRole) >= 0 ? humanRole : open[0]; h.role = r; open.splice(open.indexOf(r), 1); }
     mine.forEach(function (m) { if (m.ctl === 'human') return; m.role = open.shift() || 'mid'; m.ai.role = m.role; m.ai.ln = ROLE_LANE[m.role]; });
+    mine.forEach(function (m) { if (m.role === 'jungle') { m.pet = { n: 0 }; m.smiteCd = 0; } }); // the jungler's companion and Smite
   });
 }
 function ev(S, o) { if (S.ev.length < 400) S.ev.push(o); }
@@ -316,6 +317,7 @@ function hurt(S, src, tgt, o) {
       else if (src.k === 'min' && isS && S.buff[src.team] > S.t) dmg *= 1.5;
       if (tgt.k === 'min' && S.buff[tgt.team] > S.t) dmg *= 0.7;
     }
+    if (rift(S)) { if (src.pet && tgt.k === 'wild') dmg *= PET.dmg[petStage(src)]; else if (tgt.pet && src.k === 'wild') dmg *= PET.taken[petStage(tgt)]; } // the jungler's companion
     if (o.eff !== undefined) o.eff = eff;
   }
   dmg = Math.max(1, Math.round(dmg));
@@ -330,7 +332,8 @@ function hurt(S, src, tgt, o) {
     for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.team !== tgt.team || (!isStruct(w) && w.k !== 'min')) continue; const rr = w.k === 'min' ? 320 : towerRange(w); if (dist(w, src) < rr) { w.tgt = src.id; w.tgtT = S.t + 180; } }
   }
   if (tgt.recall) tgt.recall = null;
-  if (tgt.k === 'wild' && src.team !== 2) { tgt.tgt = src.id; tgt.tgtT = S.t + 300; }
+  if (tgt.k === 'wild' && src.team !== 2) { tgt.tgt = src.id; tgt.tgtT = S.t + 300;
+    if (rift(S) && tgt.camp !== undefined) for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w !== tgt && !w.dead && w.k === 'wild' && w.camp === tgt.camp && !(w.tgtT > S.t)) { w.tgt = src.id; w.tgtT = S.t + 300; } } } // on the Rift the whole camp fights back
   if (o.drain && src.k === 'mon') src.hp = Math.min(src.mhp, src.hp + dmg * o.drain / 100);
   if (src.k === 'mon' && !src.dead && src.items.length) { const sb = itemB(src, 'bell'); if (sb) src.hp = Math.min(src.mhp, src.hp + dmg * sb * (tgt.k === 'mon' ? 1 : isS ? 0 : 0.5)); } // Shell Bell: half as much from minions and wild Pokémon, nothing from towers
   if (o.ail && !isStruct(tgt) && (o.kind === 'hex' || rnd() * 100 < (o.ch || 30))) applyStatus(S, tgt, o.ail);
@@ -405,6 +408,49 @@ function plusMove(S, u, s) { const m = u.mv[s]; if (!m || m.plus) return; u.mv[s
 
 // ----- defeats -----
 // A buff camp's buff (RIFT.camp), on u.bb (blue) or u.rb (red): the tick it ends.
+// The Rift's wild Pokémon, tougher than Skirmish's (WILD) and paid in coins: packs of small ones, a big one alone, the buff
+// camps, and the river crabs, which never fight back. Per minute of the match each gains hpm health, atkm attack and defm defence.
+const RWILD = {
+  small: { hp: 480, hpm: 65, atk: 40, atkm: 5, def: 70, defm: 7, xp: 40, coin: 16, first: 1800, again: 75 * 60, r: 15 },
+  big: { hp: 1500, hpm: 160, atk: 60, atkm: 6, def: 80, defm: 8, xp: 120, coin: 45, first: 1800, again: 75 * 60, r: 22 },
+  buff: { hp: 2000, hpm: 200, atk: 66, atkm: 6, def: 85, defm: 8, xp: 160, coin: 65, first: 1800, again: 3 * 3600, r: 24 },
+  crab: { hp: 1500, hpm: 130, atk: 0, atkm: 0, def: 90, defm: 8, xp: 110, coin: 55, first: 90 * 60, again: 150 * 60, r: 20 }
+};
+function wildOf(S, c) { return (rift(S) && !c.boss && RWILD[c.buff ? 'buff' : c.sz]) || WILD[c.sz]; }
+// The jungler's tools on the Rift. Smite: big damage to a wild Pokémon or minion in reach (and, with a grown companion, to an
+// enemy Pokémon, slowing it), on a cooldown; it heals a little when it hits a wild one. The companion grows with each wild
+// Pokémon its jungler defeats (a buff counts 2, a crab 3): it helps against wild Pokémon from the start, more at each stage.
+const SMITE = { cd: 40 * 60, range: 520, dmg: 420, dmgLv: 30, mon: 110, monLv: 14, slow: 2 * 60, slowK: 0.7, heal: 0.08 };
+const PET = { at: [0, 12, 30], dmg: [1.3, 1.45, 1.6], taken: [0.8, 0.7, 0.65], cd: [1, 0.85, 0.7] };
+const SHRINE = { t: 60 * 60, r: 380, see: 700 };
+function petStage(u) { return !u.pet ? -1 : u.pet.n >= PET.at[2] ? 2 : u.pet.n >= PET.at[1] ? 1 : 0; }
+function smiteDmg(u, t) { return t.k === 'mon' ? SMITE.mon + SMITE.monLv * u.lvl : SMITE.dmg + SMITE.dmgLv * u.lvl; }
+function canSmite(S, u, t) {
+  if (!u.pet || u.dead || u.smiteCd > 0 || !t || t.dead || !targetable(t) || dist(u, t) - t.r > SMITE.range) return false;
+  if (t.k === 'wild') return true;
+  if (t.team === u.team) return false;
+  return t.k === 'min' || (t.k === 'mon' && petStage(u) >= 2 && !hidden(S, u.team, t));
+}
+function smite(S, u, t) {
+  if (!canSmite(S, u, t) || stunned(u)) return false;
+  u.smiteCd = Math.round(SMITE.cd * PET.cd[petStage(u)]);
+  if (t.k === 'mon') { t.smSlow = S.t + SMITE.slow; } else if (t.k === 'wild') u.hp = Math.min(u.mhp, u.hp + u.mhp * SMITE.heal);
+  ev(S, { t: 'smite', id: u.id, tid: t.id, x: t.x, y: t.y });
+  hurt(S, u, t, { flat: smiteDmg(u, t), kind: 'smite' });
+  return true;
+}
+// What Smite should hit: a wild Pokémon it would finish (a boss first, then a buff, a crab, the rest), else (unless only
+// finishing blows will do) the nearest wild one, else, with a grown companion, an enemy Pokémon it would finish.
+function smiteTarget(S, u, kill) {
+  let best = null, bs = -1, near = null, nd = 1e9;
+  for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.k !== 'wild' && w.k !== 'mon' && w.k !== 'min') continue; if (!canSmite(S, u, w)) continue;
+    const fin = w.hp <= smiteDmg(u, w), cp = w.camp !== undefined ? S.camps[w.camp].c : null, pr = w.boss ? 5 : cp && cp.buff ? 4 : w.crab ? 3 : w.k === 'mon' ? 2 : w.k === 'wild' ? 1 : 0;
+    if (fin && pr > bs) { bs = pr; best = w; }
+    const d = dist(u, w); if (w.k === 'wild' && d < nd) { nd = d; near = w; } }
+  return best || (kill ? null : near);
+}
+// A CPU jungler smites to finish a boss, a buff, a crab or a big one (to take it, or to steal it), or an enemy Pokémon.
+function cpuSmite(S, u) { const t = smiteTarget(S, u, true); if (!t) return 0; const cp = t.camp !== undefined ? S.camps[t.camp].c : null; return t.boss || t.crab || t.k === 'mon' || (cp && (cp.buff || cp.sz === 'big')) ? t.id : 0; }
 function giveBuff(S, u, k, t) {
   const f = k === 'blue' ? 'bb' : 'rb'; u[f] = Math.max(u[f] || 0, S.t + t);
   txt(S, u.x, u.y - 70, k === 'blue' ? 'Blue buff' : 'Red buff', k === 'blue' ? '#7cc8ff' : '#ff7a5a', true);
@@ -413,7 +459,7 @@ function giveBuff(S, u, k, t) {
 }
 function nearAllies(S, team, x, y, r) { return S.mons.filter(function (m) { return m.team === team && !m.dead && Math.hypot(m.x - x, m.y - y) < r; }); }
 function kill(S, u, src) {
-  u.dead = true; u.hp = 0; u.cast = u.dash = u.beam = u.flurry = u.air = u.scoring = u.recall = null; u.st = null; u.rbT = 0;
+  u.dead = true; u.hp = 0; u.cast = u.dash = u.beam = u.flurry = u.air = u.scoring = u.recall = null; u.st = null; u.rbT = 0; u.smSlow = 0;
   let by = src && src.k === 'mon' ? src : null;
   if (!by && u.k === 'mon') { let bt = -1; S.mons.forEach(function (m) { const h = u.hitBy[m.id]; if (m.team !== u.team && h && S.t - h < 600 && h > bt) { bt = h; by = m; } }); }
   const team = by ? by.team : src ? src.team : u.k === 'mon' ? 1 - u.team : 2;
@@ -438,7 +484,7 @@ function kill(S, u, src) {
     if (by) { gainEn(S, by, u.big ? 5 : 2); gainCoin(S, by, rift(S) ? (u.sup ? RIFT.coin.super : u.big ? RIFT.coin.big : RIFT.coin.minion) : u.big ? 16 : 8); } // a big minion is worth more, so defending a breach pays
     ev(S, { t: 'die', id: u.id, x: u.x, y: u.y });
   } else if (u.k === 'wild') {
-    const W = WILD[u.sz], camp = S.camps[u.camp];
+    const camp = S.camps[u.camp], W = camp ? wildOf(S, camp.c) : WILD[u.sz];
     if (by) {
       const mates = nearAllies(S, by.team, u.x, u.y, 800);
       if (u.boss && rift(S)) riftBoss(S, u, by, W);
@@ -451,10 +497,12 @@ function kill(S, u, src) {
         ev(S, { t: 'banner', s: (by.team === 0 ? 'Your' : 'Red') + ' scoring can\'t be stopped and is twice as fast for ' + BUFF_T / 60 + ' s', c: by.team === 0 ? '#ffd23f' : '#ff8a8a' });
         ev(S, { t: 'buff', team: by.team });
       }
-      else { gainXp(S, by, W.xp); gainEn(S, by, W.en); gainCoin(S, by, W.en * 8, true); mates.forEach(function (m) { if (m !== by) gainXp(S, m, Math.round(W.xp * 0.4)); });
-        if (camp && camp.c.buff && rift(S)) giveBuff(S, by, camp.c.buff, RIFT.camp.t); }
+      else { gainXp(S, by, W.xp); gainEn(S, by, W.en); gainCoin(S, by, rift(S) ? W.coin : W.en * 8, true); mates.forEach(function (m) { if (m !== by) gainXp(S, m, Math.round(W.xp * 0.4)); });
+        if (camp && camp.c.buff && rift(S)) giveBuff(S, by, camp.c.buff, RIFT.camp.t);
+        if (u.crab) { S.shrines.push({ x: u.x, y: u.y, team: by.team, until: S.t + SHRINE.t }); ev(S, { t: 'banner', s: (by.team === 0 ? 'Your' : 'The red') + ' team took the river crab: a shrine that speeds them up for ' + SHRINE.t / 60 + ' s', c: by.team === 0 ? '#8fe3ff' : '#ff8a8a' }); } }
+      if (rift(S) && by.pet) { const was = petStage(by); by.pet.n += camp && camp.c.buff ? 2 : u.crab ? 3 : 1; const st = petStage(by); if (st > was) { ev(S, { t: 'pet', id: by.id, st: st }); txt(S, by.x, by.y - 80, st === 2 ? 'Companion fully grown!' : 'Companion grew!', '#c8ff7a', true); } }
     }
-    if (camp) { camp.alive--; if (camp.alive <= 0) camp.at = S.t + (camp.c.boss && rift(S) ? RIFT.boss[camp.c.boss].again : camp.c.buff && rift(S) ? RIFT.camp.again : W.again); }
+    if (camp) { camp.alive--; if (camp.alive <= 0) camp.at = S.t + (camp.c.boss && rift(S) ? RIFT.boss[camp.c.boss].again : W.again); }
     ev(S, { t: 'die', id: u.id, x: u.x, y: u.y, big: true });
   } else { // a structure
     S.mons.forEach(function (m) { if (m.team !== u.team) { gainXp(S, m, 150); gainCoin(S, m, rift(S) ? (u.k === 'inhib' ? RIFT.coin.inhib : RIFT.coin.tower) : 60, true); } });
@@ -481,6 +529,7 @@ function towerRange(s) { return s.k === 'core' ? 330 : s.k === 'inhib' ? 0 : 310
 // that has not attacked in the last second. Only Pokémon hide. Towers see everything near them.
 function hidden(S, team, w) {
   if (!MAP.brush || w.k !== 'mon' || w.team === team || !(w.brush >= 0) || S.t < (w.seenT || 0)) return false;
+  for (let i = 0; i < S.shrines.length; i++) { const h = S.shrines[i]; if (h.team === team && S.t < h.until && Math.hypot(w.x - h.x, w.y - h.y) < SHRINE.see) return false; } // a crab's shrine sees into nearby grass
   for (let i = 0; i < S.mons.length; i++) { const m = S.mons[i]; if (m.team === team && !m.dead && (m.brush === w.brush || dist(m, w) < 160)) return false; }
   return true;
 }
@@ -695,6 +744,8 @@ function stepMon(S, u, inp) {
   if (canShop(u)) { if (inp.buy) buyItem(S, u, inp.buy); if (inp.sell >= 0) sellItem(S, u, inp.sell); if (u.ai && S.t % 30 === 0) cpuShop(S, u); }
   if (u.dead) { if (S.t % 60 === 0 && u.lvl < MAXLV) gainXp(S, u, 1); if (--u.respawn <= 0) { u.dead = false; u.hp = u.mhp; u.st = null; u.shield = 0; place(u, MAP.bases[u.team]); ev(S, { t: 'spawn', id: u.id }); } return; }
   for (let s = 0; s < 3; s++) if (u.cds[s] > 0) u.cds[s]--;
+  if (u.smiteCd > 0) u.smiteCd--;
+  if (S.shrines && S.shrines.length) for (let i = 0; i < S.shrines.length; i++) { const h = S.shrines[i]; if (h.team === u.team && S.t < h.until && Math.hypot(u.x - h.x, u.y - h.y) < SHRINE.r) u.haste = Math.max(u.haste || 0, 30); } // a crab's shrine
   if (u.bb > S.t && S.t % RIFT.camp.cdEvery === 0) for (let s = 0; s < 2; s++) if (u.cds[s] > 0) u.cds[s]--; // the blue buff
   if (u.basicCd > 0) u.basicCd--;
   if (S.t % 40 === 0) gainXp(S, u, 1);
@@ -715,13 +766,14 @@ function stepMon(S, u, inp) {
     if (A.t >= A.T) { u.air = null; moveUnit(S, u, 0, 0); enemiesIn(S, u, u.x, u.y, A.r).forEach(function (w) { hurt(S, u, w, hitOpts(u, A.mv)); }); ev(S, { t: 'nova', x: u.x, y: u.y, r: A.r, ty: A.mv.t, ult: !!A.mv.ult, mn: A.mv.n }); ev(S, { t: 'snd', n: 'boom', ty: A.mv.t, mn: A.mv.n, x: u.x, y: u.y }); } return; }
   if (u.cast || u.flurry) return;
   if (stunned(u)) { u.moving = false; return; }
+  if (inp.smite && u.pet) smite(S, u, byId(S, inp.smite)); // instant, between anything else
   // casting
   if (inp.cast >= 0 && startCast(S, u, inp.cast, inp.aim)) { u.moving = false; return; }
   // walking
   const mx = inp.mx, my = inp.my, ml = Math.hypot(mx, my);
   u.moving = ml > 0.08;
   if (u.moving) { // a half-pushed stick walks at half speed
-    const sp = u.spd * (u.haste > 0 ? 1.3 : 1) * (u.st && u.st.k === 1 ? 0.6 : 1) * (u.rbT > S.t ? RIFT.camp.slow : 1) * (inBase(u, u.team) ? 1.4 : 1) * Math.min(1, ml);
+    const sp = u.spd * (u.haste > 0 ? 1.3 : 1) * (u.st && u.st.k === 1 ? 0.6 : 1) * (u.rbT > S.t ? RIFT.camp.slow : 1) * (u.smSlow > S.t ? SMITE.slowK : 1) * (inBase(u, u.team) ? 1.4 : 1) * Math.min(1, ml);
     u.fx = mx / ml; u.fy = my / ml; moveUnit(S, u, u.fx * sp, u.fy * sp); u.recall = null;
   }
   // recall: three seconds standing still, then home
@@ -847,18 +899,27 @@ function hasMinionNear(S, u, R) { for (let i = 0; i < S.units.length; i++) { con
 function camps(S) {
   S.camps.forEach(function (cp) {
     if (cp.alive > 0 || S.t < cp.at) return;
-    const c = cp.c, W = WILD[c.sz], m = minute(S); cp.alive = c.n; cp.at = 1e12;
+    const c = cp.c, W = wildOf(S, c), m = minute(S), R = rift(S) && W !== WILD[c.sz]; cp.alive = c.n; cp.at = 1e12;
     for (let i = 0; i < c.n; i++) {
-      const hp = Math.round(W.hp + W.hpm * m), M = BYDEX[c.dex];
-      const u = mkUnit({ k: 'wild', team: 2, M: M, ty: M.ty, sz: c.sz, boss: c.sz === 'boss', camp: cp.i, r: W.r, x: c.x + (c.n > 1 ? (i ? 30 : -30) : 0), y: c.y + (c.n > 1 ? (i ? 10 : -10) : 0), hp: hp, mhp: hp, atk: W.atk + 3 * m, spa: W.atk + 3 * m, def: 60 + 6 * m, sdf: 60 + 6 * m, spd: 2, slam: 0 });
+      const hp = Math.round(W.hp + W.hpm * m), M = BYDEX[c.dex], a = 6.2832 * i / c.n - 1.5708; // on the Rift a pack stands in a ring
+      const atk = R ? W.atk + W.atkm * m : W.atk + 3 * m, df = R ? W.def + W.defm * m : 60 + 6 * m;
+      const u = mkUnit({ k: 'wild', team: 2, M: M, ty: M.ty, sz: c.sz, boss: c.sz === 'boss', camp: cp.i, r: W.r, x: c.x + (c.n > 1 ? (R ? Math.cos(a) * 34 : i ? 30 : -30) : 0), y: c.y + (c.n > 1 ? (R ? Math.sin(a) * 24 : i ? 10 : -10) : 0), hp: hp, mhp: hp, atk: atk, spa: atk, def: df, sdf: df, spd: 2, slam: 0 });
+      if (c.rng) u.rng = true; if (c.sz === 'crab') { u.crab = true; u.spd = 1.2; }
       u.hx = u.x; u.hy = u.y; u.fx = c.x < MAP.W / 2 ? 1 : -1; S.units.push(u);
     }
+    if (c.sz === 'crab') ev(S, { t: 'banner', s: 'A river crab appeared', c: '#8fe3ff' });
     if (c.sz === 'boss') ev(S, { t: 'banner', s: BYDEX[c.dex].name + (rift(S) ? ' appeared in the river' : ' appeared at the top of the river'), c: '#ffd23f' });
   });
 }
 function stepWild(S, u) {
   if (u.cd > 0) u.cd--;
   if (stunned(u)) { u.moving = false; return; }
+  if (u.crab) { // the river crab never fights: it walks up and down the river, a little faster once hit
+    const k = Math.sin((S.t + u.id * 97) / 260) * 220, tx = u.hx + k * 0.7071, ty = u.hy + k * 0.7071, d = Math.hypot(tx - u.x, ty - u.y), v = S.t - u.lastHurt < 120 ? 2 : u.spd;
+    if (d > 2) { moveUnit(S, u, (tx - u.x) / d * Math.min(v, d), (ty - u.y) / d * Math.min(v, d)); u.moving = true; u.fx = tx > u.x ? 1 : -1; } else u.moving = false;
+    if (u.hp < u.mhp && S.t - u.lastHurt > 300) u.hp = Math.min(u.mhp, u.hp + u.mhp / 600);
+    return;
+  }
   let t = u.tgt ? byId(S, u.tgt) : null;
   const home = Math.hypot(u.x - u.hx, u.y - u.hy);
   if (t && (t.dead || !targetable(t) || S.t > u.tgtT || Math.hypot(t.x - u.hx, t.y - u.hy) > 420)) { t = null; u.tgt = 0; }
@@ -867,7 +928,7 @@ function stepWild(S, u) {
     else { u.moving = false; if (u.hp < u.mhp && S.t - u.lastHurt > 90) u.hp = Math.min(u.mhp, u.hp + u.mhp / 360); } // full again in six seconds
     return;
   }
-  const range = u.boss ? 70 : 52, d = dist(u, t) - t.r, l = dist(u, t) || 1;
+  const range = u.boss ? 70 : u.rng ? 250 : 52, d = dist(u, t) - t.r, l = dist(u, t) || 1;
   u.fx = (t.x - u.x) / l; u.fy = (t.y - u.y) / l;
   if (d > range) { moveUnit(S, u, u.fx * u.spd, u.fy * u.spd); u.moving = true; return; }
   u.moving = false;
@@ -876,7 +937,8 @@ function stepWild(S, u) {
     if (u.boss && ++u.slam % 4 === 0) { // the boss slams the ground every fourth attack
       enemiesIn(S, u, u.x, u.y, 170).forEach(function (w) { hurt(S, u, w, { t: u.ty[0], sp: false, pow: 70, kind: 'wild' }); });
       ev(S, { t: 'nova', x: u.x, y: u.y, r: 170, ty: 4, mn: '' }); ev(S, { t: 'snd', n: 'boom', ty: 4, x: u.x, y: u.y });
-    } else { hurt(S, u, t, { t: u.ty[0], sp: false, pow: 40, kind: 'wild' }); ev(S, { t: 'burst', ty: u.ty[0], x: t.x, y: t.y, n: 5 }); ev(S, { t: 'snd', n: 'hit', ty: u.ty[0], x: u.x, y: u.y }); }
+    } else if (u.rng) { S.proj.push({ x: u.x, y: u.y - 14, vx: u.fx * 8, vy: u.fy * 8, r: 6, life: 70, src: u, team: 2, basic: true, home: t.id, pow: 40, ty: u.ty[0], minion: true }); ev(S, { t: 'snd', n: 'swing', ty: u.ty[0], x: u.x, y: u.y }); } // a ranged camp spits
+    else { hurt(S, u, t, { t: u.ty[0], sp: false, pow: 40, kind: 'wild' }); ev(S, { t: 'burst', ty: u.ty[0], x: t.x, y: t.y, n: 5 }); ev(S, { t: 'snd', n: 'hit', ty: u.ty[0], x: u.x, y: u.y }); }
   }
 }
 
@@ -1034,9 +1096,10 @@ function teamCalls(S) {
 function aiInput(S, u) {
   const A = u.ai; if (!A || u.dead) return idleInp();
   const D = A.D;
-  if (--A.think > 0) { const keep = A.inp; keep.cast = -1; keep.aim = null; keep.recall = A.recall; return keep; }
+  const sm = u.pet && !(u.smiteCd > 0) ? cpuSmite(S, u) : 0; // checked every tick, to win a race for a boss
+  if (--A.think > 0) { const keep = A.inp; keep.cast = -1; keep.aim = null; keep.recall = A.recall; keep.smite = sm; return keep; }
   A.think = D.think + ((rnd() * 6) | 0);
-  const inp = A.inp = idleInp(); A.recall = false;
+  const inp = A.inp = idleInp(); A.recall = false; inp.smite = sm;
   if (u.pend.length) inp.pick = [u.pend[0], cpuPick(u, u.pend[0])];
   const C = A.call || null, dir = u.team ? -1 : 1, hpF = u.hp / u.mhp, home = MAP.bases[u.team], ln = A.lnNow = C && C.ln !== undefined ? C.ln : A.ln || 0, L = MAP.lanes[ln], P = laneProject(L, u.x, u.y); // its lane (or the one its team called it to), and where it is along it
   const go = function (x, y, near) { const dx = x - u.x, dy = y - u.y, d = Math.hypot(dx, dy); if (d > (near || 12)) {
@@ -1099,7 +1162,9 @@ function aiInput(S, u) {
   if (A.role === 'jungle' && !C) { const c = nearestCamp(S, u, 1e9); if (c) { go(c.x, c.y, u.range * 0.7); inp.basic = true; inp.target = c.id; if (c.hp > c.mhp * 0.3) fightMoves(S, u, c, inp); return inp; } }
   // jungle when the lane is quiet
   const wave = frontMinion(S, u.team, ln);
-  const camp = nearestCamp(S, u), jungling = A.jungle > S.t; // A.jungle: the tick until which it keeps at a camp
+  // On the Rift the camps are the jungler's: laners leave them alone unless their team has no jungler (3 v 3)
+  const mine = !rift(S) || A.role === 'jungle' || !S.mons.some(function (m) { return m.team === u.team && m.role === 'jungle'; });
+  const camp = mine ? nearestCamp(S, u) : null, jungling = A.jungle > S.t; // A.jungle: the tick until which it keeps at a camp
   if (camp && (dist(camp, u) < 520 || jungling) && (!wave || Math.abs(laneS(L, wave) - P.s) > 600 || jungling)) { if (!jungling) A.jungle = S.t + 420; go(camp.x, camp.y, u.range * 0.7); inp.basic = true; inp.target = camp.id; if (camp.hp > camp.mhp * 0.3) fightMoves(S, u, camp, inp); return inp; }
   if (pushTower(S, u, inp, go)) return inp;
   // farm the lane behind your own minions

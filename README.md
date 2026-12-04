@@ -5,7 +5,7 @@ A Pokémon battle arena in the style of a MOBA, played in the browser on a phone
 Two maps, against CPU Pokémon:
 
 - **Skirmish:** one lane, 1 v 1 to 3 v 3. Win by destroying the enemy core, or by leading on points when time runs out.
-- **The Rift:** three lanes and a jungle on a diagonal square map, 3 v 3 to 5 v 5, laid out like League of Legends. Each lane has three towers and an inhibitor; win by destroying the nexus. No points here: coins are gold. You pick a role (top, jungle, mid, bottom or support). The jungle has walls, tall grass that hides you, blue and red buff camps, and two bosses; tap the minimap to ping your team. See [docs/adr/0001-rift-map-and-structures.md](docs/adr/0001-rift-map-and-structures.md).
+- **The Rift:** three lanes and a jungle on a diagonal square map, 3 v 3 to 5 v 5, laid out like League of Legends. Each lane has three towers and an inhibitor; win by destroying the nexus. No points here: coins are gold. You pick a role (top, jungle, mid, bottom or support). The jungle has walls, tall grass that hides you, packs of wild Pokémon that fight back together, blue and red buff camps, river crabs that leave a speed shrine, and two bosses; the jungler has Smite and a companion that grows as it clears; tap the minimap to ping your team. See [docs/adr/0001-rift-map-and-structures.md](docs/adr/0001-rift-map-and-structures.md).
 
 The full plan (CPU roles, jungle walls and tall grass, Styles) is in [docs/DESIGN.md](docs/DESIGN.md) and [docs/THREE-LANES.md](docs/THREE-LANES.md).
 
@@ -96,7 +96,7 @@ No dependencies: it uses Node's own test runner (Node 20 or later). It takes abo
 - **The Skirmish golden master** (`tests/golden.test.js`): 14 CPU matches with fixed seeds, each reduced to a hash of every event and the final state. Any change to how Skirmish plays fails it. When a change is meant, record it again with `node tests/golden/digest.js --write` and say so in the commit.
 - **The map data and lane geometry** (`tests/maps.test.js`): lanes join the bases, structures stand on their lanes in the order they fall, camps are off the lanes, and the two sides match.
 - **Whole matches and rules** (`tests/sim.test.js`): CPU matches end with no bad numbers and nobody stuck, plus the shop and coin catch-up.
-- **The Rift's rules** (`tests/rift.test.js`): gating per lane and the nexus, inhibitors rebuilding and super minions, no energy, the tie-break at the cap, roles, team calls, tall grass, buff camps, pings, and 3 v 3 and 5 v 5 CPU matches. `tests/maps.test.js` also checks the jungle walls (symmetry, every open cell reachable, collision, paths).
+- **The Rift's rules** (`tests/rift.test.js`): gating per lane and the nexus, inhibitors rebuilding and super minions, no energy, the tie-break at the cap, roles, team calls, tall grass, buff camps, pings, the jungle (packs, Smite, the companion, crabs and shrines, laners leaving camps to the jungler), and 3 v 3 and 5 v 5 CPU matches. `tests/maps.test.js` also checks the jungle walls (symmetry, every open cell reachable, collision, paths).
 
 GitHub Actions runs the suite and `node tools/stamp.js --check` on every push. Browser checks (Playwright, phone and computer layouts) are run by hand before a release.
 

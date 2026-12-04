@@ -170,8 +170,11 @@ const MAPS = {
     })).concat([{ k: 'core', x: 470, y: 3130, hp: 4400, o: 4 }]),
     campDefs: [
       // blue's top jungle (between the top lane and mid) and bottom jungle (between mid and the bottom lane)
-      { dex: 272, n: 1, x: 820, y: 1700, sz: 'big', buff: 'blue' }, { dex: 659, n: 2, x: 1100, y: 2160, sz: 'small' }, { dex: 659, n: 2, x: 660, y: 2380, sz: 'small' },
-      { dex: 126, n: 1, x: 1900, y: 2780, sz: 'big', buff: 'red' }, { dex: 454, n: 2, x: 1440, y: 2500, sz: 'small' }, { dex: 454, n: 2, x: 1220, y: 2940, sz: 'small' },
+      // (rng: shoots from range; the Rift's wild Pokémon are in RWILD, js/game.js)
+      { dex: 272, n: 1, x: 820, y: 1700, sz: 'big', buff: 'blue' }, { dex: 659, n: 3, x: 1100, y: 2160, sz: 'small' }, { dex: 75, n: 1, x: 660, y: 2380, sz: 'big' },
+      { dex: 126, n: 1, x: 1900, y: 2780, sz: 'big', buff: 'red' }, { dex: 454, n: 2, x: 1440, y: 2500, sz: 'small', rng: true }, { dex: 21, n: 3, x: 1220, y: 2940, sz: 'small' },
+      // the river crabs, between each boss and the middle lane
+      { dex: 98, n: 1, x: 1460, y: 1460, sz: 'crab', mid: true }, { dex: 98, n: 1, x: 2140, y: 2140, sz: 'crab', mid: true },
       // the dens on the river: the team buff in the top half, the lasting stack in the bottom half
       { dex: 143, n: 1, x: 1150, y: 1150, sz: 'boss', mid: true, boss: 'snorlax' },
       { dex: 149, n: 1, x: 2450, y: 2450, sz: 'boss', mid: true, boss: 'dragon' }
