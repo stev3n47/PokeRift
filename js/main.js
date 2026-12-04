@@ -144,7 +144,7 @@ let drawAcc = 0, S = null, vw = 0, vh = 0, dpr = 1, zoom = 1, camX = 0, camY = 0
 // Game feel: stopT ticks the match holds still after a big hit (hit-stop), slowT drawings left of slow motion after a KO,
 // the camera's lead ahead of where you walk, the enemy your attack would hit, and a move being aimed by dragging its button.
 let stopT = 0, slowT = 0, leadX = 0, leadY = 0, tgtMark = null, aimUI = null;
-const held = { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, basicN: 0, casts: [], recT: 0, pick: null, lh: false, tw: false, mon: false, focus: 0 };
+const held = { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, basicN: 0, casts: [], recT: 0, pick: null, lh: false, tw: false, mon: false, focus: 0, buy: '', sell: -1 };
 function cpuPicks(n, taken) {
   const out = [], have = {};
   for (let k = 0; k < n; k++) {
@@ -168,7 +168,7 @@ function startMatch(again) {
   $('battle').classList.toggle('lefty', !!st.left);
   resize(); bakeMap(); buildHud(); layoutZone();
   camX = S.human.x; camY = S.human.y; trauma = 0; parts = []; vfx = []; texts = []; clearScars(); wasDead = false;
-  Object.assign(held, { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, basicN: 0, casts: [], recT: 0, pick: null, lh: false, tw: false, mon: false, focus: 0 }); aimUI = null;
+  Object.assign(held, { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, basicN: 0, casts: [], recT: 0, pick: null, lh: false, tw: false, mon: false, focus: 0, buy: '', sell: -1 }); aimUI = null; showShop(false);
   paused = true; $('coach').classList.add('hid'); vsScreen();
   last = performance.now(); acc = 0; drawAcc = 1e3; cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
   window.PR_CRIT = 0;
@@ -356,7 +356,7 @@ function playerInput() {
   // and leaves the queue once it has started or can't be used.
   const Q = held.casts; while (Q.length && (Q[0].t-- <= 0 || (Q[0].s === 2 ? !H.ultOn || H.ult < 100 : !H.mv[Q[0].s] || H.cds[Q[0].s] > 0))) Q.shift();
   if (held.basicT > 0 && H.basicN !== held.basicN) held.basicT = 0; // a tapped attack waits for the next swing, then stops
-  const inp = { mx: mx, my: my, basic: held.basic || held.basicT > 0 || held.lh || held.tw, cast: Q.length && !held.pick ? Q[0].s : -1, aim: null, recall: held.recT > 0, pick: held.pick, target: 0, only: '' };
+  const inp = { mx: mx, my: my, basic: held.basic || held.basicT > 0 || held.lh || held.tw, cast: Q.length && !held.pick ? Q[0].s : -1, aim: null, recall: held.recT > 0, pick: held.pick, target: 0, only: '', buy: held.buy, sell: held.sell }; held.buy = ''; held.sell = -1;
   if (inp.basic) { const T = attackTarget(H); inp.only = T.only; if (T.t) { inp.target = T.t.id; const d = dist(H, T.t) - T.t.r; if (T.walk && d > H.range && !mx && !my) { inp.mx = (T.t.x - H.x) / (d + T.t.r); inp.my = (T.t.y - H.y) / (d + T.t.r); } } } // walk into reach
   if (held.basicT > 0) held.basicT--; if (held.recT > 0) held.recT--;
   held.pick = null;
@@ -444,10 +444,12 @@ function bindInput() {
   const KM = { q: 0, '1': 0, e: 1, '2': 1, r: 2, '3': 2 };
   window.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && openSheets().length) { closeSheet(openSheets()[0]); e.preventDefault(); return; }
+    if (e.key === 'Escape' && S && !$('shop').classList.contains('hid')) { showShop(false); e.preventDefault(); return; }
     if (!S || e.target.tagName === 'INPUT') return; const k = e.key.toLowerCase();
     if (!$('coach').classList.contains('hid')) { if (!e.repeat) dismissCoach(); e.preventDefault(); return; }
     if (!$('vs').classList.contains('hid')) return;
     if (k === 'tab') { e.preventDefault(); if (!e.repeat) showBoard(true); return; }
+    if (k === 'i') { e.preventDefault(); if (!e.repeat) showShop($('shop').classList.contains('hid')); return; }
     if (k === 'w' || k === 'arrowup') held.up = 1; else if (k === 's' || k === 'arrowdown') held.dn = 1; else if (k === 'a' || k === 'arrowleft') held.lf = 1; else if (k === 'd' || k === 'arrowright') held.rt = 1;
     else if (k in KM) { if (!e.repeat && !paused) press(KM[k]); } else if (k === ' ' || k === 'f') { if (!e.repeat) tapAttack(); } else if (k === 'z') held.lh = true; else if (k === 'x') held.tw = true; else if (k === 'c') held.mon = true; else if (k === 'b') held.recT = 8; else if (k === 'p' || k === 'escape') togglePause(); else return;
     e.preventDefault();
@@ -457,6 +459,7 @@ function bindInput() {
   window.addEventListener('pointerup', function (e) { if (e.pointerType === 'mouse' && e.button === 0) held.basic = false; });
   cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
   window.addEventListener('resize', function () { if (S) { resize(); layoutZone(); } });
+  $('shopb').addEventListener('click', function () { showShop($('shop').classList.contains('hid')); });
   $('pz').addEventListener('click', togglePause); // on release, so a thumb brushing it on the way past does not pause
   window.addEventListener('blur', keysUp); // keys let go while the window is away never send keyup; fingers do send pointercancel
   $('resume').addEventListener('click', togglePause); $('quit').addEventListener('click', function () { ffAsk(true); });
@@ -539,6 +542,8 @@ function drainEvents() {
       case 'lvl': { const u = unitById(e.id); if (u && u.k === 'mon' && seen(u.x, u.y)) { spr('sparkle', u.x, u.y + 8, 0.9); spr('v_lvlup', u.x, u.y - 6, 2); } } if (e.id === H.id) { sfx('lvl'); toast('Level ' + e.lvl + (UNLOCK[e.lvl] === 'b' ? ': move 2 learned' : UNLOCK[e.lvl] === 'ult' ? ': ultimate unlocked' : '')); } break;
       case 'evo': { const u = unitById(e.id); if (u && seen(u.x, u.y)) { evoFx(u.x, u.y); spr('sparkle', u.x, u.y + 10, 1.4); cry(e.to, 1, 0.45); } scGet(e.to, true); if (e.id === H.id) { sfx('evo'); banner(BYDEX[e.from].name + ' evolved into ' + BYDEX[e.to].name + '!', '#ffffff'); pset($('mep'), e.to); $('mep').dataset.dex = e.to; } break; }
       case 'upg': if (e.id === H.id) toast('New move: ' + e.n); break;
+      case 'buy': if (e.id === H.id) { sfx('swap'); toast(IBY[e.k].n + (e.l > 1 ? ' raised to tier ' + e.l : ' bought')); const u = unitById(e.id); if (u && !u.dead) spr('v_lvlup', u.x, u.y, 2); } break;
+      case 'sell': if (e.id === H.id) { sfx('swap'); toast(IBY[e.k].n + ' sold'); } break;
       case 'ultgo': { const u = unitById(e.id); if (u && seen(u.x, u.y)) { cry(u.M.dex, 1, 0.5); trauma = Math.min(1, trauma + 0.2); } break; }
       case 'ko': if (e.first) { const k = unitById(e.by); if (k) banner('First KO! ' + k.M.name, k.team === H.team ? '#8fd0ff' : '#ff8a8a'); }
         if (seen(e.x, e.y)) { sfx('ko'); spr('v_crit', e.x, e.y - 22, 2); emit('spark', e.x, e.y, 14, 16, { spd: 4, up: 3, life: 18 }); stopT = Math.max(stopT, 3); } if (e.id === H.id) trauma = Math.min(1, trauma + 0.5);
@@ -958,6 +963,7 @@ function updateHud() {
   const xw = H.lvl >= MAXLV ? 100 : Math.round((H.xp - XP_AT[H.lvl]) / (XP_AT[H.lvl + 1] - XP_AT[H.lvl]) * 100); if (hc.xp !== xw) { hc.xp = xw; $('mex').style.width = xw + '%'; }
   drawBuffs(H); drawPips(); drawBoss();
   goalPtr(H);
+  { const sh = canShop(H), can = sh && ITEMS.some(function (it) { const c = itemCost(H, it.k); return c && H.coin >= c; }); setTxt('coin', '₽' + H.coin); if (hc.can !== can) { hc.can = can; $('shopb').classList.toggle('can', can); } if (!$('shop').classList.contains('hid')) drawShop(); }
   if (H.energy > 0 && !st.tipEn) { st.tipEn = true; save(); toast("Bring ◆ to the enemy tower's ring to score", 260); } // once, the first time you carry energy
   // the Poké Ball and tower buttons dim when there is nothing for them to hit
   const farm = !H.dead && S.units.some(function (w) { return !w.dead && w.team !== H.team && (w.k === 'min' || w.k === 'wild') && dist(H, w) - w.r < H.range + 160; }), tf = frontOf(S, 1 - H.team), tow = !H.dead && !!tf && dist(H, tf) - tf.r < H.range + 260;
@@ -977,6 +983,39 @@ function updateHud() {
   if (dd !== wasDead) { wasDead = dd; $('dead').classList.toggle('hid', !dd); $('battle').classList.toggle('ko', dd); if (dd) drawRecap(H); }
   if (dd) setTxt('deadt', 'Back in ' + Math.ceil(H.respawn / 60) + ' s');
   if (S.t % 15 === 0) { drawFeed(); if (!$('board').classList.contains('hid')) drawBoard(); }
+}
+// The shop: what you hold, with a sell button each, and every item with what its next tier gives and costs.
+function showShop(on) { if (!S || S.over) on = false; $('shop').classList.toggle('hid', !on); if (on) { hc.shop = ''; drawShop(); } }
+function itemTxt(it, l) { const v = it.t[l - 1], p = v < 0.01 ? (v * 100).toFixed(1) : Math.round(v * 100); return /^[a-z]/.test(it.d) ? '+' + p + '% ' + it.d : it.d + ' +' + p + '%'; }
+function drawShop() {
+  const H = S.human, sh = canShop(H), key = [H.coin, sh, H.items.map(function (x) { return x.k + x.l; }).join()].join('|');
+  if (hc.shop === key) return; hc.shop = key;
+  const b = $('shop'), old = b.querySelector('.list'), top = old ? old.scrollTop : 0; b.textContent = ''; // rebuilt as coins come in, keeping the list where it was scrolled
+  const hd = el('div', 'hd'); hd.appendChild(el('b', '', 'Held items')); hd.appendChild(el('span', '', '₽' + H.coin));
+  const x = el('button', '', '✕'); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.addEventListener('click', function () { showShop(false); }); hd.appendChild(x); b.appendChild(hd);
+  if (!sh) b.appendChild(el('div', 'note', 'Buy at your base, or while knocked out.'));
+  const sl = el('div', 'slots');
+  for (let i = 0; i < ITEM_SLOTS; i++) {
+    const h = H.items[i];
+    if (!h) { sl.appendChild(el('div', 'slot empty', 'Empty')); continue; }
+    const it = IBY[h.k], d = el('div', 'slot'); d.style.setProperty('--c', it.c);
+    d.appendChild(el('span', '', it.n)); d.appendChild(el('span', 'pips', '●●●'.slice(0, h.l) + '○○○'.slice(h.l)));
+    if (sh) { const s = el('button', '', 'Sell ₽' + itemRefund(h)); s.type = 'button'; s.addEventListener('click', function () { held.sell = i; }); d.appendChild(s); }
+    sl.appendChild(d);
+  }
+  b.appendChild(sl);
+  const ls = el('div', 'list'); b.appendChild(ls);
+  ITEMS.forEach(function (it) {
+    const own = H.items.filter(function (h) { return h.k === it.k; })[0], l = own ? own.l : 0, c = itemCost(H, it.k);
+    const r = el('button', 'it' + (own ? ' own' : '')); r.type = 'button'; r.style.setProperty('--c', it.c);
+    r.appendChild(el('i')); const m = el('div'); m.appendChild(el('b', '', it.n + (l ? ' ' + '●●●'.slice(0, l) : '')));
+    m.appendChild(el('small', '', l >= 3 ? itemTxt(it, 3) : (l ? itemTxt(it, l) + ' → ' : '') + itemTxt(it, l + 1))); r.appendChild(m);
+    r.appendChild(el('em', '', l >= 3 ? 'Max' : !c ? 'Slots full' : '₽' + c));
+    r.disabled = !sh || !c || H.coin < c;
+    r.addEventListener('click', function () { held.buy = it.k; });
+    ls.appendChild(r);
+  });
+  ls.scrollTop = top;
 }
 // While you carry energy and the ring you can score at is off screen, an arrow on the screen's edge points to it.
 function goalPtr(H) {
@@ -1052,7 +1091,7 @@ function drawFeed() {
 }
 function showOver() {
   const H = S.human, w = S.over.win, win = w === 0, draw = w === -1;
-  $('dead').classList.add('hid'); $('battle').classList.remove('ko'); $('board').classList.add('hid'); wasDead = false;
+  $('dead').classList.add('hid'); $('battle').classList.remove('ko'); $('board').classList.add('hid'); wasDead = false; $('shop').classList.add('hid');
   $('ot').textContent = draw ? 'Draw' : win ? 'Victory!' : 'Defeat'; $('ot').style.color = draw ? '#fff' : win ? '#ffd23f' : '#ff8a8a';
   if (!st.rec) st.rec = { w: 0, l: 0, d: 0 }; if (draw) st.rec.d = (st.rec.d || 0) + 1; else if (win) st.rec.w = (st.rec.w || 0) + 1; else st.rec.l = (st.rec.l || 0) + 1; save();
   const oi = $('oi'); oi.textContent = '';

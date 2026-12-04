@@ -128,6 +128,59 @@ function gapXp(d) { return d > 1 ? Math.min(1.8, 1 + 0.2 * (d - 1)) : d < -1 ? M
 // Ticks a score takes: half a second plus 2 ticks per energy, twice as fast with the boss's buff.
 function scoreNeed(S, u) { return (30 + 2 * u.energy) * (S.buff[u.team] > S.t ? 0.5 : 1); }
 
+// ----- held items -----
+// Coins (₽) come from scoring, KOs, assists, minions, wild Pokémon, towers and a steady trickle. They buy held items at
+// your own base or while you are knocked out. Up to three at once; each has three tiers bought one after another, and
+// t holds its bonus at each tier. Selling one gives back half of what it cost.
+const ITEMS = [
+  { k: 'band', n: 'Muscle Band', d: 'Attack', t: [0.08, 0.14, 0.2], c: '#f07040' },
+  { k: 'glasses', n: 'Wise Glasses', d: 'Sp. Atk', t: [0.08, 0.14, 0.2], c: '#a070f0' },
+  { k: 'weight', n: 'Power Weight', d: 'Max HP', t: [0.06, 0.1, 0.14], c: '#a0a8b8' },
+  { k: 'helmet', n: 'Rocky Helmet', d: 'Defense', t: [0.1, 0.18, 0.26], c: '#c09058' },
+  { k: 'vest', n: 'Assault Vest', d: 'Sp. Def', t: [0.1, 0.18, 0.26], c: '#e05058' },
+  { k: 'left', n: 'Leftovers', d: 'of max HP back each second', t: [0.003, 0.005, 0.007], c: '#58b848' },
+  { k: 'bell', n: 'Shell Bell', d: 'of damage dealt heals you', t: [0.04, 0.07, 0.1], c: '#f0c890' },
+  { k: 'claw', n: 'Quick Claw', d: 'faster attacks', t: [0.06, 0.11, 0.16], c: '#e8d040' },
+  { k: 'float', n: 'Float Stone', d: 'Move speed', t: [0.05, 0.08, 0.11], c: '#70c8e8' },
+  { k: 'egg', n: 'Lucky Egg', d: 'Experience', t: [0.1, 0.18, 0.25], c: '#f4e8c8' }
+];
+const IBY = {}; ITEMS.forEach(function (it) { IBY[it.k] = it; });
+const ITEM_COST = [200, 400, 650], ITEM_SLOTS = 3, COIN_TICK = 2; // the trickle: 2 ₽ a second
+function itemB(u, k) { const L = u.items; if (L) for (let i = 0; i < L.length; i++) if (L[i].k === k) return IBY[k].t[L[i].l - 1]; return 0; }
+function itemCost(u, k) { const L = u.items; let l = 0; for (let i = 0; i < L.length; i++) if (L[i].k === k) l = L[i].l; return l >= 3 || (!l && L.length >= ITEM_SLOTS) ? 0 : ITEM_COST[l]; }
+function itemRefund(it) { let c = 0; for (let l = 0; l < it.l; l++) c += ITEM_COST[l]; return Math.floor(c / 2); }
+function canShop(u) { return u.dead || inBase(u, u.team); }
+// Catch-up, so items don't snowball: a team behind on points or on coins earned gets up to 60% more, one ahead up to 30% less.
+function coinK(S, team) {
+  let a = 0, b = 0; S.mons.forEach(function (m) { if (m.team === team) a += m.earned; else b += m.earned; });
+  const g = (S.score[1 - team] - S.score[team]) / 150 + (b - a) / (a + b + 1500) * 2;
+  return clamp(1 + g, 0.7, 1.6);
+}
+function gainCoin(S, u, n, show) { if (!u.items || n <= 0) return; n = Math.round(n * coinK(S, u.team)); u.coin += n; u.earned += n; if (show && u === S.human) txt(S, u.x - 18, u.y - 70, '+' + n + '₽', '#ffd23f'); }
+function buyItem(S, u, k) {
+  const c = itemCost(u, k); if (!c || !IBY[k] || u.coin < c || !canShop(u)) return false;
+  u.coin -= c; let it = null; u.items.forEach(function (x) { if (x.k === k) it = x; });
+  if (it) it.l++; else u.items.push(it = { k: k, l: 1 });
+  const was = u.mhp; restat(u); if (!u.dead) u.hp = Math.min(u.mhp, u.hp + Math.max(0, u.mhp - was));
+  ev(S, { t: 'buy', id: u.id, k: k, l: it.l }); return true;
+}
+function sellItem(S, u, i) {
+  const it = u.items[i]; if (!it || !canShop(u)) return false;
+  u.coin += itemRefund(it); u.items.splice(i, 1); restat(u); u.hp = Math.min(u.hp, u.mhp);
+  ev(S, { t: 'sell', id: u.id, k: it.k }); return true;
+}
+// What a CPU buys, by class: its damage item first, then the rest; one of each, then upgrades in the same order.
+function cpuBuild(u) {
+  const dmg = u.atk >= u.spa ? 'band' : 'glasses';
+  return u.cls === 'Defender' ? ['weight', 'helmet', 'left'] : u.cls === 'Supporter' ? ['weight', 'left', 'float'] : u.cls === 'Speedster' ? [dmg, 'float', 'claw'] : u.cls === 'Attacker' ? [dmg, 'bell', 'float'] : [dmg, 'weight', 'bell'];
+}
+function cpuShop(S, u) {
+  const B = u.ai.build || (u.ai.build = cpuBuild(u));
+  for (let i = 0; i < B.length; i++) if (!itemB(u, B[i])) { if (u.coin >= itemCost(u, B[i])) buyItem(S, u, B[i]); return; }
+  let lo = null; u.items.forEach(function (x) { if (x.l < 3 && (!lo || x.l < lo.l)) lo = x; });
+  if (lo && u.coin >= itemCost(u, lo.k)) buyItem(S, u, lo.k);
+}
+
 // Status: 1 paralysis (slow), 2 sleep, 3 freeze (both a short stun), 4 burn, 5 poison (both drain health).
 const STAT = { 1: { n: 'PAR', c: '#e8b818', t: 180 }, 2: { n: 'SLP', c: '#b4b8e0', t: 70 }, 3: { n: 'FRZ', c: '#70c8d8', t: 50 }, 4: { n: 'BRN', c: '#f07828', t: 240 }, 5: { n: 'PSN', c: '#b060c0', t: 300 } };
 const STIMM = { 1: [T_ELEC], 3: [T_ICE], 4: [T_FIRE], 5: [T_POISON, T_STEEL] };
@@ -150,13 +203,13 @@ function mkMon(S, team, pick, ctl) {
   const u = mkUnit({ k: 'mon', team: team, r: 18, ctl: ctl, path: path, pi: 0, M: BYDEX[path[0][0]], lvl: 1, xp: 0, cls: cls, CL: CLS[cls],
     n: clamp(Math.pow(500 / fin.bst, 0.85), 0.8, 1.4), single: path.length === 1, kit: null, mv: [null, null], up: [0, 0], pend: [], ultOn: false, ultMv: null, ult: 0,
     cds: [0, 0, 0], basicCd: 0, basicN: 0, energy: 0, scoring: null, recall: null, cast: null, dash: null, beam: null, flurry: null, air: null,
-    haste: 0, power: 0, respawn: 0, kos: 0, deaths: 0, assists: 0, dealt: 0, taken: 0, scored: 0, log: [], ko: null, hitBy: {}, mhit: -9999, inp: null, ai: null });
+    haste: 0, power: 0, respawn: 0, coin: 0, earned: 0, items: [], kos: 0, deaths: 0, assists: 0, dealt: 0, taken: 0, scored: 0, log: [], ko: null, hitBy: {}, mhit: -9999, inp: null, ai: null });
   u.kit = makeKit(path); u.ultMv = u.kit.ult; u.mv[0] = mvObj(u.kit.a);
   if (ctl === 'cpu') { const D = S.dif[team]; u.ai = { D: D, think: (rnd() * 20) | 0, mode: 'lane', scoreAt: D.scoreAt + ((rnd() * 12) | 0), inp: idleInp(), jungle: 0, side: rnd() < 0.5 ? -1 : 1 }; }
   restat(u); u.hp = u.mhp; place(u, SPAWN[team]);
   return u;
 }
-function idleInp() { return { mx: 0, my: 0, basic: false, cast: -1, aim: null, recall: false, pick: null, target: 0, only: '' }; }
+function idleInp() { return { mx: 0, my: 0, basic: false, cast: -1, aim: null, recall: false, pick: null, target: 0, only: '', buy: '', sell: -1 }; }
 function place(u, p) { u.x = p.x + (rnd() - 0.5) * 60; u.y = p.y + (rnd() - 0.5) * 80; u.fx = u.team === 0 ? 1 : -1; u.fy = 0; }
 // Stats follow the current form's real base stats, scaled by level. Each line is balanced on its final form,
 // so evolving is a real step up. Single-stage Pokémon start a little weaker and catch up by level 9.
@@ -166,6 +219,10 @@ function restat(u) {
   u.atk = (30 + b[1] * n) * sc; u.spa = (30 + b[3] * n) * sc; u.def = (30 + b[2] * n) * sc * C.def; u.sdf = (30 + b[4] * n) * sc * C.def;
   u.spd = (2.05 + Math.min(150, b[5] * n) * 0.006) * C.spd; u.ty = u.M.ty; u.range = C.range;
   u.bint = Math.round(clamp(58 - b[5] * n * 0.12, 36, 54) * C.bint);
+  if (u.items && u.items.length) { // held items
+    u.mhp = Math.round(u.mhp * (1 + itemB(u, 'weight'))); u.atk *= 1 + itemB(u, 'band'); u.spa *= 1 + itemB(u, 'glasses');
+    u.def *= 1 + itemB(u, 'helmet'); u.sdf *= 1 + itemB(u, 'vest'); u.spd *= 1 + itemB(u, 'float'); u.bint = Math.round(u.bint * (1 - itemB(u, 'claw')));
+  }
 }
 
 // ----- a match -----
@@ -210,6 +267,9 @@ function hurt(S, src, tgt, o) {
     const stab = src.k === 'mon' && o.t >= 0 && src.ty.indexOf(o.t) >= 0 ? 1.2 : 1, eff = o.t >= 0 && tgt.ty.length ? typeMul(o.t, tgt.ty) : 1;
     dmg = o.pow * 0.7 * A / D * stab * eff * (0.92 + rnd() * 0.16);
     if (isS && src.k === 'min') dmg *= 0.75;
+    // held items are for fights between Pokémon: towers take and deal damage as if there were none
+    if (isS && src.k === 'mon' && src.items.length) dmg /= 1 + itemB(src, o.sp ? 'glasses' : 'band');
+    if ((src.k === 'tow' || src.k === 'core') && tgt.k === 'mon' && tgt.items.length) dmg *= (1 + itemB(tgt, o.sp ? 'vest' : 'helmet')) * (1 + itemB(tgt, 'weight'));
     if (src.ai) dmg *= src.ai.D.dmg;
     if (o.eff !== undefined) o.eff = eff;
   }
@@ -227,6 +287,7 @@ function hurt(S, src, tgt, o) {
   if (tgt.recall) tgt.recall = null;
   if (tgt.k === 'wild' && src.team !== 2) { tgt.tgt = src.id; tgt.tgtT = S.t + 300; }
   if (o.drain && src.k === 'mon') src.hp = Math.min(src.mhp, src.hp + dmg * o.drain / 100);
+  if (src.k === 'mon' && !src.dead && src.items.length) { const sb = itemB(src, 'bell'); if (sb) src.hp = Math.min(src.mhp, src.hp + dmg * sb * (tgt.k === 'mon' ? 1 : isS ? 0 : 0.5)); } // Shell Bell: half as much from minions and wild Pokémon, nothing from towers
   if (o.ail && tgt.k !== 'tow' && tgt.k !== 'core' && (o.kind === 'hex' || rnd() * 100 < (o.ch || 30))) applyStatus(S, tgt, o.ail);
   const show = src === S.human || tgt === S.human || (src.k === 'mon' && tgt.k === 'mon'); // like LoL: your own numbers, and fights between Pokémon
   const big = o.kind === 'ult' || (tgt.k === 'mon' && dmg > tgt.mhp * 0.2);
@@ -247,6 +308,7 @@ function heal(S, u, n) { if (u.dead) return; const a = Math.min(u.mhp - u.hp, n)
 // XP is scaled to the match's length, and a little more of it comes early. Past level 15 it charges the Ultimate instead.
 function gainXp(S, u, n) {
   n *= S.xpK * (1.2 - 0.4 * Math.min(1, S.t / S.end));
+  n *= 1 + itemB(u, 'egg');
   if (u.lvl >= MAXLV) { if (u.ultOn && u.ult < 100) u.ult = Math.min(100, u.ult + n * 0.03); return; }
   u.xp += n; while (u.lvl < MAXLV && u.xp >= XP_AT[u.lvl + 1]) levelUp(S, u);
 }
@@ -310,8 +372,8 @@ function kill(S, u, src) {
     u.ko = { t: S.t, by: by ? by.id : 0, n: by ? by.M.name : !src ? 'Enemy base' : src.k === 'tow' || src.k === 'core' ? 'Tower' : src.k === 'min' ? 'Minions' : 'Wild', lost: drop, wait: u.respawn };
     const xp = 110 + 22 * u.lvl;
     const helpers = S.mons.filter(function (m) { return m.team !== u.team && !m.dead && m !== by && u.hitBy[m.id] && S.t - u.hitBy[m.id] < 600; });
-    if (by) { by.kos++; gainXp(S, by, xp * gapXp(u.lvl - by.lvl)); gainEn(S, by, KO_EN + shut); if (shut) txt(S, u.x, u.y - 64, 'Shutdown +' + shut + '◆', '#ffd23f', true); }
-    helpers.forEach(function (m) { m.assists++; gainXp(S, m, Math.round(xp * 0.6 * gapXp(u.lvl - m.lvl))); gainEn(S, m, 1); });
+    if (by) { by.kos++; gainXp(S, by, xp * gapXp(u.lvl - by.lvl)); gainEn(S, by, KO_EN + shut); gainCoin(S, by, 45 + 6 * shut, true); if (shut) txt(S, u.x, u.y - 64, 'Shutdown +' + shut + '◆', '#ffd23f', true); }
+    helpers.forEach(function (m) { m.assists++; gainXp(S, m, Math.round(xp * 0.6 * gapXp(u.lvl - m.lvl))); gainEn(S, m, 1); gainCoin(S, m, 25, true); });
     if (!by) nearAllies(S, 1 - u.team, u.x, u.y, 800).forEach(function (m) { gainXp(S, m, Math.round(xp * 0.6)); });
     u.hitBy = {};
     S.feed.push({ t: S.t, a: by ? by.M.name : !src ? 'Enemy base' : src.k === 'tow' || src.k === 'core' ? 'Tower' : src.k === 'min' ? 'Minions' : 'Wild', at: team, b: u.M.name, bt: u.team, sh: by ? shut : 0 });
@@ -319,7 +381,7 @@ function kill(S, u, src) {
   } else if (u.k === 'min') {
     const mates = nearAllies(S, 1 - u.team, u.x, u.y, 720);
     mates.forEach(function (m) { gainXp(S, m, (m === by ? 30 : 18) * (u.big ? 2 : 1)); });
-    if (by) gainEn(S, by, u.big ? 5 : 2); // a big minion is worth more, so defending a breach pays
+    if (by) { gainEn(S, by, u.big ? 5 : 2); gainCoin(S, by, u.big ? 16 : 8); } // a big minion is worth more, so defending a breach pays
     ev(S, { t: 'die', id: u.id, x: u.x, y: u.y });
   } else if (u.k === 'wild') {
     const W = WILD[u.sz], camp = S.camps[u.camp];
@@ -328,18 +390,18 @@ function kill(S, u, src) {
       if (u.boss) { // the whole team gains, with extra XP for a team behind on levels and a bounty for one behind on points
         const bon = bossBounty(S, by.team), xk = Math.min(2, 1 + 0.25 * Math.max(0, levelLag(S, by.team)));
         S.buff[by.team] = S.t + BUFF_T;
-        S.mons.forEach(function (m) { if (m.team === by.team) { gainXp(S, m, W.xp * xk); gainEn(S, m, W.en + bon, true); } });
+        S.mons.forEach(function (m) { if (m.team === by.team) { gainXp(S, m, W.xp * xk); gainEn(S, m, W.en + bon, true); gainCoin(S, m, 120, true); } });
         S.feed.push({ t: S.t, a: by.M.name, at: by.team, b: u.M.name, bt: 2, boss: true });
         ev(S, { t: 'banner', s: (by.team === 0 ? 'Your team' : 'The red team') + ' defeated ' + u.M.name + '!' + (bon ? ' Bounty +' + bon + '◆ each' : ''), c: by.team === 0 ? '#8fd0ff' : '#ff8a8a' });
         ev(S, { t: 'banner', s: (by.team === 0 ? 'Your' : 'Red') + ' scoring can\'t be stopped and is twice as fast for ' + BUFF_T / 60 + ' s', c: by.team === 0 ? '#ffd23f' : '#ff8a8a' });
         ev(S, { t: 'buff', team: by.team });
       }
-      else { gainXp(S, by, W.xp); gainEn(S, by, W.en); mates.forEach(function (m) { if (m !== by) gainXp(S, m, Math.round(W.xp * 0.4)); }); }
+      else { gainXp(S, by, W.xp); gainEn(S, by, W.en); gainCoin(S, by, W.en * 8, true); mates.forEach(function (m) { if (m !== by) gainXp(S, m, Math.round(W.xp * 0.4)); }); }
     }
     if (camp) { camp.alive--; if (camp.alive <= 0) camp.at = S.t + W.again; }
     ev(S, { t: 'die', id: u.id, x: u.x, y: u.y, big: true });
   } else { // a structure
-    S.mons.forEach(function (m) { if (m.team !== u.team) gainXp(S, m, 150); });
+    S.mons.forEach(function (m) { if (m.team !== u.team) { gainXp(S, m, 150); gainCoin(S, m, 60, true); } });
     S.breach[1 - u.team] = 3; // its big minions come in full for three waves
     const nm = u.k === 'core' ? 'core' : u.o === 0 ? 'outer tower' : 'inner tower';
     S.feed.push({ t: S.t, a: by ? by.M.name : 'Minions', at: 1 - u.team, b: (u.team === 0 ? 'Blue ' : 'Red ') + nm, bt: u.team, st: true });
@@ -483,6 +545,8 @@ function moveUnit(S, u, dx, dy) {
 function inBase(u, team) { return Math.hypot(u.x - SPAWN[team].x, u.y - SPAWN[team].y) < MAP.baseR; }
 function stepMon(S, u, inp) {
   u.inp = inp;
+  if (S.t % 60 === 0 && S.intro <= 0) gainCoin(S, u, COIN_TICK);
+  if (canShop(u)) { if (inp.buy) buyItem(S, u, inp.buy); if (inp.sell >= 0) sellItem(S, u, inp.sell); if (u.ai && S.t % 30 === 0) cpuShop(S, u); }
   if (u.dead) { if (S.t % 60 === 0 && u.lvl < MAXLV) gainXp(S, u, 1); if (--u.respawn <= 0) { u.dead = false; u.hp = u.mhp; u.st = null; u.shield = 0; place(u, SPAWN[u.team]); ev(S, { t: 'spawn', id: u.id }); } return; }
   for (let s = 0; s < 3; s++) if (u.cds[s] > 0) u.cds[s]--;
   if (u.basicCd > 0) u.basicCd--;
@@ -493,6 +557,7 @@ function stepMon(S, u, inp) {
   if (inBase(u, u.team)) { if (u.hp < u.mhp) u.hp = Math.min(u.mhp, u.hp + u.mhp * 0.0016); }
   else if (inBase(u, 1 - u.team) && S.t % 10 === 0) { u.hp -= u.mhp * 0.03; u.lastHurt = S.t; hitLog(S, u, 0, 'Enemy base', '', u.mhp * 0.03); if (u.hp <= 0) kill(S, u, null); if (u.dead) return; }
   if (S.t - u.lastHurt > 300 && u.hp < u.mhp) u.hp = Math.min(u.mhp, u.hp + u.mhp * 0.00018);
+  if (S.t % 60 === 0 && u.hp < u.mhp) { const lf = itemB(u, 'left'); if (lf) u.hp = Math.min(u.mhp, u.hp + u.mhp * lf); } // Leftovers
   if (S.intro > 0) return;
   // moves in progress
   if (u.cast) { if (stunned(u)) { const C = u.cast; u.cast = null; if (C.s === 2) u.ult = 100; else u.cds[C.s] = 0; } else if (--u.cast.t <= 0) { const C = u.cast; u.cast = null; fire(S, u, C); } u.moving = false; }
@@ -527,7 +592,7 @@ function stepMon(S, u, inp) {
 function score(S, u, f) {
   const bon = goalBounty(S, u.team), en = u.energy, pts = en * (S.stretch ? 2 : 1) + bon;
   if (bon) { S.gb[u.team] = S.t + 40 * 60; txt(S, f.x, f.y - 120, 'Bounty +' + bon, '#ffd23f', true); }
-  S.score[u.team] += pts; u.scored += pts; u.energy = 0; u.scoring = null;
+  S.score[u.team] += pts; u.scored += pts; u.energy = 0; u.scoring = null; gainCoin(S, u, pts * 6, true);
   ev(S, { t: 'score', id: u.id, pts: pts, bon: bon, x: f.x, y: f.y, team: u.team });
   hurt(S, u, f, { flat: en * 40, kind: 'score' });
   if (u.ultOn) u.ult = Math.min(100, u.ult + 4 + pts * 0.4);

@@ -20,6 +20,7 @@ This is the first playable test: one lane, 1 v 1 to 3 v 3 against CPU Pokémon. 
 | Recall | The house button | B |
 | Pause | II, or the phone's Back button | P or Esc |
 | Scoreboard | Tap the points | Hold Tab |
+| Shop | The bag under the pause button (buy at your base or while knocked out) | I |
 
 Left-handed controls, and attacking the weakest Pokémon in reach instead of the nearest, are in Settings and in the pause menu. Forfeit, in the pause menu, counts as a loss.
 

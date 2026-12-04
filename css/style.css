@@ -111,6 +111,27 @@ h1{margin:0;font-size:24px;font-weight:800;letter-spacing:-0.02em}
 #goal{position:absolute;left:0;top:0;display:flex;align-items:center;gap:4px;padding:4px 8px 4px 6px;border-radius:12px;font-size:12px;font-weight:800;color:#8fe3ff;pointer-events:none;will-change:transform;z-index:3}
 #goal i{display:block;width:0;height:0;border-left:9px solid #8fe3ff;border-top:6px solid transparent;border-bottom:6px solid transparent;transform:rotate(var(--a,0rad))}
 #goal.ready{color:#ffd23f}#goal.ready i{border-left-color:#ffd23f}
+/* the shop: the bag under the pause button, with your coins, and the panel it opens (js/main.js drawShop) */
+#shopb{position:absolute;left:calc(8px + env(safe-area-inset-left));top:calc(132px + env(safe-area-inset-top));height:36px;padding:0 10px 0 8px;display:flex;align-items:center;gap:5px;z-index:8;font-family:inherit;font-size:13px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;color:#ffd23f;transition:transform .14s var(--out),box-shadow .2s}
+#shopb svg{width:20px;height:20px;image-rendering:pixelated}#shopb:active{transform:scale(.94)}
+#shopb.can{box-shadow:0 0 0 2px #ffd23f,0 0 14px rgba(255,210,63,.55)}
+#shop{position:absolute;left:50%;top:calc(176px + env(safe-area-inset-top));transform:translateX(-50%);z-index:9;width:min(380px,94vw);max-height:calc(100% - 360px - env(safe-area-inset-top));overflow:hidden;padding:10px;display:flex;flex-direction:column;gap:8px;font-size:13px}
+#shop .list{flex:1 1 auto;min-height:60px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;overscroll-behavior:contain;margin:0 -4px;padding:0 4px}
+@media (orientation:landscape){#shop{top:calc(56px + env(safe-area-inset-top));width:min(360px,44vw);max-height:calc(100% - 66px - env(safe-area-inset-top))}}
+#shop:not(.hid){animation:toastin .18s var(--out)}
+#shop .hd{display:flex;align-items:center;gap:8px}#shop .hd b{flex:1;font-size:15px}#shop .hd span{color:#ffd23f;font-weight:800;font-variant-numeric:tabular-nums}
+#shop .hd button{width:32px;height:32px;border-radius:10px;border:0;background:rgba(255,255,255,.12);color:#fff;font-size:16px;font-weight:800}
+#shop .note{font-size:12px;color:#ffcf8a;background:rgba(255,160,60,.14);padding:6px 8px;border-radius:8px}
+#shop .slots{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#shop .slot{min-height:58px;padding:6px;border-radius:10px;background:rgba(255,255,255,.07);display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:700;border-left:3px solid var(--c,transparent)}
+#shop .slot.empty{color:rgba(255,255,255,.45);align-items:center;justify-content:center;border-left-color:transparent}
+#shop .slot button{margin-top:auto;border:0;border-radius:7px;padding:4px;font-family:inherit;font-size:10px;font-weight:800;line-height:1;background:rgba(255,255,255,.14);color:#fff}
+#shop .pips{letter-spacing:2px;color:#ffd23f;font-size:9px}
+#shop .it{display:grid;grid-template-columns:10px 1fr auto;align-items:center;gap:8px;padding:7px 8px;border-radius:10px;border:0;background:rgba(255,255,255,.06);color:#fff;text-align:left;font:inherit;width:100%}
+#shop .it i{width:10px;height:10px;border-radius:3px;background:var(--c)}#shop .it b{display:block;font-size:13px}#shop .it small{display:block;font-size:11px;color:rgba(255,255,255,.65)}
+#shop .it em{font-style:normal;font-weight:800;font-variant-numeric:tabular-nums;color:#ffd23f;white-space:nowrap}
+#shop .it:disabled{opacity:.5}#shop .it.own{background:rgba(255,210,63,.1)}
+@media (hover:hover){#shop .it:not(:disabled):hover{background:rgba(255,255,255,.12)}}
 #buffs{position:absolute;left:calc(60px + env(safe-area-inset-left));top:calc(80px + env(safe-area-inset-top));display:flex;flex-wrap:wrap;gap:4px;max-width:min(250px,40vw);pointer-events:none}
 #buffs i{font-style:normal;font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px;background:var(--c);color:#16203a;font-variant-numeric:tabular-nums}
 #boss{position:absolute;left:50%;top:calc(52px + env(safe-area-inset-top));transform:translateX(-50%);font-size:10px;font-weight:800;padding:2px 8px;border-radius:8px;background:rgba(10,14,30,.7);color:#ffd23f;pointer-events:none;white-space:nowrap;font-variant-numeric:tabular-nums}#boss.dim{color:rgba(255,255,255,.75)}

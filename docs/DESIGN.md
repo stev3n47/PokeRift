@@ -39,6 +39,18 @@ Full game: three lanes (top, middle, bottom) each with an outer and inner tower,
   - A hit from an enemy Pokémon restarts it, unless the boss's buff protects you. Minion and tower hits do not.
 - Each point also deals 40 damage to that structure, so scoring is the main way to push. (Bounty points and the final stretch's doubling do not add damage.)
 
+## Coins and held items
+
+- **Coins** (₽) are earned all match. A KO pays 45 (plus 6 per shutdown point); an assist, 25; a scored point, 6; a minion, 8 (a big one, 16); a wild Pokémon, 8 per ◆ it gives; the boss, 120 to each Pokémon on the team; a fallen structure, 60 to each Pokémon on the other team; and 2 ₽ every second.
+- **Catch-up:** a team behind on points or on coins earned gets up to 60% more, and one ahead up to 30% less.
+- **Held items:** up to three, bought at your own base or while knocked out (the bag under the pause button, or I). Buying one you hold raises it a tier, up to three, for 200, 400 and 650 ₽. Selling one gives back half of what it cost.
+  - Muscle Band, Attack +8/14/20%; Wise Glasses, Sp. Atk +8/14/20%; Power Weight, max HP +6/10/14%; Rocky Helmet, Defense +10/18/26%; Assault Vest, Sp. Def +10/18/26%.
+  - Leftovers, 0.3/0.5/0.7% of max HP back each second; Shell Bell, 4/7/10% of damage dealt heals you (half from minions and wild Pokémon, none from towers); Quick Claw, attacks 6/11/16% faster; Float Stone, move speed +5/8/11%; Lucky Egg, experience +10/18/25%.
+  - Items count in fights with Pokémon, minions and wild Pokémon. Towers take and deal damage as if there were none.
+- **CPU Pokémon** buy at base or while knocked out, by class: their damage item (Muscle Band or Wise Glasses, whichever stat is higher) first, then the rest, one of each, then upgrades in the same order. Defenders take Power Weight, Rocky Helmet and Leftovers; Supporters Power Weight, Leftovers and Float Stone.
+- **Balance:** in 160 CPU matches of 3 v 3 and 10 minutes, a Pokémon earns about 2,500 ₽ (1,400 to 4,600), enough for three items at tier 2. Before catch-up, with towers counting items and stronger healing items, a core fell in 19% of matches against 11% without items. Now it falls in about 16%, and the average points gap matches the game without items.
+- **Where to score:** while you carry energy and the ring you can score at is off screen, an arrow on the screen's edge points to it with your ◆. Near it, "SCORE ◆n HERE" floats over the tower. The first time you carry energy, a tip explains it.
+
 ## Comebacks
 
 In CPU test matches before these rules, the team that took the first tower won 79–100% of games and the leader at half time 65–91%, depending on team size and length. Following Riot's 2026 rules for LoL and Wild Rift, each lever pays for something a team does, is shown to both teams, and only kicks in for the team that is behind:
@@ -200,9 +212,7 @@ In CPU test matches (3 v 3, 10 minutes), Normal beats Easy about 80% of the time
   - First, the shiny sprites and alternate forms in the PMD Sprite Collab.
   - Then colour tints and effect trails (score, KO and recall effects).
   - Unlocked by playing. No stat changes.
-- **Held items:** up to three per match, chosen before it starts.
-  - Small stat bonuses or effects, such as more energy carried, faster scoring, or healing after a KO.
-  - Icons from PokéAPI's item sprites.
+- **Held items:** now bought during the match (see Coins and held items). Later: icons from PokéAPI's item sprites, and items with effects such as more energy carried or faster scoring.
 
 ## Phases
 
