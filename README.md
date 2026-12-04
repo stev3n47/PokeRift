@@ -51,10 +51,10 @@ Left-handed controls, and attacking the weakest Pokémon in reach instead of the
 | `tools/build-art.py` | Builds the images in `img/` from the downloaded packs |
 | `tools/build-moveanims.js` | Builds `js/moveanims.js` and `img/fx/` from the Pokémon Showdown client |
 | `tools/sim.js` | Runs CPU-only matches in Node for balance checks |
-| `tools/stamp.js` | Stamps a release: versions in `index.html` and `version.json` |
+| `tools/stamp.js` | Stamps a release: versions in `index.html` and `version.json`, and the release number shown in Settings, raised by one whenever the game's files change (run it before each commit that changes the game) |
 | `tests/` | The test suite (`npm test`), run on every push by `.github/workflows/test.yml` |
 | `docs/adr/` | Decision records for the full map |
-| `version.json` | The current release, which the page checks to reload itself after an update |
+| `version.json` | The current release (number, build and date), which the page checks to reload itself after an update and Settings checks to show whether you have the latest |
 
 There is no build step for the game itself: any static web server works. For example, run `python3 -m http.server` and open http://localhost:8000.
 

@@ -56,13 +56,36 @@ function buildMenu() {
   $('pick').onclick = function () { openDetail(LBYDEX[st.pick.base], st.pick.path); };
   $('rand').onclick = function () { const pool = LINES.filter(function (L) { return !cards[L.m.dex].classList.contains('hid'); }), from = pool.length ? pool : LINES, L = from[(Math.random() * from.length) | 0], ok = L.paths.map(function (p, i) { return i; }).filter(function (i) { return !fCls || classOf(L.paths[i]) === fCls; }); st.pick = { base: L.m.dex, path: ok.length ? ok[(Math.random() * ok.length) | 0] : (Math.random() * L.paths.length) | 0 }; save(); drawPick(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   $('go').onclick = function () { startMatch(false); };
-  $('gear').onclick = function () { openSheet('settings'); };
+  $('gear').onclick = function () { openSheet('settings'); checkVersion(); };
+  drawVersion(); $('verb').onclick = function () { if (newerBuild) loadBuild(newerBuild); else checkVersion(); };
   ['detail', 'settings', 'credits', 'how'].forEach(function (id) { const s = $(id); s.addEventListener('click', function (e) { if (e.target === s) closeSheet(id); }); });
   $('setx').onclick = function () { closeSheet('settings'); }; $('howb').onclick = function () { swapSheet('settings', 'how'); }; $('credb').onclick = function () { swapSheet('settings', 'credits'); };
   $('howx').onclick = function () { closeSheet('how'); }; $('credx').onclick = function () { closeSheet('credits'); };
   setPills($('setrow')); setPills($('ppills'));
   filter(); drawPick();
 }
+// The version (tools/stamp.js numbers each release): shown in Settings and the pause menu. Opening Settings checks
+// version.json for a newer release, and tapping the row then loads it.
+let newerBuild = '';
+function verDate(d) { return d ? new Date(d + 'T12:00:00Z').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : ''; }
+function drawVersion(status, cls) {
+  const v = window.PR_VERSION, b = window.PR_BUILD;
+  $('vern').textContent = v ? 'Version ' + v : 'Version (not stamped)';
+  $('verd').textContent = [verDate(window.PR_DATE), b ? 'build ' + b : ''].filter(Boolean).join(' · ');
+  $('pver').textContent = v ? 'Version ' + v + (window.PR_DATE ? ' · ' + verDate(window.PR_DATE) : '') : '';
+  $('verst').textContent = status || ''; $('verst').className = cls || '';
+}
+function checkVersion() {
+  newerBuild = '';
+  if (location.protocol === 'file:' || !window.PR_BUILD) { drawVersion(''); return; }
+  drawVersion('Checking…');
+  fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (v) {
+    if (!v || !v.build) { drawVersion('Couldn\'t check'); return; }
+    if (v.build === PR_BUILD || (v.version && window.PR_VERSION && v.version < PR_VERSION)) { drawVersion('Up to date', 'ok'); return; }
+    newerBuild = v.build; drawVersion(v.version ? 'Get version ' + v.version : 'Get the update', 'new');
+  }, function () { drawVersion('Couldn\'t check (offline?)'); });
+}
+function loadBuild(b) { const q = new URLSearchParams(location.search); q.set('b', b); location.replace(location.pathname + '?' + q + location.hash); }
 // Sound, shake, handedness and targeting: switches in Settings and in the pause menu, which redraw each other.
 const pills = [];
 function setPills(row) {
