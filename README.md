@@ -43,8 +43,14 @@ Left-handed controls, and attacking the weakest Pokémon in reach instead of the
 | `tools/build-art.py` | Builds the images in `img/` from the downloaded packs |
 | `tools/build-moveanims.js` | Builds `js/moveanims.js` and `img/fx/` from the Pokémon Showdown client |
 | `tools/sim.js` | Runs CPU-only matches in Node for balance checks |
+| `tools/stamp.js` | Stamps a release: versions in `index.html` and `version.json` |
+| `version.json` | The current release, which the page checks to reload itself after an update |
 
 There is no build step for the game itself: any static web server works. For example, run `python3 -m http.server` and open http://localhost:8000.
+
+### Releasing
+
+Run `node tools/stamp.js` before each commit that changes the game (`node tools/stamp.js --check` says whether it is needed). GitHub Pages lets browsers and its CDN keep each file for ten minutes, so right after a release a phone could load an old `index.html` with new scripts, or a mix of both, and the match would not draw. The stamp gives each script, the stylesheet and the map art a version from its contents (`js/main.js?v=1a2b3c4d`), so a page always loads the files it was made with, and writes the release into `index.html` and `version.json`. The page compares the two when it opens and when it comes back into view, and outside a match it reloads once into the newer release. Errors that stop the game are shown on screen with a Reload button, since a phone has no console.
 
 ### Rebuilding the data
 

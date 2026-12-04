@@ -174,3 +174,8 @@ h1{margin:0;font-size:24px;font-weight:800;letter-spacing:-0.02em}
 @media (orientation:portrait) and (max-width:700px){#score{left:auto;right:calc(8px + env(safe-area-inset-right));transform:none}#mini{top:calc(54px + env(safe-area-inset-top));width:min(198px,46vw);height:calc(min(198px,46vw) * .278)}#feed{top:calc(60px + 13vw + env(safe-area-inset-top))}#boss{left:auto;right:calc(8px + env(safe-area-inset-right));transform:none;top:calc(64px + 13vw + env(safe-area-inset-top))}#board{top:calc(54px + env(safe-area-inset-top))}}
 #battle.lefty #stick{left:auto;right:calc(14px + env(safe-area-inset-right))}#battle.lefty #btns,#battle.lefty #upg{right:auto;left:calc(10px + env(safe-area-inset-left))}
 @media (prefers-reduced-motion:reduce){.sheet,.sheet>div{transition-duration:.01ms!important}}
+/* an error that stops the game, shown on screen since a phone has no console (index.html) */
+#oops{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top));transform:translateX(-50%);z-index:99;width:min(92vw,420px);padding:14px 16px;border-radius:16px;background:rgba(10,14,30,.94);border:1px solid rgba(255,255,255,.15);color:#fff;display:flex;flex-direction:column;gap:8px;font-size:14px;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+#oops span{opacity:.8;font-size:12px;word-break:break-word}
+#oops div{display:flex;gap:8px}
+#oops .btn{height:40px;font-size:15px}

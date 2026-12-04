@@ -1,5 +1,7 @@
 'use strict';
 // ===== PokeRift: the pick screen, controls, drawing and HUD =====
+// index.html names its release (tools/stamp.js) and keeps itself current; a page from before that is out of date: load the current one, once.
+if (!window.PR_BUILD && location.protocol !== 'file:') { try { if (!sessionStorage.getItem('pr-old')) { sessionStorage.setItem('pr-old', '1'); location.replace(location.pathname + '?b=' + Date.now().toString(36)); } } catch (e) { } }
 const SAVE = 'pokerift-v1';
 let st = { pick: null, size: 3, diff: 'normal', mins: 10, snd: true, shake: true, left: false, weak: false, seen: false, rec: { w: 0, l: 0, d: 0 } };
 try { const o = JSON.parse(localStorage.getItem(SAVE) || 'null'); if (o && typeof o === 'object') st = Object.assign(st, o); } catch (e) { }
@@ -207,7 +209,7 @@ const ART = {};
 ['sv:serene-village.png', 'wv:serene-waves.png', 'cp:cainos-props.png', 'cs:cainos-stone.png', 'tw:towers.webp', 'fx:fx.webp', 'orb:orbs.webp', 'tot:totems.png', 'ban:banners.png','amb:ambient.png','sl:slashes.webp','ars:arsenal.png'].forEach(function (s) {
   const k = s.split(':')[0], im = new Image(); im.ok = false; ART[k] = im;
   im.onload = function () { im.ok = true; if (mapArt() && bg && bg.proc) { bg = null; if (S) bakeMap(); } };
-  im.src = 'img/' + s.split(':')[1];
+  const f = s.split(':')[1]; im.src = 'img/' + f + (window.PR_REV && PR_REV[f] ? '?v=' + PR_REV[f] : ''); // versioned by tools/stamp.js
 });
 function mapArt() { return ART.sv.ok && ART.cp.ok && ART.cs.ok; }
 // Fire totems at each base's gate and team banners at its back, drawn live so they can flicker and wave.
