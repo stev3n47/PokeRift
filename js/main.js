@@ -1,7 +1,8 @@
 'use strict';
 // ===== PokeRift: the pick screen, controls, drawing and HUD =====
-// index.html names its release (tools/stamp.js) and keeps itself current; a page from before that is out of date: load the current one, once.
-if (!window.PR_BUILD && location.protocol !== 'file:') { try { if (!sessionStorage.getItem('pr-old')) { sessionStorage.setItem('pr-old', '1'); location.replace(location.pathname + '?b=' + Date.now().toString(36)); } } catch (e) { } }
+// index.html names its release (tools/stamp.js) and keeps itself current; a page from before that is out of date: load the
+// current one. At most once a minute, so a tab that was sent back to an old page later still recovers, and nothing can loop.
+if (!window.PR_BUILD && location.protocol !== 'file:') { try { if (Date.now() - (+sessionStorage.getItem('pr-old') || 0) > 60000) { sessionStorage.setItem('pr-old', String(Date.now())); location.replace(location.pathname + '?b=' + Date.now().toString(36)); } } catch (e) { } }
 const SAVE = 'pokerift-v1';
 let st = { pick: null, size: 3, diff: 'normal', mins: 10, snd: true, shake: true, left: false, weak: false, seen: false, rec: { w: 0, l: 0, d: 0 } };
 try { const o = JSON.parse(localStorage.getItem(SAVE) || 'null'); if (o && typeof o === 'object') st = Object.assign(st, o); } catch (e) { }
@@ -153,6 +154,7 @@ function cpuPicks(n, taken) {
   return out;
 }
 function startMatch(again) {
+  window.PR_CRIT = 1; // an error before the match is running leaves a blank screen, so index.html shows it whenever it comes
   audio();
   let teams = again ? lastTeams : null;
   if (!teams) { const taken = new Set([st.pick.base]); teams = { blue: [st.pick].concat(cpuPicks(st.size - 1, taken)), red: cpuPicks(st.size, taken) }; }
@@ -168,6 +170,7 @@ function startMatch(again) {
   Object.assign(held, { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, casts: [], recT: 0, pick: null });
   paused = true; $('coach').classList.add('hid'); vsScreen();
   last = performance.now(); acc = 0; drawAcc = 1e3; cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
+  window.PR_CRIT = 0;
 }
 // Both teams while the Pokémon download: the match starts once every sprite is in (or after 8 s), so nobody starts as a coloured disc.
 let vsT = 0;
