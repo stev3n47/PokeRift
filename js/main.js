@@ -826,6 +826,7 @@ function drawBars(list) {
     if (fw > 0) { pxBox(g, X, Y, fw, h, col); pxBox(g, X, Y, fw, 1, lit(col)); }
     if (u.shield > 0 && fw < w) pxBox(g, X + fw, Y, Math.min(w - fw, Math.ceil(w * u.shield / u.mhp)), h, '#e8f4ff');
     if (isS && u.bounty) ptext(g, u.bounty, u.x, (Y - 8) * 2, u.team === H.team ? '#ff8a8a' : '#ffd23f', 5, '#101624');
+    if (isS && u.team !== H.team && H.energy > 0 && !H.dead && !H.scoring && exposed(S, u)) ptext(g, 'SCORE ◆' + H.energy + ' HERE', u.x, (Y - (u.bounty ? 16 : 8)) * 2, (S.t >> 4) % 2 ? '#8fe3ff' : '#ffffff', 5, '#101624'); // where the energy you carry scores
     if (u.boss) { const bb = bossBounty(S, H.team), be = bossBounty(S, 1 - H.team); if (bb || be) ptext(g, bb ? 'BOUNTY +' + bb + '◆' : 'RED BOUNTY +' + be + '◆', u.x, (Y - 8) * 2, bb ? '#ffd23f' : '#ff8a8a', 5, '#101624'); }
     if (mon) {
       for (let k = 1; k < 4; k++) pxBox(g, X + Math.round(w * k / 4), Y + 1, 1, h - 1, 'rgba(16,22,36,.55)');
@@ -956,6 +957,8 @@ function updateHud() {
   const hpw = Math.round(clamp(H.hp / H.mhp, 0, 1) * 100); if (hc.hp !== hpw) { hc.hp = hpw; $('meh').style.width = hpw + '%'; $('meh').style.background = hpw > 50 ? '#48d868' : hpw > 22 ? '#f0c030' : '#f05040'; }
   const xw = H.lvl >= MAXLV ? 100 : Math.round((H.xp - XP_AT[H.lvl]) / (XP_AT[H.lvl + 1] - XP_AT[H.lvl]) * 100); if (hc.xp !== xw) { hc.xp = xw; $('mex').style.width = xw + '%'; }
   drawBuffs(H); drawPips(); drawBoss();
+  goalPtr(H);
+  if (H.energy > 0 && !st.tipEn) { st.tipEn = true; save(); toast("Bring ◆ to the enemy tower's ring to score", 260); } // once, the first time you carry energy
   // the Poké Ball and tower buttons dim when there is nothing for them to hit
   const farm = !H.dead && S.units.some(function (w) { return !w.dead && w.team !== H.team && (w.k === 'min' || w.k === 'wild') && dist(H, w) - w.r < H.range + 160; }), tf = frontOf(S, 1 - H.team), tow = !H.dead && !!tf && dist(H, tf) - tf.r < H.range + 260;
   if (hc.lh !== farm) { hc.lh = farm; $('lh').classList.toggle('off', !farm); } if (hc.tw !== tow) { hc.tw = tow; $('tw').classList.toggle('off', !tow); }
@@ -974,6 +977,22 @@ function updateHud() {
   if (dd !== wasDead) { wasDead = dd; $('dead').classList.toggle('hid', !dd); $('battle').classList.toggle('ko', dd); if (dd) drawRecap(H); }
   if (dd) setTxt('deadt', 'Back in ' + Math.ceil(H.respawn / 60) + ' s');
   if (S.t % 15 === 0) { drawFeed(); if (!$('board').classList.contains('hid')) drawBoard(); }
+}
+// While you carry energy and the ring you can score at is off screen, an arrow on the screen's edge points to it.
+function goalPtr(H) {
+  const f = H.dead || H.energy <= 0 || S.over ? null : frontOf(S, 1 - H.team), g = $('goal');
+  let on = !!f && exposed(S, f);
+  if (on) { const hw = vw / 2 / zoom, hh = vh / 2 / zoom; on = Math.abs(f.x - camX) > hw - 20 || Math.abs(f.y - camY) > hh - 20; }
+  if (hc.goal !== on) { hc.goal = on; g.classList.toggle('hid', !on); }
+  if (!on) return;
+  const full = H.energy >= EN_MAX; if (hc.goalF !== full) { hc.goalF = full; g.classList.toggle('ready', full); }
+  if (hc.goalN !== H.energy) { hc.goalN = H.energy; g.lastChild.textContent = '◆' + H.energy; }
+  // from the middle of the screen toward the ring, stopped at a rectangle clear of the score bar above and the buttons below
+  const dx = (f.x - camX) * zoom, dy = (f.y - camY) * zoom, L = 40, R = vw - 40, T = 110, B = vh - (vw > vh ? 120 : 210), cx = vw / 2, cy = clamp(vh / 2, T, B);
+  let k = 1e9; if (dx > 0) k = Math.min(k, (R - cx) / dx); if (dx < 0) k = Math.min(k, (L - cx) / dx); if (dy > 0) k = Math.min(k, (B - cy) / dy); if (dy < 0) k = Math.min(k, (T - cy) / dy);
+  const x = Math.round(cx + dx * k), y = Math.round(cy + dy * k), a = Math.atan2(dy, dx).toFixed(2);
+  if (hc.goalP !== x + ',' + y) { hc.goalP = x + ',' + y; g.style.transform = 'translate(' + x + 'px,' + y + 'px) translate(-50%,-50%)'; }
+  if (hc.goalA !== a) { hc.goalA = a; g.firstChild.style.setProperty('--a', a + 'rad'); }
 }
 // Timed effects on the player, each with its seconds left.
 function drawBuffs(H) {
