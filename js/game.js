@@ -610,8 +610,9 @@ function stepWild(S, u) {
   let t = u.tgt ? byId(S, u.tgt) : null;
   const home = Math.hypot(u.x - u.hx, u.y - u.hy);
   if (t && (t.dead || !targetable(t) || S.t > u.tgtT || Math.hypot(t.x - u.hx, t.y - u.hy) > 420)) { t = null; u.tgt = 0; }
-  if (!t) { // walk home and recover
-    if (home > 4) { const l = home; moveUnit(S, u, (u.hx - u.x) / l * Math.min(3, l), (u.hy - u.y) / l * Math.min(3, l)); u.moving = true; u.hp = Math.min(u.mhp, u.hp + u.mhp * 0.02); } else { u.moving = false; if (u.hp < u.mhp) u.hp = Math.min(u.mhp, u.hp + u.mhp * 0.01); }
+  if (!t) { // walk home, then recover: nothing on the way back, and only once nobody has hurt it for a second and a half
+    if (home > 4) { const l = home; moveUnit(S, u, (u.hx - u.x) / l * Math.min(3.5, l), (u.hy - u.y) / l * Math.min(3.5, l)); u.moving = true; }
+    else { u.moving = false; if (u.hp < u.mhp && S.t - u.lastHurt > 90) u.hp = Math.min(u.mhp, u.hp + u.mhp / 360); } // full again in six seconds
     return;
   }
   const range = u.boss ? 70 : 52, d = dist(u, t) - t.r, l = dist(u, t) || 1;
