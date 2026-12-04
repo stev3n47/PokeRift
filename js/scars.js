@@ -138,6 +138,12 @@ function drawScars(t) {
       ctx.drawImage(s.h, X, Y, s.h.width * 2, s.h.height * 2); ctx.globalCompositeOperation = 'source-over';
     }
     if (k > 0) light(s.x, s.y, s.R * 7, s.rgb, 0.5 * k * a);
+    if (s.st === 'scorch' && s.R >= 13 && k > 0.15 && ART.vfx.ok) { // a big blast leaves the ground burning for a while
+      if (!s.fl) { s.fl = []; for (let j = 0, n = s.R >= 22 ? 2 : 1; j < n; j++) { const an = j / n * 6.2832 + Math.random(), q = n > 1 ? 0.55 : 0; s.fl.push(s.x + Math.cos(an) * s.R * 2 * q, s.y + Math.sin(an) * s.R * 1.3 * q, (Math.random() * 16) | 0); } }
+      ctx.globalAlpha = a * Math.min(1, (k - 0.15) * 3);
+      for (let j = 0; j < s.fl.length; j += 3) fxFrame2('v_burn', (Math.floor(t / 4) + s.fl[j + 2]) % 16, s.fl[j], s.fl[j + 1] + 8, 2);
+      ctx.globalAlpha = 1;
+    }
     if (s.sp.length) { ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = '#ffffff'; // frost and fairy dust twinkle
       for (let j = 0; j < s.sp.length; j += 2) { const ph = ((t >> 2) + j * 5) % 22; if (ph > 3) continue; const px = X + s.sp[j] * 2, py = Y + s.sp[j + 1] * 2; ctx.globalAlpha = a * (ph === 1 || ph === 2 ? 1 : 0.5); ctx.fillRect(px, py, 2, 2); if (ph === 1 || ph === 2) { ctx.globalAlpha = a * 0.6; ctx.fillRect(px - 2, py, 2, 2); ctx.fillRect(px + 2, py, 2, 2); ctx.fillRect(px, py - 2, 2, 2); ctx.fillRect(px, py + 2, 2, 2); } }
       ctx.globalCompositeOperation = 'source-over'; }
@@ -207,7 +213,7 @@ function towerWear(s, P, row, lv, k, t) {
     if (s.hpSeen !== undefined && s.hp < s.hpSeen && vis && Math.random() < 0.7) emit('debris', wx(Bd[2] + Math.random() * (Bd[3] - Bd[2])), y + 4, wz(Bd[0] + Math.random() * (Bd[1] - Bd[0]) * 0.6), 1 + (Math.random() < 0.4 ? 1 : 0), { spd: 1.6, up: 1.8, life: 26, s: 3, c: OBC[(Math.random() * 3) | 0] });
     if (stage > (s.wear || 0) && vis) { // a new stage: stones break away
       for (let i = 0; i < 3; i++) emit('debris', x, y + 4, wz(Bd[0] + 20), 5, { spd: 2.6, up: 3, life: 32, s: 4, jx: (Bd[3] - Bd[2]) * k * 0.8, c: OBC[i] });
-      emit('dust', x, y + 6, 4, 8, { spd: 1.6, up: 0.4, life: 26, s: 7, jx: 50 }); spr('dust', x, y + 12, 0.9);
+      emit('dust', x, y + 6, 4, 8, { spd: 1.6, up: 0.4, life: 26, s: 7, jx: 50 }); spr('dust', x, y + 12, 0.9); spr('v_rocks', wx(Bd[2] + (Bd[3] - Bd[2]) * (0.3 + Math.random() * 0.4)), y - wz(Bd[0] + 24), 2);
       trauma = Math.min(1, trauma + 0.15); sfx('crumble');
     }
     s.wear = stage; s.hpSeen = s.hp;
@@ -218,9 +224,15 @@ function towerWear(s, P, row, lv, k, t) {
 function towerSmoke(s, lv, k, t) {
   const stage = s.wear || 0, x = s.x, y = s.y, Bd = TW_BODY[lv], vis = seen(x, y, 0); if (stage < 2) return;
   const wx = function (fx) { return x + (fx - TWF.ax) * k; }, wz = function (fy) { return (TWF.ay - fy) * k; };
-  if (!paused && vis) { // smoke from the cracks: one plume, two once it burns
-    const pl = stage === 3 ? [Bd[2] + 20, Bd[3] - 16] : [Bd[2] + 24];
-    for (let i = 0; i < pl.length; i++) if (Math.random() < (stage === 3 ? 0.4 : 0.22)) emit('smoke', wx(pl[i]) + (Math.random() - 0.5) * 8, y + 2, wz(Bd[0] + 6), 1, { spd: 0.15, up: 1.15, life: 70, s: stage === 3 ? 17 : 13, vx: 0.2 });
+  const pl = stage === 3 ? [Bd[2] + 8, Bd[3] - 6] : [Bd[2] + 8];
+  if (ART.vfx.ok) { // a column of smoke from the cracks, two once it burns, and flames licking the stone
+    ctx.imageSmoothingEnabled = false;
+    if (stage === 3) [[Bd[2] + 22, 40, 0], [Bd[3] - 20, 52, 7]].forEach(function (q) { fxFrame2('v_flame', (Math.floor(t / 4) + q[2] + s.id) % 16, wx(q[0]), y - wz(Bd[0] + q[1]), 2); });
+    for (let i = 0; i < pl.length; i++) { ctx.globalAlpha = stage === 3 ? 0.85 : 0.7; fxFrame2('v_smoke', (Math.floor(t / 5) + i * 7 + s.id * 3) % 16, wx(pl[i]), y - wz(Bd[0] + 14), 2); }
+    ctx.globalAlpha = 1;
+  }
+  if (!paused && vis) { // and smoke drifting on above it
+    for (let i = 0; i < pl.length; i++) if (Math.random() < (stage === 3 ? 0.14 : 0.08)) emit('smoke', wx(pl[i]) + (Math.random() - 0.5) * 8, y + 2, wz(Bd[0] + 14) + 56, 1, { spd: 0.15, up: 0.9, life: 60, s: stage === 3 ? 15 : 12, vx: 0.2 });
   }
   if (stage === 3) { // it burns: embers and a flickering glow
     const fx = wx(Bd[2] + 22 + Math.sin(t * 0.07 + s.id) * 12), fz = wz(Bd[0] + 16);

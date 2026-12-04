@@ -65,7 +65,7 @@ The CSV folder is `data/v2/csv` in https://github.com/PokeAPI/pokeapi and needs 
 
 ### Rebuilding the art
 
-The images in `img/` are cut from the packs listed in [img/CREDITS.md](img/CREDITS.md). Download them, unzip each into a folder named after its itch.io page (for example `packs/serenevillagerevamped/`), then run `python3 tools/build-art.py packs`. It needs Python 3 with Pillow and numpy.
+The images in `img/` are cut from the packs listed in [img/CREDITS.md](img/CREDITS.md). Download them, unzip each into a folder named after its itch.io page (for example `packs/serenevillagerevamped/`), then run `python3 tools/build-art.py packs` and `python3 tools/build-vfx.py packs`. It needs Python 3 with Pillow and numpy.
 
 ### Rebuilding the move animations
 
@@ -88,7 +88,7 @@ The sim prints each match's result and when each structure fell, then how fast P
 ## Credits
 
 - **Sprites and portraits:** load live from the [PMD Sprite Collab](https://sprites.pmdcollab.org) ([GitHub](https://github.com/PMDCollab/SpriteCollab)), CC BY-NC 4.0. Each Pokémon's page in the game names its sprite artists.
-- **Map, towers and effects:** free itch.io packs by LimeZu (Serene Village), Cainos (Pixel Art Top Down - Basic), Darlingames (the mage towers), dotPLAYS (Bastion Road effects), CreativeKind (Fire Totem), Free Game Assets (banners and move slashes), King Master (Blazing and Tidal Arsenal fire and water spells) and Foozle (Spire wind and leaves). [img/CREDITS.md](img/CREDITS.md) has the links and which file came from where. These images are part of the game only and are not licensed for reuse; get them from their own pages.
+- **Map, towers and effects:** free itch.io packs by LimeZu (Serene Village), Cainos (Pixel Art Top Down - Basic), Darlingames (the mage towers), dotPLAYS (Bastion Road effects), CreativeKind (Fire Totem), Free Game Assets (banners and move slashes), King Master (Blazing and Tidal Arsenal fire and water spells), Foozle (Spire wind and leaves) and IceMaan (Pixel VFX Essentials: hit sparks, flames, smoke and pickups). [img/CREDITS.md](img/CREDITS.md) has the links and which file came from where. These images are part of the game only and are not licensed for reuse; get them from their own pages.
 - **Move animations:** from [Pokémon Showdown](https://pokemonshowdown.com)'s client ([GitHub](https://github.com/smogon/pokemon-showdown-client)), by Guangcong Luo and Showdown's contributors. The animations and the pictures in `img/fx/` are CC0; the effect table is MIT. A few pictures under GPL or CC BY-SA (by Clint Bellanger and Gilad) are not in this repository; the game downloads them from Showdown's.
 - **Data:** names, types, stats, moves and evolutions from [PokéAPI](https://pokeapi.co).
 - **Cries:** from the [PokéAPI cries archive](https://github.com/PokeAPI/cries).

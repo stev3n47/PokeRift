@@ -210,7 +210,7 @@ function resize() {
 // ----- art: sources and licences are listed in img/CREDITS.md; tools/build-art.py cuts these files from the packs -----
 // If the map sheets have not loaded, the map is painted by hand instead and swapped for the art once it arrives.
 const ART = {};
-['sv:serene-village.png', 'wv:serene-waves.png', 'cp:cainos-props.png', 'cs:cainos-stone.png', 'tw:towers.webp', 'fx:fx.webp', 'orb:orbs.webp', 'tot:totems.png', 'ban:banners.png','amb:ambient.png','sl:slashes.webp','ars:arsenal.png'].forEach(function (s) {
+['sv:serene-village.png', 'wv:serene-waves.png', 'cp:cainos-props.png', 'cs:cainos-stone.png', 'tw:towers.webp', 'fx:fx.webp', 'orb:orbs.webp', 'tot:totems.png', 'ban:banners.png','amb:ambient.png','sl:slashes.webp','ars:arsenal.png','vfx:vfx.png'].forEach(function (s) {
   const k = s.split(':')[0], im = new Image(); im.ok = false; ART[k] = im;
   im.onload = function () { im.ok = true; if (mapArt() && bg && bg.proc) { bg = null; if (S) bakeMap(); } };
   const f = s.split(':')[1]; im.src = 'img/' + f + (window.PR_REV && PR_REV[f] ? '?v=' + PR_REV[f] : ''); // versioned by tools/stamp.js
@@ -514,37 +514,43 @@ function frame(now) {
 // ----- events from the simulation: sound, effects and messages -----
 function seen(x, y, m) { return Math.abs(x - camX) < vw / 2 / zoom + (m || 120) && Math.abs(y - camY) < vh / 2 / zoom + (m || 120); }
 function unitById(id) { return byId(S, id); }
+// A healing move: green crosses rise over the healer's team mates in reach (the healer stands at the centre).
+function healCrosses(e) {
+  let c = null, cd = 1e9; for (let i = 0; i < S.mons.length; i++) { const m = S.mons[i], d = Math.hypot(m.x - e.x, m.y - e.y); if (!m.dead && d < cd) { cd = d; c = m; } }
+  if (!c) return; let n = 0;
+  for (let i = 0; i < S.mons.length && n < 5; i++) { const m = S.mons[i]; if (m.dead || m.team !== c.team || Math.hypot(m.x - e.x, m.y - e.y) > e.r || !seen(m.x, m.y, 0)) continue; n++; spr('v_heal', m.x + (Math.random() - 0.5) * 16, m.y - 34, 2); }
+}
 function drainEvents() {
   sfxN = 0; const H = S.human;
   for (let i = 0; i < S.ev.length; i++) {
     const e = S.ev[i], vis = e.x === undefined || seen(e.x, e.y);
     switch (e.t) {
       case 'snd': if (vis && seen(e.x, e.y, 0)) { if (!msndPlay(e.mn, e.n)) sfx(e.n, e.ty); } break;
-      case 'burst': if (vis) burstParts(e.ty < 0 ? 0 : e.ty, e.x, e.y - 18, e.n); break;
-      case 'impact': maImpact(e); scarEvent(e); if (vis && e.tw) spr('burst' + (e.tw - 1), e.x, e.y + 22, 0.62); if (vis && e.big && !maHas(e.mn) && (e.ty === T_FIRE || e.ty === T_WATER)) spr(e.ty === T_FIRE ? 'fburst' : 'wburst', e.x, e.y + 4, 2); if (vis) impactFx({ x: e.x, y: e.y, ty: e.ty < 0 ? 0 : e.ty, vx: e.vx, vy: e.vy, big: e.big, quiet: e.small || !seen(e.x, e.y, 0), lite: maHas(e.mn) }); break;
+      case 'burst': if (vis) { burstParts(e.ty < 0 ? 0 : e.ty, e.x, e.y - 18, e.n); hitSpark(e.ty, e.x, e.y - 18, e.n <= 3); } break;
+      case 'impact': maImpact(e); scarEvent(e); if (vis && e.tw) spr('burst' + (e.tw - 1), e.x, e.y + 22, 0.62); if (vis && e.big && !maHas(e.mn) && (e.ty === T_FIRE || e.ty === T_WATER)) spr(e.ty === T_FIRE ? 'fburst' : 'wburst', e.x, e.y + 4, 2); if (vis && !e.tw && !e.miss) hitSpark(e.ty, e.x, e.y - 4, e.small); if (vis) impactFx({ x: e.x, y: e.y, ty: e.ty < 0 ? 0 : e.ty, vx: e.vx, vy: e.vy, big: e.big, quiet: e.small || !seen(e.x, e.y, 0), lite: maHas(e.mn) }); break;
       case 'nova': scarEvent(e); if (vis) { novaFx(maHas(e.mn) ? Object.assign({}, e, { lite: true }) : e); if (e.zone && !maHas(e.mn) && (e.ty === T_FIRE || e.ty === T_WATER)) spr(e.ty === T_FIRE ? 'pillar' : 'geyser', e.x, e.y + 6, 2); if (e.ult) trauma = Math.min(1, trauma + 0.35); } break;
       case 'spray': scarEvent(e); if (vis) sprayFx(maHas(e.mn) ? Object.assign({}, e, { lite: true }) : e); break;
       case 'swing': if (vis && !maHas(e.mn) && !slashFx(e)) swingFx(e); break; // a move with its own animation needs no slash
       case 'cast': if (vis || seen(e.tx, e.ty)) maCast(e); break;
       case 'shot': maShot(e); break;
-      case 'rally': if (vis) rallyFx(e); break;
+      case 'rally': if (vis) { rallyFx(e); healCrosses(e); } break;
       case 'txt': if (vis && texts.length < 70) { let y = e.y; for (let i = 0; i < texts.length; i++) { const f = texts[i]; if (f.life > 33 && Math.abs(f.x - e.x) < 34 && Math.abs(f.y - y) < 16) y = f.y - 16; } texts.push({ x: e.x, y: y, s: e.s, c: e.c, big: e.big, life: 45 }); } break; // stacked above any number just shown there
       case 'die': if (vis) { emit('dust', e.x, e.y, 2, e.big ? 14 : 6, { spd: 1.6, up: 0.4, life: 20, s: 5 }); emit('spark', e.x, e.y, 14, 5, { spd: 3, up: 2, life: 12 }); } break;
-      case 'lvl': { const u = unitById(e.id); if (u && u.k === 'mon' && seen(u.x, u.y)) spr('sparkle', u.x, u.y + 8, 0.9); } if (e.id === H.id) { sfx('lvl'); toast('Level ' + e.lvl + (UNLOCK[e.lvl] === 'b' ? ': move 2 learned' : UNLOCK[e.lvl] === 'ult' ? ': ultimate unlocked' : '')); } break;
+      case 'lvl': { const u = unitById(e.id); if (u && u.k === 'mon' && seen(u.x, u.y)) { spr('sparkle', u.x, u.y + 8, 0.9); spr('v_lvlup', u.x, u.y - 6, 2); } } if (e.id === H.id) { sfx('lvl'); toast('Level ' + e.lvl + (UNLOCK[e.lvl] === 'b' ? ': move 2 learned' : UNLOCK[e.lvl] === 'ult' ? ': ultimate unlocked' : '')); } break;
       case 'evo': { const u = unitById(e.id); if (u && seen(u.x, u.y)) { evoFx(u.x, u.y); spr('sparkle', u.x, u.y + 10, 1.4); cry(e.to, 1, 0.45); } scGet(e.to, true); if (e.id === H.id) { sfx('evo'); banner(BYDEX[e.from].name + ' evolved into ' + BYDEX[e.to].name + '!', '#ffffff'); pset($('mep'), e.to); $('mep').dataset.dex = e.to; } break; }
       case 'upg': if (e.id === H.id) toast('New move: ' + e.n); break;
       case 'ultgo': { const u = unitById(e.id); if (u && seen(u.x, u.y)) { cry(u.M.dex, 1, 0.5); trauma = Math.min(1, trauma + 0.2); } break; }
       case 'ko': if (e.first) { const k = unitById(e.by); if (k) banner('First KO! ' + k.M.name, k.team === H.team ? '#8fd0ff' : '#ff8a8a'); }
-        if (seen(e.x, e.y)) { sfx('ko'); emit('spark', e.x, e.y, 14, 16, { spd: 4, up: 3, life: 18 }); stopT = Math.max(stopT, 3); } if (e.id === H.id) trauma = Math.min(1, trauma + 0.5);
+        if (seen(e.x, e.y)) { sfx('ko'); spr('v_crit', e.x, e.y - 22, 2); emit('spark', e.x, e.y, 14, 16, { spd: 4, up: 3, life: 18 }); stopT = Math.max(stopT, 3); } if (e.id === H.id) trauma = Math.min(1, trauma + 0.5);
         if (e.id === H.id || e.by === H.id) { stopT = Math.max(stopT, 6); slowT = 30; } break; // your KOs and your falls play in slow motion
       case 'jolt': stopT = Math.max(stopT, e.n); break;
       case 'orbs': if (vis) emit('spark', e.x, e.y, 14, 8, { spd: 2.4, up: 2, life: 14, ty: 0 }); break;
-      case 'orb': if (e.id === H.id) sfx('pick'); else if (vis && seen(e.x, e.y, 0)) emit('spark', e.x, e.y, 10, 3, { spd: 1.4, up: 1.4, life: 10 }); break;
+      case 'orb': if (e.id === H.id) { sfx('pick'); spr('v_ping', H.x, H.y - 26, 2); } else if (vis && seen(e.x, e.y, 0)) emit('spark', e.x, e.y, 10, 3, { spd: 1.4, up: 1.4, life: 10 }); break;
       case 'buff': sfx(e.team === H.team ? 'evo' : 'bad'); break;
       case 'score': if (seen(e.x, e.y)) { scoreFx(e.x, e.y, e.team); sfx('score'); const u = unitById(e.id); if (u) spr('coins', u.x, u.y - 24, 1.3); } if (e.id === H.id) banner('Scored ' + e.pts + '!' + (e.bon ? ' Bounty +' + e.bon : ''), '#8fe3ff'); else if (e.bon && e.team !== H.team) banner('Red claimed a bounty: +' + e.bon, '#ff8a8a'); break;
-      case 'struct': scarEvent(e); if (seen(e.x, e.y)) { spr('boom', e.x, e.y + 14, e.k === 'core' ? 2.2 : 1.7); for (let i = 0; i < 3; i++) emit('debris', e.x, e.y + 4, 40, 9, { spd: 3.4, up: 5, life: 42, s: 4.5, jx: 60, c: OBC[i] }); novaFx({ x: e.x, y: e.y, r: e.k === 'core' ? 260 : 190, ty: e.team ? 9 : 10, ult: true }); trauma = 1; stopT = Math.max(stopT, 6); slowT = 24; } sfx('fall'); break;
+      case 'struct': scarEvent(e); if (seen(e.x, e.y)) { spr('boom', e.x, e.y + 14, e.k === 'core' ? 2.2 : 1.7); for (let i = 0; i < 3; i++) emit('debris', e.x, e.y + 4, 40, 9, { spd: 3.4, up: 5, life: 42, s: 4.5, jx: 60, c: OBC[i] }); spr('v_rocks', e.x, e.y - 30, 4); novaFx({ x: e.x, y: e.y, r: e.k === 'core' ? 260 : 190, ty: e.team ? 9 : 10, ult: true }); trauma = 1; stopT = Math.max(stopT, 6); slowT = 24; } sfx('fall'); break;
       case 'banner': banner(e.s, e.c); break;
-      case 'recalled': case 'spawn': { const u = unitById(e.id); if (u && seen(u.x, u.y)) spr('dust', u.x, u.y + 10, 0.7); } if (e.t === 'recalled' && e.id === H.id) { camX = H.x; camY = H.y; } break;
+      case 'recalled': case 'spawn': { const u = unitById(e.id); if (u && seen(u.x, u.y)) { spr('dust', u.x, u.y + 10, 0.7); spr('v_tele', u.x, u.y - 18, 2); } } if (e.t === 'recalled' && e.id === H.id) { camX = H.x; camY = H.y; } break;
     }
   }
   S.ev.length = 0;
@@ -642,8 +648,19 @@ const FXS = { boom: { y: 0, w: 186, h: 163, n: 10, fps: 16, ax: 93.1, ay: 129.5 
   // fire and water spells (arsenal.png, pixel art)
   fburst: { im: 'ars', y: 0, w: 100, h: 100, n: 11, fps: 20, ax: 50.5, ay: 50.5 }, pillar: { im: 'ars', y: 100, w: 100, h: 100, n: 13, fps: 16, ax: 50, ay: 86 },
   geyser: { im: 'ars', y: 200, w: 100, h: 100, n: 13, fps: 16, ax: 50, ay: 82 }, wburst: { im: 'ars', y: 300, w: 100, h: 100, n: 5, fps: 16, ax: 66, ay: 50 } };
+// Pixel VFX Essentials (vfx.png, 32×32 pixel art, one strip per row as tools/build-vfx.py prints them): [row, frames, frames per second, anchor x, anchor y].
+// Drawn at scale 2 (or 4), so each of their pixels is one art pixel of the map.
+[['hit', 0, 5, 18], ['punch', 1, 5, 18], ['pierce', 2, 6, 18], ['poison', 3, 10, 16], ['thud', 4, 9, 16], ['heavy', 5, 6, 18], ['slash', 6, 6, 18], ['parry', 7, 6, 18],
+  ['fire', 8, 11, 16], ['ice', 9, 6, 18], ['shock', 10, 5, 18], ['weak', 11, 4, 20], ['crit', 12, 6, 18], ['hwater', 13, 5, 18], ['hgrass', 14, 5, 18], ['hghost', 15, 5, 18],
+  ['hpsy', 16, 5, 18], ['hdragon', 17, 5, 18], ['hdark', 18, 5, 18], ['hfairy', 19, 5, 18], ['flame', 20, 16, 12, 16, 31], ['burn', 21, 16, 12, 16, 31], ['smoke', 22, 16, 10, 16, 31],
+  ['rocks', 23, 10, 16], ['lvlup', 24, 9, 14, 17, 31], ['heal', 25, 7, 12], ['tele', 26, 10, 16], ['ping', 27, 8, 16]].forEach(function (v) {
+  FXS['v_' + v[0]] = { im: 'vfx', y: v[1] * 32, w: 32, h: 32, n: v[2], fps: v[3], ax: v[4] || 16, ay: v[5] || 16 };
+});
+// The hit spark for each type (normal, fighting, flying, poison, ground, rock, bug, ghost, steel, fire, water, grass, electric, psychic, ice, dragon, dark, fairy).
+const VHIT = ['v_hit', 'v_punch', 'v_pierce', 'v_poison', 'v_thud', 'v_heavy', 'v_slash', 'v_hghost', 'v_parry', 'v_fire', 'v_hwater', 'v_hgrass', 'v_shock', 'v_hpsy', 'v_ice', 'v_hdragon', 'v_hdark', 'v_hfairy'];
+function hitSpark(ty, x, y, weak) { if (seen(x, y, 0)) spr(weak ? 'v_weak' : VHIT[ty < 0 || ty === undefined ? 0 : ty], x + (Math.random() - 0.5) * 12, y + (Math.random() - 0.5) * 10, 2); }
 const sprites = [];
-function spr(k, x, y, s) { if (ART[FXS[k].im || 'fx'].ok && sprites.length < 48) sprites.push({ k: k, x: x, y: y, s: s || 1, a: 0 }); }
+function spr(k, x, y, s) { if (ART[FXS[k].im || 'fx'].ok && sprites.length < 80) sprites.push({ k: k, x: x, y: y, s: s || 1, a: 0 }); }
 // Smooth (pre-rendered) sheets are shrunk once to half size with good filtering: drawn into the art-pixel world at full
 // size they would be sampled every other pixel and shimmer.
 const HALF = {};

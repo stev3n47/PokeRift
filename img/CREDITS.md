@@ -18,6 +18,7 @@ They are not open for reuse. To use any of this art in something else, download 
 | `ambient.png` | [Spire - Tileset 1](https://foozlecc.itch.io/spire-tileset-1) | Foozle (CC0) | Gusts of wind and falling leaves drifting across the map |
 | `slashes.webp` | [Free Elemental Attack Effects 2D Pack](https://free-game-assets.itch.io/free-elemental-attack-effects-2d-pack) | Free Game Assets (craftpix.net) | The slash when a Pokémon uses a melee move: fire, water, lightning, poison, wind and gold slashes, tinted for the other types |
 | `arsenal.png` | [Blazing Arsenal](https://tiny-world-king-master.itch.io/blazing-arsenal-fire-vfx-icon-pack) and [Tidal Arsenal](https://tiny-world-king-master.itch.io/tidal-arsenal-water-vfx-icon-pack) (free samples) | King Master | Fire and Water moves: the pillar of fire and the water geyser where an area move lands, and the bursts when a big shot hits |
+| `vfx.png` | [Pixel VFX Essentials](https://icemaan.itch.io/pixel-vfx-essentials) | IceMaan | Pixel-art hit sparks for each type (some recoloured), flames and smoke on burning towers, burning ground after big fire blasts, falling rocks, level-up arrows, heal crosses, KO stars, the recall flash and the orb pickup ring. Cut by `tools/build-vfx.py` |
 
 ## fx/
 
@@ -31,4 +32,5 @@ To rebuild these files, unzip each pack into a folder named after its itch.io pa
 
 ```
 python3 tools/build-art.py packs
+python3 tools/build-vfx.py packs
 ```
