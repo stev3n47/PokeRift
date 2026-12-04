@@ -466,6 +466,15 @@ function bindInput() {
   document.addEventListener('visibilitychange', function () { if (document.hidden && S && !S.over && !paused) togglePause(); });
   $('coach').addEventListener('pointerdown', function (e) { e.preventDefault(); dismissCoach(); });
   if (matchMedia('(pointer:fine)').matches) $('coachgo').textContent = 'Click or press any key to start';
+  // Safari on iPhone zooms on a quick second tap and pinches to zoom, whatever the viewport says. In a match, touches on the
+  // controls and the map are taken over (their pointer events still arrive, which is all they use); the buttons that act on
+  // click (pause, the upgrade choice, the pause and end menus) keep their taps, and a second tap within 350 ms is stopped there.
+  const bt = $('battle'); let lastEnd = 0;
+  const clicky = function (t) { return t.closest && t.closest('#pz,#upg,#paused,#over,#board'); };
+  bt.addEventListener('touchstart', function (e) { if (!clicky(e.target)) e.preventDefault(); }, { passive: false });
+  bt.addEventListener('touchend', function (e) { const now = Date.now(); if (now - lastEnd < 350 && e.cancelable) e.preventDefault(); lastEnd = now; }, { passive: false });
+  bt.addEventListener('dblclick', function (e) { e.preventDefault(); });
+  ['gesturestart', 'gesturechange'].forEach(function (n) { document.addEventListener(n, function (e) { if (S) e.preventDefault(); }, { passive: false }); });
   window.addEventListener('online', function () { netPause = 0; netBack = 0; }); // downloads waiting out a dropped connection retry at once
 }
 function canvasMove(e) { if (e.pointerType === 'mouse') { useMouse = true; mouseAim = { x: e.clientX, y: e.clientY }; } }
