@@ -7,8 +7,8 @@
 <meta name="theme-color" content="#0f1424">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="css/style.css?v=0f634efa">
-<script id="build">var PR_BUILD = '564bf9ff', PR_REV = {"ambient.png":"42ce6ec8","arsenal.png":"29f5b76d","banners.png":"3e9ba99c","cainos-props.png":"d765ea11","cainos-stone.png":"77efa962","fx.webp":"7aef6766","orbs.webp":"92b43fcd","serene-village.png":"e204716e","serene-waves.png":"a9fb469b","slashes.webp":"7a7d24f3","totems.png":"e36e8b48","towers.webp":"efbf65b3"};</script>
+<link rel="stylesheet" href="css/style.css?v=7537a711">
+<script id="build">var PR_BUILD = 'ab97993c', PR_REV = {"ambient.png":"42ce6ec8","arsenal.png":"29f5b76d","banners.png":"3e9ba99c","cainos-props.png":"d765ea11","cainos-stone.png":"77efa962","fx.webp":"7aef6766","orbs.webp":"92b43fcd","serene-village.png":"e204716e","serene-waves.png":"a9fb469b","slashes.webp":"7a7d24f3","totems.png":"e36e8b48","towers.webp":"efbf65b3"};</script>
 <script>
 // Browsers and GitHub's CDN keep each file for ten minutes, so just after a release a phone can be left with an old page.
 // Every file the page loads carries its own version (tools/stamp.js), so the files always match one another; this checks
@@ -60,7 +60,7 @@
 </div>
 <div id="bar"><button id="rand" type="button">Random</button><button id="go" type="button"><b>Play</b><span id="gosub"></span></button></div>
 <div id="detail" class="sheet hid"><div id="dbox"></div></div>
-<div id="settings" class="sheet hid"><div><div class="grab"></div><h2>Settings</h2><div id="setrow" class="col"></div><button class="btn" id="howb" type="button">How to play</button><button class="btn" id="credb" type="button">Credits</button><button class="btn primary" id="setx" type="button">Done</button></div></div>
+<div id="settings" class="sheet hid"><div><div class="grab"></div><h2>Settings</h2><div id="setrow" class="group"></div><div class="group"><button class="row" id="howb" type="button">How to play</button><button class="row" id="credb" type="button">Credits</button></div><button class="btn primary" id="setx" type="button">Done</button></div></div>
 <div id="credits" class="sheet hid"><div><div class="grab"></div>
   <h2>Credits</h2>
   <p>All Pokémon sprites and portraits load live from the PMD Sprite Collab (<a href="https://sprites.pmdcollab.org" target="_blank" rel="noopener">sprites.pmdcollab.org</a>, <a href="https://github.com/PMDCollab/SpriteCollab" target="_blank" rel="noopener">github.com/PMDCollab/SpriteCollab</a>), shared under CC BY-NC 4.0. A Pokémon's own page here lists the artists of its sprites; entries marked CHUNSOFT are official Pokémon Mystery Dungeon sprites.</p>
@@ -77,7 +77,7 @@
   <p><b>Comebacks:</b> knocking out a Pokémon whose team leads on points pays a shutdown bonus (the gold +number over it), and a team 20 or more points behind gets a bounty on the enemy tower (bonus points for its next score there) and on the big wild Pokémon. Defeating it also makes your team's scoring twice as fast and impossible to interrupt for 45 seconds, and gives extra experience to a team behind on levels. When a tower falls, its big minions join the next three waves, and they are worth more energy to the defenders.</p>
   <p><b>Grow:</b> experience comes from everything you defeat, and a little over time. Your Pokémon evolves at the levels shown on its page. You learn your second move at level 2, choose an upgrade for each move at levels 5 and 7, and unlock your ultimate at level 9. Levels 11 and 13 strengthen your moves (+). Levels come faster in shorter matches, so you reach your ultimate about two fifths of the way through any match, and past level 15 experience charges your ultimate. Knocking out a higher-level Pokémon gives more experience, a lower-level one less.</p>
   <p><b>Towers</b> shoot whatever comes in range, minions first, but they switch to you if you hit an enemy Pokémon near them. Push with your minions. <b>Wild Pokémon</b> live in the jungle above and below the lane; the big one at the top of the river rewards your whole team. Your base heals you; the enemy base hurts.</p>
-  <p><b>Phone:</b> left thumb moves. Hold ATTACK: it goes for the nearest enemy Pokémon in reach, or the weakest if you choose that in the settings. Hold the Poké Ball button to finish off minions and wild Pokémon (energy goes to whoever lands the last hit), and the tower button to hit the tower. Tap a move to aim it at the nearest enemy, or drag it off its button to aim it yourself; drag back onto the button to cancel. RECALL takes you home after three seconds standing still. <b>Computer:</b> WASD or arrows move, the mouse aims, hold left click or Space to attack (clicking an enemy locks onto it), hold Z for minions and wild Pokémon, X for the tower and C to attack only Pokémon, Q and E (or 1 and 2) use moves, R (or 3) is the ultimate, B recalls, P or Esc pauses. <b>Both:</b> tap the points (or hold Tab) for the scoreboard. The pause menu holds the settings and Forfeit, which counts as a loss.</p>
+  <p><b>Phone:</b> left thumb moves. Hold or tap ATTACK: it goes for the nearest enemy Pokémon in reach, or the weakest if you choose that in the settings. The stick follows your thumb anywhere in the lower corner on its side. Hold the Poké Ball button to finish off minions and wild Pokémon (energy goes to whoever lands the last hit), and the tower button to hit the tower. Tap a move to aim it at the nearest enemy, or drag from it to aim it yourself (for leaps, how far you drag is how far you go); drag back to where you started to cancel. The house button recalls you home after three seconds standing still. <b>Computer:</b> WASD or arrows move, the mouse aims, hold left click or Space to attack (clicking an enemy locks onto it), hold Z for minions and wild Pokémon, X for the tower and C to attack only Pokémon, Q and E (or 1 and 2) use moves, R (or 3) is the ultimate, B recalls, P or Esc pauses. <b>Both:</b> tap the points (or hold Tab) for the scoreboard. The pause menu holds the settings and Forfeit, which counts as a loss.</p>
   <button class="btn primary" id="howx" type="button">Close</button>
 </div></div>
 <div id="battle" class="hid">
@@ -90,14 +90,16 @@
   <div id="feed"></div>
   <div id="banner" class="hid"></div>
   <div id="toast" class="hid"></div>
-  <button id="pz" class="glass" type="button" aria-label="Pause">II</button>
+  <button id="pz" class="glass" type="button" aria-label="Pause"><i></i><i></i></button>
+  <div id="szone"></div>
   <div id="stick" class="glass"><div id="knob"></div></div>
   <div id="upg" class="hid"></div>
   <div id="btns">
-    <button class="mv glass" id="m0" type="button"></button><button class="mv glass" id="m1" type="button"></button><button class="mv glass" id="m2" type="button"></button>
-    <button class="mv glass" id="basic" type="button"><b>ATTACK</b><span>hold</span><i class="key">SPACE</i></button><button class="mv glass" id="rec" type="button"><b>RECALL</b><div class="rf" id="recf"></div><i class="key">B</i></button>
-    <button class="tb glass" id="lh" type="button" aria-label="Attack minions and wild Pokémon"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#16203a" d="M5 1h6v1h2v2h1v2h1v4h-1v2h-1v2h-2v1H5v-1H3v-2H2v-2H1V6h1V4h1V2h2z"/><path fill="#ee4040" d="M5 2h6v1h2v2h1v2H2V5h1V3h2z"/><path fill="#f4f4f4" d="M2 9h12v1h-1v2h-2v1H5v-1H3v-2H2z"/><path fill="#ff9a9a" d="M5 3h2v1H5zM4 4h1v1H4z"/><path fill="#16203a" d="M6 6h4v4H6z"/><path fill="#fff" d="M7 7h2v2H7z"/></svg><i class="key">Z</i></button>
-    <button class="tb glass" id="tw" type="button" aria-label="Attack the tower"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#16203a" d="M3 1h2v1h1V1h4v1h1V1h2v4h-1v8h1v2H2v-2h1V5H2V1z"/><path fill="#b8c0d0" d="M3 2h1v1h3V2h2v1h3V2h1v2H3zM4 5h8v8H4z"/><path fill="#8a93a8" d="M9 5h3v8H9z"/><path fill="#5ab8ff" d="M7 7h2v3H7z"/><path fill="#d8dee8" d="M3 13h10v1H3z"/></svg><i class="key">X</i></button>
+    <button class="cb mv glass" id="m0" type="button"></button><button class="cb mv glass" id="m1" type="button"></button><button class="cb mv glass" id="m2" type="button"></button>
+    <button class="cb glass" id="basic" type="button"><b>ATTACK</b><i class="key">SPACE</i></button>
+    <button class="cb sm glass" id="rec" type="button" aria-label="Recall"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#16203a" d="M8 1l7 6v1h-1v7H2V8H1V7z"/><path fill="#8fd0ff" d="M8 2.6l5 4.2V14h-3v-4H6v4H3V6.8z"/><path fill="#d8f0ff" d="M8 2.6l5 4.2V8L8 3.8 3 8V6.8z"/></svg><i class="key">B</i></button>
+    <button class="cb sm tb glass" id="lh" type="button" aria-label="Attack minions and wild Pokémon"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#16203a" d="M5 1h6v1h2v2h1v2h1v4h-1v2h-1v2h-2v1H5v-1H3v-2H2v-2H1V6h1V4h1V2h2z"/><path fill="#ee4040" d="M5 2h6v1h2v2h1v2H2V5h1V3h2z"/><path fill="#f4f4f4" d="M2 9h12v1h-1v2h-2v1H5v-1H3v-2H2z"/><path fill="#ff9a9a" d="M5 3h2v1H5zM4 4h1v1H4z"/><path fill="#16203a" d="M6 6h4v4H6z"/><path fill="#fff" d="M7 7h2v2H7z"/></svg><i class="key">Z</i></button>
+    <button class="cb sm tb glass" id="tw" type="button" aria-label="Attack the tower"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#16203a" d="M3 1h2v1h1V1h4v1h1V1h2v4h-1v8h1v2H2v-2h1V5H2V1z"/><path fill="#b8c0d0" d="M3 2h1v1h3V2h2v1h3V2h1v2H3zM4 5h8v8H4z"/><path fill="#8a93a8" d="M9 5h3v8H9z"/><path fill="#5ab8ff" d="M7 7h2v3H7z"/><path fill="#d8dee8" d="M3 13h10v1H3z"/></svg><i class="key">X</i></button>
   </div>
   <div id="dead" class="hid"><b>Knocked out</b><span id="deadby"></span><div id="recap"></div><span id="deadl"></span><span id="deadt"></span></div>
   <div id="board" class="glass hid"></div>
@@ -108,7 +110,7 @@
     <p><i>4</i> Destroy the enemy core, or lead on points when time runs out.</p>
     <p class="kb"><i>⌨</i> WASD or arrows move, the mouse aims. Hold left click or Space to attack, Z for minions, X for the tower. Q, E and R use moves, B recalls, Tab shows the scoreboard, Esc pauses.</p>
     <em id="coachgo">Tap anywhere to start</em></div></div>
-  <div id="paused" class="hid"><h2>Paused</h2><div class="row" id="prow"><button class="btn primary" id="resume" type="button">Resume</button><button class="btn" id="quit" type="button">Forfeit</button></div><div class="row hid" id="frow"><button class="btn danger" id="ffyes" type="button">Forfeit</button><button class="btn" id="ffno" type="button">Keep playing</button></div><p id="ffq" class="hid">Forfeit this match? It counts as a loss.</p><div class="pills" id="ppills"></div></div>
+  <div id="paused" class="hid"><h2>Paused</h2><div class="row" id="prow"><button class="btn primary" id="resume" type="button">Resume</button><button class="btn" id="quit" type="button">Forfeit</button></div><div class="row hid" id="frow"><button class="btn danger" id="ffyes" type="button">Forfeit</button><button class="btn" id="ffno" type="button">Keep playing</button></div><p id="ffq" class="hid">Forfeit this match? It counts as a loss.</p><div class="group dark" id="ppills"></div></div>
   <div id="vs" class="hid"></div>
   <div id="over" class="hid"><h2 id="ot"></h2><div id="oi"></div><div class="row"><button class="btn primary" id="again" type="button">Play again</button><button class="btn" id="back" type="button">Menu</button></div></div>
 </div>
@@ -120,6 +122,6 @@
 <script src="js/fx.js?v=982a35cd"></script>
 <script src="js/moveanims.js?v=663cfd16"></script>
 <script src="js/moveanim.js?v=16733493"></script>
-<script src="js/main.js?v=af74dc40"></script>
+<script src="js/main.js?v=ad8aafc6"></script>
 </body>
 </html>

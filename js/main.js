@@ -49,13 +49,14 @@ function buildMenu() {
   setPills($('setrow')); setPills($('ppills'));
   filter(); drawPick();
 }
-// Sound, shake and handedness: in Settings and in the pause menu, which redraw each other.
+// Sound, shake, handedness and targeting: switches in Settings and in the pause menu, which redraw each other.
 const pills = [];
 function setPills(row) {
-  [['snd', 'Sound on', 'Sound off'], ['shake', 'Screen shake on', 'Screen shake off'], ['left', 'Left-handed controls', 'Right-handed controls'], ['weak', 'Attack the weakest Pokémon', 'Attack the nearest Pokémon']].forEach(function (d) {
-    const key = d[0], b = el('button', 'pill'); b.type = 'button';
-    b.draw = function () { b.textContent = st[key] ? d[1] : d[2]; b.classList.toggle('on', !!st[key]); };
-    b.onclick = function () { st[key] = !st[key]; save(); pills.forEach(function (x) { x.draw(); }); if (key === 'snd') audio(); if (key === 'left') $('battle').classList.toggle('lefty', !!st.left); };
+  [['snd', 'Sound'], ['shake', 'Screen shake'], ['left', 'Left-handed controls', 'Stick on the right, buttons on the left'], ['weak', 'Attack the weakest Pokémon', 'Instead of the nearest one in reach']].forEach(function (d) {
+    const key = d[0], b = el('button', 'sw'); b.type = 'button'; b.setAttribute('role', 'switch');
+    const tx = el('span', 'swt'); tx.appendChild(el('b', '', d[1])); if (d[2]) tx.appendChild(el('small', '', d[2])); b.appendChild(tx); b.appendChild(el('i', 'swk'));
+    b.draw = function () { b.setAttribute('aria-checked', st[key] ? 'true' : 'false'); };
+    b.onclick = function () { st[key] = !st[key]; save(); pills.forEach(function (x) { x.draw(); }); if (key === 'snd') audio(); if (key === 'left') { $('battle').classList.toggle('lefty', !!st.left); if (S) layoutZone(); } };
     b.draw(); pills.push(b); row.appendChild(b);
   });
 }
@@ -143,7 +144,7 @@ let drawAcc = 0, S = null, vw = 0, vh = 0, dpr = 1, zoom = 1, camX = 0, camY = 0
 // Game feel: stopT ticks the match holds still after a big hit (hit-stop), slowT drawings left of slow motion after a KO,
 // the camera's lead ahead of where you walk, the enemy your attack would hit, and a move being aimed by dragging its button.
 let stopT = 0, slowT = 0, leadX = 0, leadY = 0, tgtMark = null, aimUI = null;
-const held = { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, casts: [], recT: 0, pick: null, lh: false, tw: false, mon: false, focus: 0 };
+const held = { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, basicN: 0, casts: [], recT: 0, pick: null, lh: false, tw: false, mon: false, focus: 0 };
 function cpuPicks(n, taken) {
   const out = [], have = {};
   for (let k = 0; k < n; k++) {
@@ -165,9 +166,9 @@ function startMatch(again) {
   $('menu').classList.add('hid'); $('bar').classList.add('hid'); $('battle').classList.remove('hid'); $('over').classList.add('hid'); $('paused').classList.add('hid'); $('dead').classList.add('hid'); $('board').classList.add('hid'); $('battle').classList.remove('ko');
   if (!history.state || !history.state.match) history.pushState({ pr: 1, match: 1 }, '');
   $('battle').classList.toggle('lefty', !!st.left);
-  resize(); bakeMap(); buildHud();
+  resize(); bakeMap(); buildHud(); layoutZone();
   camX = S.human.x; camY = S.human.y; trauma = 0; parts = []; vfx = []; texts = []; wasDead = false;
-  Object.assign(held, { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, casts: [], recT: 0, pick: null });
+  Object.assign(held, { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, basicN: 0, casts: [], recT: 0, pick: null, lh: false, tw: false, mon: false, focus: 0 }); aimUI = null;
   paused = true; $('coach').classList.add('hid'); vsScreen();
   last = performance.now(); acc = 0; drawAcc = 1e3; cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
   window.PR_CRIT = 0;
@@ -354,6 +355,7 @@ function playerInput() {
   // Pressed moves queue (two at most): each waits up to half a second for the one before it to finish, so Q then E fires both,
   // and leaves the queue once it has started or can't be used.
   const Q = held.casts; while (Q.length && (Q[0].t-- <= 0 || (Q[0].s === 2 ? !H.ultOn || H.ult < 100 : !H.mv[Q[0].s] || H.cds[Q[0].s] > 0))) Q.shift();
+  if (held.basicT > 0 && H.basicN !== held.basicN) held.basicT = 0; // a tapped attack waits for the next swing, then stops
   const inp = { mx: mx, my: my, basic: held.basic || held.basicT > 0 || held.lh || held.tw, cast: Q.length && !held.pick ? Q[0].s : -1, aim: null, recall: held.recT > 0, pick: held.pick, target: 0, only: '' };
   if (inp.basic) { const T = attackTarget(H); inp.only = T.only; if (T.t) { inp.target = T.t.id; const d = dist(H, T.t) - T.t.r; if (T.walk && d > H.range && !mx && !my) { inp.mx = (T.t.x - H.x) / (d + T.t.r); inp.my = (T.t.y - H.y) / (d + T.t.r); } } } // walk into reach
   if (held.basicT > 0) held.basicT--; if (held.recT > 0) held.recT--;
@@ -363,25 +365,29 @@ function playerInput() {
   return inp;
 }
 function press(s, aim) { const Q = held.casts, o = Q.find(function (x) { return x.s === s; }); if (o) { if (aim) o.aim = aim; return; } if (Q.length >= 2) Q.pop(); Q.push({ s: s, t: 30, aim: aim }); if (Q.length > 1) Q[1].t = 60; }
-// Move buttons: a tap casts on release, aimed at the nearest enemy. Dragging off the button aims instead: an arrow or circle on
-// the map shows where it will go, and letting go casts it there (for leaps and moves that land on a spot, how far you drag is how
-// far it goes). Dragging back onto the button cancels.
+// Move buttons: a tap casts on release, aimed at the nearest enemy. Dragging aims instead, from wherever the thumb went down:
+// past AIM_DZ pixels an arrow or circle on the map shows where the move will go, and letting go casts it there. How far you
+// drag is how far a move that lands on a spot goes, and full reach is never further than the screen lets you drag in that
+// direction, so a button by the edge aims as well as any other. Dragging back to where you started cancels.
+const AIM_DZ = 16;
+function tapAttack() { const H = S && S.human; held.basic = true; held.basicT = H ? Math.max(6, H.basicCd + 4) : 6; held.basicN = H ? H.basicN : 0; } // a tap between swings still swings
 function bindAim(i) {
-  const b = $('m' + i); let pid = null, x0 = 0, y0 = 0;
+  const b = $('m' + i); let pid = null, x0 = 0, y0 = 0, A = null;
+  const room = function (ux, uy) { const W = window.innerWidth, Hh = window.innerHeight; let t = 1e9; if (ux > 0.01) t = Math.min(t, (W - 2 - x0) / ux); if (ux < -0.01) t = Math.min(t, (x0 - 2) / -ux); if (uy > 0.01) t = Math.min(t, (Hh - 2 - y0) / uy); if (uy < -0.01) t = Math.min(t, (y0 - 2) / -uy); return t; };
   const upd = function (e) {
-    const r = b.getBoundingClientRect(), over = e.clientX > r.left - 6 && e.clientX < r.right + 6 && e.clientY > r.top - 6 && e.clientY < r.bottom + 6, dx = e.clientX - x0, dy = e.clientY - y0, d = Math.hypot(dx, dy);
-    if (!aimUI && !over) aimUI = { s: i, x: 0, y: 0, k: 0, cancel: false };
-    if (!aimUI) return;
-    if (d > 4) { aimUI.x = dx / d; aimUI.y = dy / d; } aimUI.k = clamp((d - 20) / 120, 0.08, 1); aimUI.cancel = over;
-    b.classList.toggle('aim', !over); b.classList.toggle('cancel', over);
+    const dx = e.clientX - x0, dy = e.clientY - y0, d = Math.hypot(dx, dy);
+    if (!A) { if (d <= AIM_DZ) return; A = { s: i, x: 0, y: 0, k: 0, cancel: false }; }
+    aimUI = A; A.cancel = d <= AIM_DZ;
+    if (!A.cancel) { A.x = dx / d; A.y = dy / d; const full = clamp(room(A.x, A.y) - 12, AIM_DZ + 20, 90); A.k = clamp((d - AIM_DZ) / (full - AIM_DZ), 0.08, 1); }
+    b.classList.toggle('aim', !A.cancel); b.classList.toggle('cancel', A.cancel);
   };
-  b.addEventListener('pointerdown', function (e) { e.preventDefault(); audio(); if (pid !== null) return; pid = e.pointerId; try { b.setPointerCapture(pid); } catch (err) { } if (e.pointerType !== 'mouse') useMouse = false; x0 = e.clientX; y0 = e.clientY; aimUI = null; b.classList.add('dn'); });
+  b.addEventListener('pointerdown', function (e) { e.preventDefault(); audio(); if (pid !== null) return; pid = e.pointerId; try { b.setPointerCapture(pid); } catch (err) { } if (e.pointerType !== 'mouse') useMouse = false; x0 = e.clientX; y0 = e.clientY; A = null; b.classList.add('dn'); });
   b.addEventListener('pointermove', function (e) { if (e.pointerId === pid && e.pointerType !== 'mouse') upd(e); });
   const end = function (e, ok) {
     if (e.pointerId !== pid) return; pid = null; b.classList.remove('dn', 'aim', 'cancel');
-    const A = aimUI && aimUI.s === i ? aimUI : null; if (A) aimUI = null;
-    if (!ok || (A && A.cancel)) return;
-    if (!A) press(i); else press(i, { x: A.x, y: A.y, d: aimDist(i, A.k) });
+    const a = A; A = null; if (aimUI === a) aimUI = null; // another button's aim, if any, shows again when it next moves
+    if (!ok || paused || (a && a.cancel)) return;
+    if (!a) press(i); else press(i, { x: a.x, y: a.y, d: aimDist(i, a.k) });
   };
   b.addEventListener('pointerup', function (e) { end(e, true); }); b.addEventListener('pointercancel', function (e) { end(e, false); });
 }
@@ -408,22 +414,33 @@ function drawAim() {
   ctx.globalAlpha = 1;
 }
 function bindBtn(id, fn, up2) {
-  const b = $(id);
-  b.addEventListener('pointerdown', function (e) { e.preventDefault(); audio(); if (e.pointerType !== 'mouse') useMouse = false; b.classList.add('dn'); fn(); });
-  const up = function () { b.classList.remove('dn'); if (up2) up2(); }; b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('pointerleave', up);
+  const b = $(id); let pid = null;
+  b.addEventListener('pointerdown', function (e) { e.preventDefault(); audio(); if (pid !== null) return; pid = e.pointerId; try { b.setPointerCapture(pid); } catch (err) { } if (e.pointerType !== 'mouse') useMouse = false; b.classList.add('dn'); fn(); });
+  const up = function (e) { if (e.pointerId !== pid) return; pid = null; b.classList.remove('dn'); if (up2) up2(); };
+  b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
 }
 function bindInput() {
   for (let i = 0; i < 3; i++) bindAim(i);
-  bindBtn('basic', function () { held.basic = true; held.basicT = 6; }, function () { held.basic = false; });
+  bindBtn('basic', tapAttack, function () { held.basic = false; });
   bindBtn('rec', function () { held.recT = 8; });
   bindBtn('lh', function () { held.lh = true; }, function () { held.lh = false; });
   bindBtn('tw', function () { held.tw = true; }, function () { held.tw = false; });
-  const stick = $('stick'), knob = $('knob'); let sid = null;
-  const mv = function (e) { const r = stick.getBoundingClientRect(), dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2), d = Math.hypot(dx, dy), m = r.width / 2 - 14, k = d > m ? m / d : 1; knob.style.transform = 'translate(' + dx * k + 'px,' + dy * k + 'px)'; const dz = d < 8 ? 0 : Math.min(1, d / m); held.sx = d ? dx / d * dz : 0; held.sy = d ? dy / d * dz : 0; };
-  stick.addEventListener('pointerdown', function (e) { e.preventDefault(); audio(); sid = e.pointerId; stick.setPointerCapture(sid); useMouse = false; mv(e); });
-  stick.addEventListener('pointermove', function (e) { if (e.pointerId === sid) mv(e); });
-  const end = function (e) { if (e.pointerId !== sid) return; sid = null; held.sx = held.sy = 0; knob.style.transform = ''; };
-  stick.addEventListener('pointerup', end); stick.addEventListener('pointercancel', end);
+  // The stick: a thumb anywhere in the lower corner on its side (#szone, sized in layoutZone) moves it there, so a thumb that
+  // lands a little off still steers; letting go sends it home.
+  const stick = $('stick'), knob = $('knob'), zone = $('szone'); let sid = null, scx = 0, scy = 0;
+  const mv = function (e) { const dx = e.clientX - scx, dy = e.clientY - scy, d = Math.hypot(dx, dy), m = stick.offsetWidth / 2 - 14, k = d > m ? m / d : 1; knob.style.transform = 'translate(' + dx * k + 'px,' + dy * k + 'px)'; const dz = d < 8 ? 0 : Math.min(1, d / m); held.sx = d ? dx / d * dz : 0; held.sy = d ? dy / d * dz : 0; };
+  zone.addEventListener('pointerdown', function (e) {
+    if (e.pointerType === 'mouse') return canvasDown(e);
+    e.preventDefault(); audio(); if (sid !== null) return; sid = e.pointerId; try { zone.setPointerCapture(sid); } catch (err) { } useMouse = false;
+    stick.style.transform = ''; const r = stick.getBoundingClientRect(), z = zone.getBoundingClientRect(), h = r.width / 2;
+    scx = clamp(e.clientX, Math.max(z.left, 0) + h + 4, Math.min(z.right, window.innerWidth) - h - 4); scy = clamp(e.clientY, z.top + h, Math.min(z.bottom, window.innerHeight) - h - 4);
+    stick.classList.add('on'); stick.style.transform = 'translate(' + (scx - (r.left + h)) + 'px,' + (scy - (r.top + h)) + 'px)'; mv(e);
+  });
+  zone.addEventListener('pointermove', function (e) { if (e.pointerId === sid) mv(e); else if (e.pointerType === 'mouse') canvasMove(e); });
+  const end = function (e) { if (e.pointerId !== sid) return; sid = null; held.sx = held.sy = 0; knob.style.transform = ''; stick.style.transform = ''; stick.classList.remove('on'); };
+  zone.addEventListener('pointerup', end); zone.addEventListener('pointercancel', end);
+  // a touch anywhere shows the touch controls, even where the main pointer is a mouse or trackpad (a laptop with a touch screen)
+  window.addEventListener('pointerdown', function (e) { if (e.pointerType === 'touch' && !document.body.classList.contains('touch')) { document.body.classList.add('touch'); if (S) layoutZone(); } }, true);
   const KM = { q: 0, '1': 0, e: 1, '2': 1, r: 2, '3': 2 };
   window.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && openSheets().length) { closeSheet(openSheets()[0]); e.preventDefault(); return; }
@@ -432,17 +449,16 @@ function bindInput() {
     if (!$('vs').classList.contains('hid')) return;
     if (k === 'tab') { e.preventDefault(); if (!e.repeat) showBoard(true); return; }
     if (k === 'w' || k === 'arrowup') held.up = 1; else if (k === 's' || k === 'arrowdown') held.dn = 1; else if (k === 'a' || k === 'arrowleft') held.lf = 1; else if (k === 'd' || k === 'arrowright') held.rt = 1;
-    else if (k in KM) { if (!e.repeat && !paused) press(KM[k]); } else if (k === ' ' || k === 'f') held.basic = true; else if (k === 'z') held.lh = true; else if (k === 'x') held.tw = true; else if (k === 'c') held.mon = true; else if (k === 'b') held.recT = 8; else if (k === 'p' || k === 'escape') togglePause(); else return;
+    else if (k in KM) { if (!e.repeat && !paused) press(KM[k]); } else if (k === ' ' || k === 'f') { if (!e.repeat) tapAttack(); } else if (k === 'z') held.lh = true; else if (k === 'x') held.tw = true; else if (k === 'c') held.mon = true; else if (k === 'b') held.recT = 8; else if (k === 'p' || k === 'escape') togglePause(); else return;
     e.preventDefault();
   });
   window.addEventListener('keyup', function (e) { const k = e.key.toLowerCase(); if (k === 'tab' && S) showBoard(false); if (k === 'w' || k === 'arrowup') held.up = 0; else if (k === 's' || k === 'arrowdown') held.dn = 0; else if (k === 'a' || k === 'arrowleft') held.lf = 0; else if (k === 'd' || k === 'arrowright') held.rt = 0; else if (k === ' ' || k === 'f') held.basic = false; else if (k === 'z') held.lh = false; else if (k === 'x') held.tw = false; else if (k === 'c') held.mon = false; });
-  cv.addEventListener('pointermove', function (e) { if (e.pointerType === 'mouse') { useMouse = true; mouseAim = { x: e.clientX, y: e.clientY }; } });
-  cv.addEventListener('pointerdown', function (e) { if (e.pointerType === 'mouse') { e.preventDefault(); audio(); useMouse = true; mouseAim = { x: e.clientX, y: e.clientY }; if (e.button === 2) press(0); else { held.basic = true; held.focus = unitAt(e.clientX, e.clientY); } } });
+  cv.addEventListener('pointermove', canvasMove); cv.addEventListener('pointerdown', canvasDown);
   window.addEventListener('pointerup', function (e) { if (e.pointerType === 'mouse' && e.button === 0) held.basic = false; });
   cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
-  window.addEventListener('resize', function () { if (S) resize(); });
-  $('pz').addEventListener('pointerdown', function (e) { e.preventDefault(); togglePause(); });
-  window.addEventListener('blur', function () { held.up = held.dn = held.lf = held.rt = 0; held.basic = held.lh = held.tw = held.mon = false; held.sx = held.sy = 0; });
+  window.addEventListener('resize', function () { if (S) { resize(); layoutZone(); } });
+  $('pz').addEventListener('click', togglePause); // on release, so a thumb brushing it on the way past does not pause
+  window.addEventListener('blur', keysUp); // keys let go while the window is away never send keyup; fingers do send pointercancel
   $('resume').addEventListener('click', togglePause); $('quit').addEventListener('click', function () { ffAsk(true); });
   $('ffno').addEventListener('click', function () { ffAsk(false); }); $('ffyes').addEventListener('click', forfeit);
   $('score').addEventListener('pointerdown', function (e) { e.preventDefault(); showBoard($('board').classList.contains('hid')); }); $('board').addEventListener('pointerdown', function (e) { e.preventDefault(); showBoard(false); });
@@ -451,6 +467,17 @@ function bindInput() {
   $('coach').addEventListener('pointerdown', function (e) { e.preventDefault(); dismissCoach(); });
   if (matchMedia('(pointer:fine)').matches) $('coachgo').textContent = 'Click or press any key to start';
   window.addEventListener('online', function () { netPause = 0; netBack = 0; }); // downloads waiting out a dropped connection retry at once
+}
+function canvasMove(e) { if (e.pointerType === 'mouse') { useMouse = true; mouseAim = { x: e.clientX, y: e.clientY }; } }
+function canvasDown(e) { if (e.pointerType !== 'mouse' || !S) return; e.preventDefault(); audio(); useMouse = true; mouseAim = { x: e.clientX, y: e.clientY }; if (e.button === 2) press(0); else { tapAttack(); held.focus = unitAt(e.clientX, e.clientY); } }
+function keysUp() { held.up = held.dn = held.lf = held.rt = 0; held.mon = false; if (useMouse) held.basic = false; }
+// The stick's touch area: the lower part of the screen on the stick's side, up to the buttons.
+function layoutZone() {
+  const z = $('szone'), W = window.innerWidth, Hh = window.innerHeight; let L = W, R = 0;
+  ['m0', 'm1', 'm2', 'basic', 'rec', 'lh', 'tw'].forEach(function (id) { const r = $(id).getBoundingClientRect(); if (!r.width) return; L = Math.min(L, r.left); R = Math.max(R, r.right); });
+  const top = Math.max($('pz').getBoundingClientRect().bottom + 12, Hh * (Hh > W ? 0.5 : 0.36));
+  if (st.left) { z.style.left = (R + 10) + 'px'; z.style.right = '0px'; } else { z.style.left = '0px'; z.style.right = (W - L + 10) + 'px'; }
+  z.style.top = top + 'px'; z.style.bottom = '0px';
 }
 // The enemy under the mouse (clicking it locks your attacks onto it), or 0.
 function unitAt(cx, cy) {
@@ -462,7 +489,7 @@ function dismissCoach() { audio(); $('coach').classList.add('hid'); st.seen = tr
 // Forfeit asks first and counts as a loss, so a losing match can't be dodged by quitting.
 function ffAsk(on) { $('prow').classList.toggle('hid', on); $('frow').classList.toggle('hid', !on); $('ffq').classList.toggle('hid', !on); }
 function forfeit() { if (!S || S.over) return; ffAsk(false); paused = false; $('paused').classList.add('hid'); S.over = { win: 1 - S.human.team, why: 'ff' }; showOver(); }
-function togglePause() { if (!S || S.over || !$('coach').classList.contains('hid') || !$('vs').classList.contains('hid')) return; held.up = held.dn = held.lf = held.rt = 0; held.basic = held.lh = held.tw = held.mon = false; held.sx = held.sy = 0; paused = !paused; ffAsk(false); $('paused').classList.toggle('hid', !paused); last = performance.now(); }
+function togglePause() { if (!S || S.over || !$('coach').classList.contains('hid') || !$('vs').classList.contains('hid')) return; keysUp(); held.casts.length = 0; held.basicT = 0; paused = !paused; ffAsk(false); $('paused').classList.toggle('hid', !paused); last = performance.now(); }
 function frame(now) {
   raf = requestAnimationFrame(frame); if (!S) return;
   let dt = now - last; last = now; if (dt > 100) dt = 100;
@@ -877,17 +904,20 @@ function drawMini() {
 const hc = {};
 function setTxt(id, v) { if (hc[id] !== v) { hc[id] = v; $(id).textContent = v; } }
 function buildHud() {
-  for (let s = 0; s < 3; s++) { const b = $('m' + s); b.textContent = ''; if (s === 2) b.appendChild(el('div', 'fill')); b.appendChild(el('b')); b.appendChild(el('span')); b.appendChild(el('div', 'cdw')); b.appendChild(el('i', 'cdn')); b.appendChild(el('i', 'lk')); b.appendChild(el('i', 'key', ['Q', 'E', 'R'][s])); }
+  for (let s = 0; s < 3; s++) { const b = $('m' + s); b.textContent = ''; b.style.removeProperty('--cd'); b.style.removeProperty('--f'); b.appendChild(el('div', 'cdw')); b.appendChild(el('b')); b.appendChild(el('span')); b.appendChild(el('i', 'cdn')); b.appendChild(el('i', 'key', ['Q', 'E', 'R'][s])); }
+  $('battle').classList.remove('upgon');
   Object.keys(hc).forEach(function (k) { delete hc[k]; }); $('upg').classList.add('hid'); $('feed').textContent = ''; BANQ.clear(); TOASTQ.clear(); $('buffs').textContent = ''; $('boss').classList.add('hid');
 }
+// A move button: its name and kind, a sweep that winds back as the cooldown runs out (or, on the ultimate, a gold ring that
+// fills as it charges), and the level it unlocks at while locked.
 function moveBtn(s) {
   const H = S.human, b = $('m' + s), mv = s === 2 ? H.ultMv : H.mv[s], locked = s === 2 ? !H.ultOn : !mv, k = 'mb' + s;
   const key = (mv ? mv.n + mv.plus : '') + locked;
-  if (hc[k] !== key) { hc[k] = key; b.querySelector('b').textContent = locked ? (s === 2 ? 'ULTIMATE' : 'MOVE ' + (s + 1)) : mv.n + (mv.plus ? '+' : ''); b.querySelector('b').classList.toggle('long', !locked && mv.n.length > 10); b.querySelector('span').textContent = locked ? '' : KLABEL[mv.k]; b.style.setProperty('--c', locked ? '#555' : s === 2 ? '#ffd23f' : TCOL[mv.t]); b.classList.toggle('lock', locked); b.querySelector('.lk').textContent = locked ? (s === 2 ? 'Ultimate at Lv 9' : 'Lv 2') : ''; }
+  if (hc[k] !== key) { hc[k] = key; const n = b.querySelector('b'); n.textContent = locked ? (s === 2 ? 'Ultimate' : 'Move 2') : mv.n + (mv.plus ? '+' : ''); n.classList.toggle('long', !locked && mv.n.length > 9); b.querySelector('span').textContent = locked ? 'Lv ' + (s === 2 ? 9 : 2) : KLABEL[mv.k]; b.style.setProperty('--c', locked ? '#59627e' : s === 2 ? '#ffd23f' : TCOL[mv.t]); b.classList.toggle('lock', locked); b.setAttribute('aria-label', locked ? (s === 2 ? 'Ultimate, unlocks at level 9' : 'Move 2, unlocks at level 2') : mv.n); }
   if (locked) return;
-  if (s === 2) { const f = Math.floor(H.ult); if (hc.uf !== f) { hc.uf = f; b.querySelector('.fill').style.width = f + '%'; b.classList.toggle('full', f >= 100); if (f >= 100) { b.classList.remove('rdy'); void b.offsetWidth; b.classList.add('rdy'); } } return; }
-  const cd = H.cds[s], full = Math.round(mv.q.cd * (mv.plus ? 0.85 : 1)), fr = cd > 0 ? cd / full : 0, sec = cd > 0 ? Math.ceil(cd / 60) : 0, ck = 'cd' + s;
-  if (hc[ck] !== sec + ':' + Math.round(fr * 40)) { hc[ck] = sec + ':' + Math.round(fr * 40); b.querySelector('.cdw').style.height = fr * 100 + '%'; b.querySelector('.cdn').textContent = sec ? sec : ''; const was = b.dataset.cd === '1'; b.dataset.cd = sec ? '1' : '0'; if (was && !sec) { b.classList.remove('rdy'); void b.offsetWidth; b.classList.add('rdy'); } }
+  if (s === 2) { const f = Math.floor(H.ult); if (hc.uf !== f) { hc.uf = f; b.style.setProperty('--f', (f / 100).toFixed(2)); b.classList.toggle('full', f >= 100); if (f >= 100) { b.classList.remove('rdy'); void b.offsetWidth; b.classList.add('rdy'); } } return; }
+  const cd = H.cds[s], full = Math.round(mv.q.cd * (mv.plus ? 0.85 : 1)), fr = cd > 0 ? cd / full : 0, sec = cd > 0 ? Math.ceil(cd / 60) : 0, ck = 'cd' + s, q = sec + ':' + Math.round(fr * 120);
+  if (hc[ck] !== q) { hc[ck] = q; b.style.setProperty('--cd', fr.toFixed(3)); b.querySelector('.cdn').textContent = sec ? sec : ''; const was = b.dataset.cd === '1'; b.dataset.cd = sec ? '1' : '0'; if (was && !sec) { b.classList.remove('rdy'); void b.offsetWidth; b.classList.add('rdy'); } }
 }
 function updateHud() {
   const H = S.human;
@@ -902,12 +932,15 @@ function updateHud() {
   const farm = !H.dead && S.units.some(function (w) { return !w.dead && w.team !== H.team && (w.k === 'min' || w.k === 'wild') && dist(H, w) - w.r < H.range + 160; }), tf = frontOf(S, 1 - H.team), tow = !H.dead && !!tf && dist(H, tf) - tf.r < H.range + 260;
   if (hc.lh !== farm) { hc.lh = farm; $('lh').classList.toggle('off', !farm); } if (hc.tw !== tow) { hc.tw = tow; $('tw').classList.toggle('off', !tow); }
   for (let s = 0; s < 3; s++) moveBtn(s);
-  const rf = H.recall ? Math.round(H.recall.t / 180 * 100) : 0; if (hc.rf !== rf) { hc.rf = rf; $('recf').style.width = rf + '%'; }
+  const rf = H.recall ? Math.round(H.recall.t / 180 * 100) : 0; if (hc.rf !== rf) { hc.rf = rf; $('rec').style.setProperty('--rf', (rf / 100).toFixed(2)); $('rec').classList.toggle('going', rf > 0); }
   // the upgrade picker
   const ps = H.pend.length && !H.dead ? H.pend[0] : -1;
   if (hc.pend !== ps) { hc.pend = ps; const u = $('upg'); u.textContent = ''; u.classList.toggle('hid', ps < 0);
-    if (ps >= 0) { u.appendChild(el('b', '', 'Level ' + (ps ? 7 : 5) + ': choose a new move ' + (ps + 1)));
-      H.kit.opts[ps].forEach(function (i, o) { const m = MOVES[i], b = el('button'); b.type = 'button'; b.style.setProperty('--c', TCOL[m.t]); b.appendChild(el('b', '', m.n)); b.appendChild(el('span', '', TY[m.t] + ' · ' + KLABEL[m.k] + (m.p ? ' · ' + m.p : ''))); b.addEventListener('pointerdown', function (e) { e.preventDefault(); e.stopPropagation(); held.pick = [ps, o]; }); u.appendChild(b); }); } }
+    $('battle').classList.toggle('upgon', ps >= 0);
+    if (ps >= 0) { const t0 = performance.now(); u.appendChild(el('b', '', 'Level ' + (ps ? 7 : 5) + ': choose a new move ' + (ps + 1)));
+      H.kit.opts[ps].forEach(function (i, o) { const m = MOVES[i], b = el('button'); b.type = 'button'; b.style.setProperty('--c', TCOL[m.t]); b.appendChild(el('b', '', m.n)); b.appendChild(el('span', '', TY[m.t] + ' · ' + KLABEL[m.k] + (m.p ? ' · ' + m.p : ''))); b.addEventListener('pointerdown', function (e) { e.preventDefault(); e.stopPropagation(); });
+        b.addEventListener('click', function () { if (performance.now() - t0 > 400) held.pick = [ps, o]; }); u.appendChild(b); }); // on release, and not a tap already on its way when the panel appeared
+      $('battle').style.setProperty('--upgh', u.offsetHeight + 'px'); } }
   // knocked out: the world goes grey and a recap says what did it
   const dd = H.dead && !S.over;
   if (dd !== wasDead) { wasDead = dd; $('dead').classList.toggle('hid', !dd); $('battle').classList.toggle('ko', dd); if (dd) drawRecap(H); }

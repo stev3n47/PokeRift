@@ -10,14 +10,14 @@ This is the first playable test: one lane, 1 v 1 to 3 v 3 against CPU Pokémon. 
 
 | | Phone | Computer |
 |---|---|---|
-| Move | Left thumb on the stick | WASD or arrow keys |
-| Basic attack | Hold ATTACK (the nearest enemy Pokémon in reach) | Hold left click or Space; clicking an enemy locks onto it |
+| Move | Left thumb on the stick, which follows your thumb anywhere in the lower-left corner | WASD or arrow keys |
+| Basic attack | Hold or tap the big ATTACK button (the nearest enemy Pokémon in reach) | Hold left click or Space; clicking an enemy locks onto it |
 | Minions and wild Pokémon | Hold the Poké Ball button: it finishes off the one your hit would defeat, walking to it if needed | Hold Z |
 | Tower | Hold the tower button | Hold X |
 | Pokémon only | | Hold C |
-| Moves | Tap a move button to cast at the nearest enemy, or drag off it to aim (drag back onto it to cancel) | Q and E (or 1 and 2), aimed with the mouse |
+| Moves | Tap a move button to cast at the nearest enemy, or drag from it to aim; for leaps, how far you drag is how far you go (drag back to where you started to cancel) | Q and E (or 1 and 2), aimed with the mouse |
 | Ultimate | The yellow button, tapped or dragged the same way | R (or 3) |
-| Recall | RECALL | B |
+| Recall | The house button | B |
 | Pause | II, or the phone's Back button | P or Esc |
 | Scoreboard | Tap the points | Hold Tab |
 
