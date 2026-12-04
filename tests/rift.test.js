@@ -86,3 +86,55 @@ test('rift: roles fill the lanes, and your pick takes the role you chose', funct
     assert.ok(r.S.mons.every(function (m) { return m.lvl > 1 && m.earned > 0; }), 'everyone levels and earns');
   });
 });
+
+// ----- team calls (phase 3) -----
+// A 5 v 5 match with every Pokémon placed by hand, then one round of calls.
+function calls(setup) {
+  const r = rift(5), S = r.S, G = r.G; S.t = 9 * 3600; S.end = 15 * 3600;
+  S.mons.forEach(function (m) { const b = S.map.bases[m.team]; m.x = b.x; m.y = b.y; m.hp = m.mhp; });
+  setup(S, r); G.get('teamCalls')(S);
+  return r;
+}
+const team = function (S, t) { return S.mons.filter(function (m) { return m.team === t; }); };
+const job = function (m) { return m.ai.call ? m.ai.call.k + (m.ai.call.ln !== undefined ? m.ai.call.ln : '') : ''; };
+
+test('calls: a boss that is up, with the team healthy, draws the jungler and the nearest teammates, at most four', function () {
+  const { S } = calls(function (S) { S.camps.forEach(function (c) { c.alive = c.c.boss === 'snorlax' ? 1 : 0; }); });
+  const blue = team(S, 0), at = blue.filter(function (m) { return job(m) === 'boss'; });
+  assert.strictEqual(S.plan[0].k, 'boss');
+  assert.ok(at.some(function (m) { return m.ai.role === 'jungle'; }), 'the jungler goes');
+  assert.ok(at.length >= 3 && at.length <= 4, 'three or four go, so a lane is held: ' + at.length);
+});
+
+test('calls: no boss when the enemy waits at the den', function () {
+  const { S } = calls(function (S) { const c = S.camps.find(function (c) { return c.c.boss === 'snorlax'; }); S.camps.forEach(function (x) { x.alive = x === c ? 1 : 0; });
+    team(S, 1).forEach(function (m) { m.x = c.c.x; m.y = c.c.y; }); });
+  assert.ok(!S.plan[0] || S.plan[0].k !== 'boss');
+});
+
+test('calls: with Snorlax\'s buff the team pushes its best lane together', function () {
+  const { S, G } = calls(function (S) { S.camps.forEach(function (c) { c.alive = 0; }); S.buff[0] = S.t + 600; S.structs.find(function (s) { return s.team === 1 && s.ln === 2 && s.o === 0; }).dead = true; });
+  assert.strictEqual(S.plan[0].k, 'push'); assert.strictEqual(S.plan[0].ln, 2, 'the lane already opened');
+  assert.ok(team(S, 0).every(function (m) { return job(m) === 'lane2'; }));
+  assert.ok(!S.plan[1] || S.plan[1].k !== 'push', 'red has no reason to push');
+});
+
+test('calls: a siege by three brings the whole team; one raider brings one', function () {
+  const { S } = calls(function (S) { S.camps.forEach(function (c) { c.alive = 0; }); const t = S.structs.find(function (s) { return s.team === 0 && s.ln === 0 && s.o === 0; });
+    team(S, 1).slice(0, 3).forEach(function (m, i) { m.x = t.x + 40 * i; m.y = t.y - 100; }); });
+  assert.ok(team(S, 0).every(function (m) { return job(m) === 'lane0'; }), team(S, 0).map(job).join());
+  const r2 = calls(function (S) { S.camps.forEach(function (c) { c.alive = 0; }); const t = S.structs.find(function (s) { return s.team === 0 && s.ln === 1 && s.o === 0; }); const m = team(S, 1)[0]; m.x = t.x; m.y = t.y - 100; });
+  assert.strictEqual(team(r2.S, 0).filter(function (m) { return job(m) === 'lane1'; }).length, 1);
+});
+
+test('calls: the jungler ganks a hurt enemy laner near it, but not under its tower', function () {
+  const { S } = calls(function (S) { S.camps.forEach(function (c) { c.alive = 0; });
+    const j = team(S, 0).find(function (m) { return m.ai.role === 'jungle'; }), f = team(S, 1).find(function (m) { return m.ai.role === 'mid'; });
+    j.x = 1500; j.y = 2100; f.x = 1700; f.y = 1900; f.hp = f.mhp * 0.4; });
+  const j = team(S, 0).find(function (m) { return m.ai.role === 'jungle'; });
+  assert.strictEqual(job(j), 'gank');
+  const r2 = calls(function (S) { S.camps.forEach(function (c) { c.alive = 0; });
+    const j = team(S, 0).find(function (m) { return m.ai.role === 'jungle'; }), f = team(S, 1).find(function (m) { return m.ai.role === 'mid'; }), tw = S.structs.find(function (s) { return s.team === 1 && s.ln === 1 && s.o === 0; });
+    f.x = tw.x + 60; f.y = tw.y + 60; f.hp = f.mhp * 0.4; j.x = f.x + 400; j.y = f.y + 400; });
+  assert.notStrictEqual(job(team(r2.S, 0).find(function (m) { return m.ai.role === 'jungle'; })), 'gank');
+});

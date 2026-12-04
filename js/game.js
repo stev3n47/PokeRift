@@ -32,7 +32,7 @@ const WAVE_EVERY = 25 * 60, FIRST_WAVE = 12 * 60;
 // each, up to dragonMax).
 const RIFT = { towMin: 0.42, inhibBack: 3 * 3600, inhibHp: 0.5, heat: 0.25, heatMax: 4, bigEvery: 3, firstWave: 15 * 60, buffT: 90 * 60, dragonK: 0.05, dragonMax: 4,
   coin: { ko: 80, assist: 35, minion: 8, big: 18, super: 25, tower: 60, inhib: 40, boss: 120, dragon: 70 },
-  boss: { snorlax: { first: 5 * 3600, again: 4 * 3600 }, dragon: { first: 2 * 3600, again: 3 * 3600 } } };
+  boss: { snorlax: { first: 8 * 3600, again: 4 * 3600 }, dragon: { first: 2 * 3600, again: 3 * 3600 } } };
 function rift(S) { return S.rules === 'rift'; }
 
 // ----- classes -----
@@ -243,7 +243,7 @@ function newMatch(opts) {
   MAP = MAPS[opts.map] || MAPS.skirmish;
   const m = opts.minutes || 10, dB = DIFF[opts.diff] || DIFF.normal, human = opts.human !== undefined && opts.human >= 0;
   const S = { map: MAP, rules: MAP.rules, kills: [0, 0], fell: [0, 0], stacks: [0, 0], t: 0, end: Math.round(m * 3600), diff: dB, dif: human ? [DIFF.normal, dB] : [dB, DIFF[opts.diffRed] || dB], units: [], mons: [], structs: [], proj: [], zones: [], ev: [], score: [0, 0], feed: [],
-    over: null, wave: 0, nextWave: MAP.rules === 'rift' ? RIFT.firstWave : FIRST_WAVE, camps: [], stretch: false, intro: 120, human: null, mins: m,
+    over: null, wave: 0, nextWave: MAP.rules === 'rift' ? RIFT.firstWave : FIRST_WAVE, camps: [], plan: [null, null], stretch: false, intro: 120, human: null, mins: m,
     orbs: [], oid: 0, buff: [0, 0], breach: [0, 0], gb: [0, 0], firstKO: false,
     // Levelling keeps pace with the match: the Ultimate (level 9) comes at about 40% of it and level 15 at about 85%.
     xpK: 1.3 * Math.pow(10 / m, 1.05), respK: 0.7 + 0.03 * m };
@@ -576,6 +576,7 @@ function step(S, inputs) {
   if (rift(S)) for (let i = 0; i < S.structs.length; i++) { const s = S.structs[i]; if (s.k === 'inhib' && s.dead && S.t >= s.back) { s.dead = false; s.hp = Math.round(s.mhp * RIFT.inhibHp); s.tgt = 0; ev(S, { t: 'rebuilt', id: s.id, team: s.team }); ev(S, { t: 'banner', s: (s.team === 0 ? 'Your ' : 'Enemy ') + structName(S, s) + ' rebuilt', c: s.team === 0 ? '#8fd0ff' : '#ff8a8a' }); } }
   if (S.over) return;
   waves(S); camps(S);
+  if (rift(S) && S.t % CALL.every === 0) teamCalls(S);
   for (let i = 0; i < S.mons.length; i++) { const u = S.mons[i]; stepMon(S, u, u.ctl === 'human' ? inputs.human || idleInp() : aiInput(S, u)); }
   for (let i = 0; i < S.units.length; i++) { const u = S.units[i]; if (u.dead) continue; if (u.k === 'min') stepMinion(S, u); else if (u.k === 'wild') stepWild(S, u); else if (isStruct(u)) stepTower(S, u); tickStatus(S, u); }
   stepProj(S); stepZones(S); stepOrbs(S); separate(S);
@@ -852,6 +853,73 @@ function separate(S) {
 // Each CPU Pokémon thinks every few ticks: dodge a move aimed at it, finish a score nobody can stop, retreat when hurt (sooner
 // when carrying a lot, using escape moves), fight enemy Pokémon it can beat, pick up energy orbs, score when it carries enough
 // (less the riskier it gets), otherwise farm minions behind its own wave and clear nearby wild camps.
+// ----- the Rift's team calls (docs/THREE-LANES.md, phase 3) -----
+// Twice a second each team looks at the whole map and gives its CPU Pokémon jobs that override their own lane:
+// - boss: when a boss is up, enough of the team is healthy and the enemy is not waiting at the den, the jungler and the
+//   healthy Pokémon near enough gather at it and take it together;
+// - push: with Snorlax's buff, in the final push, or two or more Pokémon up on the enemy, the healthy ones group on the
+//   lane whose enemy structures are weakest and push it as far as they can;
+// - defend: a structure with enemy Pokémon at it calls the nearest free teammate to its lane, or, against three or more,
+//   the whole team (all but those at a boss);
+// - gank: the jungler, between those, hunts an enemy laner near it that is hurt or has pushed past the middle of its lane.
+// A call lasts until its reason is gone; S.plan keeps the team's current one so the team does not change its mind each
+// time. Skirmish has none of this. Every choice is made in a fixed order with no randomness, so a seed replays the same.
+const CALL = { every: 30, pushFrom: 7 * 3600, party: 4, bossR: 3200, bossHp: 0.55, pushHp: 0.45, bossFor: 50 * 60, pushFor: 50 * 60, gankFor: 12 * 60, gankR: 1500, defendR: 2600 };
+function healthy(m, k) { return !m.dead && m.hp >= m.mhp * k && !(m.ai && m.ai.mode === 'back'); }
+function bossUnit(S, ci) { for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (!w.dead && w.k === 'wild' && w.camp === ci) return w; } return null; }
+// The lane to push: the one whose front enemy structure is furthest gone (nearest the nexus), then the weakest.
+function pushLane(S, team) {
+  let best = -1, bs = -1e9;
+  for (let ln = 0; ln < MAP.lanes.length; ln++) { const f = frontOf(S, 1 - team, ln); if (!f) continue; const sc = (f.k === 'core' ? 5 : f.o) * 2 - f.hp / f.mhp; if (sc > bs) { bs = sc; best = ln; } }
+  return best;
+}
+function teamCalls(S) {
+  for (let team = 0; team < 2; team++) {
+    const mine = S.mons.filter(function (m) { return m.team === team && m.ai; }); if (!mine.length) continue;
+    const foes = S.mons.filter(function (m) { return m.team !== team && !m.dead; }), up = S.mons.filter(function (m) { return m.team === team && !m.dead; }).length;
+    let P = S.plan[team];
+    // drop a plan whose reason is gone
+    if (P && (S.t > P.until || up < 2 || (P.k === 'boss' && S.camps[P.camp].alive <= 0) || (P.k === 'push' && (foes.length > up + 1 || !frontOf(S, 1 - team, P.ln))))) P = S.plan[team] = null;
+    if (!P) {
+      const fit = mine.filter(function (m) { return healthy(m, CALL.bossHp); }).length, need = Math.min(3, mine.length);
+      // a boss: Snorlax before Dragonite when both are up
+      const dens = S.camps.filter(function (c) { return c.c.sz === 'boss' && c.alive > 0; }).sort(function (a, b) { return (a.c.boss === 'snorlax' ? 0 : 1) - (b.c.boss === 'snorlax' ? 0 : 1); });
+      for (let i = 0; i < dens.length && !P; i++) { const c = dens[i].c, guard = foes.filter(function (m) { return Math.hypot(m.x - c.x, m.y - c.y) < 900; }).length;
+        if (fit >= need && guard <= Math.max(0, fit - 2)) P = S.plan[team] = { k: 'boss', camp: dens[i].i, x: c.x, y: c.y, until: S.t + CALL.bossFor }; }
+      if (!P && (S.buff[team] > S.t || S.stretch || (foes.length <= up - 2 && S.t >= CALL.pushFrom))) { const ln = pushLane(S, team); if (ln >= 0) P = S.plan[team] = { k: 'push', ln: ln, until: S.t + CALL.pushFor }; }
+    }
+    // jobs: the plan first, then defence, then the jungler's ganks
+    mine.forEach(function (m) { m.ai.call = null; });
+    if (P && P.k === 'boss') { // the jungler and the nearest healthy teammates, up to CALL.party, so a lane is still held
+      const d = function (m) { return m.ai.role === 'jungle' ? -1 : Math.hypot(m.x - P.x, m.y - P.y); };
+      mine.filter(function (m) { return healthy(m, CALL.bossHp) && d(m) < CALL.bossR; }).sort(function (a, b) { return d(a) - d(b) || a.id - b.id; }).slice(0, CALL.party).forEach(function (m) { m.ai.call = { k: 'boss', camp: P.camp }; }); }
+    if (P && P.k === 'push') mine.filter(function (m) { return healthy(m, CALL.pushHp); }).forEach(function (m) { m.ai.call = { k: 'lane', ln: P.ln, push: true }; });
+    S.structs.forEach(function (s) {
+      if (s.team !== team || s.dead || s.ln === undefined || !exposed(S, s)) return;
+      const R = towerRange(s) + 150, n = foes.filter(function (m) { return dist(m, s) < R; }).length; if (!n) return;
+      if (n >= 3) { mine.forEach(function (m) { if (!(m.ai.call && m.ai.call.k === 'boss') && healthy(m, 0.4)) m.ai.call = { k: 'lane', ln: s.ln }; }); return; } // a siege: the whole team holds
+      let helper = null, hd = CALL.defendR; // the nearest free teammate, unless one of its lane is already there
+      if (mine.some(function (m) { return !m.dead && dist(m, s) < R; })) return;
+      mine.forEach(function (m) { if (m.ai.call || !healthy(m, 0.5)) return; const d = dist(m, s); if (d < hd) { hd = d; helper = m; } });
+      if (helper) helper.ai.call = { k: 'lane', ln: s.ln };
+    });
+    mine.forEach(function (m) {
+      const A = m.ai; if (A.role !== 'jungle' || A.call || !healthy(m, 0.5)) return;
+      if (A.gank && S.t < A.gankT) { const t = S.mons.find(function (x) { return x.id === A.gank; }); if (t && !t.dead && dist(t, m) < CALL.gankR + 400) { A.call = { k: 'gank', id: t.id }; return; } }
+      A.gank = 0;
+      let tgt = null, ts = 1e9;
+      foes.forEach(function (f) {
+        const d = dist(f, m); if (d > CALL.gankR) return;
+        const ln = f.ai ? f.ai.ln || 0 : 1, L = MAP.lanes[ln], s = laneProject(L, f.x, f.y).s, past = team ? s > L.len / 2 : s < L.len / 2; // on our half of its lane
+        if (!(f.hp < f.mhp * 0.6 || past)) return;
+        if (S.structs.some(function (x) { return x.team === f.team && !x.dead && x.k !== 'inhib' && dist(x, f) < towerRange(x) + 40; })) return; // not under its own tower
+        const ours = frontOf(S, team, ln), sc = d + f.hp / f.mhp * 600 - (past ? 300 : 0) - (ours && dist(ours, f) < 700 ? 200 : 0);
+        if (sc < ts) { ts = sc; tgt = f; }
+      });
+      if (tgt) { A.gank = tgt.id; A.gankT = S.t + CALL.gankFor; A.call = { k: 'gank', id: tgt.id }; }
+    });
+  }
+}
 function aiInput(S, u) {
   const A = u.ai; if (!A || u.dead) return idleInp();
   const D = A.D;
@@ -859,7 +927,7 @@ function aiInput(S, u) {
   A.think = D.think + ((rnd() * 6) | 0);
   const inp = A.inp = idleInp(); A.recall = false;
   if (u.pend.length) inp.pick = [u.pend[0], cpuPick(u, u.pend[0])];
-  const dir = u.team ? -1 : 1, hpF = u.hp / u.mhp, home = MAP.bases[u.team], ln = A.ln || 0, L = MAP.lanes[ln], P = laneProject(L, u.x, u.y); // its lane, and where it is along it
+  const C = A.call || null, dir = u.team ? -1 : 1, hpF = u.hp / u.mhp, home = MAP.bases[u.team], ln = A.lnNow = C && C.ln !== undefined ? C.ln : A.ln || 0, L = MAP.lanes[ln], P = laneProject(L, u.x, u.y); // its lane (or the one its team called it to), and where it is along it
   const go = function (x, y, near) { const dx = x - u.x, dy = y - u.y, d = Math.hypot(dx, dy); if (d > (near || 12)) { inp.mx = dx / d; inp.my = dy / d; } };
   const foes = S.mons.filter(function (m) { return m.team !== u.team && !m.dead && dist(m, u) < 700; });
   const tower = frontOf(S, 1 - u.team, ln), myFront = frontOf(S, u.team, ln);
@@ -893,6 +961,12 @@ function aiInput(S, u) {
     if (myPow * D.engage * (1 + allies * 0.4) > theirPow * 0.85 && (!foeUnderTower || foe.hp / foe.mhp < 0.25)) return fight(S, u, foe, inp, go);
     if (dist(foe, u) < 260 && foe.hp / foe.mhp > hpF + 0.2) { go(u.x - P.tx * dir * 300, u.y - P.ty * dir * 300); fightMoves(S, u, foe, inp); return inp; } // back off down its lane, but keep swinging
   }
+  // the team's call (the Rift): a boss to take together, or an enemy to gank
+  if (C && C.k === 'boss') { const b = bossUnit(S, C.camp);
+    if (b) { const near = S.mons.filter(function (m) { return m.team === u.team && !m.dead && dist(m, b) < 650; }).length;
+      if (near < 2 && b.hp > b.mhp * 0.5 && !b.tgt) { go(b.x - (b.x - u.x) / (dist(u, b) || 1) * 420, b.y - (b.y - u.y) / (dist(u, b) || 1) * 420, 30); return inp; } // wait at the den for a teammate
+      go(b.x, b.y, u.range * 0.7); inp.basic = true; inp.target = b.id; fightMoves(S, u, b, inp); return inp; } }
+  if (C && C.k === 'gank') { const t = byId(S, C.id); if (t && !t.dead) return fight(S, u, t, inp, go); }
   // energy on the ground that it can reach first
   const orb = nearOrb(S, u, 340);
   if (orb && !foes.some(function (m) { return Math.hypot(m.x - orb.x, m.y - orb.y) < dist(u, orb) - 30 && m.hp / m.mhp > hpF * 0.8; })) { go(orb.x, orb.y, 4); lanePoke(S, u, inp); return inp; }
@@ -909,7 +983,7 @@ function aiInput(S, u) {
     lanePoke(S, u, inp); return inp;
   }
   // the jungler (on the Rift) clears camps, and helps a lane when none is up
-  if (A.role === 'jungle') { const c = nearestCamp(S, u, 1e9); if (c) { go(c.x, c.y, u.range * 0.7); inp.basic = true; inp.target = c.id; if (c.hp > c.mhp * 0.3) fightMoves(S, u, c, inp); return inp; } }
+  if (A.role === 'jungle' && !C) { const c = nearestCamp(S, u, 1e9); if (c) { go(c.x, c.y, u.range * 0.7); inp.basic = true; inp.target = c.id; if (c.hp > c.mhp * 0.3) fightMoves(S, u, c, inp); return inp; } }
   // jungle when the lane is quiet
   const wave = frontMinion(S, u.team, ln);
   const camp = nearestCamp(S, u), jungling = A.jungle > S.t; // A.jungle: the tick until which it keeps at a camp
@@ -917,9 +991,10 @@ function aiInput(S, u) {
   if (pushTower(S, u, inp, go)) return inp;
   // farm the lane behind your own minions
   let px; // distances along its lane
-  if (wave) px = laneS(L, wave) - dir * (u.range > 100 ? 130 : 50);
-  else px = (myFront ? laneS(L, myFront) : laneS(L, home)) + dir * 120;
   const ts = tower ? laneS(L, tower) : 0;
+  if (wave) px = laneS(L, wave) - dir * (u.range > 100 ? 130 : 50);
+  else if (C && C.push && tower) px = ts - dir * (towerRange(tower) + 160); // pushing: wait for the next wave just outside the enemy tower
+  else px = (myFront ? laneS(L, myFront) : laneS(L, home)) + dir * 120;
   if (tower && !hasMinionNear(S, tower, towerRange(tower)) && dir * (px - (ts - dir * (towerRange(tower) + 40))) > 0) px = ts - dir * (towerRange(tower) + 40); // never stand under the enemy tower alone
   const at = lanePoint(L, px, A.side * 50); go(at.x, at.y, 24);
   lanePoke(S, u, inp);
@@ -974,7 +1049,7 @@ function lanePoke(S, u, inp) {
 }
 // When your own minions are under the enemy tower and it is shooting them, walk in and hit the tower.
 function pushTower(S, u, inp, go) {
-  const ln = u.ai.ln || 0, f = frontOf(S, 1 - u.team, ln); if (!f || !exposed(S, f)) return false;
+  const ln = u.ai.lnNow || 0, f = frontOf(S, 1 - u.team, ln); if (!f || !exposed(S, f)) return false;
   const R = towerRange(f), t = f.tgt ? byId(S, f.tgt) : null;
   if (!t || t.k !== 'min' || t.team !== u.team || !hasMinionNear(S, f, R) || dist(u, f) > R + 260) return false;
   if (S.mons.some(function (m) { return m.team !== u.team && !m.dead && dist(m, f) < R + 60; }) && u.hp < u.mhp * 0.6) return false;

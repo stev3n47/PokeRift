@@ -72,7 +72,15 @@ Each phase ships on its own and leaves the game playable.
    - A map choice in the menu (Skirmish or the Rift), 3 v 3 to 5 v 5, 10 to 20 minutes, and your role.
    - Simple CPU lane assignment by role, so it is playable.
    - Rule tests (`tests/rift.test.js`) and balance runs (ADR-0001).
-3. **CPU roles:** laners, a jungler with ganks, roaming and shared team decisions. Check with sim runs: about half of 15-minute 5 v 5 matches end at a nexus (phase 2's runs: none to one in six), no lane is left empty for long, and both bosses get fought.
+3. **CPU roles** (done): laners hold their lane; team calls (`teamCalls` in `js/game.js`, twice a second a team) send the jungler and up to three teammates to a boss, group the team on its best lane with Snorlax's buff, in the final push or two Pokémon up from minute 7, pull one teammate (or, against three attackers, the whole team) to a structure under siege, and send the jungler to gank a hurt or overextended laner near it. Check, 12 CPU matches of 5 v 5 over 15 minutes:
+
+   | | Without calls | With calls |
+   |---|---|---|
+   | Matches ending at a nexus | 0 of 12 | 6 of 12 (minutes 8 to 14.5) |
+   | Both bosses fought | every match | every match |
+   | Share of time a team has nobody on a lane (top / mid / bottom) | 19% / 9% / 15% | 34% / 20% / 27% |
+
+   Lanes are emptier because the team groups, as in League of Legends' middle game; no lane stays empty once a call ends, since its laner goes back. Tests: the `calls:` tests in `tests/rift.test.js`.
 4. **Jungle content:** quadrant camps with buffs, the second boss and tall grass. Pings.
 5. **Balance and polish:**
    - energy, XP and coins for 10 Pokémon, and the match length;

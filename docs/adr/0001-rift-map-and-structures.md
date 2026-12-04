@@ -99,6 +99,15 @@ Structure health was swept with `tools/sim.js --map rift` and scratch runs, 5 v 
 
 Health and tower damage move the result very little. Matches stall because CPU Pokémon each play their own lane and never group to push, not because structures are too tough. Shipped: 80% of the first numbers (outer 2700, inner 3000, inhibitor tower 3400, inhibitor 2400, nexus 4400), so a grouped push by players can finish a lane. Reaching nexus endings in about half of CPU matches moves to phase 3 (CPU roles and team calls: group after a boss, push with the buff, defend a lane under siege), where it is the check for that phase.
 
+### After phase 3 (CPU team calls)
+
+With the CPU grouping for bosses and pushes, the same structure health gives 6 nexus endings in 12 matches. Two more changes came out of those runs:
+
+- **Snorlax first appears at minute 8** (was 5), as Wild Rift's Baron comes at 10 of a 15 to 18 minute match. At minute 5 its buff decided matches by minute 8.
+- **Pushing on numbers waits until minute 7.** Before that, winning a fight sends the team back to its lanes.
+
+A 6500-health nexus (instead of 4400) changed no result: once a team reaches the nexus with a lead it falls either way, so the nexus kept its health.
+
 ## Action items
 
 1. [x] Map data for the Rift (ADR-0003), with the geometry above.
