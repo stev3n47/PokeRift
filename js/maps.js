@@ -78,7 +78,51 @@ function buildMap(m) {
   const camps = [];
   m.campDefs.forEach(function (c) { camps.push(c); if (!c.mid) { const p = turn(c.x, c.y); camps.push(Object.assign({}, c, { x: p.x, y: p.y, side: 1 })); } });
   m.camps = camps;
+  if (m.brushDefs) { m.brush = []; m.brushDefs.forEach(function (b) { m.brush.push(b); const p = turn(b.x, b.y); m.brush.push({ x: p.x, y: p.y, rx: m.sym === 'diag' ? b.ry : b.rx, ry: m.sym === 'diag' ? b.rx : b.ry }); }); }
+  if (m.wallCell) buildWalls(m);
   return m;
+}
+
+// ----- walls: the Rift's jungle (docs/THREE-LANES.md, phase 4) -----
+// The jungle is cut into a grid of wallCell-sized cells, each open or blocked (a thicket nobody can walk through). A cell
+// is a thicket where a slow wave across the map runs high (wallAt), unless it is near a lane, the river, a base or a camp,
+// so the thickets come in clumps with paths between them. Red's half is blue's reflected across the river. Last, every
+// open cell that cannot be reached from blue's base is filled, so there are no hollows to be trapped in.
+// Smooth noise from 0 to 1: random heights at the corners of a lattice (an integer hash, so every browser gets the same
+// map), blended across each square; two sizes of lattice added together.
+function hash2(ix, iy) { let h = Math.imul(ix, 374761393) + Math.imul(iy, 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+function vnoise(x, y, s) { const fx = x / s, fy = y / s, ix = Math.floor(fx), iy = Math.floor(fy), u = fx - ix, v = fy - iy, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v);
+  return (hash2(ix, iy) * (1 - a) + hash2(ix + 1, iy) * a) * (1 - b) + (hash2(ix, iy + 1) * (1 - a) + hash2(ix + 1, iy + 1) * a) * b; }
+function wallWave(x, y) { return vnoise(x, y, 340) * 0.7 + vnoise(x + 1000, y, 150) * 0.3; }
+function wallAt(m, x, y) {
+  if (x < 70 || y < 70 || x > m.W - 70 || y > m.H - 70) return true; // the map's edge
+  if (laneNear(m, x, y) < m.laneW / 2 + 75 || riverDist(m, x, y) < m.riverW / 2 + 75) return false;
+  for (let i = 0; i < m.bases.length; i++) if (Math.hypot(m.bases[i].x - x, m.bases[i].y - y) < m.baseR + 220) return false;
+  for (let i = 0; i < m.camps.length; i++) if (Math.hypot(m.camps[i].x - x, m.camps[i].y - y) < (m.camps[i].sz === 'boss' ? 330 : 270)) return false;
+  if (m.brush) for (let i = 0; i < m.brush.length; i++) { const b = m.brush[i], dx = (x - b.x) / (b.rx + 70), dy = (y - b.y) / (b.ry + 70); if (dx * dx + dy * dy < 1) return false; } // room round the tall grass
+  return wallWave(x, y) > m.wallK;
+}
+function buildWalls(m) {
+  const C = m.wallCell, cols = Math.ceil(m.W / C), rows = Math.ceil(m.H / C), g = new Uint8Array(cols * rows);
+  for (let cy = 0; cy < rows; cy++) for (let cx = 0; cx < cols; cx++) {
+    let x = (cx + 0.5) * C, y = (cy + 0.5) * C; if (m.sym === 'diag' && y < x) { const t = x; x = y; y = t; } // red's half: blue's, reflected
+    g[cy * cols + cx] = wallAt(m, x, y) ? 1 : 0;
+  }
+  // fill what blue's base cannot reach
+  const seen = new Uint8Array(cols * rows), q = [], b = Math.floor(m.base.y / C) * cols + Math.floor(m.base.x / C); seen[b] = 1; q.push(b);
+  for (let h = 0; h < q.length; h++) { const i = q[h], cx = i % cols, cy = (i / cols) | 0;
+    [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) { const nx = cx + d[0], ny = cy + d[1]; if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) return; const j = ny * cols + nx; if (!seen[j] && !g[j]) { seen[j] = 1; q.push(j); } }); }
+  for (let i = 0; i < g.length; i++) if (!g[i] && !seen[i]) g[i] = 1;
+  m.walls = { C: C, cols: cols, rows: rows, g: g };
+}
+// ----- tall grass (phase 4): a Pokémon standing in it can't be seen from outside it (game.js hidden) -----
+// The index of the patch of tall grass at (x, y), or -1.
+function brushAt(m, x, y) { const B = m.brush; if (!B) return -1; for (let i = 0; i < B.length; i++) { const b = B[i], dx = (x - b.x) / b.rx, dy = (y - b.y) / b.ry; if (dx * dx + dy * dy < 1) return i; } return -1; }
+// Whether the point (x, y) is inside a thicket (false on a map without walls).
+function blockedAt(m, x, y) {
+  const W = m.walls; if (!W) return false;
+  const cx = Math.floor(x / W.C), cy = Math.floor(y / W.C); if (cx < 0 || cy < 0 || cx >= W.cols || cy >= W.rows) return true;
+  return W.g[cy * W.cols + cx] === 1;
 }
 
 const MAPS = {
@@ -103,7 +147,7 @@ const MAPS = {
   // the bottom and right edges, each with a cut corner. The river runs on the other diagonal, from the top-left corner to
   // the bottom-right one, with a boss den in each half. The jungle is the four triangles between lanes and river.
   rift: buildMap({
-    id: 'rift', name: 'The Rift', rules: 'rift', sym: 'diag', W: 3600, H: 3600, baseR: 190, laneW: 130, riverW: 120,
+    id: 'rift', name: 'The Rift', rules: 'rift', sym: 'diag', W: 3600, H: 3600, baseR: 190, laneW: 130, riverW: 120, wallCell: 60, wallK: 0.4,
     base: { x: 230, y: 3370 },
     lanes: [
       { id: 'top', pts: [[420, 3000], [330, 2620], [330, 760], [760, 330], [2620, 330], [3000, 420]] },
@@ -111,6 +155,13 @@ const MAPS = {
       { id: 'bot', pts: [[600, 3180], [980, 3270], [2840, 3270], [3270, 2840], [3270, 980], [3180, 600]] }
     ],
     river: [[0, 0], [3600, 3600]],
+    // Tall grass (ellipses), on blue's half; red's are reflected. Beside each lane where it nears the river, on the river
+    // by each den, and at the jungle's mouths.
+    brushDefs: [
+      { x: 500, y: 1450, rx: 70, ry: 150 }, { x: 1600, y: 2210, rx: 120, ry: 70 }, { x: 2150, y: 3100, rx: 150, ry: 70 },
+      { x: 950, y: 1400, rx: 90, ry: 90 }, { x: 2200, y: 2700, rx: 90, ry: 90 },
+      { x: 1350, y: 2700, rx: 100, ry: 70 }, { x: 1000, y: 1950, rx: 70, ry: 100 }
+    ],
     // In each lane, from the middle of the map in: the outer tower, the inner tower, the inhibitor tower and the inhibitor.
     // The nexus stands in front of the base and shoots; it can be hit once one of its team's inhibitors is down.
     structs: [].concat.apply([], [0, 1, 2].map(function (ln) {

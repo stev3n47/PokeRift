@@ -158,7 +158,7 @@ let drawAcc = 0, S = null, vw = 0, vh = 0, dpr = 1, zoom = 1, camX = 0, camY = 0
 // Game feel: stopT ticks the match holds still after a big hit (hit-stop), slowT drawings left of slow motion after a KO,
 // the camera's lead ahead of where you walk, the enemy your attack would hit, and a move being aimed by dragging its button.
 let stopT = 0, slowT = 0, leadX = 0, leadY = 0, tgtMark = null, aimUI = null;
-const held = { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, basicN: 0, casts: [], recT: 0, pick: null, lh: false, tw: false, mon: false, focus: 0, buy: '', sell: -1 };
+const held = { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, basicN: 0, casts: [], recT: 0, pick: null, lh: false, tw: false, mon: false, focus: 0, buy: '', sell: -1, ping: null };
 function cpuPicks(n, taken) {
   const out = [], have = {};
   for (let k = 0; k < n; k++) {
@@ -413,6 +413,11 @@ function bakeRift(art) {
   layer(function (mg) { lanes(mg, MAP.laneW / 2 + 8); }, '#7a5c38');
   layer(function (mg) { lanes(mg, MAP.laneW / 2); }, dirtFill);
   if (art) for (let i = 0; i < 160; i++) { const L = MAP.lanes[ri(3)], p = lanePoint(L, R() * L.len, (R() - 0.5) * MAP.laneW * 0.8); const r = SVR.pebbles[ri(2)]; g.drawImage(SV, r[0], r[1], r[2], r[3], Math.round(H2(p.x)), Math.round(H2(p.y)), r[2], r[3]); }
+  // tall grass: a ragged patch of dark blades, lighter tips catching the light
+  if (MAP.brush) { const tg = document.createElement('canvas'); tg.width = 12; tg.height = 10; const q = tg.getContext('2d'); q.fillStyle = '#2c6e30'; q.fillRect(0, 0, 12, 10);
+    [[1, 2, 6], [4, 0, 7], [7, 3, 5], [10, 1, 6]].forEach(function (b) { q.fillStyle = '#1f5524'; q.fillRect(b[0] + 1, b[1] + 2, 1, b[2]); q.fillStyle = '#4c9a44'; q.fillRect(b[0], b[1], 1, b[2]); q.fillStyle = '#7cc062'; q.fillRect(b[0], b[1], 1, 1); });
+    const fill = g.createPattern(tg, 'repeat');
+    layer(function (mg) { MAP.brush.forEach(function (b) { mg.beginPath(); mg.ellipse(H2(b.x), H2(b.y), H2(b.rx), H2(b.ry), 0, 0, 6.2832); mg.fill(); for (let a = 0; a < 6.28; a += 0.5) { mg.beginPath(); mg.arc(H2(b.x + Math.cos(a) * b.rx), H2(b.y + Math.sin(a) * b.ry), 3 + R() * 4, 0, 6.2832); mg.fill(); } }); }, fill); }
   // plank bridges where the lanes cross the river, painted a pixel at a time: boards across the road and a rail each side
   MAP.lanes.forEach(function (L) {
     for (let i = 0; i < L.segs.length; i++) { const q = L.segs[i], den = q.ux - q.uy; if (Math.abs(den) < 1e-6) continue; const t = (q.ay - q.ax) / den; if (t < 0 || t > q.len) continue; // where x = y on this segment
@@ -424,14 +429,16 @@ function bakeRift(art) {
   bosses.forEach(function (b) { const x = Math.round(H2(b.x)), y = Math.round(H2(b.y));
     layer(function (mg) { mg.beginPath(); mg.arc(x, y + 6, 58, 0, 6.2832); mg.fill(); }, tile(10, 2, '#a8946a'));
     if (art) { g.drawImage(SV, 0, 112, 96, 64, x - 47, y - 38, 96, 64); push(CP, CPR.rune[0], x - 66, y + 30); push(CP, CPR.rune[1], x + 68, y + 30); } });
+  // the buff camps: a ring of glowing stones, blue or red
+  MAP.camps.forEach(function (c) { if (!c.buff) return; const x = Math.round(H2(c.x)), y = Math.round(H2(c.y)), col = c.buff === 'blue' ? ['#2a5a9a', '#7cc8ff'] : ['#8a2a1a', '#ff7a5a'];
+    for (let i = 0; i < 12; i++) { const a = i * 0.5236, sx = Math.round(x + Math.cos(a) * 34), sy = Math.round(y + 6 + Math.sin(a) * 20); g.fillStyle = '#3a3a3a'; g.fillRect(sx - 3, sy - 2, 6, 5); g.fillStyle = col[0]; g.fillRect(sx - 2, sy - 2, 4, 3); g.fillStyle = col[1]; g.fillRect(sx - 1, sy - 2, 2, 1); } });
   if (art) paintBases(g, CS, CP); else MAP.bases.forEach(function (b, t) { g.fillStyle = t ? '#5a1f2a' : '#1f3a6a'; pdisc(g, Math.round(H2(b.x)), Math.round(H2(b.y)), Math.round(MAP.baseR / 2)); g.fillStyle = TEAMC[t]; pdisc(g, Math.round(H2(b.x)), Math.round(H2(b.y)), 12); });
-  // forest: clumps of trees where a slow wave across the map runs high, thinning to bushes and stones at their edges
-  const wave = function (x, y) { return Math.sin(x / 41 + Math.sin(y / 67)) + Math.sin(y / 37 - x / 91) + Math.sin((x + y) / 53) * 0.6; };
+  // forest: the thickets (js/maps.js buildWalls), packed with trees whose canopies sit over the blocked cells, then
+  // bushes and stones scattered on the open ground beside them
   for (let y = 4; y < BH + 20; y += 11) for (let x = (y / 11) % 2 ? 0 : 6; x < BW + 12; x += 13) {
-    const jx = x + ri(7) - 3, jy = y + ri(5) - 2, edge = jx < 24 || jy < 24 || jx > BW - 24 || jy > BH - 24, w = wave(jx, jy);
-    if (!clearOf(jx, jy, edge ? 40 : 70)) continue;
-    if (edge || w > 0.35) { if (art) push(SV, R() < 0.1 ? SVR.small : SVR.trees[ri(4)], jx, jy); else { g.fillStyle = '#2b6230'; pdisc(g, jx, jy - 10, 9); g.fillStyle = '#3d8a3f'; pdisc(g, jx - 2, jy - 13, 6); } }
-    else if (w > -0.2 && R() < 0.12 && art) { const q = R(); push(q < 0.7 ? SV : CP, q < 0.55 ? SVR.bush : q < 0.7 ? SVR.big[ri(2)] : q < 0.94 ? CPR.stones[ri(3)] : CPR.boulder, jx, jy); }
+    const jx = x + ri(7) - 3, jy = y + ri(5) - 2, wall = blockedAt(MAP, jx * 2, jy * 2);
+    if (wall) { if (art) push(SV, R() < 0.1 ? SVR.small : SVR.trees[ri(4)], jx, jy + 14); else { g.fillStyle = '#2b6230'; pdisc(g, jx, jy, 9); g.fillStyle = '#3d8a3f'; pdisc(g, jx - 2, jy - 3, 6); } }
+    else if (art && R() < 0.05 && clearOf(jx, jy, 40) && blockedAt(MAP, jx * 2 + 70, jy * 2) !== blockedAt(MAP, jx * 2 - 70, jy * 2)) { const q = R(); push(q < 0.7 ? SV : CP, q < 0.55 ? SVR.bush : q < 0.7 ? SVR.big[ri(2)] : q < 0.94 ? CPR.stones[ri(3)] : CPR.boulder, jx, jy); }
   }
   // a lantern either side of each nexus
   if (art) MAP.structDefs.forEach(function (D) { D.forEach(function (d) { if (d.k !== 'core') return; const x = H2(d.x), y = H2(d.y); push(CP, CPR.lantern, x - 40, y + 30); push(CP, CPR.lantern, x + 40, y - 20); }); });
@@ -465,7 +472,7 @@ function playerInput() {
   // and leaves the queue once it has started or can't be used.
   const Q = held.casts; while (Q.length && (Q[0].t-- <= 0 || (Q[0].s === 2 ? !H.ultOn || H.ult < 100 : !H.mv[Q[0].s] || H.cds[Q[0].s] > 0))) Q.shift();
   if (held.basicT > 0 && H.basicN !== held.basicN) held.basicT = 0; // a tapped attack waits for the next swing, then stops
-  const inp = { mx: mx, my: my, basic: held.basic || held.basicT > 0 || held.lh || held.tw, cast: Q.length && !held.pick ? Q[0].s : -1, aim: null, recall: held.recT > 0, pick: held.pick, target: 0, only: '', buy: held.buy, sell: held.sell }; held.buy = ''; held.sell = -1;
+  const inp = { mx: mx, my: my, basic: held.basic || held.basicT > 0 || held.lh || held.tw, cast: Q.length && !held.pick ? Q[0].s : -1, aim: null, recall: held.recT > 0, pick: held.pick, target: 0, only: '', buy: held.buy, sell: held.sell, ping: held.ping }; held.buy = ''; held.sell = -1; held.ping = null;
   if (inp.basic) { const T = attackTarget(H); inp.only = T.only; if (T.t) { inp.target = T.t.id; const d = dist(H, T.t) - T.t.r; if (T.walk && d > H.range && !mx && !my) { inp.mx = (T.t.x - H.x) / (d + T.t.r); inp.my = (T.t.y - H.y) / (d + T.t.r); } } } // walk into reach
   if (held.basicT > 0) held.basicT--; if (held.recT > 0) held.recT--;
   held.pick = null;
@@ -560,11 +567,14 @@ function bindInput() {
     if (k === 'tab') { e.preventDefault(); if (!e.repeat) showBoard(true); return; }
     if (k === 'i') { e.preventDefault(); if (!e.repeat) showShop($('shop').classList.contains('hid')); return; }
     if (k === 'w' || k === 'arrowup') held.up = 1; else if (k === 's' || k === 'arrowdown') held.dn = 1; else if (k === 'a' || k === 'arrowleft') held.lf = 1; else if (k === 'd' || k === 'arrowright') held.rt = 1;
+    else if (k === 'g') { if (!e.repeat && !paused && MAP.river) { const H = S.human, at = useMouse && mouseAim ? { x: (mouseAim.x - vw / 2) / zoom + camX, y: (mouseAim.y - vh / 2) / zoom + camY } : { x: H.x, y: H.y }; held.ping = at; } } // ping where the cursor is
     else if (k in KM) { if (!e.repeat && !paused) press(KM[k]); } else if (k === ' ' || k === 'f') { if (!e.repeat) tapAttack(); } else if (k === 'z') held.lh = true; else if (k === 'x') held.tw = true; else if (k === 'c') held.mon = true; else if (k === 'b') held.recT = 8; else if (k === 'p' || k === 'escape') togglePause(); else return;
     e.preventDefault();
   });
   window.addEventListener('keyup', function (e) { const k = e.key.toLowerCase(); if (k === 'tab' && S) showBoard(false); if (k === 'w' || k === 'arrowup') held.up = 0; else if (k === 's' || k === 'arrowdown') held.dn = 0; else if (k === 'a' || k === 'arrowleft') held.lf = 0; else if (k === 'd' || k === 'arrowright') held.rt = 0; else if (k === ' ' || k === 'f') held.basic = false; else if (k === 'z') held.lh = false; else if (k === 'x') held.tw = false; else if (k === 'c') held.mon = false; });
   cv.addEventListener('pointermove', canvasMove); cv.addEventListener('pointerdown', canvasDown);
+  // the Rift's minimap takes taps: a ping there (game.js ping)
+  mini.addEventListener('pointerdown', function (e) { if (!S || paused || !MAP.river) return; e.preventDefault(); e.stopPropagation(); const r = mini.getBoundingClientRect(); held.ping = { x: (e.clientX - r.left) / r.width * MAP.W, y: (e.clientY - r.top) / r.height * MAP.H }; });
   window.addEventListener('pointerup', function (e) { if (e.pointerType === 'mouse' && e.button === 0) held.basic = false; });
   cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
   window.addEventListener('resize', function () { if (S) { resize(); layoutZone(); } });
@@ -661,6 +671,8 @@ function drainEvents() {
       case 'orbs': if (vis) emit('spark', e.x, e.y, 14, 8, { spd: 2.4, up: 2, life: 14, ty: 0 }); break;
       case 'orb': if (e.id === H.id) { sfx('pick'); spr('v_ping', H.x, H.y - 26, 2); } else if (vis && seen(e.x, e.y, 0)) emit('spark', e.x, e.y, 10, 3, { spd: 1.4, up: 1.4, life: 10 }); break;
       case 'buff': sfx(e.team === H.team ? 'evo' : 'bad'); break;
+      case 'campbuff': if (e.id === H.id) sfx('evo'); break;
+      case 'ping': if (e.team === H.team) { sfx('pick'); const u = unitById(e.id); toast((e.id === H.id ? 'You' : u ? u.M.name : 'Ally') + ': ' + e.s); } break;
       case 'score': if (seen(e.x, e.y)) { scoreFx(e.x, e.y, e.team); sfx('score'); const u = unitById(e.id); if (u) spr('coins', u.x, u.y - 24, 1.3); } if (e.id === H.id) banner('Scored ' + e.pts + '!' + (e.bon ? ' Bounty +' + e.bon : ''), '#8fe3ff'); else if (e.bon && e.team !== H.team) banner('Red claimed a bounty: +' + e.bon, '#ff8a8a'); break;
       case 'struct': scarEvent(e); if (seen(e.x, e.y)) { spr('boom', e.x, e.y + 14, e.k === 'core' ? 2.2 : 1.7); for (let i = 0; i < 3; i++) emit('debris', e.x, e.y + 4, 40, 9, { spd: 3.4, up: 5, life: 42, s: 4.5, jx: 60, c: OBC[i] }); spr('v_rocks', e.x, e.y - 30, 4); novaFx({ x: e.x, y: e.y, r: e.k === 'core' ? 260 : 190, ty: e.team ? 9 : 10, ult: true }); trauma = 1; stopT = Math.max(stopT, 6); slowT = 24; } sfx('fall'); break;
       case 'banner': banner(e.s, e.c); break;
@@ -712,6 +724,9 @@ function drawUnit(u, t) {
   ctx.globalAlpha = z > 0 ? 0.22 : 0.3; ctx.fillStyle = '#000'; pxOval(ctx, x, y + 2, z > 0 ? rx - 2 : rx, z > 0 ? ry - 1 : ry); ctx.globalAlpha = 1;
   if (u.k === 'mon') { ctx.globalAlpha = 0.9; ctx.fillStyle = u === H ? '#ffd23f' : TEAMC[u.team]; pxRing(ctx, x, y + 2, rx + 3, ry + 2); if (u === H) pxRing(ctx, x, y + 2, rx + 4, ry + 3);
     if (S.buff[u.team] > t) { ctx.globalAlpha = 0.45 + 0.35 * Math.sin(t * 0.15); ctx.fillStyle = '#ffd23f'; pxCircle(ctx, x, y + 2, rx * 2 + 16, 1, [6, 6, t * 0.5]); } // the boss's buff
+    if (u.bb > t || u.rb > t) { // a buff camp's buff: two orbs circling the feet, blue and red
+      [['bb', '#7cc8ff', 0], ['rb', '#ff6a4a', 3.14]].forEach(function (q) { if (!(u[q[0]] > t)) return; const a = t * 0.06 + q[2]; ctx.globalAlpha = 0.95; ctx.fillStyle = q[1]; ctx.fillRect(Math.round(x + Math.cos(a) * (rx + 8)) - 3, Math.round(y + 2 + Math.sin(a) * (ry + 5)) - 3, 6, 6); }); }
+    if (u.rbT > t) { ctx.globalAlpha = 0.5 + 0.3 * Math.sin(t * 0.4); ctx.fillStyle = '#ff6a4a'; pxRing(ctx, x, y + 2, rx + 1, ry + 1); } // burning from a red buff
     ctx.globalAlpha = 1; }
   else if (u.k === 'min') { ctx.globalAlpha = 0.55; ctx.fillStyle = TEAMC[u.team]; pxRing(ctx, x, y + 2, rx + 1, ry + 1); ctx.globalAlpha = 1; }
   // telegraphs for a move being wound up
@@ -973,6 +988,14 @@ function drawBars(list) {
     }
   }
 }
+// Your team's last ping (game.js ping) for a few seconds: rings closing in on the spot and what it means.
+const PINGC = { push: '#ff6a5a', defend: '#7cc8ff', boss: '#ffd23f', go: '#7ce0a0' };
+function livePing() { const p = S.ping && S.ping[S.human.team]; return p && S.t - p.t < PING.show ? p : null; }
+function drawPing() {
+  const p = livePing(); if (!p || !seen(p.x, p.y, 60)) return; const a = S.t - p.t, c = PINGC[p.k];
+  ctx.fillStyle = c; for (let i = 0; i < 2; i++) { const k = ((a + i * 30) % 60) / 60; ctx.globalAlpha = (1 - k) * 0.9; const rx = Math.round(110 - 80 * k), ry = Math.round(55 - 40 * k); pxRing(ctx, p.x, p.y, rx, ry); pxRing(ctx, p.x, p.y, rx + 1, ry + 1); }
+  ctx.globalAlpha = 1; ptext(ctx, p.s, p.x, p.y - (p.k === 'go' ? 70 : 150) - Math.round(Math.sin(a * 0.15) * 3), c, 7, '#101624'); // above a tower or a boss
+}
 // Seconds until an empty camp comes back, written where it will appear.
 function drawCampTimers() {
   for (let i = 0; i < S.camps.length; i++) { const cp = S.camps[i], c = cp.c; if (cp.alive > 0 || cp.at > 1e11 || !seen(c.x, c.y, 40)) continue;
@@ -1030,17 +1053,17 @@ function render() {
   fxFrame(); if (!paused) tickParts();
   drawLights();
   const list = [];
-  for (let i = 0; i < S.units.length; i++) { const u = S.units[i]; if ((u.dead && !isStruct(u)) || !seen(u.x, u.y, 200)) continue; list.push(u); }
+  for (let i = 0; i < S.units.length; i++) { const u = S.units[i]; if ((u.dead && !isStruct(u)) || !seen(u.x, u.y, 200) || hidden(S, H.team, u)) continue; list.push(u); } // not enemies hidden in tall grass
   for (let i = 0; i < DECOR.length; i++) if (seen(DECOR[i].x, DECOR[i].y, 160)) list.push(DECOR[i]);
   list.sort(function (a, b) { return a.y - b.y; });
-  for (let i = 0; i < list.length; i++) { const u = list[i]; if (u.dec) drawDecor(u, t); else if (isStruct(u)) drawStruct(u, t); else drawUnit(u, t); }
+  for (let i = 0; i < list.length; i++) { const u = list[i]; if (u.dec) drawDecor(u, t); else if (isStruct(u)) drawStruct(u, t); else if (u.k === 'mon' && u.brush >= 0) { ctx.globalAlpha = 0.6; drawUnit(u, t); ctx.globalAlpha = 1; } else drawUnit(u, t); } // in tall grass: see-through
   for (let i = 0; i < S.zones.length; i++) drawZone(S.zones[i]);
   drawOrbs(t);
   for (let i = 0; i < S.proj.length; i++) { const p = S.proj[i]; if (seen(p.x, p.y, 60)) drawProj(p, t); }
   drawAim();
   drawAmbient(); drawSlashes(); drawMoveAnims(); drawSprites(); drawVfx(); drawParts();
   fxBlit(fxA); fxBlit(fxL, 'lighter', 0.45 + 0.55 * BRT);
-  drawBars(list); drawCampTimers(); drawTexts();
+  drawBars(list); drawCampTimers(); drawPing(); drawTexts();
   // onto the screen, each art pixel PXN device pixels across
   ctx = sctx; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false;
   ctx.drawImage(wv, Math.round((ix - ax) * PXN), Math.round((iy - ay) * PXN), wv.width * PXN, wv.height * PXN);
@@ -1057,9 +1080,10 @@ function drawMini() {
     if (!miniBg || miniBg.width !== w || miniBg.height !== h || miniBg.map !== MAP.id) {
       miniBg = document.createElement('canvas'); miniBg.width = w; miniBg.height = h; miniBg.map = MAP.id; const q = miniBg.getContext('2d');
       q.fillStyle = '#2f6a2c'; q.fillRect(0, 0, w, h); q.lineCap = q.lineJoin = 'round';
+      if (MAP.walls) { const W = MAP.walls; q.fillStyle = '#1c4220'; for (let i = 0; i < W.g.length; i++) if (W.g[i]) q.fillRect(Math.floor((i % W.cols) * W.C * k), Math.floor(((i / W.cols) | 0) * W.C * k), Math.ceil(W.C * k) + 1, Math.ceil(W.C * k) + 1); } // the thickets
       q.strokeStyle = '#3f8fd0'; q.lineWidth = MAP.riverW * k; q.beginPath(); q.moveTo(0, 0); q.lineTo(w, h); q.stroke();
       q.strokeStyle = '#b8a070'; q.lineWidth = Math.max(2 * dpr, MAP.laneW * k * 0.8); MAP.lanes.forEach(function (L) { q.beginPath(); L.pts.forEach(function (p) { q.lineTo(p[0] * k, p[1] * k); }); q.stroke(); });
-      MAP.camps.forEach(function (c) { q.fillStyle = c.sz === 'boss' ? '#6a5a3a' : '#4a7a3a'; q.beginPath(); q.arc(c.x * k, c.y * k, (c.sz === 'boss' ? 70 : 50) * k, 0, 6.2832); q.fill(); });
+      MAP.camps.forEach(function (c) { q.fillStyle = c.sz === 'boss' ? '#6a5a3a' : c.buff === 'blue' ? '#3a6aa8' : c.buff === 'red' ? '#a8483a' : '#4a7a3a'; q.beginPath(); q.arc(c.x * k, c.y * k, (c.sz === 'boss' ? 70 : 50) * k, 0, 6.2832); q.fill(); });
     }
     g.drawImage(miniBg, 0, 0);
   } else {
@@ -1073,7 +1097,8 @@ function drawMini() {
     if (isStruct(u)) { const s = (u.k === 'core' ? 9 : u.k === 'inhib' ? 5 : MAP.river ? 6 : 7) * dpr; g.fillStyle = u.dead ? '#555' : TEAMC[u.team]; g.fillRect(x - s / 2, y - s / 2, s, s); g.strokeStyle = '#fff'; g.lineWidth = dpr; g.strokeRect(x - s / 2, y - s / 2, s, s); }
     else if (u.k === 'min') { g.fillStyle = TEAMC[u.team]; g.fillRect(x - dpr, y - dpr, 2 * dpr, 2 * dpr); }
     else if (u.k === 'wild') { g.fillStyle = '#ffc83f'; g.beginPath(); g.arc(x, y, (u.boss ? 4 : 2.5) * dpr, 0, 6.2832); g.fill(); } }
-  for (let i = 0; i < S.mons.length; i++) { const u = S.mons[i]; if (u.dead) continue; g.fillStyle = TEAMC[u.team]; g.beginPath(); g.arc(u.x * k, u.y * k, 3.5 * dpr, 0, 6.2832); g.fill(); g.strokeStyle = u === S.human ? '#ffd23f' : '#fff'; g.lineWidth = (u === S.human ? 2 : 1) * dpr; g.stroke(); }
+  for (let i = 0; i < S.mons.length; i++) { const u = S.mons[i]; if (u.dead || hidden(S, S.human.team, u)) continue; g.fillStyle = TEAMC[u.team]; g.beginPath(); g.arc(u.x * k, u.y * k, 3.5 * dpr, 0, 6.2832); g.fill(); g.strokeStyle = u === S.human ? '#ffd23f' : '#fff'; g.lineWidth = (u === S.human ? 2 : 1) * dpr; g.stroke(); }
+  const pg = livePing(); if (pg) { const q = ((S.t - pg.t) % 40) / 40; g.strokeStyle = PINGC[pg.k]; g.lineWidth = 2 * dpr; g.globalAlpha = 1 - q * 0.6; g.beginPath(); g.arc(pg.x * k, pg.y * k, (4 + 10 * (1 - q)) * dpr, 0, 6.2832); g.stroke(); g.globalAlpha = 1; } // your team's ping
   const hw = vw / 2 / zoom, hh = vh / 2 / zoom; g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = dpr; g.strokeRect((camX - hw) * k, (camY - hh) * k, hw * 2 * k, hh * 2 * k);
 }
 
@@ -1185,6 +1210,8 @@ function drawBuffs(H) {
   if (H.power > 0) b.push(['Power', '#ffb070', H.power]);
   if (H.ccImm > 0) b.push(['Unstoppable', '#c8c0ff', H.ccImm]);
   if (S.buff[H.team] > S.t) { const bc = MAP.camps.filter(function (c) { return c.sz === 'boss' && c.boss !== 'dragon'; })[0]; b.push([BYDEX[bc.dex].name + ' buff', '#ffd23f', S.buff[H.team] - S.t]); }
+  if (H.bb > S.t) b.push(['Blue buff', '#7cc8ff', H.bb - S.t]);
+  if (H.rb > S.t) b.push(['Red buff', '#ff7a5a', H.rb - S.t]);
   if (S.stacks && S.stacks[H.team]) b.push(['Dragonite +' + Math.round(S.stacks[H.team] * RIFT.dragonK * 100) + '%', '#ff9a4a', -1]); // lasts the match
   const key = b.map(function (x) { return x[0] + Math.ceil(x[2] / 60); }).join(); if (hc.buffs === key) return; hc.buffs = key;
   const r = $('buffs'); r.textContent = ''; b.forEach(function (x) { const i = el('i', '', x[0] + (x[2] >= 0 ? ' ' + Math.ceil(x[2] / 60) : '')); i.style.setProperty('--c', x[1]); r.appendChild(i); });

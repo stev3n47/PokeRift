@@ -81,7 +81,20 @@ Each phase ships on its own and leaves the game playable.
    | Share of time a team has nobody on a lane (top / mid / bottom) | 19% / 9% / 15% | 34% / 20% / 27% |
 
    Lanes are emptier because the team groups, as in League of Legends' middle game; no lane stays empty once a call ends, since its laner goes back. Tests: the `calls:` tests in `tests/rift.test.js`.
-4. **Jungle content:** quadrant camps with buffs, the second boss and tall grass. Pings.
+4. **Jungle content** (done):
+   - **Walls:** thickets on a 60-unit grid (`buildWalls` in `js/maps.js`), made from value noise, so the same in every browser, and mirrored across the diagonal. Lanes, the river, bases and camps stay open, and pockets that can't be reached from a base are filled. Units slide along them (`wallPush`). CPU Pokémon find paths with A* (`findPath`, `route`), kept for a second and a half.
+   - **Tall grass:** seven patches a side (`brushDefs`). An enemy inside one can't be seen or targeted from outside it unless a teammate is in the same patch or within 160 units. Attacking shows you for a second (`hidden`).
+   - **Buff camps:** blue (Ludicolo's camp) and red (Magmar's), one of each in each jungle (`RIFT.camp`). The killer gets 90 s: blue, move cooldowns run a third faster; red, basic attacks burn for 3 s (3 + 1.1 × level twice a second) and slow by 18%. A KO passes it on, for what was left and at least 30 s. They come back 3 minutes after they fall.
+   - **Pings:** tap the minimap, or press G at the cursor (`ping`). On an enemy structure it means attack; on your own, defend; on a boss that is up, take it; anywhere else, "on my way". CPU teammates take the first three as the team's plan.
+
+   Check, the same 12 matches as phase 3:
+
+   | | Phase 3 | Phase 4 |
+   |---|---|---|
+   | Matches ending at a nexus | 6 of 12 | 7 of 12 (minutes 9.7 to 14.7) |
+   | Buffs taken, each colour, per match | none | 9 to 19 (with hand-overs) |
+
+   Tests: `maps.test.js` (wall symmetry, reachability, collision, paths) and the `tall grass:`, `buff camps:` and `pings:` tests in `tests/rift.test.js`. Performance: about 20 s of CPU for a 15-minute 5 v 5 match in Node, against 14 s before the walls; `wallPush` is 9% of it.
 5. **Balance and polish:**
    - energy, XP and coins for 10 Pokémon, and the match length;
    - phone frame time;

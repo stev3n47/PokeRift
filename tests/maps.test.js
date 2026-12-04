@@ -57,3 +57,30 @@ Object.keys(MAPS).forEach(function (id) {
     });
   });
 });
+
+// ----- the Rift's thickets (phase 4) -----
+test('rift walls: the same for both teams, and clear of every place a Pokémon must reach', function () {
+  const G = load(), M = G.get('MAPS').rift, W = M.walls, blocked = G.get('blockedAt');
+  assert.ok(W && W.g.length === W.cols * W.rows);
+  let n = 0; for (let y = 0; y < W.rows; y++) for (let x = 0; x < W.cols; x++) { assert.strictEqual(W.g[y * W.cols + x], W.g[x * W.cols + y], 'reflected across the river at ' + x + ',' + y); n += W.g[y * W.cols + x]; }
+  assert.ok(n > W.g.length * 0.15 && n < W.g.length * 0.5, 'a real jungle, not a maze: ' + n);
+  // walk the open cells from blue's base: every place that matters is reached
+  const seen = new Uint8Array(W.g.length), q = [], at = function (x, y) { return Math.floor(y / W.C) * W.cols + Math.floor(x / W.C); };
+  q.push(at(M.bases[0].x, M.bases[0].y)); seen[q[0]] = 1;
+  for (let h = 0; h < q.length; h++) { const i = q[h], cx = i % W.cols, cy = (i / W.cols) | 0; [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) { const j = (cy + d[1]) * W.cols + cx + d[0]; if (cx + d[0] >= 0 && cx + d[0] < W.cols && cy + d[1] >= 0 && cy + d[1] < W.rows && !W.g[j] && !seen[j]) { seen[j] = 1; q.push(j); } }); }
+  const must = [M.bases[1]].concat(M.camps, M.structDefs[0], M.structDefs[1]);
+  M.lanes.forEach(function (L) { for (let s = 0; s <= L.len; s += 100) must.push(G.get('lanePoint')(L, s, 0)); });
+  must.forEach(function (p) { assert.ok(!blocked(M, p.x, p.y), 'open at ' + Math.round(p.x) + ',' + Math.round(p.y)); assert.ok(seen[at(p.x, p.y)], 'reachable: ' + Math.round(p.x) + ',' + Math.round(p.y)); });
+});
+
+test('rift walls: a Pokémon walking into a thicket stops at its edge, and a path leads around it', function () {
+  const G = load(), S = G.newMatch({ blue: [{ base: 1 }], red: [{ base: 4 }], human: -1, minutes: 5, seed: 3, map: 'rift' }), M = S.map, W = M.walls, blocked = G.get('blockedAt');
+  // an open cell with a thicket to its right
+  let cx = -1, cy = -1; for (let i = 0; i < W.g.length && cx < 0; i++) { const x = i % W.cols, y = (i / W.cols) | 0; if (x > 2 && x < W.cols - 4 && !W.g[i] && !W.g[i - 1] && W.g[i + 1] && W.g[i + 2] && W.g[i + 3] && !G.get('blockedAt')(M, (x + 0.5) * W.C, (y - 1.5) * W.C) && !blocked(M, (x + 0.5) * W.C, (y + 1.5) * W.C)) { cx = x; cy = y; } }
+  assert.ok(cx >= 0, 'found a thicket edge');
+  const u = S.mons[0]; u.x = (cx + 0.5) * W.C; u.y = (cy + 0.5) * W.C;
+  for (let i = 0; i < 60; i++) G.get('moveUnit')(S, u, 4, 0);
+  assert.ok(u.x + u.r <= (cx + 1) * W.C + 0.01, 'stopped at the edge: ' + u.x);
+  const p = G.get('findPath')(W, cy * W.cols + cx, cy * W.cols + cx + 4 + (W.g[cy * W.cols + cx + 4] ? 6 : 0));
+  assert.ok(p === null || p.every(function (c) { return !W.g[c]; }), 'a path only crosses open cells');
+});

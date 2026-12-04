@@ -138,3 +138,61 @@ test('calls: the jungler ganks a hurt enemy laner near it, but not under its tow
     f.x = tw.x + 60; f.y = tw.y + 60; f.hp = f.mhp * 0.4; j.x = f.x + 400; j.y = f.y + 400; });
   assert.notStrictEqual(job(team(r2.S, 0).find(function (m) { return m.ai.role === 'jungle'; })), 'gank');
 });
+
+// ----- tall grass (phase 4) -----
+test('tall grass: a Pokémon in it is hidden from enemies outside it, seen by one inside or right beside it, and shown when it attacks', function () {
+  const { G, S } = rift(1), hidden = G.get('hidden'), pick = G.get('pickTarget'), a = S.mons[0], b = S.mons[1], br = S.map.brush[0];
+  const at = function (m, x, y) { m.x = x; m.y = y; m.brush = G.get('brushAt')(S.map, x, y); };
+  S.t = 1000; at(b, br.x, br.y); at(a, br.x + br.rx + 200, br.y);
+  assert.ok(hidden(S, 0, b), 'hidden from outside'); assert.ok(!hidden(S, 1, b), 'never from its own team');
+  assert.strictEqual(pick(S, a, 400, true, true), null, 'cannot be targeted');
+  at(a, br.x, br.y + 10); assert.ok(!hidden(S, 0, b), 'seen from inside the same grass');
+  at(a, br.x + br.rx + 200, br.y); b.seenT = S.t + 60; assert.ok(!hidden(S, 0, b), 'shown after attacking');
+  S.t += 61; assert.ok(hidden(S, 0, b), 'hidden again a second later');
+});
+
+// ----- buff camps (phase 4) -----
+test('buff camps: the killer gets the blue or red buff, a KO passes it on, blue speeds cooldowns, red burns and slows', function () {
+  const { G, S, R } = rift(1), a = S.mons[0], b = S.mons[1], kill = G.get('kill');
+  S.intro = 0; const blue = S.camps.find(function (c) { return c.c.buff === 'blue'; }), red = S.camps.find(function (c) { return c.c.buff === 'red'; });
+  assert.ok(blue && red, 'both camps on the map');
+  // a wild unit of each buff camp, felled by a
+  [blue, red].forEach(function (cp) { const w = { k: 'wild', sz: cp.c.sz, camp: cp.i, x: a.x, y: a.y, team: 2, hp: 0, dead: false, M: { name: 'x' } }; cp.alive = 1; kill(S, w, a); });
+  assert.strictEqual(a.bb, S.t + R.camp.t); assert.strictEqual(a.rb, S.t + R.camp.t);
+  // blue: a cooldown of 300 ticks runs out in about 3/4 of the time
+  a.cds[0] = 300; let n = 0; while (a.cds[0] > 0 && n < 400) { G.get('stepMon')(S, a, G.get('idleInp')()); S.t++; n++; }
+  assert.ok(n < 240 && n > 200, 'blue buff: ' + n + ' ticks');
+  // red: a basic hit burns and slows
+  b.x = a.x + 40; b.y = a.y; G.get('hurt')(S, a, b, { t: -1, pow: 30, kind: 'basic' });
+  assert.strictEqual(b.rbT, S.t + R.camp.burnT); const hp = b.hp; for (let i = 0; i < 61; i++) { S.t++; G.get('tickStatus')(S, b); } assert.ok(b.hp < hp, 'the burn hurts');
+  // a KO hands both buffs over, at least R.camp.keep long
+  a.bb = S.t + 600; a.hp = 0; kill(S, a, b);
+  assert.ok(!(a.bb > S.t) && !(a.rb > S.t), 'lost on a KO');
+  assert.strictEqual(b.bb, S.t + R.camp.keep, 'a short remainder is raised to the minimum'); assert.ok(b.rb > S.t + R.camp.keep);
+});
+
+test('buff camps: no buffs on Skirmish', function () {
+  const G = load(), pk = picker(1), S = G.newMatch({ blue: [pk(G)], red: [pk(G)], human: -1, minutes: 5, seed: 3 });
+  assert.ok(!S.map.camps.some(function (c) { return c.buff; }));
+});
+
+// ----- pings (phase 4) -----
+test('pings: what is at the spot sets the meaning, and CPU teammates follow it', function () {
+  const { S, G } = calls(function () {}), ping = G.get('ping'), H = team(S, 0)[0];
+  // an enemy outer tower: attack its lane, the whole healthy team goes
+  const tw = S.structs.find(function (s) { return s.team === 1 && s.ln === 0 && s.o === 0; });
+  ping(S, H, tw.x + 50, tw.y); assert.strictEqual(S.ping[0].k, 'push'); assert.strictEqual(S.ping[0].ln, 0);
+  G.get('teamCalls')(S); assert.strictEqual(S.plan[0].k, 'push'); assert.strictEqual(S.plan[0].ln, 0);
+  assert.ok(team(S, 0).filter(function (m) { return m.ai.call; }).every(function (m) { return job(m) === 'lane0'; }));
+  // one a second at most
+  const mine = S.structs.find(function (s) { return s.team === 0 && s.ln === 2 && s.o === 0; });
+  ping(S, H, mine.x, mine.y); assert.strictEqual(S.ping[0].k, 'push', 'too soon');
+  S.t += 60; ping(S, H, mine.x, mine.y); assert.strictEqual(S.ping[0].k, 'defend');
+  G.get('teamCalls')(S); assert.ok(team(S, 0).filter(function (m) { return m.ai && healthy(m); }).every(function (m) { return job(m) === 'lane2'; }), 'all go to defend');
+  // a boss that is up: take it; open ground: on my way, and the plan stays
+  S.t += 60; const sn = S.camps.find(function (c) { return c.c.boss === 'snorlax'; }); sn.alive = 1;
+  ping(S, H, sn.c.x, sn.c.y); assert.strictEqual(S.ping[0].k, 'boss'); G.get('teamCalls')(S); assert.strictEqual(S.plan[0].k, 'boss');
+  S.t += 60; const open = S.map.camps.find(function (c) { return !c.boss && S.structs.every(function (x) { return Math.hypot(x.x - c.x, x.y - c.y) > 500; }); }); ping(S, H, open.x, open.y); assert.strictEqual(S.ping[0].k, 'go'); G.get('teamCalls')(S); assert.strictEqual(S.plan[0].k, 'boss');
+  assert.ok(S.ev.some(function (e) { return e.t === 'ping' && e.s === 'On my way'; }));
+});
+const healthy = function (m) { return !m.dead && m.hp >= m.mhp * 0.4; };
