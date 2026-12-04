@@ -1,0 +1,17 @@
+# Runs the test suite (rules, maps, the Skirmish golden master and CPU match smoke tests) on every push and pull request,
+# and checks that index.html was stamped (node tools/stamp.js) for the files it loads.
+name: test
+on:
+  push:
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+      - run: node tools/stamp.js --check

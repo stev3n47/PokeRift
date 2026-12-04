@@ -3,7 +3,7 @@
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const ctx = { console: console, Math: Math, Object: Object, JSON: JSON, Set: Set, module: { exports: {} } };
 vm.createContext(ctx);
-['data.js', 'game.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), ctx, { filename: f }));
+['data.js', 'maps.js', 'game.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), ctx, { filename: f }));
 const G = ctx.module.exports;
 const [N, size, minutes, diff, diffRed] = [+process.argv[2] || 6, +process.argv[3] || 3, +process.argv[4] || 10, process.argv[5] || 'normal', process.argv[6]];
 const pick = r => { const b = G.BASES[Math.floor(r() * G.BASES.length)]; return { base: b.dex, path: Math.floor(r() * G.linePaths(b.dex).length) }; };

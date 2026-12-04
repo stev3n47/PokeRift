@@ -1,7 +1,7 @@
 'use strict';
 // ===== PokeRift rules and simulation =====
 // Nothing in this file touches the page, so tools/sim.js can play whole CPU-only matches in Node.
-// Time runs in ticks, 60 a second. Distances are world pixels; the map is MAP.W wide.
+// Time runs in ticks, 60 a second. Distances are world pixels; the map is MAP.W wide (js/maps.js).
 
 const TY = DATA.types, EFF = DATA.eff;
 const MOVES = DATA.moves.map(function (m) { return { n: m[0], t: m[1], p: m[2], k: m[3], sp: !!m[4], drain: m[5] || 0, ail: m[6] || 0, ch: m[7] || 0 }; });
@@ -16,17 +16,10 @@ const T_FIRE = 9, T_WATER = 10, T_GRASS = 11, T_ELEC = 12, T_ICE = 14, T_POISON 
 let seed = 1;
 function rnd() { seed = (seed + 0x6D2B79F5) | 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
 
-// ----- the map: one lane running left (blue) to right (red), jungle above and below, a river in the middle -----
-const MAP = { W: 3600, H: 1000, LY: 500, LH: 150, RX: 1800, baseR: 175, zoneR: 150 };
-const SPAWN = [{ x: 170, y: 500 }, { x: MAP.W - 170, y: 500 }];
-// Structures fall in order: outer tower, inner tower, core. Only the front one can be damaged or scored at.
-const STRUCTS = [{ k: 'tow', x: 1350, hp: 3000, o: 0 }, { k: 'tow', x: 860, hp: 3500, o: 1 }, { k: 'core', x: 430, hp: 4500, o: 2 }];
-// Wild Pokémon camps. The boss sits alone at the top of the river and rewards the whole team.
-const CAMPS = [
-  { dex: 659, n: 2, x: 1130, y: 205, sz: 'small' }, { dex: 659, n: 2, x: MAP.W - 1130, y: MAP.H - 205, sz: 'small' },
-  { dex: 272, n: 1, x: 1520, y: 830, sz: 'big' }, { dex: 272, n: 1, x: MAP.W - 1520, y: MAP.H - 830, sz: 'big' },
-  { dex: 143, n: 1, x: MAP.RX, y: 165, sz: 'boss' }
-];
+// ----- the map -----
+// The map of the match being played (js/maps.js). S.map is the match's own; newMatch and step point MAP at it, so helpers
+// that are not handed S (inBase, moveUnit, clamps to the map's edge) read the right one.
+let MAP = MAPS.skirmish;
 const WILD = { small: { hp: 520, hpm: 60, atk: 22, xp: 55, en: 3, first: 1800, again: 3600, r: 15 }, big: { hp: 1500, hpm: 140, atk: 40, xp: 160, en: 10, first: 1800, again: 3600, r: 22 }, boss: { hp: 5200, hpm: 380, atk: 75, xp: 320, en: 15, first: 7200, again: 7200, r: 30 } };
 // Lane minions: each team has its own species. [melee, ranged, big]; one big minion joins each wave for every enemy tower destroyed.
 const MINION = [[60, 278, 61], [19, 218, 20]];
@@ -206,7 +199,7 @@ function mkMon(S, team, pick, ctl) {
     haste: 0, power: 0, respawn: 0, coin: 0, earned: 0, items: [], kos: 0, deaths: 0, assists: 0, dealt: 0, taken: 0, scored: 0, log: [], ko: null, hitBy: {}, mhit: -9999, inp: null, ai: null });
   u.kit = makeKit(path); u.ultMv = u.kit.ult; u.mv[0] = mvObj(u.kit.a);
   if (ctl === 'cpu') { const D = S.dif[team]; u.ai = { D: D, think: (rnd() * 20) | 0, mode: 'lane', scoreAt: D.scoreAt + ((rnd() * 12) | 0), inp: idleInp(), jungle: 0, side: rnd() < 0.5 ? -1 : 1 }; }
-  restat(u); u.hp = u.mhp; place(u, SPAWN[team]);
+  restat(u); u.hp = u.mhp; place(u, MAP.bases[team]);
   return u;
 }
 function idleInp() { return { mx: 0, my: 0, basic: false, cast: -1, aim: null, recall: false, pick: null, target: 0, only: '', buy: '', sell: -1 }; }
@@ -231,17 +224,18 @@ function restat(u) {
 function newMatch(opts) {
   if (opts.seed) seed = opts.seed;
   UID = 1;
+  MAP = MAPS[opts.map] || MAPS.skirmish;
   const m = opts.minutes || 10, dB = DIFF[opts.diff] || DIFF.normal, human = opts.human !== undefined && opts.human >= 0;
-  const S = { t: 0, end: Math.round(m * 3600), diff: dB, dif: human ? [DIFF.normal, dB] : [dB, DIFF[opts.diffRed] || dB], units: [], mons: [], structs: [], proj: [], zones: [], ev: [], score: [0, 0], feed: [],
+  const S = { map: MAP, t: 0, end: Math.round(m * 3600), diff: dB, dif: human ? [DIFF.normal, dB] : [dB, DIFF[opts.diffRed] || dB], units: [], mons: [], structs: [], proj: [], zones: [], ev: [], score: [0, 0], feed: [],
     over: null, wave: 0, nextWave: FIRST_WAVE, camps: [], stretch: false, intro: 120, human: null, mins: m,
     orbs: [], oid: 0, buff: [0, 0], breach: [0, 0], gb: [0, 0], firstKO: false,
     // Levelling keeps pace with the match: the Ultimate (level 9) comes at about 40% of it and level 15 at about 85%.
     xpK: 1.3 * Math.pow(10 / m, 1.05), respK: 0.7 + 0.03 * m };
   [0, 1].forEach(function (team) {
-    STRUCTS.forEach(function (d) { const s = mkUnit({ k: d.k, team: team, x: team ? MAP.W - d.x : d.x, y: MAP.LY, r: d.k === 'core' ? 46 : 34, hp: d.hp, mhp: d.hp, o: d.o, def: 100, sdf: 100 }); S.structs.push(s); S.units.push(s); });
+    MAP.structDefs[team].forEach(function (d) { const s = mkUnit({ k: d.k, team: team, x: d.x, y: d.y, ln: d.ln, s: d.s, r: d.k === 'core' ? 46 : 34, hp: d.hp, mhp: d.hp, o: d.o, def: 100, sdf: 100 }); S.structs.push(s); S.units.push(s); });
     (team ? opts.red : opts.blue).forEach(function (p, i) { const u = mkMon(S, team, p, team === 0 && i === opts.human ? 'human' : 'cpu'); S.mons.push(u); S.units.push(u); if (u.ctl === 'human') S.human = u; });
   });
-  CAMPS.forEach(function (c, i) { S.camps.push({ c: c, i: i, at: WILD[c.sz].first, alive: 0 }); });
+  MAP.camps.forEach(function (c, i) { S.camps.push({ c: c, i: i, at: WILD[c.sz].first, alive: 0 }); });
   return S;
 }
 function ev(S, o) { if (S.ev.length < 400) S.ev.push(o); }
@@ -518,6 +512,7 @@ function basicAttack(S, u, prefer, only) {
 
 // ----- one tick -----
 function step(S, inputs) {
+  MAP = S.map;
   S.t++;
   if (S.intro > 0) S.intro--;
   const left = S.end - S.t;
@@ -542,12 +537,12 @@ function moveUnit(S, u, dx, dy) {
   for (let i = 0; i < S.structs.length; i++) { const s = S.structs[i]; if (s.dead) continue; const ex = u.x - s.x, ey = u.y - s.y, d = Math.hypot(ex, ey), m = s.r + u.r; if (d < m) { if (d < 0.01) { u.y += m; } else { u.x = s.x + ex / d * m; u.y = s.y + ey / d * m; } } }
   u.x = clamp(u.x, 30, MAP.W - 30); u.y = clamp(u.y, 46, MAP.H - 30);
 }
-function inBase(u, team) { return Math.hypot(u.x - SPAWN[team].x, u.y - SPAWN[team].y) < MAP.baseR; }
+function inBase(u, team) { return Math.hypot(u.x - MAP.bases[team].x, u.y - MAP.bases[team].y) < MAP.baseR; }
 function stepMon(S, u, inp) {
   u.inp = inp;
   if (S.t % 60 === 0 && S.intro <= 0) gainCoin(S, u, COIN_TICK);
   if (canShop(u)) { if (inp.buy) buyItem(S, u, inp.buy); if (inp.sell >= 0) sellItem(S, u, inp.sell); if (u.ai && S.t % 30 === 0) cpuShop(S, u); }
-  if (u.dead) { if (S.t % 60 === 0 && u.lvl < MAXLV) gainXp(S, u, 1); if (--u.respawn <= 0) { u.dead = false; u.hp = u.mhp; u.st = null; u.shield = 0; place(u, SPAWN[u.team]); ev(S, { t: 'spawn', id: u.id }); } return; }
+  if (u.dead) { if (S.t % 60 === 0 && u.lvl < MAXLV) gainXp(S, u, 1); if (--u.respawn <= 0) { u.dead = false; u.hp = u.mhp; u.st = null; u.shield = 0; place(u, MAP.bases[u.team]); ev(S, { t: 'spawn', id: u.id }); } return; }
   for (let s = 0; s < 3; s++) if (u.cds[s] > 0) u.cds[s]--;
   if (u.basicCd > 0) u.basicCd--;
   if (S.t % 40 === 0) gainXp(S, u, 1);
@@ -579,7 +574,7 @@ function stepMon(S, u, inp) {
   }
   // recall: three seconds standing still, then home
   if (inp.recall && !u.recall && !u.moving && !inBase(u, u.team)) { u.recall = { t: 0 }; u.scoring = null; ev(S, { t: 'snd', n: 'swap', x: u.x, y: u.y }); }
-  if (u.recall) { if (u.moving) u.recall = null; else if (++u.recall.t >= 180) { u.recall = null; place(u, SPAWN[u.team]); ev(S, { t: 'recalled', id: u.id }); } }
+  if (u.recall) { if (u.moving) u.recall = null; else if (++u.recall.t >= 180) { u.recall = null; place(u, MAP.bases[u.team]); ev(S, { t: 'recalled', id: u.id }); } }
   // basic attack
   if (inp.basic) basicAttack(S, u, inp.target ? byId(S, inp.target) : null, inp.only);
   // scoring: stand in the enemy's front goal ring with energy
@@ -611,8 +606,9 @@ function waves(S) {
     if (S.breach[team] > 0) S.breach[team]--;
     for (let i = 0; i < 4 + big; i++) {
       const ranged = i === 2 || i === 3, huge = i >= 4, dex = MINION[team][huge ? 2 : ranged ? 1 : 0], dir = team ? -1 : 1;
-      const u = mkUnit({ k: 'min', team: team, M: BYDEX[dex], ty: BYDEX[dex].ty, r: huge ? 17 : 13, ranged: ranged, big: huge, x: core.x + dir * (70 + (ranged ? 0 : 40) + (huge ? 40 : 0) + (i % 2) * 18), y: MAP.LY + (i % 2 ? -28 : 28),
-        mhp: Math.round(huge ? 700 + 60 * m : (ranged ? 150 : 210) + (ranged ? 16 : 22) * m), atk: (huge ? 40 : 22) + 3 * m, spa: 22 + 3 * m, def: (huge ? 80 : 50) + 6 * m, sdf: (huge ? 80 : 50) + 6 * m, spd: 1.85, lane: (i % 2 ? -1 : 1) * (10 + i * 6) });
+      const L = MAP.lanes[core.ln], at = lanePoint(L, core.s + dir * (70 + (ranged ? 0 : 40) + (huge ? 40 : 0) + (i % 2) * 18), i % 2 ? -28 : 28);
+      const u = mkUnit({ k: 'min', team: team, M: BYDEX[dex], ty: BYDEX[dex].ty, r: huge ? 17 : 13, ranged: ranged, big: huge, x: at.x, y: at.y, ln: core.ln,
+        mhp: Math.round(huge ? 700 + 60 * m : (ranged ? 150 : 210) + (ranged ? 16 : 22) * m), atk: (huge ? 40 : 22) + 3 * m, spa: 22 + 3 * m, def: (huge ? 80 : 50) + 6 * m, sdf: (huge ? 80 : 50) + 6 * m, spd: 1.85, off: (i % 2 ? -1 : 1) * (10 + i * 6) });
       u.hp = u.mhp; S.units.push(u);
     }
   });
@@ -637,8 +633,12 @@ function stepMinion(S, u) {
         else hurt(S, u, t, { t: -1, sp: false, pow: u.big ? 60 : 34, kind: 'minion' }); } }
     return;
   }
-  // march down the lane
-  const goal = MAP.LY + u.lane, ty = goal - u.y; moveUnit(S, u, dir * u.spd, clamp(ty * 0.05, -0.8, 0.8)); u.fx = dir; u.fy = 0; u.moving = true;
+  // march down the lane: along it toward the enemy base, steering back to its own place across it (off)
+  const L = MAP.lanes[u.ln], P = laneProject(L, u.x, u.y);
+  let tx = P.tx * dir, ty = P.ty * dir;
+  if (L.segs.length > 1) { const a = lanePoint(L, clamp(P.s + dir * 90, 0, L.len), u.off), dx = a.x - u.x, dy = a.y - u.y, l = Math.hypot(dx, dy); if (l > 1) { tx = dx / l; ty = dy / l; } } // a bent lane: aim a little ahead, to round its corners
+  const e = (P.px + P.nx * u.off - u.x) * P.nx + (P.py + P.ny * u.off - u.y) * P.ny, c = clamp(e * 0.05, -0.8, 0.8);
+  moveUnit(S, u, tx * u.spd + P.nx * c, ty * u.spd + P.ny * c); u.fx = tx; u.fy = ty; u.moving = true;
 }
 
 // ----- towers and cores -----
@@ -664,7 +664,7 @@ function camps(S) {
     for (let i = 0; i < c.n; i++) {
       const hp = Math.round(W.hp + W.hpm * m), M = BYDEX[c.dex];
       const u = mkUnit({ k: 'wild', team: 2, M: M, ty: M.ty, sz: c.sz, boss: c.sz === 'boss', camp: cp.i, r: W.r, x: c.x + (c.n > 1 ? (i ? 30 : -30) : 0), y: c.y + (c.n > 1 ? (i ? 10 : -10) : 0), hp: hp, mhp: hp, atk: W.atk + 3 * m, spa: W.atk + 3 * m, def: 60 + 6 * m, sdf: 60 + 6 * m, spd: 2, slam: 0 });
-      u.hx = u.x; u.hy = u.y; u.fx = c.x < MAP.RX ? 1 : -1; S.units.push(u);
+      u.hx = u.x; u.hy = u.y; u.fx = c.x < MAP.W / 2 ? 1 : -1; S.units.push(u);
     }
     if (c.sz === 'boss') ev(S, { t: 'banner', s: BYDEX[c.dex].name + ' appeared at the top of the river', c: '#ffd23f' });
   });
@@ -741,7 +741,7 @@ function aiInput(S, u) {
   A.think = D.think + ((rnd() * 6) | 0);
   const inp = A.inp = idleInp(); A.recall = false;
   if (u.pend.length) inp.pick = [u.pend[0], cpuPick(u, u.pend[0])];
-  const dir = u.team ? -1 : 1, hpF = u.hp / u.mhp, home = SPAWN[u.team];
+  const dir = u.team ? -1 : 1, hpF = u.hp / u.mhp, home = MAP.bases[u.team];
   const go = function (x, y, near) { const dx = x - u.x, dy = y - u.y, d = Math.hypot(dx, dy); if (d > (near || 12)) { inp.mx = dx / d; inp.my = dy / d; } };
   const foes = S.mons.filter(function (m) { return m.team !== u.team && !m.dead && dist(m, u) < 700; });
   const tower = frontOf(S, 1 - u.team), myFront = frontOf(S, u.team);

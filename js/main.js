@@ -161,7 +161,7 @@ function startMatch(again) {
   if (!teams) { const taken = new Set([st.pick.base]); teams = { blue: [st.pick].concat(cpuPicks(st.size - 1, taken)), red: cpuPicks(st.size, taken) }; }
   lastTeams = teams;
   S = newMatch({ blue: teams.blue, red: teams.red, human: 0, diff: st.diff, minutes: st.mins, seed: (Math.random() * 2e9) | 0 });
-  const keep = {}; S.mons.forEach(function (m) { m.path.forEach(function (e) { keep[e[0]] = 1; }); }); MINION.forEach(function (p) { p.forEach(function (d) { keep[d] = 1; }); }); CAMPS.forEach(function (c) { keep[c.dex] = 1; }); scPrune(keep);
+  const keep = {}; S.mons.forEach(function (m) { m.path.forEach(function (e) { keep[e[0]] = 1; }); }); MINION.forEach(function (p) { p.forEach(function (d) { keep[d] = 1; }); }); MAP.camps.forEach(function (c) { keep[c.dex] = 1; }); scPrune(keep);
   preload(); maReset(); maPreload(S);
   $('menu').classList.add('hid'); $('bar').classList.add('hid'); $('battle').classList.remove('hid'); $('over').classList.add('hid'); $('paused').classList.add('hid'); $('dead').classList.add('hid'); $('board').classList.add('hid'); $('battle').classList.remove('ko');
   if (!history.state || !history.state.match) history.pushState({ pr: 1, match: 1 }, '');
@@ -194,7 +194,7 @@ function vsScreen() {
 function preload() {
   const H = S.human;
   scGet(H.M.dex, true); S.mons.forEach(function (m) { scGet(m.M.dex, true); });
-  MINION.forEach(function (p) { p.forEach(function (d) { scGet(d); }); }); CAMPS.forEach(function (c) { scGet(c.dex); });
+  MINION.forEach(function (p) { p.forEach(function (d) { scGet(d); }); }); MAP.camps.forEach(function (c) { scGet(c.dex); });
   S.mons.forEach(function (m) { m.path.forEach(function (e) { scGet(e[0]); }); });
   if (AC) { S.mons.forEach(function (m) { m.path.forEach(function (e) { cryLoad(e[0]); }); }); msndWant([H.kit.a, H.kit.b].concat(H.kit.opts[0], H.kit.opts[1]).map(function (i) { return MOVES[i].n; }).concat([H.ultMv.n])); }
   pset($('mep'), H.M.dex); $('mep').dataset.dex = H.M.dex;
@@ -218,7 +218,7 @@ const ART = {};
 function mapArt() { return ART.sv.ok && ART.cp.ok && ART.cs.ok; }
 // Fire totems at each base's gate and team banners at its back, drawn live so they can flicker and wave.
 const DECOR = [];
-[0, 1].forEach(function (t) { const sx = SPAWN[t].x, dir = t ? -1 : 1; [-1, 1].forEach(function (s) { DECOR.push({ dec: 'tot', team: t, x: sx + dir * 140, y: MAP.LY + s * (s < 0 ? 158 : 182) }, { dec: 'ban', team: t, x: sx - dir * 66, y: MAP.LY + s * (s < 0 ? 150 : 176) }); }); });
+[0, 1].forEach(function (t) { const sx = MAPS.skirmish.bases[t].x, dir = t ? -1 : 1; [-1, 1].forEach(function (s) { DECOR.push({ dec: 'tot', team: t, x: sx + dir * 140, y: MAPS.skirmish.LY + s * (s < 0 ? 158 : 182) }, { dec: 'ban', team: t, x: sx - dir * 66, y: MAPS.skirmish.LY + s * (s < 0 ? 150 : 176) }); }); });
 // The map, painted once at half size: one pixel there is two world units, the art's own pixel size.
 function pdisc(g, cx, cy, r) { g.beginPath(); for (let y = -r; y <= r; y++) { const h = Math.floor(Math.sqrt(r * r - y * y)); g.rect(cx - h, cy + y, h * 2 + 1, 1); } g.fill(); } // a disc with pixel edges
 function bakeMap() { if (!bg) bg = mapArt() ? bakeTiles() : bakeProc(); }
@@ -238,16 +238,16 @@ function bakeTiles() {
   // a w×h patch of trodden dirt with grassy edges
   const DIRT = [[[5, 2], [7, 3], [3, 2]], [[5, 3], [10, 2], [3, 3]], [[5, 1], [7, 1], [3, 1]]];
   const dirt = function (x, y, w, h) { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const q = DIRT[j === 0 ? 0 : j === h - 1 ? 2 : 1][i === 0 ? 0 : i === w - 1 ? 2 : 1]; T(q[0] + (q[0] === 7 && i % 2 ? 1 : 0), q[1], x + i * 16, y + j * 16); } };
-  const nearCamp = function (x, y, d) { return CAMPS.some(function (cp) { return Math.abs(cp.x / 2 - x) < d && Math.abs(cp.y / 2 - y) < d * 0.8; }); };
-  const nearBase = function (x, y, d) { return SPAWN.some(function (p) { return Math.hypot(p.x / 2 - x, p.y / 2 - y) < MAP.baseR / 2 + d; }); };
-  const boss = CAMPS.filter(function (cp) { return cp.sz === 'boss'; })[0], bx = boss.x / 2, by = boss.y / 2;
+  const nearCamp = function (x, y, d) { return MAP.camps.some(function (cp) { return Math.abs(cp.x / 2 - x) < d && Math.abs(cp.y / 2 - y) < d * 0.8; }); };
+  const nearBase = function (x, y, d) { return MAP.bases.some(function (p) { return Math.hypot(p.x / 2 - x, p.y / 2 - y) < MAP.baseR / 2 + d; }); };
+  const boss = MAP.camps.filter(function (cp) { return cp.sz === 'boss'; })[0], bx = boss.x / 2, by = boss.y / 2;
   const nearBoss = function (x, y, d) { return Math.abs(x - bx) < 60 + d && y < by + 40 + d; };
   // grass; camps (below); then the jungle above and below the lane a shade darker with a dithered edge, and wild flowers
   const GRASS = [[3, 0], [4, 0], [5, 0], [4, 1], [4, 2], [4, 3]];
   for (let y = 0; y < BH; y += 16) for (let x = 0; x < BW; x += 16) { const q = GRASS[ri(GRASS.length)]; T(q[0], q[1], x, y); }
   // camps: trampled dirt ringed with rocks; the boss rests in a rocky den at the top of the river, between two old standing stones
   const props = [], push = function (im, r, x, y) { props.push([Math.round(y), im, r, x]); };
-  CAMPS.forEach(function (cp) { const x = cp.x / 2, y = cp.y / 2;
+  MAP.camps.forEach(function (cp) { const x = cp.x / 2, y = cp.y / 2;
     if (cp.sz === 'boss') { push(CP, CPR.rune[0], x - 70, y + 30); push(CP, CPR.rune[1], x + 72, y + 30); return; } // its den is drawn over the river, below
     const w = cp.sz === 'big' ? 6 : 5, h = 4; dirt(Math.round(x - w * 8), Math.round(y - h * 8), w, h);
     for (let i = 0; i < 4; i++) { const a = i * 1.57 + R(); push(SV, SVR.rocks[ri(4)], x + Math.cos(a) * (w * 8 + 10), y + Math.sin(a) * (h * 8 + 6) + 6); } });
@@ -270,7 +270,7 @@ function bakeTiles() {
   g.drawImage(SV, 0, 112, 96, 64, Math.round(bx - 47), Math.round(by - 38), 96, 64);
   // bases: a stone plaza tinted in the team's colour with a ring round it, and an old altar where Pokémon appear
   [0, 1].forEach(function (t) {
-    const cx = Math.round(SPAWN[t].x / 2), cy = Math.round(SPAWN[t].y / 2), r = Math.round(MAP.baseR / 2), dk = t ? '#6a2030' : '#1e3c74', p = document.createElement('canvas'), pg = p.getContext('2d');
+    const cx = Math.round(MAP.bases[t].x / 2), cy = Math.round(MAP.bases[t].y / 2), r = Math.round(MAP.baseR / 2), dk = t ? '#6a2030' : '#1e3c74', p = document.createElement('canvas'), pg = p.getContext('2d');
     p.width = p.height = r * 2 + 1;
     for (let y = 0; y < p.height; y += 32) for (let x = 0; x < p.width; x += 32) pg.drawImage(CS, 32, 32, 32, 32, x, y, 32, 32);
     pg.fillStyle = t ? 'rgba(255,90,90,.18)' : 'rgba(74,168,255,.18)'; pg.fillRect(0, 0, p.width, p.height);
@@ -286,7 +286,7 @@ function bakeTiles() {
   for (let k = 0; k < 28; k++) { const top = k % 2 === 0, x = 130 + ri(BW - 260), y = top ? 92 + ri(60) : BH - 50 - ri(60); if (Math.abs(x - RX) < 76 || nearCamp(x, y, 74) || nearBase(x, y, 30)) continue; const n = 3 + ri(4); for (let i = 0; i < n; i++) tree(x + ri(40) - 20, y + ri(22) - 11); if (R() < 0.7) push(SV, SVR.bush, x + ri(40) - 20, y + 18); }
   for (let i = 0; i < 80; i++) { const top = R() < 0.5, x = 40 + ri(BW - 80), y = top ? LY - 96 - ri(100) : LY + 98 + ri(100); if (Math.abs(x - RX) < 52 || nearCamp(x, y, 56) || nearBase(x, y, 40) || nearBoss(x, y, 6)) continue; const q = R(); push(q < 0.7 ? SV : CP, q < 0.55 ? SVR.bush : q < 0.7 ? SVR.big[ri(2)] : q < 0.94 ? CPR.stones[ri(3)] : CPR.boulder, x, y); }
   // by each core: a lantern either side of the lane
-  STRUCTS.forEach(function (d) { if (d.k !== 'core') return; [d.x, MAP.W - d.x].forEach(function (wx) { push(CP, CPR.lantern, wx / 2, ly0 + 2); push(CP, CPR.lantern, wx / 2, ly0 + 168); }); });
+  MAP.structDefs[0].forEach(function (d) { if (d.k !== 'core') return; [d.x, MAP.W - d.x].forEach(function (wx) { push(CP, CPR.lantern, wx / 2, ly0 + 2); push(CP, CPR.lantern, wx / 2, ly0 + 168); }); });
   props.sort(function (a, b) { return a[0] - b[0]; }).forEach(function (p) { P(p[1], p[2], p[3], p[0]); });
   return c;
 }
@@ -307,9 +307,9 @@ function bakeProc() {
   riv(82, '#c9b083'); riv(72, '#2f6fb0'); riv(62, '#3f8fd0');
   for (let i = 0; i < 90; i++) { const y = R() * H, x = RX + Math.sin(y / 90) * 22 + (R() - 0.5) * 100; g.fillStyle = 'rgba(160,215,250,.55)'; g.fillRect(x, y, 10 + R() * 18, 2); }
   // wild camps: trampled patches
-  CAMPS.forEach(function (cp) { g.globalAlpha = 0.45; blob(cp.x, cp.y, cp.sz === 'boss' ? 95 : 70, '#8a7a54'); g.globalAlpha = 1; for (let i = 0; i < 30; i++) { const a = R() * 6.28, r = R() * 60; g.fillStyle = '#a8946a'; g.fillRect(cp.x + Math.cos(a) * r, cp.y + Math.sin(a) * r, 4, 3); } });
+  MAP.camps.forEach(function (cp) { g.globalAlpha = 0.45; blob(cp.x, cp.y, cp.sz === 'boss' ? 95 : 70, '#8a7a54'); g.globalAlpha = 1; for (let i = 0; i < 30; i++) { const a = R() * 6.28, r = R() * 60; g.fillStyle = '#a8946a'; g.fillRect(cp.x + Math.cos(a) * r, cp.y + Math.sin(a) * r, 4, 3); } });
   // bushes across the jungle, kept clear of camps and the river
-  for (let i = 0; i < 70; i++) { const x = 80 + R() * (W - 160), top = R() < 0.5, y = top ? 70 + R() * 210 : H - 70 - R() * 210; if (Math.abs(x - RX) < 130 || CAMPS.some(function (cp) { return Math.hypot(cp.x - x, cp.y - y) < 130; }) || x < 380 || x > W - 380) continue; for (let k = 0; k < 4; k++) blob(x + (R() - 0.5) * 30, y + (R() - 0.5) * 16, 14 + R() * 8, '#3d7f36'); blob(x - 4, y - 6, 9, '#58a852'); }
+  for (let i = 0; i < 70; i++) { const x = 80 + R() * (W - 160), top = R() < 0.5, y = top ? 70 + R() * 210 : H - 70 - R() * 210; if (Math.abs(x - RX) < 130 || MAP.camps.some(function (cp) { return Math.hypot(cp.x - x, cp.y - y) < 130; }) || x < 380 || x > W - 380) continue; for (let k = 0; k < 4; k++) blob(x + (R() - 0.5) * 30, y + (R() - 0.5) * 16, 14 + R() * 8, '#3d7f36'); blob(x - 4, y - 6, 9, '#58a852'); }
   // the lane: a dirt road with a wobbling edge and a bridge over the river
   const edge = function (x, s) { return LY + s * (MAP.LH + Math.sin(x / 120 + (s > 0 ? 1 : 0)) * 8); };
   g.fillStyle = '#a88f62'; g.beginPath(); for (let x = 0; x <= W; x += 20) g.lineTo(x, edge(x, -1) - 6); for (let x = W; x >= 0; x -= 20) g.lineTo(x, edge(x, 1) + 6); g.closePath(); g.fill();
@@ -320,14 +320,14 @@ function bakeProc() {
   g.fillStyle = '#5a3a1e'; g.fillRect(RX - 100, LY - MAP.LH - 14, 200, 8); g.fillRect(RX - 100, LY + MAP.LH + 6, 200, 8);
   // bases
   [0, 1].forEach(function (t) {
-    const p = SPAWN[t], dk = t ? '#5a1f2a' : '#1f3a6a', md = t ? '#8a2e3a' : '#2e5aa0', lt = TEAMC[t];
+    const p = MAP.bases[t], dk = t ? '#5a1f2a' : '#1f3a6a', md = t ? '#8a2e3a' : '#2e5aa0', lt = TEAMC[t];
     blob(p.x, p.y, MAP.baseR + 10, '#6a6e78'); blob(p.x, p.y, MAP.baseR, dk);
     for (let r = MAP.baseR - 20; r > 20; r -= 34) { g.strokeStyle = md; g.lineWidth = 5; g.beginPath(); g.arc(p.x, p.y, r, 0, 6.2832); g.stroke(); }
     for (let a = 0; a < 12; a++) { g.strokeStyle = md; g.lineWidth = 3; g.beginPath(); g.moveTo(p.x + Math.cos(a * 0.5236) * 30, p.y + Math.sin(a * 0.5236) * 30); g.lineTo(p.x + Math.cos(a * 0.5236) * MAP.baseR, p.y + Math.sin(a * 0.5236) * MAP.baseR); g.stroke(); }
     g.strokeStyle = lt; g.lineWidth = 6; g.beginPath(); g.arc(p.x, p.y, MAP.baseR, 0, 6.2832); g.stroke(); blob(p.x, p.y, 26, lt);
   });
   // stone pads under every tower and core
-  STRUCTS.forEach(function (d) { [d.x, W - d.x].forEach(function (x) { const r = d.k === 'core' ? 78 : 62; blob(x, LY, r + 6, '#5c6068'); blob(x, LY, r, '#9aa0aa'); for (let a = 0; a < 10; a++) { g.strokeStyle = '#7a8088'; g.lineWidth = 3; g.beginPath(); g.moveTo(x, LY); g.lineTo(x + Math.cos(a * 0.628) * r, LY + Math.sin(a * 0.628) * r); g.stroke(); } blob(x, LY, r * 0.45, '#b8bec8'); }); });
+  MAP.structDefs[0].forEach(function (d) { [d.x, W - d.x].forEach(function (x) { const r = d.k === 'core' ? 78 : 62; blob(x, LY, r + 6, '#5c6068'); blob(x, LY, r, '#9aa0aa'); for (let a = 0; a < 10; a++) { g.strokeStyle = '#7a8088'; g.lineWidth = 3; g.beginPath(); g.moveTo(x, LY); g.lineTo(x + Math.cos(a * 0.628) * r, LY + Math.sin(a * 0.628) * r); g.stroke(); } blob(x, LY, r * 0.45, '#b8bec8'); }); });
   // trees along the top and bottom edges
   for (let x = -20; x < W + 40; x += 34) { [[24, 1], [H - 18, -1]].forEach(function (q) { const y = q[0] + R() * 10 * q[1]; blob(x, y, 34 + R() * 8, '#2b6230'); blob(x - 6, y - 8, 22 + R() * 6, '#3d8a3f'); blob(x - 10, y - 14, 9, '#58a852'); }); }
   c.proc = true; return c;
@@ -924,7 +924,7 @@ function drawMini() {
   g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#3f7d38'; g.fillRect(0, 0, w, h);
   g.fillStyle = '#b8a070'; g.fillRect(0, (MAP.LY - MAP.LH) * k, w, MAP.LH * 2 * k);
   g.fillStyle = '#3f8fd0'; g.fillRect((MAP.RX - 60) * k, 0, 120 * k, h);
-  [0, 1].forEach(function (t) { g.fillStyle = TEAMC[t]; g.globalAlpha = 0.5; g.beginPath(); g.arc(SPAWN[t].x * k, SPAWN[t].y * k, MAP.baseR * k, 0, 6.2832); g.fill(); g.globalAlpha = 1; });
+  [0, 1].forEach(function (t) { g.fillStyle = TEAMC[t]; g.globalAlpha = 0.5; g.beginPath(); g.arc(MAP.bases[t].x * k, MAP.bases[t].y * k, MAP.baseR * k, 0, 6.2832); g.fill(); g.globalAlpha = 1; });
   const u0 = S.units;
   for (let i = 0; i < u0.length; i++) { const u = u0[i]; if (u.dead && u.k !== 'tow' && u.k !== 'core') continue; const x = u.x * k, y = u.y * k;
     if (u.k === 'tow' || u.k === 'core') { const s = (u.k === 'core' ? 9 : 7) * dpr; g.fillStyle = u.dead ? '#555' : TEAMC[u.team]; g.fillRect(x - s / 2, y - s / 2, s, s); g.strokeStyle = '#fff'; g.lineWidth = dpr; g.strokeRect(x - s / 2, y - s / 2, s, s); }
@@ -1041,7 +1041,7 @@ function drawBuffs(H) {
   if (H.haste > 0) b.push(['Speed', '#7ce0a0', H.haste]);
   if (H.power > 0) b.push(['Power', '#ffb070', H.power]);
   if (H.ccImm > 0) b.push(['Unstoppable', '#c8c0ff', H.ccImm]);
-  if (S.buff[H.team] > S.t) b.push([BYDEX[CAMPS[CAMPS.length - 1].dex].name + ' buff', '#ffd23f', S.buff[H.team] - S.t]);
+  if (S.buff[H.team] > S.t) b.push([BYDEX[MAP.camps[MAP.camps.length - 1].dex].name + ' buff', '#ffd23f', S.buff[H.team] - S.t]);
   const key = b.map(function (x) { return x[0] + Math.ceil(x[2] / 60); }).join(); if (hc.buffs === key) return; hc.buffs = key;
   const r = $('buffs'); r.textContent = ''; b.forEach(function (x) { const i = el('i', '', x[0] + ' ' + Math.ceil(x[2] / 60)); i.style.setProperty('--c', x[1]); r.appendChild(i); });
 }

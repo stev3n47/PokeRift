@@ -1,0 +1,59 @@
+// The map data and the lane geometry (js/maps.js): every map must be sound before a match can be played on it.
+'use strict';
+const test = require('node:test'), assert = require('node:assert');
+const { load } = require('./load');
+const G = load(), MAPS = G.get('MAPS'), prepLane = G.get('prepLane'), lanePoint = G.get('lanePoint'), laneProject = G.get('laneProject'), laneDist = G.get('laneDist');
+const near = function (a, b, eps, msg) { assert.ok(Math.abs(a - b) <= (eps || 1e-6), (msg || '') + ' ' + a + ' vs ' + b); };
+
+test('lane geometry: length, points along it and projection onto it', function () {
+  const L = prepLane({ pts: [[0, 0], [300, 0], [300, 400]] });
+  assert.strictEqual(L.len, 700);
+  const a = lanePoint(L, 100, 10); near(a.x, 100); near(a.y, 10); // on a lane running right, the side (+) is down
+  const b = lanePoint(L, 500, 0); near(b.x, 300); near(b.y, 200);
+  const p = laneProject(L, 320, 250); near(p.s, 550); near(p.d, -20); assert.strictEqual(p.seg, 1); // on a lane running down, + is to the left
+  near(laneDist(L, 150, -40), 40);
+  const ends = [lanePoint(L, -50), lanePoint(L, 900)]; near(ends[0].x, -50); near(ends[1].y, 600); // past the ends, it carries on straight
+});
+test('a lane along an axis has an exact tangent, so straight lanes do the same arithmetic as before (golden master)', function () {
+  const L = prepLane({ pts: [[0, 500], [3600, 500]] }), g = L.segs[0];
+  assert.strictEqual(g.ux, 1); assert.strictEqual(g.uy, 0); assert.strictEqual(g.ny, 1);
+  assert.strictEqual(lanePoint(L, 1350).x, 1350); assert.strictEqual(lanePoint(L, 2250, 28).y, 528);
+});
+
+Object.keys(MAPS).forEach(function (id) {
+  const m = MAPS[id];
+  test(id + ': has what a match needs', function () {
+    ['W', 'H', 'baseR', 'rules', 'lanes', 'bases', 'structDefs', 'camps'].forEach(function (k) { assert.ok(m[k] !== undefined, 'missing ' + k); });
+    assert.ok(['skirmish', 'rift'].includes(m.rules));
+    assert.strictEqual(m.bases.length, 2); assert.strictEqual(m.structDefs.length, 2);
+    assert.ok(m.structDefs[0].some(function (d) { return d.k === 'core'; }), 'each side needs a core');
+    assert.ok(m.camps.filter(function (c) { return c.sz === 'boss'; }).length >= 1, 'a boss');
+  });
+  test(id + ': every lane joins the two bases', function () {
+    m.lanes.forEach(function (L) { [0, 1].forEach(function (t) { const b = m.bases[t]; assert.ok(laneDist(L, b.x, b.y) < m.baseR * 2.5, L.id + ' misses base ' + t + ' by ' + laneDist(L, b.x, b.y).toFixed(0)); }); });
+  });
+  test(id + ': the two sides are the same turned half a circle', function () {
+    near(m.bases[1].x, m.W - m.bases[0].x); near(m.bases[1].y, m.H - m.bases[0].y);
+    m.structDefs[0].forEach(function (d, i) { const r = m.structDefs[1][i]; assert.strictEqual(r.k, d.k); near(r.x, m.W - d.x, 1e-6, d.k + ' x'); near(r.y, m.H - d.y, 1e-6, d.k + ' y'); });
+    m.lanes.forEach(function (L) { for (let s = 0; s <= L.len; s += L.len / 20) { const a = lanePoint(L, s), b = lanePoint(L, L.len - s); near(a.x, m.W - b.x, 1e-6, L.id); near(a.y, m.H - b.y, 1e-6, L.id); } });
+    const twins = m.camps.filter(function (c) { return !c.mid; }); assert.strictEqual(twins.length % 2, 0);
+  });
+  test(id + ': structures stand on their lanes, inside the map, in the order they fall', function () {
+    [0, 1].forEach(function (t) {
+      const D = m.structDefs[t];
+      D.forEach(function (d) { assert.ok(d.x > 0 && d.y > 0 && d.x < m.W && d.y < m.H, d.k + ' outside the map'); if (d.ln !== undefined) assert.ok(laneDist(m.lanes[d.ln], d.x, d.y) < 1, d.k + ' off its lane'); });
+      const home = m.bases[t];
+      m.lanes.forEach(function (L, ln) { // along each lane, a structure that falls later stands nearer home
+        const mine = D.filter(function (d) { return d.ln === ln; }).sort(function (a, b) { return a.o - b.o; });
+        for (let i = 1; i < mine.length; i++) { const a = laneProject(L, mine[i - 1].x, mine[i - 1].y).s, b = laneProject(L, mine[i].x, mine[i].y).s, h = laneProject(L, home.x, home.y).s; assert.ok(Math.abs(b - h) < Math.abs(a - h), L.id + ': ' + mine[i].k + ' ' + mine[i].o + ' is not behind ' + mine[i - 1].o); }
+      });
+    });
+  });
+  test(id + ': camps are off the lanes and inside the map', function () {
+    m.camps.forEach(function (c) {
+      assert.ok(c.x > 60 && c.y > 60 && c.x < m.W - 60 && c.y < m.H - 60, c.dex + ' near the edge');
+      m.lanes.forEach(function (L) { assert.ok(laneDist(L, c.x, c.y) > 180, c.dex + ' (' + c.sz + ') on lane ' + L.id + ': ' + laneDist(L, c.x, c.y).toFixed(0)); });
+      assert.ok(G.BYDEX[c.dex], 'unknown Pokémon ' + c.dex);
+    });
+  });
+});

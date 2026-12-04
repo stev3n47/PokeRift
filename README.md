@@ -30,6 +30,7 @@ Left-handed controls, and attacking the weakest Pokémon in reach instead of the
 |---|---|
 | `index.html`, `css/style.css` | The page |
 | `js/data.js` | Pokémon, moves, types and evolution levels (generated, see below) |
+| `js/maps.js` | The maps as data (lanes, bases, structures, camps) and the lane geometry. See [docs/adr/0003-map-as-data.md](docs/adr/0003-map-as-data.md) |
 | `js/game.js` | The rules engine. No page code, so it also runs in Node |
 | `js/assets.js` | Downloads and the 30-day cache; sprites and portraits from the PMD Sprite Collab |
 | `js/pixel.js` | Shapes and a pixel font drawn in whole art pixels |
@@ -46,6 +47,8 @@ Left-handed controls, and attacking the weakest Pokémon in reach instead of the
 | `tools/build-moveanims.js` | Builds `js/moveanims.js` and `img/fx/` from the Pokémon Showdown client |
 | `tools/sim.js` | Runs CPU-only matches in Node for balance checks |
 | `tools/stamp.js` | Stamps a release: versions in `index.html` and `version.json` |
+| `tests/` | The test suite (`npm test`), run on every push by `.github/workflows/test.yml` |
+| `docs/adr/` | Decision records for the full map |
 | `version.json` | The current release, which the page checks to reload itself after an update |
 
 There is no build step for the game itself: any static web server works. For example, run `python3 -m http.server` and open http://localhost:8000.
@@ -76,6 +79,20 @@ The images in `img/` are cut from the packs listed in [img/CREDITS.md](img/CREDI
 npm install esbuild
 node tools/build-moveanims.js path/to/pokemon-showdown-client
 ```
+
+### Tests
+
+```
+npm test
+```
+
+No dependencies: it uses Node's own test runner (Node 20 or later). It takes about 15 s and covers:
+
+- **The Skirmish golden master** (`tests/golden.test.js`): 14 CPU matches with fixed seeds, each reduced to a hash of every event and the final state. Any change to how Skirmish plays fails it. When a change is meant, record it again with `node tests/golden/digest.js --write` and say so in the commit.
+- **The map data and lane geometry** (`tests/maps.test.js`): lanes join the bases, structures stand on their lanes in the order they fall, camps are off the lanes, and the two sides match.
+- **Whole matches and rules** (`tests/sim.test.js`): CPU matches end with no bad numbers and nobody stuck, plus the shop and coin catch-up.
+
+GitHub Actions runs the suite and `node tools/stamp.js --check` on every push. Browser checks (Playwright, phone and computer layouts) are run by hand before a release.
 
 ### Balance runs
 
