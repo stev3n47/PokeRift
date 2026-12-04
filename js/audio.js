@@ -65,6 +65,6 @@ function sfx(n, ty) {
     else if (n === 'tshot') { tone(260, 120, 0.18, 'sawtooth', 0.05); noise(0.12, 0.08, 1200); } else if (n === 'heal') { tone(520, 1040, 0.25, 'sine', 0.1); tone(780, 1560, 0.25, 'sine', 0.06); }
     else if (n === 'score') { [784, 988, 1175, 1568].forEach(function (f, i) { tn(f, f, 0.16, 'square', 0.05, i * 0.07); }); } else if (n === 'lvl') { tn(660, 990, 0.12, 'triangle', 0.1); tn(990, 1320, 0.16, 'triangle', 0.1, 0.1); }
     else if (n === 'evo') { for (let i = 0; i < 8; i++) tn(400 + i * 110, 420 + i * 110, 0.12, 'sine', 0.07, i * 0.06); nz(0.8, 0.05, 'highpass', 3000, 7000, 1, 0.1); } else if (n === 'charge0') tone(300, 520, 0.12, 'triangle', 0.05);
-    else if (n === 'fall') { tone(200, 40, 0.9, 'sawtooth', 0.12); noise(0.9, 0.3, 600); } else if (n === 'bad') { tn(300, 150, 0.3, 'square', 0.06); tn(240, 120, 0.3, 'square', 0.05, 0.12); }
+    else if (n === 'fall') { tone(200, 40, 0.9, 'sawtooth', 0.12); noise(0.9, 0.3, 600); } else if (n === 'crumble') { noise(0.32, 0.2, 700); tone(110, 45, 0.3, 'triangle', 0.14); tn(160, 70, 0.14, 'triangle', 0.08, 0.12); } else if (n === 'bad') { tn(300, 150, 0.3, 'square', 0.06); tn(240, 120, 0.3, 'square', 0.05, 0.12); }
   } catch (e) { }
 }

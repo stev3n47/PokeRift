@@ -167,7 +167,7 @@ function startMatch(again) {
   if (!history.state || !history.state.match) history.pushState({ pr: 1, match: 1 }, '');
   $('battle').classList.toggle('lefty', !!st.left);
   resize(); bakeMap(); buildHud(); layoutZone();
-  camX = S.human.x; camY = S.human.y; trauma = 0; parts = []; vfx = []; texts = []; wasDead = false;
+  camX = S.human.x; camY = S.human.y; trauma = 0; parts = []; vfx = []; texts = []; clearScars(); wasDead = false;
   Object.assign(held, { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, basicN: 0, casts: [], recT: 0, pick: null, lh: false, tw: false, mon: false, focus: 0 }); aimUI = null;
   paused = true; $('coach').classList.add('hid'); vsScreen();
   last = performance.now(); acc = 0; drawAcc = 1e3; cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
@@ -521,9 +521,9 @@ function drainEvents() {
     switch (e.t) {
       case 'snd': if (vis && seen(e.x, e.y, 0)) { if (!msndPlay(e.mn, e.n)) sfx(e.n, e.ty); } break;
       case 'burst': if (vis) burstParts(e.ty < 0 ? 0 : e.ty, e.x, e.y - 18, e.n); break;
-      case 'impact': maImpact(e); if (vis && e.tw) spr('burst' + (e.tw - 1), e.x, e.y + 22, 0.62); if (vis && e.big && !maHas(e.mn) && (e.ty === T_FIRE || e.ty === T_WATER)) spr(e.ty === T_FIRE ? 'fburst' : 'wburst', e.x, e.y + 4, 2); if (vis) impactFx({ x: e.x, y: e.y, ty: e.ty < 0 ? 0 : e.ty, vx: e.vx, vy: e.vy, big: e.big, quiet: e.small || !seen(e.x, e.y, 0), lite: maHas(e.mn) }); break;
-      case 'nova': if (vis) { novaFx(maHas(e.mn) ? Object.assign({}, e, { lite: true }) : e); if (e.zone && !maHas(e.mn) && (e.ty === T_FIRE || e.ty === T_WATER)) spr(e.ty === T_FIRE ? 'pillar' : 'geyser', e.x, e.y + 6, 2); if (e.ult) trauma = Math.min(1, trauma + 0.35); } break;
-      case 'spray': if (vis) sprayFx(maHas(e.mn) ? Object.assign({}, e, { lite: true }) : e); break;
+      case 'impact': maImpact(e); scarEvent(e); if (vis && e.tw) spr('burst' + (e.tw - 1), e.x, e.y + 22, 0.62); if (vis && e.big && !maHas(e.mn) && (e.ty === T_FIRE || e.ty === T_WATER)) spr(e.ty === T_FIRE ? 'fburst' : 'wburst', e.x, e.y + 4, 2); if (vis) impactFx({ x: e.x, y: e.y, ty: e.ty < 0 ? 0 : e.ty, vx: e.vx, vy: e.vy, big: e.big, quiet: e.small || !seen(e.x, e.y, 0), lite: maHas(e.mn) }); break;
+      case 'nova': scarEvent(e); if (vis) { novaFx(maHas(e.mn) ? Object.assign({}, e, { lite: true }) : e); if (e.zone && !maHas(e.mn) && (e.ty === T_FIRE || e.ty === T_WATER)) spr(e.ty === T_FIRE ? 'pillar' : 'geyser', e.x, e.y + 6, 2); if (e.ult) trauma = Math.min(1, trauma + 0.35); } break;
+      case 'spray': scarEvent(e); if (vis) sprayFx(maHas(e.mn) ? Object.assign({}, e, { lite: true }) : e); break;
       case 'swing': if (vis && !maHas(e.mn) && !slashFx(e)) swingFx(e); break; // a move with its own animation needs no slash
       case 'cast': if (vis || seen(e.tx, e.ty)) maCast(e); break;
       case 'shot': maShot(e); break;
@@ -542,7 +542,7 @@ function drainEvents() {
       case 'orb': if (e.id === H.id) sfx('pick'); else if (vis && seen(e.x, e.y, 0)) emit('spark', e.x, e.y, 10, 3, { spd: 1.4, up: 1.4, life: 10 }); break;
       case 'buff': sfx(e.team === H.team ? 'evo' : 'bad'); break;
       case 'score': if (seen(e.x, e.y)) { scoreFx(e.x, e.y, e.team); sfx('score'); const u = unitById(e.id); if (u) spr('coins', u.x, u.y - 24, 1.3); } if (e.id === H.id) banner('Scored ' + e.pts + '!' + (e.bon ? ' Bounty +' + e.bon : ''), '#8fe3ff'); else if (e.bon && e.team !== H.team) banner('Red claimed a bounty: +' + e.bon, '#ff8a8a'); break;
-      case 'struct': if (seen(e.x, e.y)) { spr('boom', e.x, e.y + 14, e.k === 'core' ? 2.2 : 1.7); novaFx({ x: e.x, y: e.y, r: e.k === 'core' ? 260 : 190, ty: e.team ? 9 : 10, ult: true }); trauma = 1; stopT = Math.max(stopT, 6); slowT = 24; } sfx('fall'); break;
+      case 'struct': scarEvent(e); if (seen(e.x, e.y)) { spr('boom', e.x, e.y + 14, e.k === 'core' ? 2.2 : 1.7); for (let i = 0; i < 3; i++) emit('debris', e.x, e.y + 4, 40, 9, { spd: 3.4, up: 5, life: 42, s: 4.5, jx: 60, c: OBC[i] }); novaFx({ x: e.x, y: e.y, r: e.k === 'core' ? 260 : 190, ty: e.team ? 9 : 10, ult: true }); trauma = 1; stopT = Math.max(stopT, 6); slowT = 24; } sfx('fall'); break;
       case 'banner': banner(e.s, e.c); break;
       case 'recalled': case 'spawn': { const u = unitById(e.id); if (u && seen(u.x, u.y)) spr('dust', u.x, u.y + 10, 0.7); } if (e.t === 'recalled' && e.id === H.id) { camX = H.x; camY = H.y; } break;
     }
@@ -759,8 +759,10 @@ function drawStruct(s, t) {
   const f = s.flash > 0;
   if (ART.tw.ok) {
     const lv = core ? 2 : s.o === 0 ? 0 : 1, k = core ? 1.06 : 0.9, fr = Math.floor(t / 8 + s.id) % 6, P = towerPx(s.team * 3 + lv, k), dx = (Math.round(x / 2) - P.ax) * 2, dy = (Math.round(y / 2) - P.ay) * 2;
-    ctx.drawImage(P.c, fr * P.w, 0, P.w, P.h, dx, dy, P.w * 2, P.h * 2);
-    if (f) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.45; ctx.drawImage(P.c, fr * P.w, 0, P.w, P.h, dx, dy, P.w * 2, P.h * 2); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; }
+    const C = towerWear(s, P, s.team * 3 + lv, lv, k, t); // cracked, smoking and burning as it loses health (js/scars.js)
+    ctx.drawImage(C, fr * P.w, 0, P.w, P.h, dx, dy, P.w * 2, P.h * 2);
+    if (f) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.45; ctx.drawImage(C, fr * P.w, 0, P.w, P.h, dx, dy, P.w * 2, P.h * 2); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; }
+    towerSmoke(s, lv, k, t);
     const cy = y + (TWF.crys[lv] - TWF.ay) * k;
     light(x, cy, core ? 150 : 100, rgb, prot ? 0.2 : 0.4);
     if (prot) { const r = core ? 20 : 15; ctx.globalAlpha = 0.16; ctx.fillStyle = '#e8f4ff'; pxOval(ctx, x, cy, r, r); ctx.globalAlpha = 0.7; ctx.fillStyle = '#ffffff'; pxCircle(ctx, x, cy, r * 2, 1); ctx.globalAlpha = 1; }
@@ -871,7 +873,7 @@ function render() {
   ctx = wg; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = '#21451f'; ctx.fillRect(0, 0, wv.width, wv.height);
   ctx.setTransform(0.5, 0, 0, 0.5, -ix, -iy);
   ctx.drawImage(bg, 0, 0, MAP.W, MAP.H);
-  drawRiver(t);
+  drawRiver(t); drawScars(t);
   fxFrame(); if (!paused) tickParts();
   drawLights();
   const list = [];

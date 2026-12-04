@@ -34,6 +34,7 @@ Left-handed controls, and attacking the weakest Pokémon in reach instead of the
 | `js/pixel.js` | Shapes and a pixel font drawn in whole art pixels |
 | `js/audio.js` | Cries, move sounds and synthesized effects |
 | `js/fx.js` | Particles, projectiles, beams and blasts |
+| `js/scars.js` | Arena damage: marks moves leave on the ground, and towers that crack, smoke and burn as they lose health |
 | `js/moveanims.js` | Pokémon Showdown's move animations (generated, see below) |
 | `js/moveanim.js` | Plays those animations on the map |
 | `js/main.js` | Pick screen, controls, the pixel-art renderer and the HUD |
