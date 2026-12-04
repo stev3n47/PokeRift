@@ -151,6 +151,8 @@ h1{margin:0;font-size:24px;font-weight:800;letter-spacing:-0.02em}
 #board{position:absolute;left:50%;top:calc(56px + env(safe-area-inset-top));transform:translateX(-50%);z-index:8;padding:8px 10px;width:min(560px,96vw);max-height:calc(100% - 70px);overflow-y:auto;display:grid;grid-template-columns:22px minmax(0,1fr) auto auto auto auto;gap:3px 8px;align-items:center;font-size:12px;cursor:pointer}
 #board .h{font-size:9px;text-transform:uppercase;color:rgba(255,255,255,.6);text-align:right}#board .h:nth-child(-n+2){text-align:left}
 #board img{width:22px;height:22px;image-rendering:pixelated}#board span{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}#board b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#board b small{margin-left:5px;font-size:10px;font-weight:600;opacity:.75}
+@media (max-width:520px){#board b small{display:block;margin:0;line-height:1.1}}
 #board .t{grid-column:1/-1;font-size:11px;font-weight:800;padding-top:4px;border-top:1px solid rgba(255,255,255,.12)}#board .t:first-child{border:0;padding:0}
 #board .b{color:#8fd0ff}#board .r{color:#ff9a9a}#board .me{color:var(--acc)}#board .dd{opacity:.5}
 #vs{position:absolute;inset:0;z-index:13;background:radial-gradient(circle at 50% 50%,#1c2850,#0a0e1e);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px}

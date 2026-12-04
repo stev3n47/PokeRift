@@ -457,7 +457,7 @@ function bakeRift(art) {
 // - otherwise the nearest enemy Pokémon in reach, or the weakest one if that setting is on, then the nearest anything.
 // t: the unit, or null to leave it to the rules; only: what else the attack may hit; walk: walk to it when out of reach.
 function attackTarget(H) {
-  const R = H.range, fine = function (w) { return w && !w.dead && targetable(w) && w.team !== H.team; };
+  const R = H.range, fine = function (w) { return w && !w.dead && targetable(w) && w.team !== H.team && !hidden(S, H.team, w); }; // not an enemy hidden in tall grass
   if (held.lh) { let best = null, bk = 1e9; for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (!fine(w) || (w.k !== 'min' && w.k !== 'wild')) continue; const d = dist(H, w) - w.r; if (d > R + 160) continue; const k = (w.hp <= basicMin(H, w) ? 0 : 1e5) + w.hp + d * 0.5; if (k < bk) { bk = k; best = w; } } return { t: best, only: 'pick', walk: true }; }
   if (held.tw) { const f = hittable(S, H)[0]; return { t: f && dist(H, f) - f.r < R + 260 ? f : null, only: 'pick', walk: true }; }
   if (held.focus) { const f = unitById(held.focus); if (fine(f) && dist(H, f) < 900) return { t: f, only: 'pick', walk: true }; held.focus = 0; }
@@ -613,7 +613,7 @@ function layoutZone() {
 // The enemy under the mouse (clicking it locks your attacks onto it), or 0.
 function unitAt(cx, cy) {
   const wx = (cx - vw / 2) / zoom + camX, wy = (cy - vh / 2) / zoom + camY; let best = 0, bd = 1e9;
-  for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.team === S.human.team || !targetable(w)) continue; const isS = isStruct(w), d = Math.hypot(w.x - wx, (w.y - (isS ? 60 : 18)) - wy); if (d < (isS ? 70 : w.r + 22) && d < bd) { bd = d; best = w.id; } }
+  for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.team === S.human.team || !targetable(w) || hidden(S, S.human.team, w)) continue; const isS = isStruct(w), d = Math.hypot(w.x - wx, (w.y - (isS ? 60 : 18)) - wy); if (d < (isS ? 70 : w.r + 22) && d < bd) { bd = d; best = w.id; } }
   return best;
 }
 function dismissCoach() { audio(); $('coach').classList.add('hid'); st.seen = true; save(); paused = false; last = performance.now(); }
@@ -751,7 +751,7 @@ function drawUnit(u, t) {
     if (u.flash > 1 && !u.dead) lx += u.flash & 2 ? 2 : -2;
     const mo = maOff[u.id]; if (mo) { lx += mo.x; ly += mo.y - mo.h; } // moved by its move's animation
     const hz = u.M.lo === 'f' ? 6 + Math.sin(t * 0.12 + u.id) * 2 : u.M.lo === 'h' ? 4 + Math.sin(t * 0.07 + u.id) * 2.5 : 0;
-    ctx.save(); if (u.dead) ctx.globalAlpha = 0.4; if (u.recall) ctx.globalAlpha = 0.75 + 0.25 * Math.sin(t * 0.3); if (mo) ctx.globalAlpha *= mo.a;
+    ctx.save(); if (u.dead) ctx.globalAlpha = 0.4; if (u.recall) ctx.globalAlpha = 0.75 + 0.25 * Math.sin(t * 0.3); if (mo) ctx.globalAlpha *= mo.a; if (u.k === 'mon' && u.brush >= 0) ctx.globalAlpha *= 0.6; // in tall grass: see-through
     scDraw(ctx, set, u.an, u.an === 'Walk' ? time * clamp(u.spd / 2.3, 0.9, 1.5) : time, u.row, x + lx, y + 2 - z + ly - hz, px, wash);
     ctx.restore();
     u.top = y - z - hz - set.h * px - 6;
@@ -1048,7 +1048,9 @@ function render() {
   const ax = (camX + ox) / 2 - cv.width / PXN / 2, ay = (camY + oy) / 2 - cv.height / PXN / 2, ix = Math.floor(ax), iy = Math.floor(ay);
   ctx = wg; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = '#21451f'; ctx.fillRect(0, 0, wv.width, wv.height);
   ctx.setTransform(0.5, 0, 0, 0.5, -ix, -iy);
-  ctx.drawImage(bg, 0, 0, MAP.W, MAP.H);
+  { // only the part of the painted map in view: copying all of it costs a phone a millisecond or more a frame
+    const kb = bg.width / MAP.W, x0 = Math.max(0, ix * 2 - 4), y0 = Math.max(0, iy * 2 - 4), x1 = Math.min(MAP.W, (ix + wv.width) * 2 + 4), y1 = Math.min(MAP.H, (iy + wv.height) * 2 + 4);
+    if (x1 > x0 && y1 > y0) ctx.drawImage(bg, x0 * kb, y0 * kb, (x1 - x0) * kb, (y1 - y0) * kb, x0, y0, x1 - x0, y1 - y0); }
   drawRiver(t); drawScars(t);
   fxFrame(); if (!paused) tickParts();
   drawLights();
@@ -1056,7 +1058,7 @@ function render() {
   for (let i = 0; i < S.units.length; i++) { const u = S.units[i]; if ((u.dead && !isStruct(u)) || !seen(u.x, u.y, 200) || hidden(S, H.team, u)) continue; list.push(u); } // not enemies hidden in tall grass
   for (let i = 0; i < DECOR.length; i++) if (seen(DECOR[i].x, DECOR[i].y, 160)) list.push(DECOR[i]);
   list.sort(function (a, b) { return a.y - b.y; });
-  for (let i = 0; i < list.length; i++) { const u = list[i]; if (u.dec) drawDecor(u, t); else if (isStruct(u)) drawStruct(u, t); else if (u.k === 'mon' && u.brush >= 0) { ctx.globalAlpha = 0.6; drawUnit(u, t); ctx.globalAlpha = 1; } else drawUnit(u, t); } // in tall grass: see-through
+  for (let i = 0; i < list.length; i++) { const u = list[i]; if (u.dec) drawDecor(u, t); else if (isStruct(u)) drawStruct(u, t); else drawUnit(u, t); }
   for (let i = 0; i < S.zones.length; i++) drawZone(S.zones[i]);
   drawOrbs(t);
   for (let i = 0; i < S.proj.length; i++) { const p = S.proj[i]; if (seen(p.x, p.y, 60)) drawProj(p, t); }
@@ -1256,7 +1258,7 @@ function drawBoard() {
     ['', 'Pokémon', 'KO / out / ast', rf ? 'Role' : '◆', rf ? 'Coins' : 'Scored', 'Damage'].forEach(function (h) { b.appendChild(el('span', 'h', h)); });
     S.mons.filter(function (m) { return m.team === t; }).forEach(function (m) {
       const c = (m === S.human ? 'me' : t ? 'r' : 'b') + (m.dead ? ' dd' : ''), im = pimg(m.M.dex, true); if (m.dead) im.className = 'dd'; b.appendChild(im);
-      b.appendChild(el('b', c, m.M.name + ' · Lv ' + m.lvl)); b.appendChild(el('span', c, m.kos + ' / ' + m.deaths + ' / ' + m.assists));
+      const nm = el('b', c, m.M.name); nm.appendChild(el('small', '', 'Lv ' + m.lvl)); b.appendChild(nm); b.appendChild(el('span', c, m.kos + ' / ' + m.deaths + ' / ' + m.assists));
       b.appendChild(el('span', c, m.dead ? Math.ceil(m.respawn / 60) + ' s' : rf ? ROLE_NAME[m.role] || '' : String(m.energy))); b.appendChild(el('span', c, rf ? '₽' + m.earned : String(m.scored))); b.appendChild(el('span', c, (m.dealt / 1000).toFixed(1) + 'k'));
     });
   });

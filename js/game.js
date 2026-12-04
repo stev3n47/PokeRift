@@ -413,7 +413,7 @@ function giveBuff(S, u, k, t) {
 }
 function nearAllies(S, team, x, y, r) { return S.mons.filter(function (m) { return m.team === team && !m.dead && Math.hypot(m.x - x, m.y - y) < r; }); }
 function kill(S, u, src) {
-  u.dead = true; u.hp = 0; u.cast = u.dash = u.beam = u.flurry = u.air = u.scoring = u.recall = null; u.st = null;
+  u.dead = true; u.hp = 0; u.cast = u.dash = u.beam = u.flurry = u.air = u.scoring = u.recall = null; u.st = null; u.rbT = 0;
   let by = src && src.k === 'mon' ? src : null;
   if (!by && u.k === 'mon') { let bt = -1; S.mons.forEach(function (m) { const h = u.hitBy[m.id]; if (m.team !== u.team && h && S.t - h < 600 && h > bt) { bt = h; by = m; } }); }
   const team = by ? by.team : src ? src.team : u.k === 'mon' ? 1 - u.team : 2;
@@ -576,7 +576,7 @@ function basicMin(u, t) { const sp = u.range > 100 || u.spa > u.atk, pow = (30 +
 // only: 'mon' attacks nothing but Pokémon; 'pick' attacks nothing but the chosen target.
 function basicAttack(S, u, prefer, only) {
   if (u.basicCd > 0 || u.cast || u.dash || u.beam || u.flurry || u.air || stunned(u)) return false;
-  let t = prefer && !prefer.dead && targetable(prefer) && dist(u, prefer) - prefer.r < u.range + 8 && (!isStruct(prefer) || exposed(S, prefer)) ? prefer : null;
+  let t = prefer && !prefer.dead && targetable(prefer) && !hidden(S, u.team, prefer) && dist(u, prefer) - prefer.r < u.range + 8 && (!isStruct(prefer) || exposed(S, prefer)) ? prefer : null;
   if (!t && only !== 'pick') { t = pickTarget(S, u, u.range, true, false); if (t && only === 'mon' && t.k !== 'mon') t = null; }
   if (!t) return false;
   u.basicN++; const boost = u.basicN % 3 === 0, pow = (30 + 2.6 * (u.lvl - 1)) * (boost ? 1.7 : 1), sp = u.spa > u.atk;
@@ -599,8 +599,11 @@ function step(S, inputs) {
   if (S.over) return;
   waves(S); camps(S);
   if (rift(S) && S.t % CALL.every === 0) teamCalls(S);
-  for (let i = 0; i < S.mons.length; i++) { const u = S.mons[i]; stepMon(S, u, u.ctl === 'human' ? inputs.human || idleInp() : aiInput(S, u)); }
-  for (let i = 0; i < S.units.length; i++) { const u = S.units[i]; if (u.dead) continue; if (u.k === 'min') stepMinion(S, u); else if (u.k === 'wild') stepWild(S, u); else if (isStruct(u)) stepTower(S, u); tickStatus(S, u); }
+  // On the Rift each side goes first every other tick, so neither always lands the first hit in an even trade
+  // (Skirmish keeps one order: its replays are pinned by the golden master).
+  const rev = rift(S) && S.t % 2 === 1, nm = S.mons.length, nu = S.units.length;
+  for (let j = 0; j < (rev ? nm : S.mons.length); j++) { const u = S.mons[rev ? nm - 1 - j : j]; stepMon(S, u, u.ctl === 'human' ? inputs.human || idleInp() : aiInput(S, u)); }
+  for (let j = 0; j < (rev ? nu : S.units.length); j++) { const u = S.units[rev ? nu - 1 - j : j]; if (u.dead) continue; if (u.k === 'min') stepMinion(S, u); else if (u.k === 'wild') stepWild(S, u); else if (isStruct(u)) stepTower(S, u); tickStatus(S, u); }
   stepProj(S); stepZones(S); stepOrbs(S); separate(S);
   if (S.t % 300 === 0) S.units = S.units.filter(function (u) { return !u.dead || u.k === 'mon' || isStruct(u); });
 }
@@ -969,7 +972,7 @@ function ping(S, u, x, y) {
   let P = { k: 'go', x: x, y: y, t: S.t, by: u.id, s: 'On my way' }, bd = PING.near;
   S.structs.forEach(function (s) { const d = Math.hypot(s.x - x, s.y - y); if (s.dead || d >= bd) return;
     if (s.team !== u.team && exposed(S, s)) { bd = d; P = { k: 'push', ln: s.ln !== undefined ? s.ln : pushLane(S, u.team), x: s.x, y: s.y, t: S.t, by: u.id, s: 'Attack the ' + structName(S, s) }; }
-    else if (s.team === u.team && s.k !== 'core') { bd = d; P = { k: 'defend', ln: s.ln, x: s.x, y: s.y, t: S.t, by: u.id, s: 'Defend the ' + structName(S, s) }; } });
+    else if (s.team === u.team && s.k !== 'core') { bd = d; P = { k: 'defend', ln: s.ln, sid: s.id, x: s.x, y: s.y, t: S.t, by: u.id, s: 'Defend the ' + structName(S, s) }; } });
   S.camps.forEach(function (c) { const d = Math.hypot(c.c.x - x, c.c.y - y); if (c.c.sz === 'boss' && c.alive > 0 && d < bd) { bd = d; P = { k: 'boss', camp: c.i, x: c.c.x, y: c.c.y, t: S.t, by: u.id, s: 'Take ' + BYDEX[c.c.dex].name }; } });
   if (P.k === 'push' && P.ln < 0) P = { k: 'go', x: x, y: y, t: S.t, by: u.id, s: 'On my way' };
   S.ping[u.team] = P;
@@ -984,9 +987,9 @@ function teamCalls(S) {
     const G = S.ping[team]; if (G && !G.used) { G.used = true;
       if (G.k === 'boss' && S.camps[G.camp].alive > 0) P = S.plan[team] = { k: 'boss', camp: G.camp, x: G.x, y: G.y, until: S.t + CALL.bossFor, ping: true };
       else if (G.k === 'push' && frontOf(S, 1 - team, G.ln)) P = S.plan[team] = { k: 'push', ln: G.ln, until: S.t + CALL.pushFor, ping: true };
-      else if (G.k === 'defend') P = S.plan[team] = { k: 'defend', ln: G.ln, until: S.t + PING.defendFor, ping: true }; }
+      else if (G.k === 'defend') P = S.plan[team] = { k: 'defend', ln: G.ln, sid: G.sid, x: G.x, y: G.y, until: S.t + PING.defendFor, ping: true }; }
     // drop a plan whose reason is gone (one you pinged holds on against the odds)
-    if (P && (S.t > P.until || up < 2 || (P.k === 'boss' && S.camps[P.camp].alive <= 0) || (P.k === 'push' && ((!P.ping && foes.length > up + 1) || !frontOf(S, 1 - team, P.ln))))) P = S.plan[team] = null;
+    if (P && (S.t > P.until || up < 2 || (P.k === 'boss' && S.camps[P.camp].alive <= 0) || (P.k === 'defend' && byId(S, P.sid).dead) || (P.k === 'push' && ((!P.ping && foes.length > up + 1) || !frontOf(S, 1 - team, P.ln))))) P = S.plan[team] = null;
     if (!P) {
       const fit = mine.filter(function (m) { return healthy(m, CALL.bossHp); }).length, need = Math.min(3, mine.length);
       // a boss: Snorlax before Dragonite when both are up
@@ -1001,7 +1004,7 @@ function teamCalls(S) {
       const d = function (m) { return m.ai.role === 'jungle' ? -1 : Math.hypot(m.x - P.x, m.y - P.y) + (m.ai.role === 'top' ? 1500 : 0); }; // top comes last: it holds the side lane
       mine.filter(function (m) { return healthy(m, CALL.bossHp) && d(m) < CALL.bossR + (m.ai.role === 'top' ? 1500 : 0); }).sort(function (a, b) { return d(a) - d(b) || a.id - b.id; }).slice(0, CALL.party).forEach(function (m) { m.ai.call = { k: 'boss', camp: P.camp }; }); }
     if (P && P.k === 'push') mine.filter(function (m) { return healthy(m, CALL.pushHp); }).forEach(function (m) { m.ai.call = { k: 'lane', ln: P.ln, push: true }; });
-    if (P && P.k === 'defend') mine.filter(function (m) { return healthy(m, 0.4); }).forEach(function (m) { m.ai.call = { k: 'lane', ln: P.ln }; });
+    if (P && P.k === 'defend') mine.filter(function (m) { return healthy(m, 0.4); }).sort(function (a, b) { return Math.hypot(a.x - P.x, a.y - P.y) - Math.hypot(b.x - P.x, b.y - P.y) || a.id - b.id; }).slice(0, CALL.party).forEach(function (m) { m.ai.call = { k: 'lane', ln: P.ln }; }); // the nearest, so a lane is still held
     S.structs.forEach(function (s) {
       if (s.team !== team || s.dead || s.ln === undefined || !exposed(S, s)) return;
       const R = towerRange(s) + 150, n = foes.filter(function (m) { return dist(m, s) < R; }).length; if (!n) return;
@@ -1013,7 +1016,7 @@ function teamCalls(S) {
     });
     mine.forEach(function (m) {
       const A = m.ai; if (A.role !== 'jungle' || A.call || !healthy(m, 0.5)) return;
-      if (A.gank && S.t < A.gankT) { const t = S.mons.find(function (x) { return x.id === A.gank; }); if (t && !t.dead && dist(t, m) < CALL.gankR + 400) { A.call = { k: 'gank', id: t.id }; return; } }
+      if (A.gank && S.t < A.gankT) { const t = S.mons.find(function (x) { return x.id === A.gank; }); if (t && !t.dead && !hidden(S, team, t) && dist(t, m) < CALL.gankR + 400) { A.call = { k: 'gank', id: t.id }; return; } }
       A.gank = 0;
       let tgt = null, ts = 1e9;
       foes.forEach(function (f) {
@@ -1076,7 +1079,7 @@ function aiInput(S, u) {
     if (b) { const near = S.mons.filter(function (m) { return m.team === u.team && !m.dead && dist(m, b) < 650; }).length;
       if (near < 2 && b.hp > b.mhp * 0.5 && !b.tgt) { go(b.x - (b.x - u.x) / (dist(u, b) || 1) * 420, b.y - (b.y - u.y) / (dist(u, b) || 1) * 420, 30); return inp; } // wait at the den for a teammate
       go(b.x, b.y, u.range * 0.7); inp.basic = true; inp.target = b.id; fightMoves(S, u, b, inp); return inp; } }
-  if (C && C.k === 'gank') { const t = byId(S, C.id); if (t && !t.dead) return fight(S, u, t, inp, go); }
+  if (C && C.k === 'gank') { const t = byId(S, C.id); if (t && !t.dead && !hidden(S, u.team, t)) return fight(S, u, t, inp, go); }
   // energy on the ground that it can reach first
   const orb = nearOrb(S, u, 340);
   if (orb && !foes.some(function (m) { return Math.hypot(m.x - orb.x, m.y - orb.y) < dist(u, orb) - 30 && m.hp / m.mhp > hpF * 0.8; })) { go(orb.x, orb.y, 4); lanePoke(S, u, inp); return inp; }

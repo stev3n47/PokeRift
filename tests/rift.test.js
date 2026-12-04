@@ -149,6 +149,9 @@ test('tall grass: a Pokémon in it is hidden from enemies outside it, seen by on
   at(a, br.x, br.y + 10); assert.ok(!hidden(S, 0, b), 'seen from inside the same grass');
   at(a, br.x + br.rx + 200, br.y); b.seenT = S.t + 60; assert.ok(!hidden(S, 0, b), 'shown after attacking');
   S.t += 61; assert.ok(hidden(S, 0, b), 'hidden again a second later');
+  // chosen by id (a tap, a CPU's gank): still not attacked while hidden
+  a.x = b.x - 240; a.y = b.y; a.brush = -1; a.basicCd = 0; a.range = 600; S.intro = 0;
+  assert.strictEqual(G.get('basicAttack')(S, a, b, 'pick'), false, 'no attack on a hidden Pokémon picked by id');
 });
 
 // ----- buff camps (phase 4) -----
@@ -169,6 +172,7 @@ test('buff camps: the killer gets the blue or red buff, a KO passes it on, blue 
   a.bb = S.t + 600; a.hp = 0; kill(S, a, b);
   assert.ok(!(a.bb > S.t) && !(a.rb > S.t), 'lost on a KO');
   assert.strictEqual(b.bb, S.t + R.camp.keep, 'a short remainder is raised to the minimum'); assert.ok(b.rb > S.t + R.camp.keep);
+  b.rbT = S.t + 100; b.hp = 0; kill(S, b, a); assert.ok(!(b.rbT > S.t), 'a KO puts out the burn');
 });
 
 test('buff camps: no buffs on Skirmish', function () {
@@ -188,11 +192,11 @@ test('pings: what is at the spot sets the meaning, and CPU teammates follow it',
   const mine = S.structs.find(function (s) { return s.team === 0 && s.ln === 2 && s.o === 0; });
   ping(S, H, mine.x, mine.y); assert.strictEqual(S.ping[0].k, 'push', 'too soon');
   S.t += 60; ping(S, H, mine.x, mine.y); assert.strictEqual(S.ping[0].k, 'defend');
-  G.get('teamCalls')(S); assert.ok(team(S, 0).filter(function (m) { return m.ai && healthy(m); }).every(function (m) { return job(m) === 'lane2'; }), 'all go to defend');
+  G.get('teamCalls')(S); assert.strictEqual(team(S, 0).filter(function (m) { return job(m) === 'lane2'; }).length, G.get('CALL').party, 'the nearest four go to defend');
+  mine.dead = true; G.get('teamCalls')(S); assert.ok(!S.plan[0] || S.plan[0].k !== 'defend', 'a defence ends when the structure falls'); mine.dead = false;
   // a boss that is up: take it; open ground: on my way, and the plan stays
   S.t += 60; const sn = S.camps.find(function (c) { return c.c.boss === 'snorlax'; }); sn.alive = 1;
   ping(S, H, sn.c.x, sn.c.y); assert.strictEqual(S.ping[0].k, 'boss'); G.get('teamCalls')(S); assert.strictEqual(S.plan[0].k, 'boss');
   S.t += 60; const open = S.map.camps.find(function (c) { return !c.boss && S.structs.every(function (x) { return Math.hypot(x.x - c.x, x.y - c.y) > 500; }); }); ping(S, H, open.x, open.y); assert.strictEqual(S.ping[0].k, 'go'); G.get('teamCalls')(S); assert.strictEqual(S.plan[0].k, 'boss');
   assert.ok(S.ev.some(function (e) { return e.t === 'ping' && e.s === 'On my way'; }));
 });
-const healthy = function (m) { return !m.dead && m.hp >= m.mhp * 0.4; };

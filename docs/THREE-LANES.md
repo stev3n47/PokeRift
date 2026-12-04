@@ -95,10 +95,11 @@ Each phase ships on its own and leaves the game playable.
    | Buffs taken, each colour, per match | none | 9 to 19 (with hand-overs) |
 
    Tests: `maps.test.js` (wall symmetry, reachability, collision, paths) and the `tall grass:`, `buff camps:` and `pings:` tests in `tests/rift.test.js`. Performance: about 20 s of CPU for a 15-minute 5 v 5 match in Node, against 14 s before the walls; `wallPush` is 9% of it.
-5. **Balance and polish:**
-   - energy, XP and coins for 10 Pokémon, and the match length;
-   - phone frame time;
-   - the pick screen with roles, and a ten-row scoreboard.
+5. **Balance and polish** (done):
+   - **Sides:** 24 seeds, each played twice with the teams swapped (48 matches). At first, when a match's result followed the side rather than the lineup, blue won 7 of 10 such pairs; blue's units always acted first in a tick. On the Rift each side now goes first every other tick (`step`). After that change, the lineup decides 16 of 24 pairs, the side 8 (blue 2, red 6), and over all 48 matches blue wins 20 and red 28, within chance (p ≈ 0.3). 26 of 48 end at a nexus, median minute 9.7.
+   - **Phone frame time** (Chromium, CPU slowed 4 times, minute 6 of a 5 v 5 match, about 90 units): render 6.9 ms on average and 9.3 ms at the 95th percentile, after copying only the part of the painted map in view (it was 7.1 and 13.8); frames over 34 ms fell from 15 in 400 to 1. Unslowed: 1.5 ms. Headless Chromium draws in software, so a phone's GPU does better.
+   - **Screens:** the role row on the pick screen, and the ten-row scoreboard, checked in portrait at 390 × 844. On narrow screens the level sits under the name, so names show in full.
+   - **Review fixes:** enemies in tall grass can't be picked by tap, by the weakest-target option or by a CPU's gank; the see-through look in tall grass now shows; a pinged defence takes the nearest four and ends when the structure falls; a KO puts out the red buff's burn.
 
 ## Questions settled
 
