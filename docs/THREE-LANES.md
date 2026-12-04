@@ -66,12 +66,13 @@ The biggest piece of work. Today every CPU plays the one lane with a little jung
 Each phase ships on its own and leaves the game playable.
 
 1. **The map as data.** Move the lane, towers, bases, camps and river into a map description (`MAPS.one`). Lanes become polylines, and minions, towers, scoring, the AI, the art bake, the minimap and arena damage all read from it. The one-lane map plays exactly as before. Check: `tools/sim.js` gives the same results with the same seeds.
-2. **The three-lane map.**
+2. **The three-lane map** (done):
    - Geometry, art, minimap and camera.
-   - Towers, waves and scoring per lane, and the core opening once an inner tower falls.
-   - A map choice in Settings, and 5 v 5.
-   - Simple CPU lane assignment, so it is playable.
-3. **CPU roles:** laners, a jungler with ganks, roaming and shared team decisions. Check with sim runs: matches end in time about as often as today, no lane is left empty for long, and both bosses get fought.
+   - Structures and waves per lane, inhibitors, the nexus, super minions and the final push (ADR-0001). No energy scoring (ADR-0002).
+   - A map choice in the menu (Skirmish or the Rift), 3 v 3 to 5 v 5, 10 to 20 minutes, and your role.
+   - Simple CPU lane assignment by role, so it is playable.
+   - Rule tests (`tests/rift.test.js`) and balance runs (ADR-0001).
+3. **CPU roles:** laners, a jungler with ganks, roaming and shared team decisions. Check with sim runs: about half of 15-minute 5 v 5 matches end at a nexus (phase 2's runs: none to one in six), no lane is left empty for long, and both bosses get fought.
 4. **Jungle content:** quadrant camps with buffs, the second boss and tall grass. Pings.
 5. **Balance and polish:**
    - energy, XP and coins for 10 Pokémon, and the match length;

@@ -18,7 +18,7 @@ Forces at play:
 
 ### Layout
 
-A square map, 3600 x 3600 world units, the same for both teams turned half a circle (point symmetry about the centre, (x, y) to (3600 - x, 3600 - y)).
+A square map, 3600 x 3600 world units, the same for both teams reflected across the river (the diagonal from the top-left corner: (x, y) to (y, x)). Each team's top lane is the other's top lane, as on League of Legends' map. (The first draft of this record said point symmetry, which would make one team's top the other's bottom; reflection was chosen when the map was built.)
 
 - **Bases:** blue at the bottom left, red at the top right. Each base is a fountain, where Pokémon appear and heal, in the corner, with the nexus in front of it.
 - **Lanes:**
@@ -57,7 +57,7 @@ Each lane has an **outer tower, an inner tower, an inhibitor tower and an inhibi
 | Complexity | High: lanes are polylines, and the art needs diagonal roads and a diagonal river painted by code, not laid as tiles |
 | Phones | Works either way up: the camera follows you and the map is square |
 | Familiarity | The layout League of Legends players know: long side lanes, short mid, a river between two dens |
-| Fairness | Point symmetry: each side's top lane is the other side's bottom, as in League of Legends |
+| Fairness | Reflection across the river: both sides share the same top lane and the same bottom lane, as in League of Legends |
 
 ### Structures 1: two towers a lane plus the core
 
@@ -86,10 +86,23 @@ The diagonal layout costs more up front in art and path following than the horiz
   - structure health, tuned so a 15-minute match ends at a nexus in about half of CPU matches;
   - the tie-break order.
 
+## Balance runs (phase 2)
+
+Structure health was swept with `tools/sim.js --map rift` and scratch runs, 5 v 5 CPU matches over 15 minutes, 6 seeds each:
+
+| Structure health | Tower damage to minions | Nexus endings | Structures destroyed a match (both sides) |
+|---|---|---|---|
+| 100% | 42% of a minion's health | 0 of 6 | 6 to 11 |
+| 70% | 42% | 1 of 6 | 6 to 10 |
+| 50% | 42% | 1 of 6 | 11 to 14 |
+| 80% | 30% or 22% | 0 of 6 | 7 to 12 |
+
+Health and tower damage move the result very little. Matches stall because CPU Pokémon each play their own lane and never group to push, not because structures are too tough. Shipped: 80% of the first numbers (outer 2700, inner 3000, inhibitor tower 3400, inhibitor 2400, nexus 4400), so a grouped push by players can finish a lane. Reaching nexus endings in about half of CPU matches moves to phase 3 (CPU roles and team calls: group after a boss, push with the buff, defend a lane under siege), where it is the check for that phase.
+
 ## Action items
 
-1. [ ] Map data for the Rift (ADR-0003), with the geometry above.
-2. [ ] Lanes as paths, so minions follow polylines; structures per lane; inhibitors with rebuild and super minions; a shooting nexus; tower shots that grow stronger.
-3. [ ] Win rules: nexus, cap, tie-break, last two minutes.
-4. [ ] Art, minimap and camera for a square map.
-5. [ ] Balance runs in `tools/sim.js --map rift`.
+1. [x] Map data for the Rift (ADR-0003), with the geometry above.
+2. [x] Lanes as paths, so minions follow polylines; structures per lane; inhibitors with rebuild and super minions; a shooting nexus; tower shots that grow stronger.
+3. [x] Win rules: nexus, cap, tie-break, last two minutes.
+4. [x] Art, minimap and camera for a square map.
+5. [x] Balance runs in `tools/sim.js --map rift` (above). Nexus endings: phase 3.

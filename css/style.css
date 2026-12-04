@@ -53,7 +53,7 @@ h1{margin:0;font-size:24px;font-weight:800;letter-spacing:-0.02em}
 .sheet.open{background:rgba(6,9,20,.62)}
 .sheet>div{width:100%;max-width:540px;max-height:92%;overflow-y:auto;overscroll-behavior:contain;background:#fff;color:#16203a;border-radius:22px 22px 0 0;padding:8px 18px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px;transform:translateY(100%);transition:transform .3s var(--sheet)}
 .sheet.open>div{transform:translateY(0)}
-.sheet p{margin:0;font-size:13px;color:#3c4766;line-height:1.5}.sheet a{color:#2a5cc0}
+.sheet p{margin:0;font-size:13px;color:#3c4766;line-height:1.5}.sheet h3{margin:6px 0 -4px;font-size:13px;font-weight:800;color:#16203a;text-transform:uppercase;letter-spacing:.06em}.sheet a{color:#2a5cc0}
 .grab{flex:none;width:40px;height:5px;border-radius:99px;background:#c8cede;margin:2px auto 4px}
 .btn{flex:none;height:50px;border-radius:14px;background:#eef1f8;color:#16203a;font-weight:700;font-size:16px;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 16px}
 .btn.primary{background:var(--red);color:#fff}
@@ -95,6 +95,8 @@ h1{margin:0;font-size:24px;font-weight:800;letter-spacing:-0.02em}
 .stt{font-style:normal;font-size:9px;font-weight:800;padding:1px 5px;border-radius:5px;color:#16203a}.stt:empty{display:none}
 #score{position:absolute;left:50%;top:calc(8px + env(safe-area-inset-top));transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:4px 10px;cursor:pointer}
 .pips{display:flex;flex-direction:column;gap:2px;font-style:normal}.pips i{width:6px;height:6px;border-radius:2px;background:currentColor;opacity:.9}.pips i.x{opacity:.18}#pb{color:#8fd0ff}#pr{color:#ff9a9a}
+.pips.lanes{flex-direction:row;gap:2px}.pips.lanes span{display:flex;flex-direction:column;gap:2px}.pips.lanes i{width:5px;height:5px;border-radius:1px}
+#battle.rift #mini{width:132px;height:132px}#battle.rift #feed{top:calc(148px + env(safe-area-inset-top))}
 #score b{font-size:20px;font-weight:800;min-width:30px;text-align:center;font-variant-numeric:tabular-nums}#sb{color:#8fd0ff}#sr{color:#ff9a9a}
 #score div{display:flex;flex-direction:column;align-items:center;line-height:1.1}#clock{font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}#stretch{font-style:normal;font-size:10px;font-weight:800;color:var(--acc)}
 #mini{position:absolute;right:calc(8px + env(safe-area-inset-right));top:calc(8px + env(safe-area-inset-top));width:198px;height:55px;border-radius:10px;border:1px solid rgba(255,255,255,.25);pointer-events:none}
@@ -167,7 +169,8 @@ h1{margin:0;font-size:24px;font-weight:800;letter-spacing:-0.02em}
 @media (pointer:coarse){.key{display:none}}
 #coach .kb{display:none}@media (pointer:fine){#coach .kb{display:block}}
 @media (max-height:430px){#me{width:min(220px,36vw)}#me img{width:34px;height:34px}}
-@media (orientation:portrait) and (max-width:700px){#score{left:auto;right:calc(8px + env(safe-area-inset-right));transform:none}#mini{top:calc(54px + env(safe-area-inset-top));width:min(198px,46vw);height:calc(min(198px,46vw) * .278)}#feed{top:calc(60px + 13vw + env(safe-area-inset-top))}#boss{left:auto;right:calc(8px + env(safe-area-inset-right));transform:none;top:calc(64px + 13vw + env(safe-area-inset-top))}#board{top:calc(54px + env(safe-area-inset-top))}}
+@media (orientation:portrait) and (max-width:700px){#score{left:auto;right:calc(8px + env(safe-area-inset-right));transform:none}#mini{top:calc(54px + env(safe-area-inset-top));width:min(198px,46vw);height:calc(min(198px,46vw) * .278)}#feed{top:calc(60px + 13vw + env(safe-area-inset-top))}#boss{left:auto;right:calc(8px + env(safe-area-inset-right));transform:none;top:calc(64px + 13vw + env(safe-area-inset-top))}#board{top:calc(54px + env(safe-area-inset-top))}
+  #battle.rift #mini{width:min(132px,34vw);height:min(132px,34vw)}#battle.rift #feed{top:calc(96px + min(132px,34vw) + env(safe-area-inset-top))}#battle.rift #boss{top:calc(62px + min(132px,34vw) + env(safe-area-inset-top))}}
 /* ---- the touch controls ----
    A big ATTACK button in the corner with the three moves on an arc round it, where the thumb rests and sweeps, and small round
    buttons for minions, the tower and recall beside them. Sizes live on #battle so the upgrade panel and toasts can keep clear.

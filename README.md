@@ -1,8 +1,13 @@
 # PokeRift
 
-A Pokémon battle arena in the style of a MOBA, played in the browser on a phone or a computer. Pick a base-form Pokémon, push down the lane with your minions, level up and evolve during the match, and win by destroying the enemy core or by leading on points when time runs out.
+A Pokémon battle arena in the style of a MOBA, played in the browser on a phone or a computer. Pick a base-form Pokémon, push down the lanes with your minions, level up and evolve during the match, and win by destroying the enemy's base.
 
-This is the first playable test: one lane, 1 v 1 to 3 v 3 against CPU Pokémon. The full plan (three lanes and jungle, 5 v 5, Styles, held items) is in [docs/DESIGN.md](docs/DESIGN.md).
+Two maps, against CPU Pokémon:
+
+- **Skirmish:** one lane, 1 v 1 to 3 v 3. Win by destroying the enemy core, or by leading on points when time runs out.
+- **The Rift:** three lanes and a jungle on a diagonal square map, 3 v 3 to 5 v 5, laid out like League of Legends. Each lane has three towers and an inhibitor; win by destroying the nexus. No points here: coins are gold. You pick a role (top, jungle, mid, bottom or support). See [docs/adr/0001-rift-map-and-structures.md](docs/adr/0001-rift-map-and-structures.md).
+
+The full plan (CPU roles, jungle walls and tall grass, Styles) is in [docs/DESIGN.md](docs/DESIGN.md) and [docs/THREE-LANES.md](docs/THREE-LANES.md).
 
 **Play:** https://stev3n47.github.io/PokeRift/ (once GitHub Pages is turned on for this repository)
 
@@ -86,22 +91,24 @@ node tools/build-moveanims.js path/to/pokemon-showdown-client
 npm test
 ```
 
-No dependencies: it uses Node's own test runner (Node 20 or later). It takes about 15 s and covers:
+No dependencies: it uses Node's own test runner (Node 20 or later). It takes about 25 s and covers:
 
 - **The Skirmish golden master** (`tests/golden.test.js`): 14 CPU matches with fixed seeds, each reduced to a hash of every event and the final state. Any change to how Skirmish plays fails it. When a change is meant, record it again with `node tests/golden/digest.js --write` and say so in the commit.
 - **The map data and lane geometry** (`tests/maps.test.js`): lanes join the bases, structures stand on their lanes in the order they fall, camps are off the lanes, and the two sides match.
 - **Whole matches and rules** (`tests/sim.test.js`): CPU matches end with no bad numbers and nobody stuck, plus the shop and coin catch-up.
+- **The Rift's rules** (`tests/rift.test.js`): gating per lane and the nexus, inhibitors rebuilding and super minions, no energy, the tie-break at the cap, roles, and 3 v 3 and 5 v 5 CPU matches.
 
 GitHub Actions runs the suite and `node tools/stamp.js --check` on every push. Browser checks (Playwright, phone and computer layouts) are run by hand before a release.
 
 ### Balance runs
 
 ```
-node tools/sim.js [matches] [team size] [minutes] [easy|normal|hard] [red's difficulty]
+node tools/sim.js [--map skirmish|rift] [matches] [team size] [minutes] [easy|normal|hard] [red's difficulty]
 node tools/sim.js 20 3 10 normal
+node tools/sim.js --map rift 6        # 5 v 5, 15 minutes
 ```
 
-The sim prints each match's result and when each structure fell, then how fast Pokémon reached levels 5, 9 and 15. With 6 matches or fewer it also prints every Pokémon's line and per-class totals.
+The sim prints each match's result (on the Rift, KOs, structures destroyed and what decided it) and when each structure fell, then how fast Pokémon reached levels 5, 9 and 15. With 6 matches or fewer it also prints every Pokémon's line and per-class totals.
 
 ## Credits
 

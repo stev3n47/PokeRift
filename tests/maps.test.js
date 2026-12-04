@@ -32,10 +32,10 @@ Object.keys(MAPS).forEach(function (id) {
   test(id + ': every lane joins the two bases', function () {
     m.lanes.forEach(function (L) { [0, 1].forEach(function (t) { const b = m.bases[t]; assert.ok(laneDist(L, b.x, b.y) < m.baseR * 2.5, L.id + ' misses base ' + t + ' by ' + laneDist(L, b.x, b.y).toFixed(0)); }); });
   });
-  test(id + ': the two sides are the same turned half a circle', function () {
-    near(m.bases[1].x, m.W - m.bases[0].x); near(m.bases[1].y, m.H - m.bases[0].y);
-    m.structDefs[0].forEach(function (d, i) { const r = m.structDefs[1][i]; assert.strictEqual(r.k, d.k); near(r.x, m.W - d.x, 1e-6, d.k + ' x'); near(r.y, m.H - d.y, 1e-6, d.k + ' y'); });
-    m.lanes.forEach(function (L) { for (let s = 0; s <= L.len; s += L.len / 20) { const a = lanePoint(L, s), b = lanePoint(L, L.len - s); near(a.x, m.W - b.x, 1e-6, L.id); near(a.y, m.H - b.y, 1e-6, L.id); } });
+  test(id + ': the two sides are the same (' + (m.sym || 'point') + ' symmetry)', function () {
+    const T = m.turn, tb = T(m.bases[0].x, m.bases[0].y); near(m.bases[1].x, tb.x); near(m.bases[1].y, tb.y);
+    m.structDefs[0].forEach(function (d, i) { const r = m.structDefs[1][i], q = T(d.x, d.y); assert.strictEqual(r.k, d.k); near(r.x, q.x, 1e-6, d.k + ' x'); near(r.y, q.y, 1e-6, d.k + ' y'); });
+    m.lanes.forEach(function (L) { for (let s = 0; s <= L.len; s += L.len / 20) { const a = lanePoint(L, s), b = lanePoint(L, L.len - s), q = T(b.x, b.y); near(a.x, q.x, 1e-6, L.id); near(a.y, q.y, 1e-6, L.id); } });
     const twins = m.camps.filter(function (c) { return !c.mid; }); assert.strictEqual(twins.length % 2, 0);
   });
   test(id + ': structures stand on their lanes, inside the map, in the order they fall', function () {

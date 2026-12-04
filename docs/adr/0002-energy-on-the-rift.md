@@ -76,7 +76,7 @@ B gives up the Unite-style scoring on the Rift. It keeps that scoring where it w
 
 ## Action items
 
-1. [ ] Mode rules in the map data (`rules: 'skirmish' | 'rift'`), and the energy and scoring code switched off on the Rift.
-2. [ ] Rift economy: coin values, KO-streak and coin-lead bounties, boss bounties in coins.
-3. [ ] The top bar and scoreboard on the Rift: KOs, structures, coins.
-4. [ ] Help text and the coach screen per mode.
+1. [x] Mode rules in the map data (`rules: 'skirmish' | 'rift'`), and the energy and scoring code switched off on the Rift.
+2. [x] Rift economy: coin values, KO-streak and coin-lead bounties, boss bounties in coins (`RIFT.coin` in `js/game.js`).
+3. [x] The top bar and scoreboard on the Rift: KOs, structures (a column of pips a lane), coins and roles.
+4. [x] Help text per mode. The coach screen (controls) is the same for both.

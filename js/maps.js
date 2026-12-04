@@ -1,7 +1,9 @@
 // The maps, as data (docs/adr/0003-map-as-data.md), and the lane geometry the simulation and the renderer share. No DOM.
-// Loaded before game.js. Coordinates are world units, y down. Every map is the same for both teams turned half a circle
-// about its centre: (x, y) for blue is (W - x, H - y) for red. Lanes run from the blue base to the red base, so a red
-// structure at distance s along a lane stands where a blue one at (lane length - s) would stand, turned.
+// Loaded before game.js. Coordinates are world units, y down. Each map is the same for both teams: its sym says how red's
+// half is made from blue's. 'point' turns it half a circle about the centre, (x, y) to (W - x, H - y). 'diag' reflects
+// it across the diagonal from the top-left corner, (x, y) to (y, x), as on League of Legends' map, so both teams share the
+// same top lane. Lanes run from the blue base to the red base and are the same reversed as reflected, so a red structure
+// at distance s along a lane stands where a blue one at (lane length - s) would stand.
 'use strict';
 
 // ----- lane geometry -----
@@ -37,6 +39,25 @@ function laneProject(L, x, y) {
 }
 // Distance from (x, y) to the nearest point of a lane.
 function laneDist(L, x, y) { const p = laneProject(L, x, y); return Math.hypot(x - p.px, y - p.py); }
+// Towers, inhibitors and cores (the nexus).
+function isStruct(u) { return u.k === 'tow' || u.k === 'core' || u.k === 'inhib'; }
+
+// ----- what lies where (for the art: where water is drawn, where leaves may fall). Not used by the simulation. -----
+// The distance from (x, y) to the river's middle line (the Rift's river runs on the diagonal from the top-left corner).
+function riverDist(M, x, y) { return M.river ? Math.abs(x - y) * Math.SQRT1_2 : Math.abs(x - M.RX); }
+// The nearest lane's distance from (x, y).
+function laneNear(M, x, y) { let d = Infinity; for (let i = 0; i < M.lanes.length; i++) d = Math.min(d, laneDist(M.lanes[i], x, y)); return d; }
+// Open water: in the river, off the bridges and away from the boss dens.
+function waterAt(M, x, y) {
+  if (!M.river) { return Math.abs(x - M.RX) < 64 && y > 224 && Math.abs(y - M.LY) > 190; } // Skirmish: below the boss's den and off the bridge
+  if (riverDist(M, x, y) > M.riverW / 2 - 6 || laneNear(M, x, y) < M.laneW / 2 + 24) return false;
+  return !M.camps.some(function (c) { return c.sz === 'boss' && Math.hypot(c.x - x, c.y - y) < 150; });
+}
+// The jungle: off the lanes, out of the river and outside the bases.
+function inJungle(M, x, y) {
+  if (!M.river) return Math.abs(y - M.LY) > M.LH + 50 && Math.abs(x - M.RX) > 110;
+  return laneNear(M, x, y) > M.laneW / 2 + 50 && riverDist(M, x, y) > M.riverW / 2 + 40 && !M.bases.some(function (b) { return Math.hypot(b.x - x, b.y - y) < M.baseR + 120; });
+}
 
 // ----- building a map -----
 // A map is written for the blue side; buildMap adds red's half by turning each blue thing about the centre.
@@ -44,7 +65,7 @@ function laneDist(L, x, y) { const p = laneProject(L, x, y); return Math.hypot(x
 // camps: { dex, n, x, y, sz } for blue's side; a camp with mid: true sits on the line between the halves and has no twin.
 function buildMap(m) {
   m.lanes.forEach(prepLane);
-  const turn = function (x, y) { return { x: m.W - x, y: m.H - y }; };
+  const turn = m.turn = m.sym === 'diag' ? function (x, y) { return { x: y, y: x }; } : function (x, y) { return { x: m.W - x, y: m.H - y }; };
   m.bases = [m.base, turn(m.base.x, m.base.y)];
   m.structDefs = [0, 1].map(function (team) {
     return m.structs.map(function (d) {
@@ -75,6 +96,34 @@ const MAPS = {
       { dex: 659, n: 2, x: 1130, y: 205, sz: 'small' },
       { dex: 272, n: 1, x: 1520, y: 830, sz: 'big' },
       { dex: 143, n: 1, x: 1800, y: 165, sz: 'boss', mid: true }
+    ]
+  }),
+  // The Rift (docs/adr/0001-rift-map-and-structures.md): a square map like League of Legends'. Blue's base is at the bottom
+  // left and red's at the top right. Mid runs on the diagonal between them; top along the left and top edges; bottom along
+  // the bottom and right edges, each with a cut corner. The river runs on the other diagonal, from the top-left corner to
+  // the bottom-right one, with a boss den in each half. The jungle is the four triangles between lanes and river.
+  rift: buildMap({
+    id: 'rift', name: 'The Rift', rules: 'rift', sym: 'diag', W: 3600, H: 3600, baseR: 190, laneW: 130, riverW: 120,
+    base: { x: 230, y: 3370 },
+    lanes: [
+      { id: 'top', pts: [[420, 3000], [330, 2620], [330, 760], [760, 330], [2620, 330], [3000, 420]] },
+      { id: 'mid', pts: [[560, 3040], [3040, 560]] },
+      { id: 'bot', pts: [[600, 3180], [980, 3270], [2840, 3270], [3270, 2840], [3270, 980], [3180, 600]] }
+    ],
+    river: [[0, 0], [3600, 3600]],
+    // In each lane, from the middle of the map in: the outer tower, the inner tower, the inhibitor tower and the inhibitor.
+    // The nexus stands in front of the base and shoots; it can be hit once one of its team's inhibitors is down.
+    structs: [].concat.apply([], [0, 1, 2].map(function (ln) {
+      const side = ln !== 1, S = side ? [1900, 1080, 600, 330] : [1260, 860, 500, 300];
+      return [{ k: 'tow', lane: ln, s: S[0], hp: 2700, o: 0 }, { k: 'tow', lane: ln, s: S[1], hp: 3000, o: 1 }, { k: 'tow', lane: ln, s: S[2], hp: 3400, o: 2 }, { k: 'inhib', lane: ln, s: S[3], hp: 2400, o: 3 }];
+    })).concat([{ k: 'core', x: 470, y: 3130, hp: 4400, o: 4 }]),
+    campDefs: [
+      // blue's top jungle (between the top lane and mid) and bottom jungle (between mid and the bottom lane)
+      { dex: 272, n: 1, x: 820, y: 1700, sz: 'big', buff: 'blue' }, { dex: 659, n: 2, x: 1100, y: 2160, sz: 'small' }, { dex: 659, n: 2, x: 660, y: 2380, sz: 'small' },
+      { dex: 126, n: 1, x: 1900, y: 2780, sz: 'big', buff: 'red' }, { dex: 454, n: 2, x: 1440, y: 2500, sz: 'small' }, { dex: 454, n: 2, x: 1220, y: 2940, sz: 'small' },
+      // the dens on the river: the team buff in the top half, the lasting stack in the bottom half
+      { dex: 143, n: 1, x: 1150, y: 1150, sz: 'boss', mid: true, boss: 'snorlax' },
+      { dex: 149, n: 1, x: 2450, y: 2450, sz: 'boss', mid: true, boss: 'dragon' }
     ]
   })
 };

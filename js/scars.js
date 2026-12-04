@@ -111,7 +111,7 @@ function paintScar(st, ty, R) {
 function addScar(x, y, ty, R, o) {
   const perm = !!(o && o.perm);
   if (!(x > 0 && y > 0 && x < MAP.W && y < MAP.H) || (!perm && !seen(x, y, 420))) return; // passing marks out of sight are not worth painting
-  if (Math.abs(x - MAP.RX) < 64 && y > RIVER_DEN && Math.abs(y - MAP.LY) > 190) return; // open water: nothing to mark
+  if (waterAt(MAP, x, y)) return; // open water: nothing to mark
   ty = ty < 0 || ty === undefined ? 0 : ty; R = Math.round(R); const st = SCST[ty];
   // a hit where the same kind of mark already lies refreshes it rather than piling another on top
   if (!perm) for (let i = 0; i < SCARS.length; i++) { const q = SCARS[i]; if (!q.perm && q.st === st && q.R >= R * 0.7 && Math.abs(q.x - x) < q.R * 1.3 && Math.abs(q.y - y) < q.R * 0.9) { q.age = Math.min(q.age, 4); return; } }

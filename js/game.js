@@ -24,6 +24,16 @@ const WILD = { small: { hp: 520, hpm: 60, atk: 22, xp: 55, en: 3, first: 1800, a
 // Lane minions: each team has its own species. [melee, ranged, big]; one big minion joins each wave for every enemy tower destroyed.
 const MINION = [[60, 278, 61], [19, 218, 20]];
 const WAVE_EVERY = 25 * 60, FIRST_WAVE = 12 * 60;
+// The Rift's rules (docs/adr/0001-rift-map-and-structures.md, 0002-energy-on-the-rift.md). No energy: coins are the
+// economy and the nexus is the goal. inhibBack: ticks until a fallen inhibitor rebuilds, at inhibHp of its health. heat:
+// a tower's shots at the same Pokémon grow this much stronger each, up to heatMax. A wave is two melee and two ranged
+// minions, a big one every bigEvery waves, and a super minion where the lane's enemy inhibitor is down (and in every lane
+// in the final push, the last two minutes). The bosses: Snorlax's buff, and the dragon's lasting stack (dragonK more damage
+// each, up to dragonMax).
+const RIFT = { towMin: 0.42, inhibBack: 3 * 3600, inhibHp: 0.5, heat: 0.25, heatMax: 4, bigEvery: 3, firstWave: 15 * 60, buffT: 90 * 60, dragonK: 0.05, dragonMax: 4,
+  coin: { ko: 80, assist: 35, minion: 8, big: 18, super: 25, tower: 60, inhib: 40, boss: 120, dragon: 70 },
+  boss: { snorlax: { first: 5 * 3600, again: 4 * 3600 }, dragon: { first: 2 * 3600, again: 3 * 3600 } } };
+function rift(S) { return S.rules === 'rift'; }
 
 // ----- classes -----
 const CLS = {
@@ -109,11 +119,17 @@ const MAXLV = 15, EN_MAX = 50;
 // for teammates. A KO pays more when the victim's team leads on points (a shutdown), never when it trails, and the boss pays
 // a bounty to a team that is behind. Both are shown to both teams.
 const ORB = { life: 20 * 60, r: 26, size: 5 }, KO_EN = 4, BUFF_T = 45 * 60;
-function shutdown(S, u) { const lead = S.score[u.team] - S.score[1 - u.team]; return lead > 0 ? Math.min(20, Math.round(lead * 0.15)) : 0; }
-function bossBounty(S, team) { const gap = S.score[1 - team] - S.score[team]; return gap >= 20 ? Math.min(15, Math.round(gap * 0.1)) : 0; }
+function shutdown(S, u) { if (rift(S)) return 0; const lead = S.score[u.team] - S.score[1 - u.team]; return lead > 0 ? Math.min(20, Math.round(lead * 0.15)) : 0; }
+function bossBounty(S, team) { if (rift(S)) return 0; const gap = S.score[1 - team] - S.score[team]; return gap >= 20 ? Math.min(15, Math.round(gap * 0.1)) : 0; }
 // A team 20 or more points behind also has a bounty on the enemy goal: its next score there adds bonus points. Once claimed,
 // the next one comes 40 s later.
-function goalBounty(S, team) { const gap = S.score[1 - team] - S.score[team]; return gap >= 20 && S.t >= S.gb[team] ? Math.min(25, Math.max(5, Math.round(gap * 0.15))) : 0; }
+function goalBounty(S, team) { if (rift(S)) return 0; const gap = S.score[1 - team] - S.score[team]; return gap >= 20 && S.t >= S.gb[team] ? Math.min(25, Math.max(5, Math.round(gap * 0.15))) : 0; }
+// On the Rift, a Pokémon on a KO streak, or on a team ahead on coins, is worth more coins to whoever knocks it out.
+function koBounty(S, u) {
+  if (!rift(S)) return 0;
+  let a = 0, b = 0; S.mons.forEach(function (m) { if (m.team === u.team) a += m.earned; else b += m.earned; });
+  return Math.min(250, 30 * Math.max(0, (u.streak || 0) - 1) + Math.max(0, Math.round((a - b) * 0.05)));
+}
 // How far a team's average level is behind the other's.
 function levelLag(S, team) { let a = 0, b = 0, na = 0, nb = 0; S.mons.forEach(function (m) { if (m.team === team) { a += m.lvl; na++; } else { b += m.lvl; nb++; } }); return na && nb ? b / nb - a / na : 0; }
 // Kill XP by level gap, as in LoL: 20% more for each level the victim is above you past the first, 20% less below, at least 40%.
@@ -146,7 +162,7 @@ function canShop(u) { return u.dead || inBase(u, u.team); }
 // Catch-up, so items don't snowball: a team behind on points or on coins earned gets up to 60% more, one ahead up to 30% less.
 function coinK(S, team) {
   let a = 0, b = 0; S.mons.forEach(function (m) { if (m.team === team) a += m.earned; else b += m.earned; });
-  const g = (S.score[1 - team] - S.score[team]) / 150 + (b - a) / (a + b + 1500) * 2;
+  const g = (rift(S) ? 0 : (S.score[1 - team] - S.score[team]) / 150) + (b - a) / (a + b + 1500) * 2; // on the Rift, S.score counts KOs
   return clamp(1 + g, 0.7, 1.6);
 }
 function gainCoin(S, u, n, show) { if (!u.items || n <= 0) return; n = Math.round(n * coinK(S, u.team)); u.coin += n; u.earned += n; if (show && u === S.human) txt(S, u.x - 18, u.y - 70, '+' + n + '₽', '#ffd23f'); }
@@ -226,17 +242,30 @@ function newMatch(opts) {
   UID = 1;
   MAP = MAPS[opts.map] || MAPS.skirmish;
   const m = opts.minutes || 10, dB = DIFF[opts.diff] || DIFF.normal, human = opts.human !== undefined && opts.human >= 0;
-  const S = { map: MAP, t: 0, end: Math.round(m * 3600), diff: dB, dif: human ? [DIFF.normal, dB] : [dB, DIFF[opts.diffRed] || dB], units: [], mons: [], structs: [], proj: [], zones: [], ev: [], score: [0, 0], feed: [],
-    over: null, wave: 0, nextWave: FIRST_WAVE, camps: [], stretch: false, intro: 120, human: null, mins: m,
+  const S = { map: MAP, rules: MAP.rules, kills: [0, 0], fell: [0, 0], stacks: [0, 0], t: 0, end: Math.round(m * 3600), diff: dB, dif: human ? [DIFF.normal, dB] : [dB, DIFF[opts.diffRed] || dB], units: [], mons: [], structs: [], proj: [], zones: [], ev: [], score: [0, 0], feed: [],
+    over: null, wave: 0, nextWave: MAP.rules === 'rift' ? RIFT.firstWave : FIRST_WAVE, camps: [], stretch: false, intro: 120, human: null, mins: m,
     orbs: [], oid: 0, buff: [0, 0], breach: [0, 0], gb: [0, 0], firstKO: false,
     // Levelling keeps pace with the match: the Ultimate (level 9) comes at about 40% of it and level 15 at about 85%.
     xpK: 1.3 * Math.pow(10 / m, 1.05), respK: 0.7 + 0.03 * m };
   [0, 1].forEach(function (team) {
-    MAP.structDefs[team].forEach(function (d) { const s = mkUnit({ k: d.k, team: team, x: d.x, y: d.y, ln: d.ln, s: d.s, r: d.k === 'core' ? 46 : 34, hp: d.hp, mhp: d.hp, o: d.o, def: 100, sdf: 100 }); S.structs.push(s); S.units.push(s); });
+    MAP.structDefs[team].forEach(function (d) { const s = mkUnit({ k: d.k, team: team, x: d.x, y: d.y, ln: d.ln, s: d.s, heat: 0, back: 0, r: d.k === 'core' ? 46 : d.k === 'inhib' ? 30 : 34, hp: d.hp, mhp: d.hp, o: d.o, def: 100, sdf: 100 }); S.structs.push(s); S.units.push(s); });
     (team ? opts.red : opts.blue).forEach(function (p, i) { const u = mkMon(S, team, p, team === 0 && i === opts.human ? 'human' : 'cpu'); S.mons.push(u); S.units.push(u); if (u.ctl === 'human') S.human = u; });
   });
-  MAP.camps.forEach(function (c, i) { S.camps.push({ c: c, i: i, at: WILD[c.sz].first, alive: 0 }); });
+  if (MAP.rules === 'rift') assignRoles(S, opts.role);
+  MAP.camps.forEach(function (c, i) { const B = c.boss && MAP.rules === 'rift' ? RIFT.boss[c.boss] : WILD[c.sz]; S.camps.push({ c: c, i: i, at: B.first, alive: 0 }); });
   return S;
+}
+// Rift roles: who plays which lane. A side of n Pokémon fills ROLES[n] in order; the player's Pokémon takes the role they
+// chose (if any) and the CPU Pokémon fill the rest. Skirmish has one lane, so every CPU plays it.
+const ROLES = { 1: ['mid'], 2: ['mid', 'bot'], 3: ['top', 'mid', 'bot'], 4: ['top', 'mid', 'bot', 'jungle'], 5: ['top', 'jungle', 'mid', 'bot', 'support'] };
+const ROLE_LANE = { top: 0, jungle: 1, mid: 1, bot: 2, support: 2 };
+function assignRoles(S, humanRole) {
+  [0, 1].forEach(function (team) {
+    const mine = S.mons.filter(function (m) { return m.team === team; }), open = (ROLES[mine.length] || ROLES[5]).slice();
+    const h = mine.filter(function (m) { return m.ctl === 'human'; })[0];
+    if (h) { const r = open.indexOf(humanRole) >= 0 ? humanRole : open[0]; h.role = r; open.splice(open.indexOf(r), 1); }
+    mine.forEach(function (m) { if (m.ctl === 'human') return; m.role = open.shift() || 'mid'; m.ai.role = m.role; m.ai.ln = ROLE_LANE[m.role]; });
+  });
 }
 function ev(S, o) { if (S.ev.length < 400) S.ev.push(o); }
 function txt(S, x, y, s, c, big) { ev(S, { t: 'txt', x: x, y: y, s: s, c: c, big: big }); }
@@ -246,13 +275,26 @@ function hitLog(S, u, id, n, mn, d) { const L = u.log; while (L.length && (S.t -
 const enemy = function (a, b) { return a.team !== b.team && b.team !== undefined; };
 function targetable(u) { if (u.dead) return false; const a = u.air; if (!a) return true; return a.t < 5 || a.t > a.T - 5; } // in the air or underground nobody can hit you
 // The front structure of a team: the only one that can be damaged or scored at.
-function frontOf(S, team) { let f = null; for (let i = 0; i < S.structs.length; i++) { const s = S.structs[i]; if (s.team === team && !s.dead && (!f || s.o < f.o)) f = s; } return f; }
-function exposed(S, s) { return frontOf(S, s.team) === s; }
+// The structure that falls next. In Skirmish there is one line of them. On the Rift, each lane has its own (pass ln), and
+// once a lane is cleared its front is the nexus; the nexus itself can be hit once one of its team's inhibitors is down.
+function frontOf(S, team, ln) {
+  if (!rift(S) || ln === undefined) { let f = null; for (let i = 0; i < S.structs.length; i++) { const s = S.structs[i]; if (s.team === team && !s.dead && (!f || s.o < f.o)) f = s; } return f; }
+  let f = null, core = null;
+  for (let i = 0; i < S.structs.length; i++) { const s = S.structs[i]; if (s.team !== team || s.dead) continue; if (s.k === 'core') core = s; else if (s.ln === ln && (!f || s.o < f.o)) f = s; }
+  return f || core;
+}
+function exposed(S, s) {
+  if (!rift(S)) return frontOf(S, s.team) === s;
+  if (s.k === 'core') return S.structs.some(function (w) { return w.team === s.team && w.k === 'inhib' && w.dead; });
+  return frontOf(S, s.team, s.ln) === s;
+}
+// The enemy structures u could hit now, nearest first.
+function hittable(S, u) { return S.structs.filter(function (s) { return s.team !== u.team && !s.dead && exposed(S, s); }).sort(function (a, b) { return dist(u, a) - dist(u, b); }); }
 
 // Damage. o: { t: type (-1 typeless), sp: special, pow, kind: 'basic'|'move'|'ult'|'tower'|'minion'|'wild', mn: move name, ail, ch, drain }
 function hurt(S, src, tgt, o) {
   if (tgt.dead || !targetable(tgt)) return 0;
-  const isS = tgt.k === 'tow' || tgt.k === 'core';
+  const isS = isStruct(tgt);
   if (isS && !exposed(S, tgt)) return 0;
   let dmg;
   if (o.flat) dmg = o.flat;
@@ -263,26 +305,31 @@ function hurt(S, src, tgt, o) {
     if (isS && src.k === 'min') dmg *= 0.75;
     // held items are for fights between Pokémon: towers take and deal damage as if there were none
     if (isS && src.k === 'mon' && src.items.length) dmg /= 1 + itemB(src, o.sp ? 'glasses' : 'band');
-    if ((src.k === 'tow' || src.k === 'core') && tgt.k === 'mon' && tgt.items.length) dmg *= (1 + itemB(tgt, o.sp ? 'vest' : 'helmet')) * (1 + itemB(tgt, 'weight'));
+    if (isStruct(src) && tgt.k === 'mon' && tgt.items.length) dmg *= (1 + itemB(tgt, o.sp ? 'vest' : 'helmet')) * (1 + itemB(tgt, 'weight'));
     if (src.ai) dmg *= src.ai.D.dmg;
+    if (rift(S) && src.team < 2) { // the bosses' buffs
+      if (src.k === 'mon') dmg *= (1 + RIFT.dragonK * S.stacks[src.team]) * (S.buff[src.team] > S.t ? 1.15 : 1);
+      else if (src.k === 'min' && isS && S.buff[src.team] > S.t) dmg *= 1.5;
+      if (tgt.k === 'min' && S.buff[tgt.team] > S.t) dmg *= 0.7;
+    }
     if (o.eff !== undefined) o.eff = eff;
   }
   dmg = Math.max(1, Math.round(dmg));
   if (tgt.shield > 0) { const a = Math.min(tgt.shield, dmg); tgt.shield -= a; dmg = Math.round(dmg - a); if (dmg <= 0) { txt(S, tgt.x, tgt.y - 40, 'block', '#bfe6fa'); return 0; } }
   tgt.hp -= dmg; tgt.lastHurt = S.t; tgt.flash = Math.max(tgt.flash, o.kind === 'basic' || o.kind === 'minion' ? 4 : 10);
-  if (tgt.k === 'mon') { tgt.taken += dmg; hitLog(S, tgt, src.k === 'mon' ? src.id : 0, src.k === 'mon' ? src.M.name : src.k === 'tow' || src.k === 'core' ? 'Tower' : src.k === 'min' ? 'Minions' : src.M ? src.M.name : 'Wild', o.kind === 'basic' ? 'Attack' : o.mn || '', dmg); }
+  if (tgt.k === 'mon') { tgt.taken += dmg; hitLog(S, tgt, src.k === 'mon' ? src.id : 0, src.k === 'mon' ? src.M.name : isStruct(src) ? 'Tower' : src.k === 'min' ? 'Minions' : src.M ? src.M.name : 'Wild', o.kind === 'basic' ? 'Attack' : o.mn || '', dmg); }
   if (src.k === 'mon') { src.dealt += dmg; if (src.ultOn && src.ult < 100) src.ult = Math.min(100, src.ult + dmg * (tgt.k === 'mon' ? 0.05 : 0.012)); }
   if (tgt.k === 'mon' && src.k === 'mon') {
     tgt.hitBy[src.id] = S.t; tgt.mhit = S.t;
     if (tgt.scoring && !(S.buff[tgt.team] > S.t)) tgt.scoring.t = 0; // a hit from a Pokémon breaks a goal attempt, unless the boss's buff protects it
     // Hitting a Pokémon near its own tower or minions draws their fire, as in other MOBAs.
-    for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.team !== tgt.team || (w.k !== 'tow' && w.k !== 'core' && w.k !== 'min')) continue; const rr = w.k === 'min' ? 320 : towerRange(w); if (dist(w, src) < rr) { w.tgt = src.id; w.tgtT = S.t + 180; } }
+    for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.team !== tgt.team || (!isStruct(w) && w.k !== 'min')) continue; const rr = w.k === 'min' ? 320 : towerRange(w); if (dist(w, src) < rr) { w.tgt = src.id; w.tgtT = S.t + 180; } }
   }
   if (tgt.recall) tgt.recall = null;
   if (tgt.k === 'wild' && src.team !== 2) { tgt.tgt = src.id; tgt.tgtT = S.t + 300; }
   if (o.drain && src.k === 'mon') src.hp = Math.min(src.mhp, src.hp + dmg * o.drain / 100);
   if (src.k === 'mon' && !src.dead && src.items.length) { const sb = itemB(src, 'bell'); if (sb) src.hp = Math.min(src.mhp, src.hp + dmg * sb * (tgt.k === 'mon' ? 1 : isS ? 0 : 0.5)); } // Shell Bell: half as much from minions and wild Pokémon, nothing from towers
-  if (o.ail && tgt.k !== 'tow' && tgt.k !== 'core' && (o.kind === 'hex' || rnd() * 100 < (o.ch || 30))) applyStatus(S, tgt, o.ail);
+  if (o.ail && !isStruct(tgt) && (o.kind === 'hex' || rnd() * 100 < (o.ch || 30))) applyStatus(S, tgt, o.ail);
   const show = src === S.human || tgt === S.human || (src.k === 'mon' && tgt.k === 'mon'); // like LoL: your own numbers, and fights between Pokémon
   const big = o.kind === 'ult' || (tgt.k === 'mon' && dmg > tgt.mhp * 0.2);
   if (show) txt(S, tgt.x + (rnd() - 0.5) * 16, tgt.y - (tgt.r + 22), String(dmg), tgt === S.human ? '#ff8a8a' : o.eff > 1.2 ? '#ffd23f' : '#ffffff', big);
@@ -291,7 +338,7 @@ function hurt(S, src, tgt, o) {
   return dmg;
 }
 function applyStatus(S, u, k) {
-  if (u.st || u.dead || u.k === 'tow' || u.k === 'core') return;
+  if (u.st || u.dead || isStruct(u)) return;
   const im = STIMM[k]; if (im && u.ty.some(function (t) { return im.indexOf(t) >= 0; })) return;
   if ((k === 2 || k === 3) && u.ccImm > 0) return; // no stun chains
   u.st = { k: k, t: STAT[k].t * (u.k === 'wild' && u.boss ? 0.5 : 1) }; ev(S, { t: 'snd', n: 'status', x: u.x, y: u.y });
@@ -307,7 +354,7 @@ function gainXp(S, u, n) {
   u.xp += n; while (u.lvl < MAXLV && u.xp >= XP_AT[u.lvl + 1]) levelUp(S, u);
 }
 function gainEn(S, u, n, any) {
-  if ((u.dead && !any) || n <= 0) return; const a = Math.min(EN_MAX - u.energy, n);
+  if ((u.dead && !any) || n <= 0 || rift(S)) return; /* no energy on the Rift */ const a = Math.min(EN_MAX - u.energy, n);
   if (n > a && !u.dead) dropOrbs(S, u.x, u.y, n - a); // past the cap it falls to the ground for teammates
   if (a <= 0) return; u.energy += a; if (u === S.human) txt(S, u.x + 18, u.y - 54, '+' + a + '◆', '#8fe3ff');
 }
@@ -360,28 +407,29 @@ function kill(S, u, src) {
   const team = by ? by.team : src ? src.team : u.k === 'mon' ? 1 - u.team : 2;
   if (u.k === 'mon') {
     // Back sooner in a short match and when your team is behind, later when it leads (by up to 15%).
-    const lead = S.score[u.team] - S.score[1 - u.team], shut = shutdown(S, u);
+    const lead = rift(S) ? 0 : S.score[u.team] - S.score[1 - u.team], shut = shutdown(S, u), bty = koBounty(S, u);
     u.deaths++; u.respawn = Math.round((4 + 0.9 * u.lvl) * 60 * S.respK * (1 + clamp(lead / 200, -0.15, 0.15)) * (u.ai ? u.ai.D.resp : 1));
     const drop = u.energy; u.energy = 0; dropOrbs(S, u.x, u.y, Math.ceil(drop / 2)); // half falls as orbs, the rest is lost
-    u.ko = { t: S.t, by: by ? by.id : 0, n: by ? by.M.name : !src ? 'Enemy base' : src.k === 'tow' || src.k === 'core' ? 'Tower' : src.k === 'min' ? 'Minions' : 'Wild', lost: drop, wait: u.respawn };
+    u.ko = { t: S.t, by: by ? by.id : 0, n: by ? by.M.name : !src ? 'Enemy base' : isStruct(src) ? 'Tower' : src.k === 'min' ? 'Minions' : 'Wild', lost: drop, wait: u.respawn };
     const xp = 110 + 22 * u.lvl;
     const helpers = S.mons.filter(function (m) { return m.team !== u.team && !m.dead && m !== by && u.hitBy[m.id] && S.t - u.hitBy[m.id] < 600; });
-    if (by) { by.kos++; gainXp(S, by, xp * gapXp(u.lvl - by.lvl)); gainEn(S, by, KO_EN + shut); gainCoin(S, by, 45 + 6 * shut, true); if (shut) txt(S, u.x, u.y - 64, 'Shutdown +' + shut + '◆', '#ffd23f', true); }
-    helpers.forEach(function (m) { m.assists++; gainXp(S, m, Math.round(xp * 0.6 * gapXp(u.lvl - m.lvl))); gainEn(S, m, 1); gainCoin(S, m, 25, true); });
+    if (by) { by.kos++; gainXp(S, by, xp * gapXp(u.lvl - by.lvl)); gainEn(S, by, KO_EN + shut); gainCoin(S, by, rift(S) ? RIFT.coin.ko + bty : 45 + 6 * shut, true); by.streak = (by.streak || 0) + 1; if (rift(S)) { S.score[by.team]++; S.kills[by.team]++; } if (shut) txt(S, u.x, u.y - 64, 'Shutdown +' + shut + '◆', '#ffd23f', true); }
+    helpers.forEach(function (m) { m.assists++; gainXp(S, m, Math.round(xp * 0.6 * gapXp(u.lvl - m.lvl))); gainEn(S, m, 1); gainCoin(S, m, rift(S) ? RIFT.coin.assist : 25, true); });
     if (!by) nearAllies(S, 1 - u.team, u.x, u.y, 800).forEach(function (m) { gainXp(S, m, Math.round(xp * 0.6)); });
-    u.hitBy = {};
-    S.feed.push({ t: S.t, a: by ? by.M.name : !src ? 'Enemy base' : src.k === 'tow' || src.k === 'core' ? 'Tower' : src.k === 'min' ? 'Minions' : 'Wild', at: team, b: u.M.name, bt: u.team, sh: by ? shut : 0 });
+    u.hitBy = {}; u.streak = 0;
+    S.feed.push({ t: S.t, a: by ? by.M.name : !src ? 'Enemy base' : isStruct(src) ? 'Tower' : src.k === 'min' ? 'Minions' : 'Wild', at: team, b: u.M.name, bt: u.team, sh: by ? shut : 0 });
     ev(S, { t: 'ko', id: u.id, x: u.x, y: u.y, by: by ? by.id : 0, shut: by ? shut : 0, first: !S.firstKO && !!by }); if (by) S.firstKO = true;
   } else if (u.k === 'min') {
     const mates = nearAllies(S, 1 - u.team, u.x, u.y, 720);
     mates.forEach(function (m) { gainXp(S, m, (m === by ? 30 : 18) * (u.big ? 2 : 1)); });
-    if (by) { gainEn(S, by, u.big ? 5 : 2); gainCoin(S, by, u.big ? 16 : 8); } // a big minion is worth more, so defending a breach pays
+    if (by) { gainEn(S, by, u.big ? 5 : 2); gainCoin(S, by, rift(S) ? (u.sup ? RIFT.coin.super : u.big ? RIFT.coin.big : RIFT.coin.minion) : u.big ? 16 : 8); } // a big minion is worth more, so defending a breach pays
     ev(S, { t: 'die', id: u.id, x: u.x, y: u.y });
   } else if (u.k === 'wild') {
     const W = WILD[u.sz], camp = S.camps[u.camp];
     if (by) {
       const mates = nearAllies(S, by.team, u.x, u.y, 800);
-      if (u.boss) { // the whole team gains, with extra XP for a team behind on levels and a bounty for one behind on points
+      if (u.boss && rift(S)) riftBoss(S, u, by, W);
+      else if (u.boss) { // the whole team gains, with extra XP for a team behind on levels and a bounty for one behind on points
         const bon = bossBounty(S, by.team), xk = Math.min(2, 1 + 0.25 * Math.max(0, levelLag(S, by.team)));
         S.buff[by.team] = S.t + BUFF_T;
         S.mons.forEach(function (m) { if (m.team === by.team) { gainXp(S, m, W.xp * xk); gainEn(S, m, W.en + bon, true); gainCoin(S, m, 120, true); } });
@@ -392,12 +440,13 @@ function kill(S, u, src) {
       }
       else { gainXp(S, by, W.xp); gainEn(S, by, W.en); gainCoin(S, by, W.en * 8, true); mates.forEach(function (m) { if (m !== by) gainXp(S, m, Math.round(W.xp * 0.4)); }); }
     }
-    if (camp) { camp.alive--; if (camp.alive <= 0) camp.at = S.t + W.again; }
+    if (camp) { camp.alive--; if (camp.alive <= 0) camp.at = S.t + (camp.c.boss && rift(S) ? RIFT.boss[camp.c.boss].again : W.again); }
     ev(S, { t: 'die', id: u.id, x: u.x, y: u.y, big: true });
   } else { // a structure
-    S.mons.forEach(function (m) { if (m.team !== u.team) { gainXp(S, m, 150); gainCoin(S, m, 60, true); } });
-    S.breach[1 - u.team] = 3; // its big minions come in full for three waves
-    const nm = u.k === 'core' ? 'core' : u.o === 0 ? 'outer tower' : 'inner tower';
+    S.mons.forEach(function (m) { if (m.team !== u.team) { gainXp(S, m, 150); gainCoin(S, m, rift(S) ? (u.k === 'inhib' ? RIFT.coin.inhib : RIFT.coin.tower) : 60, true); } });
+    S.breach[1 - u.team] = 3; // its big minions come in full for three waves (Skirmish)
+    S.fell[1 - u.team]++; if (u.k === 'inhib') u.back = S.t + RIFT.inhibBack;
+    const nm = structName(S, u);
     S.feed.push({ t: S.t, a: by ? by.M.name : 'Minions', at: 1 - u.team, b: (u.team === 0 ? 'Blue ' : 'Red ') + nm, bt: u.team, st: true });
     ev(S, { t: 'struct', id: u.id, x: u.x, y: u.y, team: u.team, k: u.k });
     ev(S, { t: 'banner', s: u.team === 0 ? 'Your ' + nm + ' was destroyed' : 'Enemy ' + nm + ' destroyed!', c: u.team === 0 ? '#ff8a8a' : '#ffd23f' });
@@ -406,13 +455,19 @@ function kill(S, u, src) {
 }
 
 // ----- targeting -----
-function towerRange(s) { return s.k === 'core' ? 330 : 310; }
+// A structure's name: "core", "outer tower"; on the Rift with its lane: "top inner tower", "mid inhibitor", "nexus".
+function structName(S, u) {
+  if (!rift(S)) return u.k === 'core' ? 'core' : u.o === 0 ? 'outer tower' : 'inner tower';
+  if (u.k === 'core') return 'nexus';
+  return S.map.lanes[u.ln].id + ' ' + (u.k === 'inhib' ? 'inhibitor' : ['outer', 'inner', 'inhibitor'][u.o] + ' tower');
+}
+function towerRange(s) { return s.k === 'core' ? 330 : s.k === 'inhib' ? 0 : 310; }
 // The nearest enemy in reach. Pokémon first when asked; structures only when nothing else is in reach and they can be damaged.
 function pickTarget(S, u, range, monsFirst, noStruct) {
   let best = null, bd = 1e9, bm = null, bmd = 1e9;
   for (let i = 0; i < S.units.length; i++) {
     const w = S.units[i]; if (w.dead || w.team === u.team || !targetable(w)) continue;
-    const isS = w.k === 'tow' || w.k === 'core'; if (isS && (noStruct || !exposed(S, w))) continue;
+    const isS = isStruct(w); if (isS && (noStruct || !exposed(S, w))) continue;
     const d = dist(u, w) - w.r; if (d > range) continue;
     if (w.k === 'mon' && d < bmd) { bm = w; bmd = d; }
     const dd = isS ? d + 400 : d; if (dd < bd) { best = w; bd = dd; }
@@ -445,7 +500,7 @@ function startCast(S, u, s, aim) {
 }
 function mvPow(u, mv) { return mv.p > 0 ? mv.p : 40; }
 function hitOpts(u, mv, frac, kind) { return { t: mv.t, sp: mv.sp, pow: mvPow(u, mv) * (frac || 1), kind: kind || (mv.ult ? 'ult' : 'move'), mn: mv.n, ail: mv.ail, ch: mv.ch, drain: mv.drain, eff: 1 }; }
-function enemiesIn(S, u, x, y, r) { const out = []; for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.team === u.team || w.k === 'tow' || w.k === 'core' || !targetable(w)) continue; if (Math.hypot(w.x - x, w.y - y) < r + w.r) out.push(w); } return out; }
+function enemiesIn(S, u, x, y, r) { const out = []; for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.team === u.team || isStruct(w) || !targetable(w)) continue; if (Math.hypot(w.x - x, w.y - y) < r + w.r) out.push(w); } return out; }
 function inArc(u, w, range, ax, ay, half) { const dx = w.x - u.x, dy = w.y - u.y, d = Math.hypot(dx, dy); if (d > range + w.r) return false; if (d < u.r + w.r) return true; return Math.acos(clamp((dx * ax + dy * ay) / d, -1, 1)) < half; }
 function fire(S, u, C) {
   const mv = C.mv, q = mv.q, k = mv.k, ax = C.ax, ay = C.ay;
@@ -499,7 +554,7 @@ function basicMin(u, t) { const sp = u.range > 100 || u.spa > u.atk, pow = (30 +
 // only: 'mon' attacks nothing but Pokémon; 'pick' attacks nothing but the chosen target.
 function basicAttack(S, u, prefer, only) {
   if (u.basicCd > 0 || u.cast || u.dash || u.beam || u.flurry || u.air || stunned(u)) return false;
-  let t = prefer && !prefer.dead && targetable(prefer) && dist(u, prefer) - prefer.r < u.range + 8 && (prefer.k !== 'tow' && prefer.k !== 'core' || exposed(S, prefer)) ? prefer : null;
+  let t = prefer && !prefer.dead && targetable(prefer) && dist(u, prefer) - prefer.r < u.range + 8 && (!isStruct(prefer) || exposed(S, prefer)) ? prefer : null;
   if (!t && only !== 'pick') { t = pickTarget(S, u, u.range, true, false); if (t && only === 'mon' && t.k !== 'mon') t = null; }
   if (!t) return false;
   u.basicN++; const boost = u.basicN % 3 === 0, pow = (30 + 2.6 * (u.lvl - 1)) * (boost ? 1.7 : 1), sp = u.spa > u.atk;
@@ -516,14 +571,22 @@ function step(S, inputs) {
   S.t++;
   if (S.intro > 0) S.intro--;
   const left = S.end - S.t;
-  if (!S.stretch && left <= 2 * 3600 && S.end >= 4 * 3600) { S.stretch = true; ev(S, { t: 'banner', s: 'Final stretch! Goals are worth double', c: '#ffd23f' }); }
-  if (S.t >= S.end && !S.over) { const a = S.score[0], b = S.score[1]; S.over = { win: a > b ? 0 : b > a ? 1 : -1, why: 'time' }; }
+  if (!S.stretch && left <= 2 * 3600 && S.end >= 4 * 3600) { S.stretch = true; ev(S, { t: 'banner', s: rift(S) ? 'Final push! Super minions in every lane' : 'Final stretch! Goals are worth double', c: '#ffd23f' }); }
+  if (S.t >= S.end && !S.over) { const a = S.score[0], b = S.score[1]; S.over = rift(S) ? riftTieBreak(S) : { win: a > b ? 0 : b > a ? 1 : -1, why: 'time' }; }
+  if (rift(S)) for (let i = 0; i < S.structs.length; i++) { const s = S.structs[i]; if (s.k === 'inhib' && s.dead && S.t >= s.back) { s.dead = false; s.hp = Math.round(s.mhp * RIFT.inhibHp); s.tgt = 0; ev(S, { t: 'rebuilt', id: s.id, team: s.team }); ev(S, { t: 'banner', s: (s.team === 0 ? 'Your ' : 'Enemy ') + structName(S, s) + ' rebuilt', c: s.team === 0 ? '#8fd0ff' : '#ff8a8a' }); } }
   if (S.over) return;
   waves(S); camps(S);
   for (let i = 0; i < S.mons.length; i++) { const u = S.mons[i]; stepMon(S, u, u.ctl === 'human' ? inputs.human || idleInp() : aiInput(S, u)); }
-  for (let i = 0; i < S.units.length; i++) { const u = S.units[i]; if (u.dead) continue; if (u.k === 'min') stepMinion(S, u); else if (u.k === 'wild') stepWild(S, u); else if (u.k === 'tow' || u.k === 'core') stepTower(S, u); tickStatus(S, u); }
+  for (let i = 0; i < S.units.length; i++) { const u = S.units[i]; if (u.dead) continue; if (u.k === 'min') stepMinion(S, u); else if (u.k === 'wild') stepWild(S, u); else if (isStruct(u)) stepTower(S, u); tickStatus(S, u); }
   stepProj(S); stepZones(S); stepOrbs(S); separate(S);
-  if (S.t % 300 === 0) S.units = S.units.filter(function (u) { return !u.dead || u.k === 'mon' || u.k === 'tow' || u.k === 'core'; });
+  if (S.t % 300 === 0) S.units = S.units.filter(function (u) { return !u.dead || u.k === 'mon' || isStruct(u); });
+}
+// The Rift at the time cap: more structures destroyed, then more KOs, then more coins earned.
+function riftTieBreak(S) {
+  const earned = [0, 1].map(function (t) { return S.mons.reduce(function (n, m) { return n + (m.team === t ? m.earned : 0); }, 0); });
+  const keys = [['structures', S.fell], ['KOs', S.kills], ['coins', earned]];
+  for (let i = 0; i < keys.length; i++) { const v = keys[i][1]; if (v[0] !== v[1]) return { win: v[0] > v[1] ? 0 : 1, why: 'time', by: keys[i][0] }; }
+  return { win: -1, why: 'time', by: '' };
 }
 function tickStatus(S, u) {
   if (u.flash > 0) u.flash--; if (u.ccImm > 0) u.ccImm--;
@@ -534,7 +597,7 @@ function tickStatus(S, u) {
 }
 function moveUnit(S, u, dx, dy) {
   u.x += dx; u.y += dy;
-  for (let i = 0; i < S.structs.length; i++) { const s = S.structs[i]; if (s.dead) continue; const ex = u.x - s.x, ey = u.y - s.y, d = Math.hypot(ex, ey), m = s.r + u.r; if (d < m) { if (d < 0.01) { u.y += m; } else { u.x = s.x + ex / d * m; u.y = s.y + ey / d * m; } } }
+  for (let i = 0; i < S.structs.length; i++) { const s = S.structs[i]; if (s.dead) continue; const ex = u.x - s.x, ey = u.y - s.y, m = s.r + u.r; if (ex > m || ex < -m || ey > m || ey < -m) continue; const d = Math.hypot(ex, ey); if (d < m) { if (d < 0.01) { u.y += m; } else { u.x = s.x + ex / d * m; u.y = s.y + ey / d * m; } } }
   u.x = clamp(u.x, 30, MAP.W - 30); u.y = clamp(u.y, 46, MAP.H - 30);
 }
 function inBase(u, team) { return Math.hypot(u.x - MAP.bases[team].x, u.y - MAP.bases[team].y) < MAP.baseR; }
@@ -578,7 +641,7 @@ function stepMon(S, u, inp) {
   // basic attack
   if (inp.basic) basicAttack(S, u, inp.target ? byId(S, inp.target) : null, inp.only);
   // scoring: stand in the enemy's front goal ring with energy
-  const f = frontOf(S, 1 - u.team);
+  const f = rift(S) ? null : frontOf(S, 1 - u.team);
   if (f && u.energy > 0 && dist(u, f) < MAP.zoneR + 10) {
     if (!u.scoring) u.scoring = { t: 0, f: f.id };
     if (++u.scoring.t >= scoreNeed(S, u)) score(S, u, f);
@@ -595,10 +658,23 @@ function score(S, u, f) {
 }
 
 // ----- minions -----
+// The Rift's bosses. Snorlax: for 90 s the team deals 15% more damage, and its minions deal half as much again to structures
+// and take 30% less. The dragon: a lasting stack of 5% more damage for the team, up to four.
+function riftBoss(S, u, by, W) {
+  const drg = u.camp !== undefined && S.camps[u.camp].c.boss === 'dragon', xk = Math.min(2, 1 + 0.25 * Math.max(0, levelLag(S, by.team)));
+  if (drg) S.stacks[by.team] = Math.min(RIFT.dragonMax, S.stacks[by.team] + 1); else S.buff[by.team] = S.t + RIFT.buffT;
+  S.mons.forEach(function (m) { if (m.team === by.team) { gainXp(S, m, W.xp * xk); gainCoin(S, m, drg ? RIFT.coin.dragon : RIFT.coin.boss, true); } });
+  S.feed.push({ t: S.t, a: by.M.name, at: by.team, b: u.M.name, bt: 2, boss: true });
+  const you = by.team === 0, c = you ? '#8fd0ff' : '#ff8a8a';
+  ev(S, { t: 'banner', s: (you ? 'Your team' : 'The red team') + ' defeated ' + u.M.name + '!', c: c });
+  ev(S, { t: 'banner', s: drg ? (you ? 'Your' : 'Red') + ' team deals ' + Math.round(RIFT.dragonK * 100 * S.stacks[by.team]) + '% more damage for the rest of the match' : (you ? 'Your' : 'Red') + ' team hits harder and its minions push for ' + RIFT.buffT / 60 + ' s', c: you ? '#ffd23f' : '#ff8a8a' });
+  if (!drg) ev(S, { t: 'buff', team: by.team });
+}
 function waves(S) {
   if (S.t < S.nextWave) return;
   S.nextWave += WAVE_EVERY; S.wave++;
   const m = minute(S);
+  if (rift(S)) { riftWaves(S, m); return; }
   [0, 1].forEach(function (team) {
     const core = S.structs.find(function (s) { return s.team === team && s.k === 'core'; }); if (!core || core.dead) return;
     // A fallen structure's big minions join the next three waves (one per structure down), then one fewer for good.
@@ -613,15 +689,34 @@ function waves(S) {
     }
   });
 }
+// One wave in each lane from each nexus: two melee and two ranged minions, a big one every few waves, and a super minion
+// where the enemy's inhibitor in that lane is down, or everywhere in the final push.
+function riftWaves(S, m) {
+  [0, 1].forEach(function (team) {
+    const core = S.structs.find(function (s) { return s.team === team && s.k === 'core'; }); if (!core || core.dead) return;
+    MAP.lanes.forEach(function (L, ln) {
+      const sup = S.stretch || S.structs.some(function (s) { return s.team !== team && s.k === 'inhib' && s.ln === ln && s.dead; }), big = S.wave % RIFT.bigEvery === 0;
+      const kinds = ['m', 'm', 'r', 'r'].concat(big ? ['b'] : [], sup ? ['s'] : []), dir = team ? -1 : 1, s0 = team ? L.len : 0;
+      kinds.forEach(function (k, i) {
+        const ranged = k === 'r', huge = k === 'b' || k === 's', sp = k === 's', dex = MINION[team][huge ? 2 : ranged ? 1 : 0];
+        const at = lanePoint(L, s0 + dir * (40 + (ranged ? 0 : 40) + (huge ? 40 : 0) + (i % 2) * 18), i % 2 ? -28 : 28);
+        const u = mkUnit({ k: 'min', team: team, M: BYDEX[dex], ty: BYDEX[dex].ty, r: sp ? 20 : huge ? 17 : 13, ranged: ranged, big: huge, sup: sp, x: at.x, y: at.y, ln: ln,
+          mhp: Math.round(sp ? 1400 + 90 * m : huge ? 700 + 60 * m : (ranged ? 150 : 210) + (ranged ? 16 : 22) * m), atk: (sp ? 70 : huge ? 40 : 22) + 3 * m, spa: 22 + 3 * m,
+          def: (sp ? 110 : huge ? 80 : 50) + 6 * m, sdf: (sp ? 110 : huge ? 80 : 50) + 6 * m, spd: sp ? 2.1 : 1.85, off: (i % 2 ? -1 : 1) * (10 + i * 6) });
+        u.hp = u.mhp; S.units.push(u);
+      });
+    });
+  });
+}
 function stepMinion(S, u) {
   if (u.cd > 0) u.cd--;
   if (stunned(u)) { u.moving = false; return; }
   const range = u.ranged ? 210 : 44, dir = u.team ? -1 : 1;
   let t = u.tgt ? byId(S, u.tgt) : null;
-  if (t && (t.dead || !targetable(t) || S.t > u.tgtT || dist(u, t) > 360 || (t.k === 'tow' || t.k === 'core') && !exposed(S, t))) { t = null; u.tgt = 0; }
+  if (t && (t.dead || !targetable(t) || S.t > u.tgtT || dist(u, t) > 360 || isStruct(t) && !exposed(S, t))) { t = null; u.tgt = 0; }
   if (!t && S.t % 8 === u.id % 8) { // minions before Pokémon, then the front structure
     let best = null, bd = 1e9;
-    for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.team === u.team || w.team === 2 || !targetable(w)) continue; const isS = w.k === 'tow' || w.k === 'core'; if (isS && !exposed(S, w)) continue; const d = dist(u, w) - w.r; if (d > 260) continue; const sc = d + (w.k === 'mon' ? 160 : isS ? 60 : 0); if (sc < bd) { bd = sc; best = w; } }
+    for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.team === u.team || w.team === 2 || !targetable(w)) continue; const isS = isStruct(w); if (isS && !exposed(S, w)) continue; const d = dist(u, w) - w.r; if (d > 260) continue; const sc = d + (w.k === 'mon' ? 160 : isS ? 60 : 0); if (sc < bd) { bd = sc; best = w; } }
     if (best) { t = best; u.tgt = best.id; u.tgtT = S.t + 600; }
   }
   if (t) {
@@ -635,6 +730,7 @@ function stepMinion(S, u) {
   }
   // march down the lane: along it toward the enemy base, steering back to its own place across it (off)
   const L = MAP.lanes[u.ln], P = laneProject(L, u.x, u.y);
+  if (L.segs.length > 1 || rift(S)) { if (dir > 0 ? P.s > L.len - 4 : P.s < 4) { u.moving = false; return; } } // at the end of the lane, in front of the enemy nexus: wait there
   let tx = P.tx * dir, ty = P.ty * dir;
   if (L.segs.length > 1) { const a = lanePoint(L, clamp(P.s + dir * 90, 0, L.len), u.off), dx = a.x - u.x, dy = a.y - u.y, l = Math.hypot(dx, dy); if (l > 1) { tx = dx / l; ty = dy / l; } } // a bent lane: aim a little ahead, to round its corners
   const e = (P.px + P.nx * u.off - u.x) * P.nx + (P.py + P.ny * u.off - u.y) * P.ny, c = clamp(e * 0.05, -0.8, 0.8);
@@ -643,15 +739,17 @@ function stepMinion(S, u) {
 
 // ----- towers and cores -----
 function stepTower(S, u) {
+  if (u.k === 'inhib') return; // inhibitors don't attack
   if (u.cd > 0) { u.cd--; return; }
   const R = towerRange(u);
   let t = u.tgt ? byId(S, u.tgt) : null;
   if (t && (t.dead || !targetable(t) || dist(u, t) > R + t.r || (S.t > u.tgtT && t.k === 'mon' && hasMinionNear(S, u, R)))) { t = null; u.tgt = 0; }
-  if (!t) { let best = null, bd = 1e9; for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.team === u.team || w.team === 2 || w.k === 'tow' || w.k === 'core' || !targetable(w)) continue; const d = dist(u, w) - w.r; if (d > R) continue; const sc = d + (w.k === 'mon' ? 1000 : 0); if (sc < bd) { bd = sc; best = w; } } if (best) { t = best; u.tgt = best.id; u.tgtT = S.t + 60; } }
+  if (!t) { let best = null, bd = 1e9; for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.team === u.team || w.team === 2 || isStruct(w)) continue; const ex = w.x - u.x, ey = w.y - u.y, rr = R + w.r; if (ex > rr || ex < -rr || ey > rr || ey < -rr || !targetable(w)) continue; const d = dist(u, w) - w.r; if (d > R) continue; const sc = d + (w.k === 'mon' ? 1000 : 0); if (sc < bd) { bd = sc; best = w; } } if (best) { t = best; u.tgt = best.id; u.tgtT = S.t + 60; } }
   if (!t) return;
   u.cd = 66; u.sn++;
+  if (rift(S)) { u.heat = t.k === 'mon' && t.id === u.heatOn ? Math.min(RIFT.heatMax, u.heat + 1) : 0; u.heatOn = t.id; } // on the Rift, shots at the same Pokémon grow stronger
   const m = minute(S), dx = t.x - u.x, dy = t.y - u.y - 60, l = Math.hypot(dx, dy) || 1;
-  S.proj.push({ x: u.x, y: u.y - 70, vx: dx / l * 9, vy: dy / l * 9, r: 8, life: 120, src: u, team: u.team, basic: true, home: t.id, tower: true, flat: t.k === 'min' ? t.mhp * (t.big ? 0.15 : 0.42) : 150 + 14 * m, ty: u.team ? 9 : 10 });
+  S.proj.push({ x: u.x, y: u.y - 70, vx: dx / l * 9, vy: dy / l * 9, r: 8, life: 120, src: u, team: u.team, basic: true, home: t.id, tower: true, flat: t.k === 'min' ? t.mhp * (t.sup ? 0.08 : t.big ? 0.15 : rift(S) ? RIFT.towMin : 0.42) : (150 + 14 * m) * (1 + RIFT.heat * (u.heat || 0)), ty: u.team ? 9 : 10 });
   ev(S, { t: 'snd', n: 'tshot', x: u.x, y: u.y });
 }
 function hasMinionNear(S, u, R) { for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (!w.dead && w.k === 'min' && w.team !== u.team && dist(u, w) < R) return true; } return false; }
@@ -666,7 +764,7 @@ function camps(S) {
       const u = mkUnit({ k: 'wild', team: 2, M: M, ty: M.ty, sz: c.sz, boss: c.sz === 'boss', camp: cp.i, r: W.r, x: c.x + (c.n > 1 ? (i ? 30 : -30) : 0), y: c.y + (c.n > 1 ? (i ? 10 : -10) : 0), hp: hp, mhp: hp, atk: W.atk + 3 * m, spa: W.atk + 3 * m, def: 60 + 6 * m, sdf: 60 + 6 * m, spd: 2, slam: 0 });
       u.hx = u.x; u.hy = u.y; u.fx = c.x < MAP.W / 2 ? 1 : -1; S.units.push(u);
     }
-    if (c.sz === 'boss') ev(S, { t: 'banner', s: BYDEX[c.dex].name + ' appeared at the top of the river', c: '#ffd23f' });
+    if (c.sz === 'boss') ev(S, { t: 'banner', s: BYDEX[c.dex].name + (rift(S) ? ' appeared in the river' : ' appeared at the top of the river'), c: '#ffd23f' });
   });
 }
 function stepWild(S, u) {
@@ -701,7 +799,7 @@ function stepProj(S) {
     p.x += p.vx; p.y += p.vy;
     let hit = null;
     if (p.basic) { const t = byId(S, p.home); if (t && Math.hypot(t.x - p.x, t.y - 14 - p.y) < t.r + p.r + 4) hit = t; }
-    else for (let j = 0; j < S.units.length; j++) { const w = S.units[j]; if (w.dead || w.team === p.team || w.k === 'tow' || w.k === 'core' || !targetable(w)) continue; if (Math.hypot(w.x - p.x, w.y - 14 - p.y) < w.r + p.r) { hit = w; break; } }
+    else for (let j = 0; j < S.units.length; j++) { const w = S.units[j]; if (w.dead || w.team === p.team || isStruct(w) || !targetable(w)) continue; if (Math.hypot(w.x - p.x, w.y - 14 - p.y) < w.r + p.r) { hit = w; break; } }
     if (hit) {
       if (p.tower) hurt(S, p.src, hit, { flat: p.flat, kind: 'tower' });
       else if (p.basic) hurt(S, p.src, hit, { t: -1, sp: true, pow: p.pow, kind: p.minion ? 'minion' : 'basic' });
@@ -722,10 +820,30 @@ function stepZones(S) {
   }
 }
 // Units push each other apart a little so minions spread out instead of stacking.
+// Units that overlap push each other apart. Every pair (i, j) with i < j is checked in that order, as a plain double loop
+// would, but only pairs in neighbouring cells of a grid are visited: a pair can only touch when both its gaps are under
+// (a.r + b.r) * 0.8, at most 48 (the biggest radius is 30), and a cell is SEP_CELL wide, so the 3 x 3 cells around a unit
+// hold every unit within SEP_CELL of it, with room for the small pushes made earlier in the same tick.
+const SEP_CELL = 96;
+let sepGrid = null; // scratch arrays, kept between ticks (not part of the match state)
 function separate(S) {
-  const U = S.units;
-  for (let i = 0; i < U.length; i++) { const a = U[i]; if (a.dead || a.k === 'tow' || a.k === 'core' || a.air || a.dash) continue;
-    for (let j = i + 1; j < U.length; j++) { const b = U[j]; if (b.dead || b.k === 'tow' || b.k === 'core' || b.air || b.dash) continue; if ((a.k === 'mon') !== (b.k === 'mon')) continue;
+  const U = S.units, n = U.length, cols = Math.ceil(MAP.W / SEP_CELL) + 2, rows = Math.ceil(MAP.H / SEP_CELL) + 2, nc = cols * rows;
+  let G = sepGrid;
+  if (!G || G.nc !== nc || G.cap < n) { const cap = Math.max(64, n * 2); G = sepGrid = { nc: nc, cap: cap, head: new Int32Array(nc + 1), cellOf: new Int32Array(cap), order: new Int32Array(cap), cand: new Int32Array(cap) }; }
+  const head = G.head, cellOf = G.cellOf, order = G.order, cand = G.cand;
+  head.fill(0);
+  for (let i = 0; i < n; i++) { const a = U[i]; if (a.dead || isStruct(a) || a.air || a.dash) { cellOf[i] = -1; continue; }
+    const c = (clamp(Math.floor(a.y / SEP_CELL), -1, rows - 2) + 1) * cols + clamp(Math.floor(a.x / SEP_CELL), -1, cols - 2) + 1; cellOf[i] = c; head[c + 1]++; }
+  for (let c = 0; c < nc; c++) head[c + 1] += head[c];
+  // counting sort: each cell's units, in index order
+  const fill = G.fill || (G.fill = new Int32Array(nc)); for (let c = 0; c < nc; c++) fill[c] = head[c];
+  for (let i = 0; i < n; i++) { const c = cellOf[i]; if (c >= 0) order[fill[c]++] = i; }
+  for (let i = 0; i < n; i++) { const c0 = cellOf[i]; if (c0 < 0) continue; const a = U[i], am = a.k === 'mon';
+    let k = 0;
+    for (let ry = -1; ry <= 1; ry++) for (let rx = -1; rx <= 1; rx++) { const c = c0 + ry * cols + rx; if (c < 0 || c >= nc) continue;
+      for (let p = head[c], e = head[c + 1]; p < e; p++) { const j = order[p]; if (j > i) cand[k++] = j; } }
+    if (k > 1) { const sub = cand.subarray(0, k); sub.sort(); }
+    for (let q = 0; q < k; q++) { const b = U[cand[q]]; if (am !== (b.k === 'mon')) continue;
       const dx = b.x - a.x, dy = b.y - a.y, m = (a.r + b.r) * 0.8; if (Math.abs(dx) > m || Math.abs(dy) > m) continue; const d = Math.hypot(dx, dy); if (d >= m || d < 0.01) continue;
       const push = (m - d) * 0.25, ux = dx / d, uy = dy / d; a.x -= ux * push; a.y -= uy * push; b.x += ux * push; b.y += uy * push; } }
 }
@@ -741,10 +859,10 @@ function aiInput(S, u) {
   A.think = D.think + ((rnd() * 6) | 0);
   const inp = A.inp = idleInp(); A.recall = false;
   if (u.pend.length) inp.pick = [u.pend[0], cpuPick(u, u.pend[0])];
-  const dir = u.team ? -1 : 1, hpF = u.hp / u.mhp, home = MAP.bases[u.team];
+  const dir = u.team ? -1 : 1, hpF = u.hp / u.mhp, home = MAP.bases[u.team], ln = A.ln || 0, L = MAP.lanes[ln], P = laneProject(L, u.x, u.y); // its lane, and where it is along it
   const go = function (x, y, near) { const dx = x - u.x, dy = y - u.y, d = Math.hypot(dx, dy); if (d > (near || 12)) { inp.mx = dx / d; inp.my = dy / d; } };
   const foes = S.mons.filter(function (m) { return m.team !== u.team && !m.dead && dist(m, u) < 700; });
-  const tower = frontOf(S, 1 - u.team), myFront = frontOf(S, u.team);
+  const tower = frontOf(S, 1 - u.team, ln), myFront = frontOf(S, u.team, ln);
   const underTower = tower && dist(u, tower) < towerRange(tower) + 30;
   const towerOnMe = underTower && tower.tgt === u.id;
   const buffed = S.buff[u.team] > S.t, carry = u.energy / EN_MAX;
@@ -773,7 +891,7 @@ function aiInput(S, u) {
     const theirPow = foe.hp * (1 + foe.lvl * 0.1) * Math.max(1, foes.length * 0.8);
     const foeUnderTower = tower && dist(foe, tower) < towerRange(tower) && !tower.dead;
     if (myPow * D.engage * (1 + allies * 0.4) > theirPow * 0.85 && (!foeUnderTower || foe.hp / foe.mhp < 0.25)) return fight(S, u, foe, inp, go);
-    if (dist(foe, u) < 260 && foe.hp / foe.mhp > hpF + 0.2) { go(u.x - dir * 300, u.y); fightMoves(S, u, foe, inp); return inp; } // back off but keep swinging
+    if (dist(foe, u) < 260 && foe.hp / foe.mhp > hpF + 0.2) { go(u.x - P.tx * dir * 300, u.y - P.ty * dir * 300); fightMoves(S, u, foe, inp); return inp; } // back off down its lane, but keep swinging
   }
   // energy on the ground that it can reach first
   const orb = nearOrb(S, u, 340);
@@ -790,17 +908,20 @@ function aiInput(S, u) {
     if (dist(u, tower) < MAP.zoneR) { inp.mx = inp.my = 0; }
     lanePoke(S, u, inp); return inp;
   }
+  // the jungler (on the Rift) clears camps, and helps a lane when none is up
+  if (A.role === 'jungle') { const c = nearestCamp(S, u, 1e9); if (c) { go(c.x, c.y, u.range * 0.7); inp.basic = true; inp.target = c.id; if (c.hp > c.mhp * 0.3) fightMoves(S, u, c, inp); return inp; } }
   // jungle when the lane is quiet
-  const wave = frontMinion(S, u.team);
+  const wave = frontMinion(S, u.team, ln);
   const camp = nearestCamp(S, u), jungling = A.jungle > S.t; // A.jungle: the tick until which it keeps at a camp
-  if (camp && (dist(camp, u) < 520 || jungling) && (!wave || Math.abs(wave.x - u.x) > 600 || jungling)) { if (!jungling) A.jungle = S.t + 420; go(camp.x, camp.y, u.range * 0.7); inp.basic = true; inp.target = camp.id; if (camp.hp > camp.mhp * 0.3) fightMoves(S, u, camp, inp); return inp; }
+  if (camp && (dist(camp, u) < 520 || jungling) && (!wave || Math.abs(laneS(L, wave) - P.s) > 600 || jungling)) { if (!jungling) A.jungle = S.t + 420; go(camp.x, camp.y, u.range * 0.7); inp.basic = true; inp.target = camp.id; if (camp.hp > camp.mhp * 0.3) fightMoves(S, u, camp, inp); return inp; }
   if (pushTower(S, u, inp, go)) return inp;
   // farm the lane behind your own minions
-  let px;
-  if (wave) px = wave.x - dir * (u.range > 100 ? 130 : 50);
-  else px = (myFront ? myFront.x : home.x) + dir * 120;
-  if (tower && !hasMinionNear(S, tower, towerRange(tower)) && dir * (px - (tower.x - dir * (towerRange(tower) + 40))) > 0) px = tower.x - dir * (towerRange(tower) + 40); // never stand under the enemy tower alone
-  go(px, MAP.LY + A.side * 50, 24);
+  let px; // distances along its lane
+  if (wave) px = laneS(L, wave) - dir * (u.range > 100 ? 130 : 50);
+  else px = (myFront ? laneS(L, myFront) : laneS(L, home)) + dir * 120;
+  const ts = tower ? laneS(L, tower) : 0;
+  if (tower && !hasMinionNear(S, tower, towerRange(tower)) && dir * (px - (ts - dir * (towerRange(tower) + 40))) > 0) px = ts - dir * (towerRange(tower) + 40); // never stand under the enemy tower alone
+  const at = lanePoint(L, px, A.side * 50); go(at.x, at.y, 24);
   lanePoke(S, u, inp);
   return inp;
 }
@@ -849,19 +970,22 @@ function lanePoke(S, u, inp) {
   let low = null, near = 0;
   for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.team === u.team || w.k !== 'min') continue; const d = dist(u, w); if (d < u.range + 60) { near++; if (!low || w.hp < low.hp) low = w; } }
   if (low) { inp.basic = true; inp.target = low.id; if (near >= 3 && !u.scoring && rnd() < 0.2) { for (let s = 0; s < 2; s++) { const mv = u.mv[s]; if (mv && u.cds[s] <= 0 && moveRange(mv) < 5000 && mv.p > 0) { inp.cast = s; break; } } } }
-  else { const f = frontOf(S, 1 - u.team); if (f && dist(u, f) < u.range + f.r + 10) { inp.basic = true; inp.target = f.id; } }
+  else { const f = frontOf(S, 1 - u.team, u.ai ? u.ai.ln : undefined); if (f && exposed(S, f) && dist(u, f) < u.range + f.r + 10) { inp.basic = true; inp.target = f.id; } }
 }
 // When your own minions are under the enemy tower and it is shooting them, walk in and hit the tower.
 function pushTower(S, u, inp, go) {
-  const f = frontOf(S, 1 - u.team); if (!f) return false;
+  const ln = u.ai.ln || 0, f = frontOf(S, 1 - u.team, ln); if (!f || !exposed(S, f)) return false;
   const R = towerRange(f), t = f.tgt ? byId(S, f.tgt) : null;
   if (!t || t.k !== 'min' || t.team !== u.team || !hasMinionNear(S, f, R) || dist(u, f) > R + 260) return false;
   if (S.mons.some(function (m) { return m.team !== u.team && !m.dead && dist(m, f) < R + 60; }) && u.hp < u.mhp * 0.6) return false;
-  const dir = u.team ? -1 : 1; go(f.x - dir * (u.range > 100 ? u.range * 0.8 : f.r + 50), f.y + u.ai.side * 40, 14);
+  const dir = u.team ? -1 : 1, L = MAP.lanes[ln], T = lanePoint(L, f.s !== undefined ? f.s : dir > 0 ? L.len : 0), k = u.range > 100 ? u.range * 0.8 : f.r + 50, sd = u.ai.side * 40; // stand off along the lane, a little to its side
+  go(f.x - T.tx * dir * k + T.nx * sd, f.y - T.ty * dir * k + T.ny * sd, 14);
   if (dist(u, f) < u.range + f.r + 10) { inp.basic = true; inp.target = f.id; }
   return true;
 }
-function frontMinion(S, team) { let f = null; const dir = team ? -1 : 1; for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.k !== 'min' || w.team !== team) continue; if (!f || (w.x - f.x) * dir > 0) f = w; } return f; }
-function nearestCamp(S, u) { let b = null, bd = 1e9; for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.k !== 'wild') continue; if (w.boss && S.mons.filter(function (m) { return m.team === u.team && !m.dead && dist(m, w) < 500; }).length < 2 && u.lvl < 9) continue; const d = dist(u, w); if (d < bd) { bd = d; b = w; } } return b && bd < 1100 ? b : null; }
+// A team's minion furthest along a lane, and how far along a lane a unit is (a structure knows; others are projected).
+function frontMinion(S, team, ln) { let f = null, fs = 0; const dir = team ? -1 : 1, L = MAP.lanes[ln || 0]; for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.k !== 'min' || w.team !== team || (w.ln || 0) !== (ln || 0)) continue; const ws = laneProject(L, w.x, w.y).s; if (!f || (ws - fs) * dir > 0) { f = w; fs = ws; } } return f; }
+function laneS(L, w) { return w.s !== undefined && w.ln !== undefined && MAP.lanes[w.ln] === L ? w.s : laneProject(L, w.x, w.y).s; }
+function nearestCamp(S, u, max) { let b = null, bd = 1e9; for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.k !== 'wild') continue; if (w.boss && S.mons.filter(function (m) { return m.team === u.team && !m.dead && dist(m, w) < 500; }).length < 2 && u.lvl < 9) continue; const d = dist(u, w); if (d < bd) { bd = d; b = w; } } return b && bd < (max || 1100) ? b : null; }
 
 if (typeof module !== 'undefined') module.exports = { newMatch: newMatch, step: step, scoreNeed: scoreNeed, goalBounty: goalBounty, BASES: BASES, linePaths: linePaths, classOf: classOf, makeKit: makeKit, BYDEX: BYDEX, MOVES: MOVES, CLS: CLS, XP_AT: XP_AT };

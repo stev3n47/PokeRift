@@ -4,7 +4,7 @@
 // current one. At most once a minute, so a tab that was sent back to an old page later still recovers, and nothing can loop.
 if (!window.PR_BUILD && location.protocol !== 'file:') { try { if (Date.now() - (+sessionStorage.getItem('pr-old') || 0) > 60000) { sessionStorage.setItem('pr-old', String(Date.now())); location.replace(location.pathname + '?b=' + Date.now().toString(36)); } } catch (e) { } }
 const SAVE = 'pokerift-v1';
-let st = { pick: null, size: 3, diff: 'normal', mins: 10, snd: true, shake: true, left: false, weak: false, seen: false, rec: { w: 0, l: 0, d: 0 } };
+let st = { pick: null, map: 'skirmish', size: 3, rsize: 5, role: 'mid', diff: 'normal', mins: 10, rmins: 15, snd: true, shake: true, left: false, weak: false, seen: false, rec: { w: 0, l: 0, d: 0 } };
 try { const o = JSON.parse(localStorage.getItem(SAVE) || 'null'); if (o && typeof o === 'object') st = Object.assign(st, o); } catch (e) { }
 function save() { try { localStorage.setItem(SAVE, JSON.stringify(st)); } catch (e) { } }
 function el(tag, cls, txt) { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; }
@@ -19,14 +19,28 @@ const finalOf = function (path) { return BYDEX[path[path.length - 1][0]]; };
 // ----- menu -----
 let fCls = '', fQ = '';
 const cards = {};
-function segRow(id, items, key) {
+function segRow(id, items, key, then) {
   const row = $(id); row.textContent = '';
-  items.forEach(function (it) { const b = el('button', st[key] === it[0] ? 'on' : '', it[1]); b.type = 'button'; b.onclick = function () { st[key] = it[0]; save(); segRow(id, items, key); drawPick(); }; row.appendChild(b); });
+  items.forEach(function (it) { const b = el('button', st[key] === it[0] ? 'on' : '', it[1]); b.type = 'button'; b.setAttribute('aria-pressed', st[key] === it[0] ? 'true' : 'false'); b.onclick = function () { st[key] = it[0]; save(); if (then) then(); else segRow(id, items, key); drawPick(); }; row.appendChild(b); });
+}
+// The match chosen in the menu. Skirmish (one lane, 1 v 1 to 3 v 3) and the Rift (three lanes, 3 v 3 to 5 v 5, with a
+// role) keep their own size and length, so switching maps does not lose either.
+const ROLE_NAME = { top: 'Top', jungle: 'Jungle', mid: 'Mid', bot: 'Bottom', support: 'Support' };
+function mode() {
+  if (st.map !== 'rift') return { map: 'skirmish', rift: false, size: st.size, mins: st.mins, role: null };
+  const roles = ROLES[st.rsize] || ROLES[5];
+  return { map: 'rift', rift: true, size: st.rsize, mins: st.rmins, role: roles.indexOf(st.role) >= 0 ? st.role : roles[0] };
+}
+function matchRows() {
+  const rift = st.map === 'rift';
+  segRow('maprow', [['skirmish', 'Skirmish'], ['rift', 'The Rift']], 'map', matchRows);
+  if (rift) { segRow('sizerow', [[3, '3 v 3'], [4, '4 v 4'], [5, '5 v 5']], 'rsize', matchRows); segRow('lenrow', [[10, '10 min'], [15, '15 min'], [20, '20 min']], 'rmins'); st.role = mode().role; segRow('rolerow', (ROLES[st.rsize] || ROLES[5]).map(function (r) { return [r, ROLE_NAME[r]]; }), 'role'); }
+  else { segRow('sizerow', [[1, '1 v 1'], [2, '2 v 2'], [3, '3 v 3']], 'size'); segRow('lenrow', [[5, '5 min'], [10, '10 min'], [15, '15 min']], 'mins'); }
+  $('rolerow').classList.toggle('hid', !rift);
 }
 function buildMenu() {
-  segRow('sizerow', [[1, '1 v 1'], [2, '2 v 2'], [3, '3 v 3']], 'size');
+  matchRows();
   segRow('diffrow', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], 'diff');
-  segRow('lenrow', [[5, '5 min'], [10, '10 min'], [15, '15 min']], 'mins');
   const chips = $('chips');
   [''].concat(CLASSES).forEach(function (c) { const b = el('button', 'chip' + (c === fCls ? ' on' : ''), c || 'All'); b.type = 'button'; if (c) b.style.setProperty('--c', CLS[c].c); b.onclick = function () { fCls = c; chips.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); filter(); }; chips.appendChild(b); });
   const grid = $('grid');
@@ -79,8 +93,8 @@ function drawPick() {
   t.appendChild(el('em', '', 'Tap for moves and evolution'));
   box.appendChild(t);
   Object.keys(cards).forEach(function (d) { cards[d].classList.toggle('in', +d === st.pick.base); });
-  $('gosub').textContent = finalOf(path).name + ' line · ' + st.size + ' v ' + st.size + ' · ' + st.diff + ' · ' + st.mins + ' min';
-  const r = st.rec || {}; $('recs').textContent = (r.w || r.l || r.d) ? 'Record: ' + (r.w || 0) + ' won, ' + (r.l || 0) + ' lost' + (r.d ? ', ' + r.d + ' drawn' : '') : 'One-lane test of a 5 v 5 Pokémon battle arena';
+  const M = mode(); $('gosub').textContent = finalOf(path).name + ' line · ' + (M.rift ? 'Rift ' : '') + M.size + ' v ' + M.size + (M.rift ? ' ' + ROLE_NAME[M.role].toLowerCase() : '') + ' · ' + st.diff + ' · ' + M.mins + ' min';
+  const r = st.rec || {}; $('recs').textContent = (r.w || r.l || r.d) ? 'Record: ' + (r.w || 0) + ' won, ' + (r.l || 0) + ' lost' + (r.d ? ', ' + r.d + ' drawn' : '') : 'Pokémon battles: one-lane Skirmish or the 5 v 5 Rift';
 }
 // Each open sheet and each match holds one history entry, so the phone's Back button closes the sheet or pauses the match
 // instead of leaving the page.
@@ -158,15 +172,17 @@ function startMatch(again) {
   window.PR_CRIT = 1; // an error before the match is running leaves a blank screen, so index.html shows it whenever it comes
   audio();
   let teams = again ? lastTeams : null;
-  if (!teams) { const taken = new Set([st.pick.base]); teams = { blue: [st.pick].concat(cpuPicks(st.size - 1, taken)), red: cpuPicks(st.size, taken) }; }
+  if (!teams || teams.blue.length !== mode().size) { const n = mode().size, taken = new Set([st.pick.base]); teams = { blue: [st.pick].concat(cpuPicks(n - 1, taken)), red: cpuPicks(n, taken) }; }
   lastTeams = teams;
-  S = newMatch({ blue: teams.blue, red: teams.red, human: 0, diff: st.diff, minutes: st.mins, seed: (Math.random() * 2e9) | 0 });
+  const M = mode();
+  S = newMatch({ blue: teams.blue, red: teams.red, human: 0, diff: st.diff, minutes: M.mins, map: M.map, role: M.role, seed: (Math.random() * 2e9) | 0 });
+  $('battle').classList.toggle('rift', M.rift);
   const keep = {}; S.mons.forEach(function (m) { m.path.forEach(function (e) { keep[e[0]] = 1; }); }); MINION.forEach(function (p) { p.forEach(function (d) { keep[d] = 1; }); }); MAP.camps.forEach(function (c) { keep[c.dex] = 1; }); scPrune(keep);
   preload(); maReset(); maPreload(S);
   $('menu').classList.add('hid'); $('bar').classList.add('hid'); $('battle').classList.remove('hid'); $('over').classList.add('hid'); $('paused').classList.add('hid'); $('dead').classList.add('hid'); $('board').classList.add('hid'); $('battle').classList.remove('ko');
   if (!history.state || !history.state.match) history.pushState({ pr: 1, match: 1 }, '');
   $('battle').classList.toggle('lefty', !!st.left);
-  resize(); bakeMap(); buildHud(); layoutZone();
+  resize(); placeDecor(); bakeMap(); buildHud(); layoutZone();
   camX = S.human.x; camY = S.human.y; trauma = 0; parts = []; vfx = []; texts = []; clearScars(); wasDead = false;
   Object.assign(held, { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, basicN: 0, casts: [], recT: 0, pick: null, lh: false, tw: false, mon: false, focus: 0, buy: '', sell: -1 }); aimUI = null; showShop(false);
   paused = true; $('coach').classList.add('hid'); vsScreen();
@@ -178,7 +194,7 @@ let vsT = 0;
 function vsScreen() {
   const v = $('vs'), H = S.human, t0 = performance.now(); v.textContent = ''; clearTimeout(vsT);
   const side = function (team) { const d = el('div', 'side'); S.mons.filter(function (m) { return m.team === team; }).forEach(function (m) { const c = el('div', m === H ? 'me' : ''); c.style.setProperty('--c', TEAMC[team]); c.appendChild(pimg(m.M.dex, true)); const tx = el('div'); tx.appendChild(el('b', '', m.M.name)); tx.appendChild(el('span', '', m === H ? 'You' : CLS[classOf(m.path)] ? classOf(m.path) : '')); c.appendChild(tx); d.appendChild(c); }); return d; };
-  const mid = el('div', 'mid'); mid.appendChild(el('h3', '', 'VS')); mid.appendChild(el('span', '', st.size + ' v ' + st.size + ' · ' + st.diff + ' · ' + st.mins + ' min')); const l = el('span'); l.id = 'vsl'; mid.appendChild(l);
+  const mid = el('div', 'mid'); mid.appendChild(el('h3', '', 'VS')); const M = mode(); mid.appendChild(el('span', '', (M.rift ? 'The Rift · ' : '') + M.size + ' v ' + M.size + ' · ' + st.diff + ' · ' + M.mins + ' min')); const l = el('span'); l.id = 'vsl'; mid.appendChild(l);
   v.appendChild(side(0)); v.appendChild(mid); v.appendChild(side(1)); v.classList.remove('hid');
   const go = function () { clearTimeout(vsT); if (v.classList.contains('hid')) return; v.classList.add('hid'); $('coach').classList.toggle('hid', !!st.seen); paused = !st.seen; last = performance.now(); if (vh > vw * 1.15) toast('Turn your phone sideways for a wider view', 200); };
   v.onpointerdown = function (e) { e.preventDefault(); audio(); if (performance.now() - t0 > 700) go(); };
@@ -218,16 +234,39 @@ const ART = {};
 function mapArt() { return ART.sv.ok && ART.cp.ok && ART.cs.ok; }
 // Fire totems at each base's gate and team banners at its back, drawn live so they can flicker and wave.
 const DECOR = [];
-[0, 1].forEach(function (t) { const sx = MAPS.skirmish.bases[t].x, dir = t ? -1 : 1; [-1, 1].forEach(function (s) { DECOR.push({ dec: 'tot', team: t, x: sx + dir * 140, y: MAPS.skirmish.LY + s * (s < 0 ? 158 : 182) }, { dec: 'ban', team: t, x: sx - dir * 66, y: MAPS.skirmish.LY + s * (s < 0 ? 150 : 176) }); }); });
+// Fire totems either side of each base's way out and team banners behind it. On Skirmish the way out is along the lane;
+// on the Rift it faces the middle of the map.
+function placeDecor() {
+  DECOR.length = 0;
+  if (!MAP.river) { [0, 1].forEach(function (t) { const sx = MAP.bases[t].x, dir = t ? -1 : 1; [-1, 1].forEach(function (s) { DECOR.push({ dec: 'tot', team: t, x: sx + dir * 140, y: MAP.LY + s * (s < 0 ? 158 : 182) }, { dec: 'ban', team: t, x: sx - dir * 66, y: MAP.LY + s * (s < 0 ? 150 : 176) }); }); }); return; }
+  [0, 1].forEach(function (t) { const b = MAP.bases[t], l = Math.hypot(MAP.W / 2 - b.x, MAP.H / 2 - b.y), ux = (MAP.W / 2 - b.x) / l, uy = (MAP.H / 2 - b.y) / l;
+    [-1, 1].forEach(function (s) { DECOR.push({ dec: 'tot', team: t, x: b.x + ux * 150 - uy * s * 150, y: b.y + uy * 150 + ux * s * 150 }, { dec: 'ban', team: t, x: b.x - ux * 120 - uy * s * 110, y: b.y - uy * 120 + ux * s * 110 }); }); });
+}
 // The map, painted once at half size: one pixel there is two world units, the art's own pixel size.
 function pdisc(g, cx, cy, r) { g.beginPath(); for (let y = -r; y <= r; y++) { const h = Math.floor(Math.sqrt(r * r - y * y)); g.rect(cx - h, cy + y, h * 2 + 1, 1); } g.fill(); } // a disc with pixel edges
-function bakeMap() { if (!bg) bg = mapArt() ? bakeTiles() : bakeProc(); }
+function bakeMap() {
+  if (bg && bg.map !== MAP.id) bg = null; // painted for the other map
+  if (!bg) { bg = MAP.river ? bakeRift(mapArt()) : mapArt() ? bakeTiles() : bakeProc(); bg.map = MAP.id; }
+}
 // Sprite rectangles [x, y, w, h] in the sheets
 const SVR = { flowers: [[33, 194, 14, 13], [49, 194, 14, 13], [65, 194, 14, 13], [81, 194, 14, 13], [97, 194, 14, 13]], tiny: [[37, 211, 6, 7], [32, 224, 6, 7], [42, 225, 6, 7], [33, 232, 6, 7], [41, 233, 6, 7]],
   trees: [[144, 200, 32, 40], [176, 200, 32, 40], [208, 200, 32, 40], [240, 200, 32, 40]], small: [274, 212, 26, 28], bush: [113, 194, 14, 14],
   rocks: [[2, 242, 13, 12], [18, 242, 13, 12], [35, 269, 24, 19], [6, 270, 21, 18]], big: [[32, 296, 28, 23], [3, 298, 24, 22]], pebbles: [[5, 331, 8, 5], [20, 331, 10, 5]] };
 const CPR = { altar: [353, 269, 94, 72], lantern: [453, 118, 22, 38], ring: [420, 359, 55, 49],
   rune: [[387, 2, 27, 61], [387, 98, 27, 61]], boulder: [3, 430, 57, 42], stones: [[68, 487, 24, 19], [100, 487, 24, 19], [130, 484, 27, 22]], rubble: [[289, 486, 31, 19], [231, 489, 18, 16], [263, 488, 19, 16]] };
+// The bases (at half size): a stone plaza tinted in the team's colour with a ring round it, and an old altar where Pokémon appear.
+function paintBases(g, CS, CP) {
+  [0, 1].forEach(function (t) {
+    const cx = Math.round(MAP.bases[t].x / 2), cy = Math.round(MAP.bases[t].y / 2), r = Math.round(MAP.baseR / 2), dk = t ? '#6a2030' : '#1e3c74', p = document.createElement('canvas'), pg = p.getContext('2d');
+    p.width = p.height = r * 2 + 1;
+    for (let y = 0; y < p.height; y += 32) for (let x = 0; x < p.width; x += 32) pg.drawImage(CS, 32, 32, 32, 32, x, y, 32, 32);
+    pg.fillStyle = t ? 'rgba(255,90,90,.18)' : 'rgba(74,168,255,.18)'; pg.fillRect(0, 0, p.width, p.height);
+    pg.globalCompositeOperation = 'destination-in'; pg.fillStyle = '#000'; pdisc(pg, r, r, r - 4);
+    g.fillStyle = dk; pdisc(g, cx, cy, r + 1); g.fillStyle = TEAMC[t]; pdisc(g, cx, cy, r - 2); g.drawImage(p, cx - r, cy - r);
+    const A = CPR.altar; g.drawImage(CP, A[0], A[1], A[2], A[3], cx - 47, cy - 34, A[2], A[3]);
+    g.globalAlpha = 0.4; g.fillStyle = TEAMC[t]; pdisc(g, cx, cy - 1, 13); g.globalAlpha = 1;
+  });
+}
 function bakeTiles() {
   const BW = MAP.W / 2, BH = MAP.H / 2, LY = MAP.LY / 2, RX = MAP.RX / 2, c = document.createElement('canvas'); c.width = BW; c.height = BH;
   const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
@@ -268,17 +307,7 @@ function bakeTiles() {
     g.putImageData(d, rx0 - 8, ly0 - 8);
   } catch (e) { /* a page opened from a file cannot read its own canvas back; the planks keep their gaps */ }
   g.drawImage(SV, 0, 112, 96, 64, Math.round(bx - 47), Math.round(by - 38), 96, 64);
-  // bases: a stone plaza tinted in the team's colour with a ring round it, and an old altar where Pokémon appear
-  [0, 1].forEach(function (t) {
-    const cx = Math.round(MAP.bases[t].x / 2), cy = Math.round(MAP.bases[t].y / 2), r = Math.round(MAP.baseR / 2), dk = t ? '#6a2030' : '#1e3c74', p = document.createElement('canvas'), pg = p.getContext('2d');
-    p.width = p.height = r * 2 + 1;
-    for (let y = 0; y < p.height; y += 32) for (let x = 0; x < p.width; x += 32) pg.drawImage(CS, 32, 32, 32, 32, x, y, 32, 32);
-    pg.fillStyle = t ? 'rgba(255,90,90,.18)' : 'rgba(74,168,255,.18)'; pg.fillRect(0, 0, p.width, p.height);
-    pg.globalCompositeOperation = 'destination-in'; pg.fillStyle = '#000'; pdisc(pg, r, r, r - 4);
-    g.fillStyle = dk; pdisc(g, cx, cy, r + 1); g.fillStyle = TEAMC[t]; pdisc(g, cx, cy, r - 2); g.drawImage(p, cx - r, cy - r);
-    const A = CPR.altar; g.drawImage(CP, A[0], A[1], A[2], A[3], cx - 47, cy - 34, A[2], A[3]);
-    g.globalAlpha = 0.4; g.fillStyle = TEAMC[t]; pdisc(g, cx, cy - 1, 13); g.globalAlpha = 1;
-  });
+  paintBases(g, CS, CP);
   // trees, bushes and stones, drawn back to front: forest along the top and bottom edges, thickets and boulders in the jungle
   const clear = function (x, y) { return Math.abs(x - RX) < 50 || nearBoss(x, y, 10); };
   const tree = function (x, y) { if (clear(x, y)) return; push(SV, R() < 0.1 ? SVR.small : SVR.trees[ri(4)], x, y); };
@@ -332,6 +361,86 @@ function bakeProc() {
   for (let x = -20; x < W + 40; x += 34) { [[24, 1], [H - 18, -1]].forEach(function (q) { const y = q[0] + R() * 10 * q[1]; blob(x, y, 34 + R() * 8, '#2b6230'); blob(x - 6, y - 8, 22 + R() * 6, '#3d8a3f'); blob(x - 10, y - 14, 9, '#58a852'); }); }
   c.proc = true; return c;
 }
+// The Rift, painted once at half size like the other map. Its lanes and river run on diagonals, so they are not laid as
+// tiles: each is a mask (the shape, stroked along the map's polylines with a ragged edge), cut to hard pixels with an
+// ordered dither, then filled with the sheet's own dirt, sand or water tile. Without the art sheets the same shapes are
+// filled with flat colours, and the map is painted again once the sheets arrive.
+const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+function bakeRift(art) {
+  const BW = MAP.W / 2, BH = MAP.H / 2, c = document.createElement('canvas'); c.width = BW; c.height = BH;
+  const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+  let sd = 7; const R = function () { sd = (sd * 16807) % 2147483647; return sd / 2147483647; }, ri = function (n) { return (R() * n) | 0; };
+  const SV = ART.sv, CP = ART.cp, CS = ART.cs, H2 = function (v) { return v / 2; };
+  // a 16 x 16 tile of the village sheet as a fill, or a flat colour without the art
+  const tile = function (col, row, flat) { if (!art) return flat; const t = document.createElement('canvas'); t.width = t.height = 16; t.getContext('2d').drawImage(SV, col * 16, row * 16, 16, 16, 0, 0, 16, 16); return g.createPattern(t, 'repeat'); };
+  // A shape drawn by fn on a scratch canvas, its soft edge cut to whole pixels with the dither (or left soft where the
+  // canvas cannot be read back, on a page opened from a file), then filled with fill and laid on the map.
+  const layer = function (fn, fill, alpha) {
+    const m = document.createElement('canvas'); m.width = BW; m.height = BH; const mg = m.getContext('2d'); mg.fillStyle = mg.strokeStyle = '#000'; mg.lineCap = mg.lineJoin = 'round'; fn(mg);
+    try { const d = mg.getImageData(0, 0, BW, BH), px = d.data; for (let i = 3, n = 0; i < px.length; i += 4, n++) { const x = n % BW, y = (n / BW) | 0; px[i] = px[i] > BAYER4[(x & 3) + (y & 3) * 4] * 16 + 8 ? 255 : 0; } mg.putImageData(d, 0, 0); } catch (e) { /* soft edges */ }
+    mg.globalCompositeOperation = 'source-in'; mg.fillStyle = fill; mg.fillRect(0, 0, BW, BH);
+    g.globalAlpha = alpha || 1; g.drawImage(m, 0, 0); g.globalAlpha = 1;
+  };
+  // the lanes as strokes, w wide, with bites along their edges so the road is not ruler-straight
+  const lanes = function (mg, w) {
+    MAP.lanes.forEach(function (L) { mg.lineWidth = w; mg.beginPath(); L.pts.forEach(function (p) { mg.lineTo(H2(p[0]), H2(p[1])); }); mg.stroke();
+      for (let s = 0; s < L.len; s += 26) { const p = lanePoint(L, s, 0), side = (s / 26) % 2 ? 1 : -1, o = w / 2 * (0.85 + R() * 0.2); mg.beginPath(); mg.arc(H2(p.x) + p.nx * o * side, H2(p.y) + p.ny * o * side, 2 + R() * 4, 0, 6.2832); mg.fill(); } });
+    // each nexus stands in a yard where its three lanes meet, with a path back to the fountain
+    MAP.structDefs.forEach(function (D, t) { D.forEach(function (d) { if (d.k !== 'core') return; const b = MAP.bases[t]; mg.lineWidth = w; mg.beginPath(); mg.moveTo(H2(b.x), H2(b.y)); mg.lineTo(H2(d.x), H2(d.y)); mg.stroke(); mg.beginPath(); mg.arc(H2(d.x), H2(d.y), w * 1.15, 0, 6.2832); mg.fill(); }); });
+  };
+  const river = function (mg, w) { mg.lineWidth = w; mg.beginPath(); for (let k = -40; k <= BW + 40; k += 30) { const wob = Math.sin(k / 70) * 6; mg.lineTo(k + wob, k - wob); } mg.stroke(); };
+  const near = function (list, x, y, d) { return list.some(function (p) { return Math.hypot(H2(p.x) - x, H2(p.y) - y) < d; }); };
+  const camps = MAP.camps, bosses = camps.filter(function (cp) { return cp.sz === 'boss'; });
+  const clearOf = function (x, y, d) { const wx = x * 2, wy = y * 2; return laneNear(MAP, wx, wy) > MAP.laneW / 2 + d && riverDist(MAP, wx, wy) > MAP.riverW / 2 + d && !near(MAP.bases, x, y, MAP.baseR / 2 + d / 2 + 20) && !near(camps, x, y, 44 + d / 3); };
+  // grass, then the jungle a shade darker away from the lanes and the river
+  const GRASS = [[3, 0], [4, 0], [5, 0], [4, 1], [4, 2], [4, 3]];
+  if (art) { for (let y = 0; y < BH; y += 16) for (let x = 0; x < BW; x += 16) { const q = GRASS[ri(GRASS.length)]; g.drawImage(SV, q[0] * 16, q[1] * 16, 16, 16, x, y, 16, 16); } }
+  else { g.fillStyle = '#5aa84a'; g.fillRect(0, 0, BW, BH); for (let i = 0; i < 20000; i++) { g.fillStyle = ['#66b455', '#519c43', '#6cbc5c', '#4e9440'][ri(4)]; g.fillRect(ri(BW), ri(BH), 2, 2); } }
+  layer(function (mg) { mg.fillRect(0, 0, BW, BH); mg.globalCompositeOperation = 'destination-out'; lanes(mg, MAP.laneW / 2 + 90); river(mg, MAP.riverW / 2 + 80); MAP.bases.forEach(function (b) { mg.beginPath(); mg.arc(H2(b.x), H2(b.y), MAP.baseR / 2 + 70, 0, 6.2832); mg.fill(); }); }, 'rgb(16,64,28)', 0.16);
+  // wild flowers by the lanes and the river
+  if (art) for (let i = 0; i < 900; i++) { const x = ri(BW), y = ri(BH), wx = x * 2, wy = y * 2, dl = laneNear(MAP, wx, wy); if (dl < MAP.laneW / 2 + 10 || dl > MAP.laneW / 2 + 160 || riverDist(MAP, wx, wy) < MAP.riverW / 2 + 20 || near(MAP.bases, x, y, MAP.baseR / 2 + 10)) continue; const r = R() < 0.3 ? SVR.flowers[ri(5)] : SVR.tiny[ri(5)]; g.drawImage(SV, r[0], r[1], r[2], r[3], x - (r[2] >> 1), y - r[3], r[2], r[3]); }
+  // camps: trampled dirt ringed with rocks
+  const props = [], push = function (im, r, x, y) { props.push([Math.round(y), im, r, Math.round(x)]); };
+  const dirtFill = tile(10, 2, '#c9b083');
+  camps.forEach(function (cp) { if (cp.sz === 'boss') return; const x = H2(cp.x), y = H2(cp.y), w = cp.sz === 'big' ? 46 : 38;
+    layer(function (mg) { mg.beginPath(); mg.ellipse(x, y, w, w * 0.7, 0, 0, 6.2832); mg.fill(); for (let i = 0; i < 9; i++) { const a = i * 0.7 + R(); mg.beginPath(); mg.arc(x + Math.cos(a) * w * 0.95, y + Math.sin(a) * w * 0.65, 4 + R() * 6, 0, 6.2832); mg.fill(); } }, dirtFill);
+    if (art) for (let i = 0; i < 4; i++) { const a = i * 1.57 + R(); push(SV, SVR.rocks[ri(4)], x + Math.cos(a) * (w + 8), y + Math.sin(a) * (w * 0.7 + 6) + 6); } });
+  // the river: sandy banks, then water
+  layer(function (mg) { river(mg, MAP.riverW / 2 + 22); }, art ? '#d8c08a' : '#c9b083');
+  layer(function (mg) { river(mg, MAP.riverW / 2 + 12); }, '#b89c64', 0.5);
+  layer(function (mg) { river(mg, MAP.riverW / 2); }, tile(12, 1, '#3f8fd0'));
+  // the lanes: a dark rim, then the road, with pebbles
+  layer(function (mg) { lanes(mg, MAP.laneW / 2 + 8); }, '#7a5c38');
+  layer(function (mg) { lanes(mg, MAP.laneW / 2); }, dirtFill);
+  if (art) for (let i = 0; i < 160; i++) { const L = MAP.lanes[ri(3)], p = lanePoint(L, R() * L.len, (R() - 0.5) * MAP.laneW * 0.8); const r = SVR.pebbles[ri(2)]; g.drawImage(SV, r[0], r[1], r[2], r[3], Math.round(H2(p.x)), Math.round(H2(p.y)), r[2], r[3]); }
+  // plank bridges where the lanes cross the river, painted a pixel at a time: boards across the road and a rail each side
+  MAP.lanes.forEach(function (L) {
+    for (let i = 0; i < L.segs.length; i++) { const q = L.segs[i], den = q.ux - q.uy; if (Math.abs(den) < 1e-6) continue; const t = (q.ay - q.ax) / den; if (t < 0 || t > q.len) continue; // where x = y on this segment
+      const cx = H2(q.ax + q.ux * t), cy = H2(q.ay + q.uy * t), hl = (MAP.riverW / 2 + 30) / 2, hw = (MAP.laneW / 2 + 6) / 2, ext = Math.ceil(hl + hw);
+      for (let y = -ext; y <= ext; y++) for (let x = -ext; x <= ext; x++) { const u = x * q.ux + y * q.uy, v = x * q.nx + y * q.ny; if (Math.abs(u) > hl || Math.abs(v) > hw) continue;
+        const rail = Math.abs(v) > hw - 3, k = Math.floor((u + hl) / 5), seam = ((u + hl) % 5) < 1;
+        g.fillStyle = rail ? (Math.abs(v) > hw - 1 ? '#3a2412' : '#5a3a1e') : seam ? '#4a2e16' : k % 2 ? '#a8723e' : '#9a6838'; g.fillRect(Math.round(cx + x), Math.round(cy + y), 1, 1); } } });
+  // the boss dens: a rocky hollow on the river between two old standing stones
+  bosses.forEach(function (b) { const x = Math.round(H2(b.x)), y = Math.round(H2(b.y));
+    layer(function (mg) { mg.beginPath(); mg.arc(x, y + 6, 58, 0, 6.2832); mg.fill(); }, tile(10, 2, '#a8946a'));
+    if (art) { g.drawImage(SV, 0, 112, 96, 64, x - 47, y - 38, 96, 64); push(CP, CPR.rune[0], x - 66, y + 30); push(CP, CPR.rune[1], x + 68, y + 30); } });
+  if (art) paintBases(g, CS, CP); else MAP.bases.forEach(function (b, t) { g.fillStyle = t ? '#5a1f2a' : '#1f3a6a'; pdisc(g, Math.round(H2(b.x)), Math.round(H2(b.y)), Math.round(MAP.baseR / 2)); g.fillStyle = TEAMC[t]; pdisc(g, Math.round(H2(b.x)), Math.round(H2(b.y)), 12); });
+  // forest: clumps of trees where a slow wave across the map runs high, thinning to bushes and stones at their edges
+  const wave = function (x, y) { return Math.sin(x / 41 + Math.sin(y / 67)) + Math.sin(y / 37 - x / 91) + Math.sin((x + y) / 53) * 0.6; };
+  for (let y = 4; y < BH + 20; y += 11) for (let x = (y / 11) % 2 ? 0 : 6; x < BW + 12; x += 13) {
+    const jx = x + ri(7) - 3, jy = y + ri(5) - 2, edge = jx < 24 || jy < 24 || jx > BW - 24 || jy > BH - 24, w = wave(jx, jy);
+    if (!clearOf(jx, jy, edge ? 40 : 70)) continue;
+    if (edge || w > 0.35) { if (art) push(SV, R() < 0.1 ? SVR.small : SVR.trees[ri(4)], jx, jy); else { g.fillStyle = '#2b6230'; pdisc(g, jx, jy - 10, 9); g.fillStyle = '#3d8a3f'; pdisc(g, jx - 2, jy - 13, 6); } }
+    else if (w > -0.2 && R() < 0.12 && art) { const q = R(); push(q < 0.7 ? SV : CP, q < 0.55 ? SVR.bush : q < 0.7 ? SVR.big[ri(2)] : q < 0.94 ? CPR.stones[ri(3)] : CPR.boulder, jx, jy); }
+  }
+  // a lantern either side of each nexus
+  if (art) MAP.structDefs.forEach(function (D) { D.forEach(function (d) { if (d.k !== 'core') return; const x = H2(d.x), y = H2(d.y); push(CP, CPR.lantern, x - 40, y + 30); push(CP, CPR.lantern, x + 40, y - 20); }); });
+  props.sort(function (a, b) { return a[0] - b[0]; }).forEach(function (p) { const r = p[2]; g.drawImage(p[1], r[0], r[1], r[2], r[3], Math.round(p[3] - r[2] / 2), Math.round(p[0] - r[3]), r[2], r[3]); });
+  // open water the river animation may draw over (js/main.js drawRiver), in 32-unit cells
+  c.water = [];
+  for (let y = 0; y < MAP.H; y += 32) for (let x = 0; x < MAP.W; x += 32) if (waterAt(MAP, x, y) && waterAt(MAP, x + 32, y) && waterAt(MAP, x, y + 32) && waterAt(MAP, x + 32, y + 32)) c.water.push(x, y);
+  c.proc = !art; return c;
+}
 
 // ----- input -----
 // What your attack hits, as in Wild Rift:
@@ -343,7 +452,7 @@ function bakeProc() {
 function attackTarget(H) {
   const R = H.range, fine = function (w) { return w && !w.dead && targetable(w) && w.team !== H.team; };
   if (held.lh) { let best = null, bk = 1e9; for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (!fine(w) || (w.k !== 'min' && w.k !== 'wild')) continue; const d = dist(H, w) - w.r; if (d > R + 160) continue; const k = (w.hp <= basicMin(H, w) ? 0 : 1e5) + w.hp + d * 0.5; if (k < bk) { bk = k; best = w; } } return { t: best, only: 'pick', walk: true }; }
-  if (held.tw) { const f = frontOf(S, 1 - H.team); return { t: f && dist(H, f) - f.r < R + 260 ? f : null, only: 'pick', walk: true }; }
+  if (held.tw) { const f = hittable(S, H)[0]; return { t: f && dist(H, f) - f.r < R + 260 ? f : null, only: 'pick', walk: true }; }
   if (held.focus) { const f = unitById(held.focus); if (fine(f) && dist(H, f) < 900) return { t: f, only: 'pick', walk: true }; held.focus = 0; }
   if (st.weak) { let best = null; for (let i = 0; i < S.mons.length; i++) { const w = S.mons[i]; if (fine(w) && dist(H, w) - w.r < R && (!best || w.hp / w.mhp < best.hp / best.mhp)) best = w; } if (best) return { t: best, only: held.mon ? 'mon' : '', walk: false }; }
   return { t: held.mon ? pickTarget(S, H, R, true, true) : null, only: held.mon ? 'mon' : '', walk: false };
@@ -494,7 +603,7 @@ function layoutZone() {
 // The enemy under the mouse (clicking it locks your attacks onto it), or 0.
 function unitAt(cx, cy) {
   const wx = (cx - vw / 2) / zoom + camX, wy = (cy - vh / 2) / zoom + camY; let best = 0, bd = 1e9;
-  for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.team === S.human.team || !targetable(w)) continue; const isS = w.k === 'tow' || w.k === 'core', d = Math.hypot(w.x - wx, (w.y - (isS ? 60 : 18)) - wy); if (d < (isS ? 70 : w.r + 22) && d < bd) { bd = d; best = w.id; } }
+  for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.team === S.human.team || !targetable(w)) continue; const isS = isStruct(w), d = Math.hypot(w.x - wx, (w.y - (isS ? 60 : 18)) - wy); if (d < (isS ? 70 : w.r + 22) && d < bd) { bd = d; best = w.id; } }
   return best;
 }
 function dismissCoach() { audio(); $('coach').classList.add('hid'); st.seen = true; save(); paused = false; last = performance.now(); }
@@ -721,6 +830,11 @@ function drawDecor(d, t) {
 // The river's open water moves: its three middle columns are redrawn with the animated water tile (not under the bridge or the boss's den).
 function drawRiver(t) {
   if (!ART.wv.ok) return;
+  if (bg.water) { // the Rift: the cells of open water its painter listed
+    const f = Math.floor(t / 9) % 14, W = bg.water, hw = vw / 2 / zoom + 32, hh = vh / 2 / zoom + 32; ctx.globalAlpha = 0.45;
+    for (let i = 0; i < W.length; i += 2) if (Math.abs(W[i] + 16 - camX) < hw && Math.abs(W[i + 1] + 16 - camY) < hh) ctx.drawImage(ART.wv, f * 16, 0, 16, 16, W[i], W[i + 1], 32, 32);
+    ctx.globalAlpha = 1; return;
+  }
   const f = Math.floor(t / 9) % 14, y0 = Math.max(0, Math.floor((camY - vh / 2 / zoom) / 32) * 32), y1 = Math.min(MAP.H, camY + vh / 2 / zoom + 32), x0 = MAP.RX - 48;
   if (Math.abs(x0 - camX) > vw / 2 / zoom + 96) return;
   ctx.globalAlpha = 0.45;
@@ -734,7 +848,7 @@ function drawAmbient() {
   if (!ART.amb.ok) return;
   if (!paused && AMB.length < 4 && Math.random() < 0.012) {
     const leaf = Math.random() < 0.6, x = camX + (Math.random() * 2 - 1) * vw / 2 / zoom, y = camY + (Math.random() * 2 - 1) * vh / 2 / zoom;
-    if (!leaf || (Math.abs(y - MAP.LY) > MAP.LH + 50 && Math.abs(x - MAP.RX) > 110)) AMB.push({ k: leaf ? 'leaf' : 'wind', x: x, y: y, a: 0, vx: leaf ? 0.3 : 0.5 + Math.random() * 0.4, vy: leaf ? 0.2 : 0 });
+    if (!leaf || inJungle(MAP, x, y)) AMB.push({ k: leaf ? 'leaf' : 'wind', x: x, y: y, a: 0, vx: leaf ? 0.3 : 0.5 + Math.random() * 0.4, vy: leaf ? 0.2 : 0 });
   }
   for (let i = AMB.length - 1; i >= 0; i--) {
     const p = AMB[i], d = AMBF[p.k], f = Math.floor(p.a * d.fps / 60); if (f >= d.n) { AMB.splice(i, 1); continue; }
@@ -769,14 +883,30 @@ function towerPx(row, k) {
   g.putImageData(im, 0, 0);
   return (TWP[row] = { c: c, w: W, h: HH, ax: Math.round(TWF.ax * s) + 1, ay: Math.round(TWF.ay * s) + 1 });
 }
+// An inhibitor: a ring of old stones with the team's crystal turning above it. While it is down, its rubble shows when it rebuilds.
+function drawInhib(s, t) {
+  const x = Math.round(s.x / 2) * 2, y = Math.round(s.y / 2) * 2, col = TEAMC[s.team], prot = !exposed(S, s);
+  if (s.dead) { drawRuin(s, t); const n = Math.max(0, Math.ceil((s.back - S.t) / 60)); ptext(ctx, Math.floor(n / 60) + ':' + ('0' + n % 60).slice(-2), x, y - 46, col, 7, '#101624'); s.top = undefined; return; }
+  if (ART.cp.ok) { const r = CPR.ring; ctx.drawImage(ART.cp, r[0], r[1], r[2], r[3], x - r[2], y - r[3] * 2 + 16, r[2] * 2, r[3] * 2); }
+  else { ctx.fillStyle = '#5c6068'; pxOval(ctx, x, y, 30, 12); ctx.fillStyle = '#8a909a'; pxOval(ctx, x, y - 2, 24, 9); }
+  const cy = y - 62 + Math.round(Math.sin(t * 0.05 + s.id) * 3) * 2, w = 6 + Math.round(Math.abs(Math.cos(t * 0.03 + s.id)) * 5), hh = 16, f = s.flash > 0; // the crystal turns: it narrows and widens
+  light(x, cy, 110, TEAMRGB[s.team], prot ? 0.18 : 0.38);
+  ctx.globalAlpha = 0.3; ctx.fillStyle = '#000'; pxOval(ctx, x, y + 2, 16, 5); ctx.globalAlpha = 1;
+  const X = Math.round(x / 2), Y = Math.round(cy / 2), hw = w >> 1, hh2 = hh >> 1;
+  for (let j = -hh2 - 1; j <= hh2 + 1; j++) { const k = Math.round((hw + 1) * (1 - Math.abs(j) / (hh2 + 1))); pxBox(ctx, X - k, Y + j, k * 2 + 1, 1, '#101624'); }
+  for (let j = -hh2; j <= hh2; j++) { const k = Math.round(hw * (1 - Math.abs(j) / (hh2 + 1))); pxBox(ctx, X - k, Y + j, k * 2 + 1, 1, f ? '#ffffff' : j < 0 ? lit(col) : col); if (k > 0) pxBox(ctx, X - k, Y + j, 1, 1, lit(lit(col))); }
+  if (prot) { ctx.globalAlpha = 0.16; ctx.fillStyle = '#e8f4ff'; pxOval(ctx, x, cy, 20, 20); ctx.globalAlpha = 0.7; ctx.fillStyle = '#ffffff'; pxCircle(ctx, x, cy, 40, 1); ctx.globalAlpha = 1; }
+  s.top = cy - hh - 14;
+}
 function drawStruct(s, t) {
   const x = s.x, y = s.y, core = s.k === 'core', col = TEAMC[s.team], rgb = TEAMRGB[s.team], H = S.human;
+  if (s.k === 'inhib') { drawInhib(s, t); return; }
   if (s.dead) { drawRuin(s, t); return; }
   const prot = !exposed(S, s);
-  // the goal ring: brighter when it is the one you can score at
-  const mine = s.team !== H.team && !prot, ZR = Math.round(MAP.zoneR / 2); ctx.globalAlpha = mine ? 0.13 + (H.energy > 0 ? 0.08 * (1 + Math.sin(t * 0.12)) : 0) : 0.06; ctx.fillStyle = col; pxOval(ctx, x, y, ZR, ZR); ctx.globalAlpha = 1;
+  // the goal ring (Skirmish): brighter when it is the one you can score at
+  if (!MAP.river) { const mine = s.team !== H.team && !prot, ZR = Math.round(MAP.zoneR / 2); ctx.globalAlpha = mine ? 0.13 + (H.energy > 0 ? 0.08 * (1 + Math.sin(t * 0.12)) : 0) : 0.06; ctx.fillStyle = col; pxOval(ctx, x, y, ZR, ZR); ctx.globalAlpha = 1;
   if (!prot) ring(x, y, MAP.zoneR, col, 3, [12, 8, mine ? t * 0.6 : 0], 0.75);
-  const gb = prot ? 0 : goalBounty(S, 1 - s.team); s.bounty = gb ? (s.team === H.team ? 'RED BOUNTY +' : 'BOUNTY +') + gb : ''; // a team that is behind gets bonus points for its next score here
+  const gb = prot ? 0 : goalBounty(S, 1 - s.team); s.bounty = gb ? (s.team === H.team ? 'RED BOUNTY +' : 'BOUNTY +') + gb : ''; } // a team that is behind gets bonus points for its next score here
   if (s.team !== H.team && !H.dead && dist(H, s) < towerRange(s) + 160) ring(x, y, towerRange(s), s.tgt === H.id ? '#ff3030' : 'rgba(255,90,90,.7)', s.tgt === H.id ? 3 : 2, [4, 8]);
   const f = s.flash > 0;
   if (ART.tw.ok) {
@@ -819,7 +949,7 @@ function drawBars(list) {
   const H = S.human, g = ctx;
   for (let i = 0; i < list.length; i++) {
     const u = list[i]; if (u.dec || u.dead || u.top === undefined || (u.air && u.air.k === 'burrow')) continue;
-    const isS = u.k === 'tow' || u.k === 'core', mon = u.k === 'mon', w = isS ? (u.k === 'core' ? 48 : 38) : mon ? 26 : u.k === 'wild' ? (u.boss ? 42 : 22) : u.big ? 16 : 12, h = isS || mon ? 3 : 2;
+    const isS = isStruct(u), mon = u.k === 'mon', w = isS ? (u.k === 'core' ? 48 : 38) : mon ? 26 : u.k === 'wild' ? (u.boss ? 42 : 22) : u.big ? 16 : 12, h = isS || mon ? 3 : 2;
     const X = Math.round(u.x / 2) - (w >> 1), Y = Math.round(u.top / 2) - h, fw = Math.ceil(w * clamp(u.hp / u.mhp, 0, 1));
     if (u.hpLag === undefined || u.hp > u.hpLag) u.hpLag = u.hp;
     if (!paused) { if (u.hp < u.hpWas) u.hpHold = 24; else if (u.hpHold > 0) u.hpHold--; else u.hpLag = Math.max(u.hp, u.hpLag - u.mhp * 0.015); }
@@ -900,10 +1030,10 @@ function render() {
   fxFrame(); if (!paused) tickParts();
   drawLights();
   const list = [];
-  for (let i = 0; i < S.units.length; i++) { const u = S.units[i]; if ((u.dead && u.k !== 'tow' && u.k !== 'core') || !seen(u.x, u.y, 200)) continue; list.push(u); }
+  for (let i = 0; i < S.units.length; i++) { const u = S.units[i]; if ((u.dead && !isStruct(u)) || !seen(u.x, u.y, 200)) continue; list.push(u); }
   for (let i = 0; i < DECOR.length; i++) if (seen(DECOR[i].x, DECOR[i].y, 160)) list.push(DECOR[i]);
   list.sort(function (a, b) { return a.y - b.y; });
-  for (let i = 0; i < list.length; i++) { const u = list[i]; if (u.dec) drawDecor(u, t); else if (u.k === 'tow' || u.k === 'core') drawStruct(u, t); else drawUnit(u, t); }
+  for (let i = 0; i < list.length; i++) { const u = list[i]; if (u.dec) drawDecor(u, t); else if (isStruct(u)) drawStruct(u, t); else drawUnit(u, t); }
   for (let i = 0; i < S.zones.length; i++) drawZone(S.zones[i]);
   drawOrbs(t);
   for (let i = 0; i < S.proj.length; i++) { const p = S.proj[i]; if (seen(p.x, p.y, 60)) drawProj(p, t); }
@@ -919,15 +1049,28 @@ function render() {
   if (S.intro > 0 && !paused) { const c = ptCanvas(S.intro > 50 ? 'READY' : 'GO!', '#ffd23f', 7, '#16203a'), k = Math.max(2, Math.round(44 * dpr / c.height)); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(c, Math.round(cv.width / 2 - c.width * k / 2), Math.round(cv.height * 0.36 - c.height * k / 2), c.width * k, c.height * k); }
   drawMini();
 }
+let miniBg = null;
 function drawMini() {
   const w = mini.width, h = mini.height, k = w / MAP.W, g = mg;
-  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#3f7d38'; g.fillRect(0, 0, w, h);
-  g.fillStyle = '#b8a070'; g.fillRect(0, (MAP.LY - MAP.LH) * k, w, MAP.LH * 2 * k);
-  g.fillStyle = '#3f8fd0'; g.fillRect((MAP.RX - 60) * k, 0, 120 * k, h);
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  if (MAP.river) { // the Rift: its lanes and river painted once for this size, then copied each frame
+    if (!miniBg || miniBg.width !== w || miniBg.height !== h || miniBg.map !== MAP.id) {
+      miniBg = document.createElement('canvas'); miniBg.width = w; miniBg.height = h; miniBg.map = MAP.id; const q = miniBg.getContext('2d');
+      q.fillStyle = '#2f6a2c'; q.fillRect(0, 0, w, h); q.lineCap = q.lineJoin = 'round';
+      q.strokeStyle = '#3f8fd0'; q.lineWidth = MAP.riverW * k; q.beginPath(); q.moveTo(0, 0); q.lineTo(w, h); q.stroke();
+      q.strokeStyle = '#b8a070'; q.lineWidth = Math.max(2 * dpr, MAP.laneW * k * 0.8); MAP.lanes.forEach(function (L) { q.beginPath(); L.pts.forEach(function (p) { q.lineTo(p[0] * k, p[1] * k); }); q.stroke(); });
+      MAP.camps.forEach(function (c) { q.fillStyle = c.sz === 'boss' ? '#6a5a3a' : '#4a7a3a'; q.beginPath(); q.arc(c.x * k, c.y * k, (c.sz === 'boss' ? 70 : 50) * k, 0, 6.2832); q.fill(); });
+    }
+    g.drawImage(miniBg, 0, 0);
+  } else {
+    g.fillStyle = '#3f7d38'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#b8a070'; g.fillRect(0, (MAP.LY - MAP.LH) * k, w, MAP.LH * 2 * k);
+    g.fillStyle = '#3f8fd0'; g.fillRect((MAP.RX - 60) * k, 0, 120 * k, h);
+  }
   [0, 1].forEach(function (t) { g.fillStyle = TEAMC[t]; g.globalAlpha = 0.5; g.beginPath(); g.arc(MAP.bases[t].x * k, MAP.bases[t].y * k, MAP.baseR * k, 0, 6.2832); g.fill(); g.globalAlpha = 1; });
   const u0 = S.units;
-  for (let i = 0; i < u0.length; i++) { const u = u0[i]; if (u.dead && u.k !== 'tow' && u.k !== 'core') continue; const x = u.x * k, y = u.y * k;
-    if (u.k === 'tow' || u.k === 'core') { const s = (u.k === 'core' ? 9 : 7) * dpr; g.fillStyle = u.dead ? '#555' : TEAMC[u.team]; g.fillRect(x - s / 2, y - s / 2, s, s); g.strokeStyle = '#fff'; g.lineWidth = dpr; g.strokeRect(x - s / 2, y - s / 2, s, s); }
+  for (let i = 0; i < u0.length; i++) { const u = u0[i]; if (u.dead && !isStruct(u)) continue; const x = u.x * k, y = u.y * k;
+    if (isStruct(u)) { const s = (u.k === 'core' ? 9 : u.k === 'inhib' ? 5 : MAP.river ? 6 : 7) * dpr; g.fillStyle = u.dead ? '#555' : TEAMC[u.team]; g.fillRect(x - s / 2, y - s / 2, s, s); g.strokeStyle = '#fff'; g.lineWidth = dpr; g.strokeRect(x - s / 2, y - s / 2, s, s); }
     else if (u.k === 'min') { g.fillStyle = TEAMC[u.team]; g.fillRect(x - dpr, y - dpr, 2 * dpr, 2 * dpr); }
     else if (u.k === 'wild') { g.fillStyle = '#ffc83f'; g.beginPath(); g.arc(x, y, (u.boss ? 4 : 2.5) * dpr, 0, 6.2832); g.fill(); } }
   for (let i = 0; i < S.mons.length; i++) { const u = S.mons[i]; if (u.dead) continue; g.fillStyle = TEAMC[u.team]; g.beginPath(); g.arc(u.x * k, u.y * k, 3.5 * dpr, 0, 6.2832); g.fill(); g.strokeStyle = u === S.human ? '#ffd23f' : '#fff'; g.lineWidth = (u === S.human ? 2 : 1) * dpr; g.stroke(); }
@@ -957,8 +1100,8 @@ function updateHud() {
   const H = S.human;
   setTxt('sb', String(S.score[0])); setTxt('sr', String(S.score[1]));
   const left = Math.max(0, Math.ceil((S.end - S.t) / 60)); setTxt('clock', Math.floor(left / 60) + ':' + ('0' + left % 60).slice(-2));
-  if (hc.str !== S.stretch) { hc.str = S.stretch; $('stretch').classList.toggle('hid', !S.stretch); }
-  setTxt('men', H.M.name); setTxt('mel', 'Lv ' + H.lvl); setTxt('mee', '◆ ' + H.energy + (H.energy >= EN_MAX ? ' full' : '')); setTxt('mek', H.kos + ' / ' + H.deaths + ' / ' + H.assists);
+  if (hc.str !== S.stretch) { hc.str = S.stretch; $('stretch').textContent = MAP.river ? 'PUSH' : '×2'; $('stretch').classList.toggle('hid', !S.stretch); }
+  setTxt('men', H.M.name); setTxt('mel', 'Lv ' + H.lvl); setTxt('mee', MAP.river ? '' : '◆ ' + H.energy + (H.energy >= EN_MAX ? ' full' : '')); setTxt('mek', H.kos + ' / ' + H.deaths + ' / ' + H.assists);
   const hpw = Math.round(clamp(H.hp / H.mhp, 0, 1) * 100); if (hc.hp !== hpw) { hc.hp = hpw; $('meh').style.width = hpw + '%'; $('meh').style.background = hpw > 50 ? '#48d868' : hpw > 22 ? '#f0c030' : '#f05040'; }
   const xw = H.lvl >= MAXLV ? 100 : Math.round((H.xp - XP_AT[H.lvl]) / (XP_AT[H.lvl + 1] - XP_AT[H.lvl]) * 100); if (hc.xp !== xw) { hc.xp = xw; $('mex').style.width = xw + '%'; }
   drawBuffs(H); drawPips(); drawBoss();
@@ -966,7 +1109,7 @@ function updateHud() {
   { const sh = canShop(H), can = sh && ITEMS.some(function (it) { const c = itemCost(H, it.k); return c && H.coin >= c; }); setTxt('coin', '₽' + H.coin); if (hc.can !== can) { hc.can = can; $('shopb').classList.toggle('can', can); } if (!$('shop').classList.contains('hid')) drawShop(); }
   if (H.energy > 0 && !st.tipEn) { st.tipEn = true; save(); toast("Bring ◆ to the enemy tower's ring to score", 260); } // once, the first time you carry energy
   // the Poké Ball and tower buttons dim when there is nothing for them to hit
-  const farm = !H.dead && S.units.some(function (w) { return !w.dead && w.team !== H.team && (w.k === 'min' || w.k === 'wild') && dist(H, w) - w.r < H.range + 160; }), tf = frontOf(S, 1 - H.team), tow = !H.dead && !!tf && dist(H, tf) - tf.r < H.range + 260;
+  const farm = !H.dead && S.units.some(function (w) { return !w.dead && w.team !== H.team && (w.k === 'min' || w.k === 'wild') && dist(H, w) - w.r < H.range + 160; }), tf = hittable(S, H)[0], tow = !H.dead && !!tf && dist(H, tf) - tf.r < H.range + 260;
   if (hc.lh !== farm) { hc.lh = farm; $('lh').classList.toggle('off', !farm); } if (hc.tw !== tow) { hc.tw = tow; $('tw').classList.toggle('off', !tow); }
   for (let s = 0; s < 3; s++) moveBtn(s);
   const rf = H.recall ? Math.round(H.recall.t / 180 * 100) : 0; if (hc.rf !== rf) { hc.rf = rf; $('rec').style.setProperty('--rf', (rf / 100).toFixed(2)); $('rec').classList.toggle('going', rf > 0); }
@@ -1041,21 +1184,28 @@ function drawBuffs(H) {
   if (H.haste > 0) b.push(['Speed', '#7ce0a0', H.haste]);
   if (H.power > 0) b.push(['Power', '#ffb070', H.power]);
   if (H.ccImm > 0) b.push(['Unstoppable', '#c8c0ff', H.ccImm]);
-  if (S.buff[H.team] > S.t) b.push([BYDEX[MAP.camps[MAP.camps.length - 1].dex].name + ' buff', '#ffd23f', S.buff[H.team] - S.t]);
+  if (S.buff[H.team] > S.t) { const bc = MAP.camps.filter(function (c) { return c.sz === 'boss' && c.boss !== 'dragon'; })[0]; b.push([BYDEX[bc.dex].name + ' buff', '#ffd23f', S.buff[H.team] - S.t]); }
+  if (S.stacks && S.stacks[H.team]) b.push(['Dragonite +' + Math.round(S.stacks[H.team] * RIFT.dragonK * 100) + '%', '#ff9a4a', -1]); // lasts the match
   const key = b.map(function (x) { return x[0] + Math.ceil(x[2] / 60); }).join(); if (hc.buffs === key) return; hc.buffs = key;
-  const r = $('buffs'); r.textContent = ''; b.forEach(function (x) { const i = el('i', '', x[0] + ' ' + Math.ceil(x[2] / 60)); i.style.setProperty('--c', x[1]); r.appendChild(i); });
+  const r = $('buffs'); r.textContent = ''; b.forEach(function (x) { const i = el('i', '', x[0] + (x[2] >= 0 ? ' ' + Math.ceil(x[2] / 60) : '')); i.style.setProperty('--c', x[1]); r.appendChild(i); });
 }
 // Each side's outer tower, inner tower and core, next to its points.
 function drawPips() {
   const key = S.structs.map(function (u) { return u.dead ? 0 : 1; }).join(''); if (hc.pips === key) return; hc.pips = key;
-  [0, 1].forEach(function (t) { const p = $(t ? 'pr' : 'pb'); p.textContent = ''; S.structs.filter(function (u) { return u.team === t; }).sort(function (a, b) { return b.o - a.o; }).forEach(function (u) { p.appendChild(el('i', u.dead ? 'x' : '')); }); p.title = (t ? 'Red' : 'Blue') + ' towers left'; });
+  [0, 1].forEach(function (t) { const p = $(t ? 'pr' : 'pb'); p.textContent = ''; const mine = S.structs.filter(function (u) { return u.team === t; });
+    if (MAP.river) { // the Rift: a column a lane (top, mid, bottom), inhibitor at the top and outer tower at the bottom
+      p.classList.add('lanes'); [0, 1, 2].forEach(function (ln) { const c = el('span'); mine.filter(function (u) { return u.ln === ln; }).sort(function (a, b) { return b.o - a.o; }).forEach(function (u) { c.appendChild(el('i', u.dead ? 'x' : '')); }); p.appendChild(c); });
+      p.title = (t ? 'Red' : 'Blue') + ': ' + mine.filter(function (u) { return !u.dead; }).length + ' of ' + mine.length + ' structures standing'; return; }
+    p.classList.remove('lanes'); mine.sort(function (a, b) { return b.o - a.o; }).forEach(function (u) { p.appendChild(el('i', u.dead ? 'x' : '')); }); p.title = (t ? 'Red' : 'Blue') + ' structures standing'; });
 }
 // The boss's timer under the score: a countdown while it is away, its name while it is up.
 function drawBoss() {
-  const cp = S.camps.find(function (c) { return c.c.sz === 'boss'; }); if (!cp) return;
-  const nm = BYDEX[cp.c.dex].name, n = cp.alive > 0 ? -1 : Math.ceil((cp.at - S.t) / 60), eb = S.buff[1 - S.human.team] > S.t ? Math.ceil((S.buff[1 - S.human.team] - S.t) / 60) : 0;
-  const s = (n < 0 ? nm + ' is up' : n > 90 && S.t < 60 ? '' : nm + ' ' + Math.floor(n / 60) + ':' + ('0' + n % 60).slice(-2)) + (eb ? ' · red buff ' + eb + ' s' : '');
-  if (hc.boss === s) return; hc.boss = s; const b = $('boss'); b.textContent = s; b.classList.toggle('hid', !s); b.classList.toggle('dim', n >= 0);
+  const eb = S.buff[1 - S.human.team] > S.t ? Math.ceil((S.buff[1 - S.human.team] - S.t) / 60) : 0;
+  const s = S.camps.filter(function (c) { return c.c.sz === 'boss'; }).map(function (cp) {
+    const nm = BYDEX[cp.c.dex].name, n = cp.alive > 0 ? -1 : Math.ceil((cp.at - S.t) / 60);
+    return n < 0 ? nm + ' is up' : n > 90 && S.t < 60 ? '' : nm + ' ' + Math.floor(n / 60) + ':' + ('0' + n % 60).slice(-2); }).filter(Boolean).join(' · ') + (eb ? ' · red buff ' + eb + ' s' : '');
+  const up = S.camps.some(function (c) { return c.c.sz === 'boss' && c.alive > 0; });
+  if (hc.boss === s) return; hc.boss = s; const b = $('boss'); b.textContent = s; b.classList.toggle('hid', !s); b.classList.toggle('dim', !up);
 }
 // The knocked-out panel: who did it, the damage of the last ten seconds by source and move, and the energy lost.
 function drawRecap(H) {
@@ -1071,18 +1221,24 @@ function drawRecap(H) {
 // The scoreboard: tap the score (or hold Tab) for every Pokémon's level, KOs, energy, points and damage.
 function showBoard(on) { if (!S || S.over) on = false; $('board').classList.toggle('hid', !on); if (on) { hc.board = ''; drawBoard(); } }
 function drawBoard() {
-  const b = $('board'), key = S.mons.map(function (m) { return [m.M.dex, m.lvl, m.kos, m.deaths, m.assists, m.energy, m.scored, Math.round(m.dealt / 100), m.dead ? Math.ceil(m.respawn / 60) : -1].join(); }).join('|');
+  const b = $('board'), key = S.mons.map(function (m) { return [m.M.dex, m.lvl, m.kos, m.deaths, m.assists, m.energy, m.scored, m.earned, Math.round(m.dealt / 100), m.dead ? Math.ceil(m.respawn / 60) : -1].join(); }).join('|');
   if (hc.board === key) return; hc.board = key; b.textContent = '';
   [0, 1].forEach(function (t) {
-    const up = S.structs.filter(function (u) { return u.team === t && !u.dead; }).length;
-    b.appendChild(el('div', 't ' + (t ? 'r' : 'b'), (t ? 'Red' : 'Blue') + ' team · ' + S.score[t] + ' points · ' + up + ' of 3 standing'));
-    ['', 'Pokémon', 'KO / out / ast', '◆', 'Scored', 'Damage'].forEach(function (h) { b.appendChild(el('span', 'h', h)); });
+    const all = S.structs.filter(function (u) { return u.team === t; }), up = all.filter(function (u) { return !u.dead; }).length, rf = !!MAP.river;
+    b.appendChild(el('div', 't ' + (t ? 'r' : 'b'), (t ? 'Red' : 'Blue') + ' team · ' + S.score[t] + (rf ? ' KOs · ' : ' points · ') + up + ' of ' + all.length + ' standing'));
+    ['', 'Pokémon', 'KO / out / ast', rf ? 'Role' : '◆', rf ? 'Coins' : 'Scored', 'Damage'].forEach(function (h) { b.appendChild(el('span', 'h', h)); });
     S.mons.filter(function (m) { return m.team === t; }).forEach(function (m) {
       const c = (m === S.human ? 'me' : t ? 'r' : 'b') + (m.dead ? ' dd' : ''), im = pimg(m.M.dex, true); if (m.dead) im.className = 'dd'; b.appendChild(im);
       b.appendChild(el('b', c, m.M.name + ' · Lv ' + m.lvl)); b.appendChild(el('span', c, m.kos + ' / ' + m.deaths + ' / ' + m.assists));
-      b.appendChild(el('span', c, m.dead ? Math.ceil(m.respawn / 60) + ' s' : String(m.energy))); b.appendChild(el('span', c, String(m.scored))); b.appendChild(el('span', c, (m.dealt / 1000).toFixed(1) + 'k'));
+      b.appendChild(el('span', c, m.dead ? Math.ceil(m.respawn / 60) + ' s' : rf ? ROLE_NAME[m.role] || '' : String(m.energy))); b.appendChild(el('span', c, rf ? '₽' + m.earned : String(m.scored))); b.appendChild(el('span', c, (m.dealt / 1000).toFixed(1) + 'k'));
     });
   });
+}
+// Why a Rift match that ran out of time went the way it did: structures destroyed, then KOs, then coins earned (ADR-0001).
+function riftOverTxt() {
+  const by = S.over.by, coins = [0, 1].map(function (t) { return S.mons.reduce(function (n, m) { return n + (m.team === t ? m.earned : 0); }, 0); });
+  const v = by === 'structures' ? S.fell : by === 'KOs' ? S.kills : coins, unit = by === 'structures' ? ' structures destroyed' : by === 'KOs' ? ' KOs' : ' coins earned';
+  return by ? 'Time up. Decided on ' + (by === 'coins' ? 'coins' : by) + ': blue ' + v[0] + ', red ' + v[1] + unit + '.' : 'Time up, and every tie-break was level: a draw.';
 }
 function drawFeed() {
   const f = $('feed'), items = S.feed.filter(function (x) { return S.t - x.t < 420; }).slice(-4), key = items.map(function (x) { return x.t; }).join(',');
@@ -1095,7 +1251,7 @@ function showOver() {
   $('ot').textContent = draw ? 'Draw' : win ? 'Victory!' : 'Defeat'; $('ot').style.color = draw ? '#fff' : win ? '#ffd23f' : '#ff8a8a';
   if (!st.rec) st.rec = { w: 0, l: 0, d: 0 }; if (draw) st.rec.d = (st.rec.d || 0) + 1; else if (win) st.rec.w = (st.rec.w || 0) + 1; else st.rec.l = (st.rec.l || 0) + 1; save();
   const oi = $('oi'); oi.textContent = '';
-  oi.appendChild(el('div', '', S.over.why === 'ff' ? 'You forfeited. It counts as a loss.' : S.over.why === 'core' ? (win ? 'You destroyed the red core.' : 'Your core was destroyed.') : 'Time up. Points: blue ' + S.score[0] + ', red ' + S.score[1] + '.'));
+  oi.appendChild(el('div', '', S.over.why === 'ff' ? 'You forfeited. It counts as a loss.' : S.over.why === 'core' ? (win ? 'You destroyed the red ' + (MAP.river ? 'nexus.' : 'core.') : 'Your ' + (MAP.river ? 'nexus' : 'core') + ' was destroyed.') : MAP.river ? riftOverTxt() : 'Time up. Points: blue ' + S.score[0] + ', red ' + S.score[1] + '.'));
   const g = el('div', 'stats'); ['Pokémon', '', 'KO / out / assist', 'Scored'].forEach(function (h) { g.appendChild(el('span', 'h', h)); });
   S.mons.slice().sort(function (a, b) { return a.team - b.team; }).forEach(function (m) { const c = m === H ? 'me' : m.team ? 'r' : 'b'; g.appendChild(el('span', c, m.M.name)); g.appendChild(el('span', '', 'Lv ' + m.lvl)); g.appendChild(el('span', '', m.kos + ' / ' + m.deaths + ' / ' + m.assists)); g.appendChild(el('span', '', m.scored)); });
   oi.appendChild(g);

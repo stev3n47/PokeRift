@@ -58,7 +58,12 @@ The most general option, but it touches everything with no gain for players. Rej
 
 ## Action items
 
-1. [ ] Record the golden master from the current `game.js`.
-2. [ ] `js/maps.js` with `MAPS.skirmish`, and the refactor, until the golden master matches.
-3. [ ] `package.json` (no dependencies), `tests/`, and `.github/workflows/test.yml`.
-4. [ ] `MAPS.rift` (ADR-0001) and its rules (ADR-0002).
+1. [x] Record the golden master from the current `game.js`.
+2. [x] `js/maps.js` with `MAPS.skirmish`, and the refactor, until the golden master matches.
+3. [x] `package.json` (no dependencies), `tests/`, and `.github/workflows/test.yml`.
+4. [x] `MAPS.rift` (ADR-0001) and its rules (ADR-0002).
+5. [x] The renderer reads the map: the Rift is painted from its lane and river polylines (`bakeRift` in `js/main.js`), and `waterAt` and `inJungle` in `js/maps.js` tell the art where water and jungle are.
+
+## Performance
+
+With about 140 units late in a 5 v 5 Rift match, checking every pair in `separate` cost a quarter of the simulation. It now visits only pairs in neighbouring cells of a 96-unit grid, still in the same order as the double loop, so Skirmish's golden master did not change. `moveUnit` and tower targeting skip far structures and units with a box test before the square root. A 15-minute 5 v 5 CPU match simulates in about 14 s in Node, down from 30 s. In the browser that is about 0.15 ms a tick, and drawing a frame about 1.4 ms (Chromium, desktop).
