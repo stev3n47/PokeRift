@@ -222,6 +222,7 @@ In CPU test matches (3 v 3, 10 minutes), Normal beats Easy about 80% of the time
    - CPU teams;
    - phone and computer controls.
 2. **Full map:** three lanes and jungle, 5 v 5, lane roles for CPU teammates, a bigger minimap, and pings. Tall grass that hides Pokémon inside it from the other team.
+   The plan, in its own phases: [THREE-LANES.md](THREE-LANES.md).
 3. **Pick screen:** pick order with the CPU team, bans, and a class balance check.
 4. **Styles and held items:** unlocks, a loadout screen, and saved progress.
 5. **Legendary objectives** and map events.
