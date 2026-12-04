@@ -11,14 +11,17 @@ This is the first playable test: one lane, 1 v 1 to 3 v 3 against CPU Pokémon. 
 | | Phone | Computer |
 |---|---|---|
 | Move | Left thumb on the stick | WASD or arrow keys |
-| Basic attack | Hold ATTACK | Hold left click or Space |
+| Basic attack | Hold ATTACK (the nearest enemy Pokémon in reach) | Hold left click or Space; clicking an enemy locks onto it |
+| Minions and wild Pokémon | Hold the Poké Ball button: it finishes off the one your hit would defeat, walking to it if needed | Hold Z |
+| Tower | Hold the tower button | Hold X |
+| Pokémon only | | Hold C |
 | Moves | Tap a move button to cast at the nearest enemy, or drag off it to aim (drag back onto it to cancel) | Q and E (or 1 and 2), aimed with the mouse |
 | Ultimate | The yellow button, tapped or dragged the same way | R (or 3) |
 | Recall | RECALL | B |
 | Pause | II, or the phone's Back button | P or Esc |
 | Scoreboard | Tap the points | Hold Tab |
 
-Left-handed controls are in Settings and in the pause menu. Forfeit, in the pause menu, counts as a loss.
+Left-handed controls, and attacking the weakest Pokémon in reach instead of the nearest, are in Settings and in the pause menu. Forfeit, in the pause menu, counts as a loss.
 
 ## Files
 
@@ -69,7 +72,7 @@ node tools/build-moveanims.js path/to/pokemon-showdown-client
 ### Balance runs
 
 ```
-node tools/sim.js [matches] [team size] [minutes] [easy|normal|hard]
+node tools/sim.js [matches] [team size] [minutes] [easy|normal|hard] [red's difficulty]
 node tools/sim.js 20 3 10 normal
 ```
 

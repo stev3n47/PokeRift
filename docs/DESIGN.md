@@ -27,26 +27,41 @@ Full game: three lanes (top, middle, bottom) each with an outer and inner tower,
 ## Points and energy
 
 - Defeating things gives **energy** (◆), up to 50:
-  - minion: 2;
+  - minion: 2; a big minion: 5;
   - small wild Pokémon: 3;
   - big wild Pokémon: 10;
-  - the boss: 15 to every Pokémon on the team;
-  - an enemy Pokémon: 4 plus half the energy it carried. The rest of what it carried is lost.
+  - the boss: 15 to every Pokémon on the team (plus its bounty, see Comebacks);
+  - an enemy Pokémon: 4, plus a shutdown bonus when its team leads (see Comebacks), and 1 to each Pokémon that helped.
+- **Knocked out:** half the energy a Pokémon carried drops on the ground as orbs of up to 5, and the rest is lost. Any Pokémon with room picks an orb up by walking over it, whichever team it is on; orbs fade after 20 s.
+- **Past the cap:** energy gained beyond 50 drops as orbs at your feet for teammates.
 - **Scoring:** stand in the ring (radius 150) around the enemy's front structure.
-  - It takes 0.5 s plus 2 ticks per energy carried, so a full 50 takes about 2.2 s.
-  - A hit from an enemy Pokémon restarts it. Minion and tower hits do not.
-- Each point also deals 40 damage to that structure, so scoring is the main way to push.
+  - It takes 0.5 s plus 2 ticks per energy carried, so a full 50 takes about 2.2 s (half that with the boss's buff).
+  - A hit from an enemy Pokémon restarts it, unless the boss's buff protects you. Minion and tower hits do not.
+- Each point also deals 40 damage to that structure, so scoring is the main way to push. (Bounty points and the final stretch's doubling do not add damage.)
+
+## Comebacks
+
+In CPU test matches before these rules, the team that took the first tower won 79–100% of games and the leader at half time 65–91%, depending on team size and length. Following Riot's 2026 rules for LoL and Wild Rift, each lever pays for something a team does, is shown to both teams, and only kicks in for the team that is behind:
+
+- **Shutdowns:** a KO pays 4 ◆, plus 15% of the victim's team's points lead (up to 20) when it leads. The gold +number over an enemy Pokémon's bar shows what it is worth. Nothing extra when its team is behind.
+- **Goal bounty:** a team 20 or more points behind has a bounty on the enemy's front tower: its next score there adds 15% of the gap as bonus points (5 to 25). Once claimed, the next bounty comes 40 s later. "BOUNTY +n" floats over the tower.
+- **Boss bounty and buff:** a team 20 or more points behind gets 10% of the gap (up to 15) in extra energy each for defeating the boss, and a team behind on levels gets 25% more boss XP per level behind (up to double). Whoever defeats it gets 45 s of scoring that is twice as fast and cannot be interrupted, which lasts through KOs.
+- **Breaches end:** a fallen structure's big minions join only the next three waves, then one fewer for good, so one fallen tower doesn't push the lane for the rest of the match. Big minions give the defenders 5 ◆.
+- **Respawn:** up to 15% shorter for the team that is behind on points, 15% longer for the team ahead.
+- **Experience:** knocking out a Pokémon two or more levels above you gives 20% more XP per level past the first (up to 80% more), one below you less (down to 40%).
+
+After them, in the same CPU matches, the half-time leader wins about 70% of the time in every mode (65–84% across runs), close to how often a LoL team that leads at 20 minutes goes on to win, and the final stretch changes the result in up to a quarter of matches. The team taking the first tower still usually wins, since a tower falls to points: it is the team that has scored most.
 - A score also gives the scorer XP (10 + 2 per point) and, once unlocked, Ultimate charge (4 + 0.4 per point).
 
 ## Lane, minions and towers
 
 - **Waves:** the first wave at 0:12, then one every 25 s.
-- **Wave size:** 4 minions (2 melee, 2 ranged), plus 1 big minion for every enemy structure already destroyed.
+- **Wave size:** 4 minions (2 melee, 2 ranged). For three waves after an enemy structure falls, 1 big minion for every enemy structure destroyed; after that, one fewer.
   - Blue minions: Poliwag, Wingull, Poliwhirl (big).
   - Red minions: Rattata, Slugma, Raticate (big).
 - **Towers** shoot the nearest target, minions first. They switch to an enemy Pokémon that hits one of their team's Pokémon while in range. Tower shots get stronger over the match.
 - **Recall:** stand still for 3 seconds to return to base.
-- **Respawn:** 4 s + 0.9 s per level.
+- **Respawn:** 4 s + 0.9 s per level, times 0.85 in a 5-minute match, 1 in 10 minutes and 1.15 in 15; up to 15% shorter for the team behind on points and longer for the team ahead; 25% longer for Easy CPU opponents.
 - **KO credit:** a Pokémon finished off by a tower, minions or the enemy base counts as a KO for the last enemy Pokémon that hit it in the 10 s before, who also gets the energy and XP. Other enemy Pokémon that hit it in those 10 s get assists.
 
 ## Wild Pokémon (the jungle)
@@ -57,7 +72,7 @@ Full game: three lanes (top, middle, bottom) each with an outer and inner tower,
 |---|---|---|---|---|---|
 | Small (1 per side) | Bunnelby ×2 | blue's in the upper jungle, red's in the lower | 0:30 | 60 s | 55 XP, 3 ◆ each |
 | Big (1 per side) | Ludicolo | blue's in the lower jungle, red's in the upper | 0:30 | 60 s | 160 XP, 10 ◆ |
-| Boss | Snorlax | top of the river | 2:00 | 2 min | 320 XP and 15 ◆ to the whole team, knocked-out members included |
+| Boss | Snorlax | top of the river | 2:00 | 2 min | 320 XP and 15 ◆ to the whole team, knocked-out members included; 45 s of fast, unstoppable scoring; bounties for a team behind |
 
 - A camp's respawn time starts once all of its Pokémon are defeated. Its countdown is written on the ground where it will come back, and the boss's timer sits under the score.
 - Rewards go to the Pokémon that lands the last hit. Allies within 800 get 40% of a camp's XP.
@@ -68,7 +83,8 @@ Full game: legendary Pokémon as timed objectives (for example a mid-game legend
 ## Growing during the match
 
 - **Levels 1 to 15.** XP to reach the next level grows by 60 each level: 100, 160, 220 and so on.
-- **XP sources:** minions near you, wild Pokémon, enemy Pokémon (110 + 22 × their level, with 60% to helpers), and 1 per second while knocked out.
+- **XP sources:** minions near you, wild Pokémon, enemy Pokémon (110 + 22 × their level, with 60% to helpers, more or less by level gap, see Comebacks), and 1 per second while knocked out.
+- **Pace:** all XP is multiplied by 1.3 × (10 ÷ match minutes)^1.05 (2.7 in a 5-minute match, 1.3 in 10, 0.85 in 15), and by 1.2 at the start falling to 0.8 at the end. So the Ultimate (level 9) comes at about 40% of any match and level 15 at about 85% (37–43% and 80–93% in CPU test matches). Past level 15, XP charges the Ultimate instead.
 - **Evolution:** at the levels shown on each line's page. They come from the real evolution levels, scaled to the match:
   - second stage: level 3 to 7;
   - third stage: level 8 to 11;
@@ -103,6 +119,11 @@ Each Pokémon has a basic attack, two moves and an Ultimate.
 - Every move has a shape: strike, combo, charge, shot, volley, beam, spray, blast, fly, leap, burrow, status, heal, shield, speed up or power up.
   - On a phone, tapping a move's button casts it at the nearest enemy when the finger lifts. Dragging off the button aims it instead, as in Wild Rift: an arrow, cone or circle on the map shows where it will go, and lifting the finger casts it there. For leaps, flying, burrowing and moves that land on a spot, how far you drag is how far it goes, up to its reach, so a leap can also be used to get away. Dragging back onto the button cancels it.
   - On a computer, the mouse aims, and leaps and moves that land on a spot go to where it points.
+- **What your attack hits** (as in Wild Rift, whose fixes were mostly about attacks going to the wrong target):
+  - ATTACK goes for the nearest enemy Pokémon in reach, then the nearest anything. A setting makes it go for the weakest Pokémon in reach instead.
+  - The Poké Ball button (Z) goes for the minion or wild Pokémon your hit would finish, else the weakest one near you, and walks you to it.
+  - The tower button (X) goes for the enemy's front tower and walks you into reach.
+  - On a computer, clicking an enemy locks your attacks onto it, and holding C attacks only Pokémon.
 - **Damage:** power × 0.7 × attack ÷ defense × same-type bonus (1.2) × type effectiveness^0.6. Effectiveness is softened, and an immunity becomes ×0.5 instead of 0.
 - **Status:** paralysis, sleep, freeze, burn and poison, all short.
 
@@ -123,22 +144,27 @@ Classes change HP, defense, speed, basic-attack range and healing.
 ## CPU Pokémon
 
 CPU Pokémon:
-- retreat or recall when hurt;
+- step out of the way of a move winding up at them (Normal 30% of the time, Hard 70%);
+- finish a score that nobody can stop rather than walking away;
+- retreat or recall when hurt, sooner when carrying a lot of energy or near a much stronger Pokémon; while retreating they leap, dash or burrow home, shield or speed up, keep shooting back, and turn on a lone chaser that is weaker;
 - fight when they are stronger;
-- score when they carry enough energy and the goal is clear;
+- pick up energy orbs they can reach first;
+- score when they carry enough energy: less the lower their health, in the final stretch and with the boss's buff, and even at a guarded goal when they have more teammates there than it has guards;
 - push towers while their minions tank;
 - farm behind their wave and take jungle camps when the lane is quiet, for about 7 s at a time before checking the lane again;
 - take the stronger damaging option at move upgrades most of the time;
-- save their Ultimate for an enemy Pokémon below 70% HP or the boss;
+- save their Ultimate for an enemy Pokémon below 70% HP or the boss, never minions or small camps;
 - don't start a move while scoring, which would cancel the score.
+
+Difficulty applies to the enemy team only; your CPU teammates always play on Normal.
 
 | Difficulty | Changes |
 |---|---|
-| Easy | Thinks slowly, misses often, scores at 30 ◆ |
-| Normal | Scores at 20 ◆ |
-| Hard | Reacts every few frames, rarely misses, always uses its Ultimate when ready, scores at 14 ◆ |
+| Easy | Thinks slowly, misses often, never dodges, scores at 30 ◆, deals 15% less damage and comes back 25% slower |
+| Normal | Scores at 20 ◆, dodges 30% of the time |
+| Hard | Reacts every few frames, rarely misses, always uses its Ultimate when ready, dodges 70% of the time, scores at 14 ◆ |
 
-Dodging telegraphed moves is planned for Hard (the setting exists but the CPU does not use it yet).
+In CPU test matches (3 v 3, 10 minutes), Normal beats Easy about 80% of the time, Hard beats Normal about 60% and Hard beats Easy about 85%. Hard's dodging matters more against a player, whose moves it sees wind up, than in these CPU-only matches.
 
 ## Screens and HUD
 
@@ -152,8 +178,11 @@ Dodging telegraphed moves is planned for Hard (the setting exists but the CPU do
   - the boss's timer;
   - the minimap and the KO feed.
   - On a portrait phone the points move to the top right with the minimap under them, so nothing covers the clock.
-- **Effects row:** next to the pause button, a chip with seconds left for each status, shield, speed up, power up and the stun immunity after a stun.
-- **Over units:** health bars drawn in the map's own pixels, with a pale chunk for damage just taken that drains away after a moment; the level in a badge; carried energy; status.
+- **Effects row:** next to the pause button, a chip with seconds left for each status, shield, speed up, power up, the stun immunity after a stun and the boss's buff. The boss's timer also shows how long the other team's buff has left.
+- **Messages:** "First KO!", shutdowns, and bounties claimed by either team.
+- **Over units:** health bars drawn in the map's own pixels, with a pale chunk for damage just taken that drains away after a moment; the level in a badge; carried energy; status; on enemy Pokémon, a gold +number for a shutdown worth 3 or more.
+  - "BOUNTY +n" over a tower or the boss when your team has a bounty there, "RED BOUNTY +n" when the other team does.
+  - Energy orbs are small cyan gems that hop out where they fall and blink before they fade. Pokémon with the boss's buff have a gold dashed ring.
   - A minion or wild Pokémon your next attack would finish gets a white frame round its bar, since the last hit is what gives energy.
   - Red corner brackets mark the enemy your attack button would hit.
 - **Damage numbers:** like LoL, only the damage you deal and take and fights between Pokémon show numbers, so a lane full of minions stays readable. They pop in, float up and fade; big hits (an Ultimate, or a fifth of a Pokémon's health) are twice the size, and numbers at the same spot stack instead of covering each other.

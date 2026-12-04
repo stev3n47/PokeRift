@@ -1,18 +1,18 @@
-// Plays CPU-only matches in Node and prints how they went: node tools/sim.js [matches] [team size] [minutes] [difficulty]
+// Plays CPU-only matches in Node and prints how they went: node tools/sim.js [matches] [team size] [minutes] [difficulty] [red's difficulty]
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const ctx = { console: console, Math: Math, Object: Object, JSON: JSON, Set: Set, module: { exports: {} } };
 vm.createContext(ctx);
 ['data.js', 'game.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), ctx, { filename: f }));
 const G = ctx.module.exports;
-const [N, size, minutes, diff] = [+process.argv[2] || 6, +process.argv[3] || 3, +process.argv[4] || 10, process.argv[5] || 'normal'];
+const [N, size, minutes, diff, diffRed] = [+process.argv[2] || 6, +process.argv[3] || 3, +process.argv[4] || 10, process.argv[5] || 'normal', process.argv[6]];
 const pick = r => { const b = G.BASES[Math.floor(r() * G.BASES.length)]; return { base: b.dex, path: Math.floor(r() * G.linePaths(b.dex).length) }; };
 let s0 = 7; const r = () => { s0 = (s0 * 16807) % 2147483647; return s0 / 2147483647; };
 const LV = {};
 const tally = { blue: 0, red: 0, draw: 0, core: 0 }, cls = {};
 for (let n = 0; n < N; n++) {
   const blue = [], red = []; for (let i = 0; i < size; i++) { blue.push(pick(r)); red.push(pick(r)); }
-  const S = G.newMatch({ blue, red, human: -1, diff, minutes, seed: 1000 + n });
+  const S = G.newMatch({ blue, red, human: -1, diff, diffRed, minutes, seed: 1000 + n });
   const t0 = Date.now(); let towers = [];
   const lv = {};
   while (!S.over) { G.step(S, {}); S.ev.forEach(e => { if (e.t === 'struct') towers.push((e.team ? 'R' : 'B') + e.k + '@' + (S.t / 3600).toFixed(1)); if (e.t === 'lvl' && [5, 9, 15].includes(e.lvl)) (lv[e.lvl] = lv[e.lvl] || []).push(S.t / 3600); }); S.ev.length = 0; }

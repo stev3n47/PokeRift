@@ -1,7 +1,7 @@
 'use strict';
 // ===== PokeRift: the pick screen, controls, drawing and HUD =====
 const SAVE = 'pokerift-v1';
-let st = { pick: null, size: 3, diff: 'normal', mins: 10, snd: true, shake: true, left: false, seen: false, rec: { w: 0, l: 0, d: 0 } };
+let st = { pick: null, size: 3, diff: 'normal', mins: 10, snd: true, shake: true, left: false, weak: false, seen: false, rec: { w: 0, l: 0, d: 0 } };
 try { const o = JSON.parse(localStorage.getItem(SAVE) || 'null'); if (o && typeof o === 'object') st = Object.assign(st, o); } catch (e) { }
 function save() { try { localStorage.setItem(SAVE, JSON.stringify(st)); } catch (e) { } }
 function el(tag, cls, txt) { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; }
@@ -49,7 +49,7 @@ function buildMenu() {
 // Sound, shake and handedness: in Settings and in the pause menu, which redraw each other.
 const pills = [];
 function setPills(row) {
-  [['snd', 'Sound on', 'Sound off'], ['shake', 'Screen shake on', 'Screen shake off'], ['left', 'Left-handed controls', 'Right-handed controls']].forEach(function (d) {
+  [['snd', 'Sound on', 'Sound off'], ['shake', 'Screen shake on', 'Screen shake off'], ['left', 'Left-handed controls', 'Right-handed controls'], ['weak', 'Attack the weakest Pokémon', 'Attack the nearest Pokémon']].forEach(function (d) {
     const key = d[0], b = el('button', 'pill'); b.type = 'button';
     b.draw = function () { b.textContent = st[key] ? d[1] : d[2]; b.classList.toggle('on', !!st[key]); };
     b.onclick = function () { st[key] = !st[key]; save(); pills.forEach(function (x) { x.draw(); }); if (key === 'snd') audio(); if (key === 'left') $('battle').classList.toggle('lefty', !!st.left); };
@@ -140,7 +140,7 @@ let drawAcc = 0, S = null, vw = 0, vh = 0, dpr = 1, zoom = 1, camX = 0, camY = 0
 // Game feel: stopT ticks the match holds still after a big hit (hit-stop), slowT drawings left of slow motion after a KO,
 // the camera's lead ahead of where you walk, the enemy your attack would hit, and a move being aimed by dragging its button.
 let stopT = 0, slowT = 0, leadX = 0, leadY = 0, tgtMark = null, aimUI = null;
-const held = { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, casts: [], recT: 0, pick: null };
+const held = { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, casts: [], recT: 0, pick: null, lh: false, tw: false, mon: false, focus: 0 };
 function cpuPicks(n, taken) {
   const out = [], have = {};
   for (let k = 0; k < n; k++) {
@@ -328,6 +328,20 @@ function bakeProc() {
 }
 
 // ----- input -----
+// What your attack hits, as in Wild Rift:
+// - the Poké Ball button (Z) goes for the minion or wild Pokémon your hit would finish, else the weakest one near you;
+// - the tower button (X) goes for the enemy's front tower;
+// - on a computer, clicking a unit locks onto it, and holding C attacks only Pokémon;
+// - otherwise the nearest enemy Pokémon in reach, or the weakest one if that setting is on, then the nearest anything.
+// t: the unit, or null to leave it to the rules; only: what else the attack may hit; walk: walk to it when out of reach.
+function attackTarget(H) {
+  const R = H.range, fine = function (w) { return w && !w.dead && targetable(w) && w.team !== H.team; };
+  if (held.lh) { let best = null, bk = 1e9; for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (!fine(w) || (w.k !== 'min' && w.k !== 'wild')) continue; const d = dist(H, w) - w.r; if (d > R + 160) continue; const k = (w.hp <= basicMin(H, w) ? 0 : 1e5) + w.hp + d * 0.5; if (k < bk) { bk = k; best = w; } } return { t: best, only: 'pick', walk: true }; }
+  if (held.tw) { const f = frontOf(S, 1 - H.team); return { t: f && dist(H, f) - f.r < R + 260 ? f : null, only: 'pick', walk: true }; }
+  if (held.focus) { const f = unitById(held.focus); if (fine(f) && dist(H, f) < 900) return { t: f, only: 'pick', walk: true }; held.focus = 0; }
+  if (st.weak) { let best = null; for (let i = 0; i < S.mons.length; i++) { const w = S.mons[i]; if (fine(w) && dist(H, w) - w.r < R && (!best || w.hp / w.mhp < best.hp / best.mhp)) best = w; } if (best) return { t: best, only: held.mon ? 'mon' : '', walk: false }; }
+  return { t: held.mon ? pickTarget(S, H, R, true, true) : null, only: held.mon ? 'mon' : '', walk: false };
+}
 function playerInput() {
   const H = S.human;
   let mx = held.rt - held.lf, my = held.dn - held.up; const kl = Math.hypot(mx, my); if (kl > 1) { mx /= kl; my /= kl; }
@@ -335,7 +349,8 @@ function playerInput() {
   // Pressed moves queue (two at most): each waits up to half a second for the one before it to finish, so Q then E fires both,
   // and leaves the queue once it has started or can't be used.
   const Q = held.casts; while (Q.length && (Q[0].t-- <= 0 || (Q[0].s === 2 ? !H.ultOn || H.ult < 100 : !H.mv[Q[0].s] || H.cds[Q[0].s] > 0))) Q.shift();
-  const inp = { mx: mx, my: my, basic: held.basic || held.basicT > 0, cast: Q.length && !held.pick ? Q[0].s : -1, aim: null, recall: held.recT > 0, pick: held.pick, target: 0 };
+  const inp = { mx: mx, my: my, basic: held.basic || held.basicT > 0 || held.lh || held.tw, cast: Q.length && !held.pick ? Q[0].s : -1, aim: null, recall: held.recT > 0, pick: held.pick, target: 0, only: '' };
+  if (inp.basic) { const T = attackTarget(H); inp.only = T.only; if (T.t) { inp.target = T.t.id; const d = dist(H, T.t) - T.t.r; if (T.walk && d > H.range && !mx && !my) { inp.mx = (T.t.x - H.x) / (d + T.t.r); inp.my = (T.t.y - H.y) / (d + T.t.r); } } } // walk into reach
   if (held.basicT > 0) held.basicT--; if (held.recT > 0) held.recT--;
   held.pick = null;
   if (inp.cast >= 0 && Q[0].aim) inp.aim = Q[0].aim; // dragged on its button
@@ -396,6 +411,8 @@ function bindInput() {
   for (let i = 0; i < 3; i++) bindAim(i);
   bindBtn('basic', function () { held.basic = true; held.basicT = 6; }, function () { held.basic = false; });
   bindBtn('rec', function () { held.recT = 8; });
+  bindBtn('lh', function () { held.lh = true; }, function () { held.lh = false; });
+  bindBtn('tw', function () { held.tw = true; }, function () { held.tw = false; });
   const stick = $('stick'), knob = $('knob'); let sid = null;
   const mv = function (e) { const r = stick.getBoundingClientRect(), dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2), d = Math.hypot(dx, dy), m = r.width / 2 - 14, k = d > m ? m / d : 1; knob.style.transform = 'translate(' + dx * k + 'px,' + dy * k + 'px)'; const dz = d < 8 ? 0 : Math.min(1, d / m); held.sx = d ? dx / d * dz : 0; held.sy = d ? dy / d * dz : 0; };
   stick.addEventListener('pointerdown', function (e) { e.preventDefault(); audio(); sid = e.pointerId; stick.setPointerCapture(sid); useMouse = false; mv(e); });
@@ -410,17 +427,17 @@ function bindInput() {
     if (!$('vs').classList.contains('hid')) return;
     if (k === 'tab') { e.preventDefault(); if (!e.repeat) showBoard(true); return; }
     if (k === 'w' || k === 'arrowup') held.up = 1; else if (k === 's' || k === 'arrowdown') held.dn = 1; else if (k === 'a' || k === 'arrowleft') held.lf = 1; else if (k === 'd' || k === 'arrowright') held.rt = 1;
-    else if (k in KM) { if (!e.repeat && !paused) press(KM[k]); } else if (k === ' ' || k === 'f') held.basic = true; else if (k === 'b') held.recT = 8; else if (k === 'p' || k === 'escape') togglePause(); else return;
+    else if (k in KM) { if (!e.repeat && !paused) press(KM[k]); } else if (k === ' ' || k === 'f') held.basic = true; else if (k === 'z') held.lh = true; else if (k === 'x') held.tw = true; else if (k === 'c') held.mon = true; else if (k === 'b') held.recT = 8; else if (k === 'p' || k === 'escape') togglePause(); else return;
     e.preventDefault();
   });
-  window.addEventListener('keyup', function (e) { const k = e.key.toLowerCase(); if (k === 'tab' && S) showBoard(false); if (k === 'w' || k === 'arrowup') held.up = 0; else if (k === 's' || k === 'arrowdown') held.dn = 0; else if (k === 'a' || k === 'arrowleft') held.lf = 0; else if (k === 'd' || k === 'arrowright') held.rt = 0; else if (k === ' ' || k === 'f') held.basic = false; });
+  window.addEventListener('keyup', function (e) { const k = e.key.toLowerCase(); if (k === 'tab' && S) showBoard(false); if (k === 'w' || k === 'arrowup') held.up = 0; else if (k === 's' || k === 'arrowdown') held.dn = 0; else if (k === 'a' || k === 'arrowleft') held.lf = 0; else if (k === 'd' || k === 'arrowright') held.rt = 0; else if (k === ' ' || k === 'f') held.basic = false; else if (k === 'z') held.lh = false; else if (k === 'x') held.tw = false; else if (k === 'c') held.mon = false; });
   cv.addEventListener('pointermove', function (e) { if (e.pointerType === 'mouse') { useMouse = true; mouseAim = { x: e.clientX, y: e.clientY }; } });
-  cv.addEventListener('pointerdown', function (e) { if (e.pointerType === 'mouse') { e.preventDefault(); audio(); useMouse = true; mouseAim = { x: e.clientX, y: e.clientY }; if (e.button === 2) press(0); else held.basic = true; } });
+  cv.addEventListener('pointerdown', function (e) { if (e.pointerType === 'mouse') { e.preventDefault(); audio(); useMouse = true; mouseAim = { x: e.clientX, y: e.clientY }; if (e.button === 2) press(0); else { held.basic = true; held.focus = unitAt(e.clientX, e.clientY); } } });
   window.addEventListener('pointerup', function (e) { if (e.pointerType === 'mouse' && e.button === 0) held.basic = false; });
   cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
   window.addEventListener('resize', function () { if (S) resize(); });
   $('pz').addEventListener('pointerdown', function (e) { e.preventDefault(); togglePause(); });
-  window.addEventListener('blur', function () { held.up = held.dn = held.lf = held.rt = 0; held.basic = false; held.sx = held.sy = 0; });
+  window.addEventListener('blur', function () { held.up = held.dn = held.lf = held.rt = 0; held.basic = held.lh = held.tw = held.mon = false; held.sx = held.sy = 0; });
   $('resume').addEventListener('click', togglePause); $('quit').addEventListener('click', function () { ffAsk(true); });
   $('ffno').addEventListener('click', function () { ffAsk(false); }); $('ffyes').addEventListener('click', forfeit);
   $('score').addEventListener('pointerdown', function (e) { e.preventDefault(); showBoard($('board').classList.contains('hid')); }); $('board').addEventListener('pointerdown', function (e) { e.preventDefault(); showBoard(false); });
@@ -430,11 +447,17 @@ function bindInput() {
   if (matchMedia('(pointer:fine)').matches) $('coachgo').textContent = 'Click or press any key to start';
   window.addEventListener('online', function () { netPause = 0; netBack = 0; }); // downloads waiting out a dropped connection retry at once
 }
+// The enemy under the mouse (clicking it locks your attacks onto it), or 0.
+function unitAt(cx, cy) {
+  const wx = (cx - vw / 2) / zoom + camX, wy = (cy - vh / 2) / zoom + camY; let best = 0, bd = 1e9;
+  for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.team === S.human.team || !targetable(w)) continue; const isS = w.k === 'tow' || w.k === 'core', d = Math.hypot(w.x - wx, (w.y - (isS ? 60 : 18)) - wy); if (d < (isS ? 70 : w.r + 22) && d < bd) { bd = d; best = w.id; } }
+  return best;
+}
 function dismissCoach() { audio(); $('coach').classList.add('hid'); st.seen = true; save(); paused = false; last = performance.now(); }
 // Forfeit asks first and counts as a loss, so a losing match can't be dodged by quitting.
 function ffAsk(on) { $('prow').classList.toggle('hid', on); $('frow').classList.toggle('hid', !on); $('ffq').classList.toggle('hid', !on); }
 function forfeit() { if (!S || S.over) return; ffAsk(false); paused = false; $('paused').classList.add('hid'); S.over = { win: 1 - S.human.team, why: 'ff' }; showOver(); }
-function togglePause() { if (!S || S.over || !$('coach').classList.contains('hid') || !$('vs').classList.contains('hid')) return; held.up = held.dn = held.lf = held.rt = 0; held.basic = false; held.sx = held.sy = 0; paused = !paused; ffAsk(false); $('paused').classList.toggle('hid', !paused); last = performance.now(); }
+function togglePause() { if (!S || S.over || !$('coach').classList.contains('hid') || !$('vs').classList.contains('hid')) return; held.up = held.dn = held.lf = held.rt = 0; held.basic = held.lh = held.tw = held.mon = false; held.sx = held.sy = 0; paused = !paused; ffAsk(false); $('paused').classList.toggle('hid', !paused); last = performance.now(); }
 function frame(now) {
   raf = requestAnimationFrame(frame); if (!S) return;
   let dt = now - last; last = now; if (dt > 100) dt = 100;
@@ -470,10 +493,14 @@ function drainEvents() {
       case 'evo': { const u = unitById(e.id); if (u && seen(u.x, u.y)) { evoFx(u.x, u.y); spr('sparkle', u.x, u.y + 10, 1.4); cry(e.to, 1, 0.45); } scGet(e.to, true); if (e.id === H.id) { sfx('evo'); banner(BYDEX[e.from].name + ' evolved into ' + BYDEX[e.to].name + '!', '#ffffff'); pset($('mep'), e.to); $('mep').dataset.dex = e.to; } break; }
       case 'upg': if (e.id === H.id) toast('New move: ' + e.n); break;
       case 'ultgo': { const u = unitById(e.id); if (u && seen(u.x, u.y)) { cry(u.M.dex, 1, 0.5); trauma = Math.min(1, trauma + 0.2); } break; }
-      case 'ko': if (seen(e.x, e.y)) { sfx('ko'); emit('spark', e.x, e.y, 14, 16, { spd: 4, up: 3, life: 18 }); stopT = Math.max(stopT, 3); } if (e.id === H.id) trauma = Math.min(1, trauma + 0.5);
+      case 'ko': if (e.first) { const k = unitById(e.by); if (k) banner('First KO! ' + k.M.name, k.team === H.team ? '#8fd0ff' : '#ff8a8a'); }
+        if (seen(e.x, e.y)) { sfx('ko'); emit('spark', e.x, e.y, 14, 16, { spd: 4, up: 3, life: 18 }); stopT = Math.max(stopT, 3); } if (e.id === H.id) trauma = Math.min(1, trauma + 0.5);
         if (e.id === H.id || e.by === H.id) { stopT = Math.max(stopT, 6); slowT = 30; } break; // your KOs and your falls play in slow motion
       case 'jolt': stopT = Math.max(stopT, e.n); break;
-      case 'score': if (seen(e.x, e.y)) { scoreFx(e.x, e.y, e.team); sfx('score'); const u = unitById(e.id); if (u) spr('coins', u.x, u.y - 24, 1.3); } if (e.id === H.id) banner('Scored ' + e.pts + '!', '#8fe3ff'); break;
+      case 'orbs': if (vis) emit('spark', e.x, e.y, 14, 8, { spd: 2.4, up: 2, life: 14, ty: 0 }); break;
+      case 'orb': if (e.id === H.id) sfx('pick'); else if (vis && seen(e.x, e.y, 0)) emit('spark', e.x, e.y, 10, 3, { spd: 1.4, up: 1.4, life: 10 }); break;
+      case 'buff': sfx(e.team === H.team ? 'evo' : 'bad'); break;
+      case 'score': if (seen(e.x, e.y)) { scoreFx(e.x, e.y, e.team); sfx('score'); const u = unitById(e.id); if (u) spr('coins', u.x, u.y - 24, 1.3); } if (e.id === H.id) banner('Scored ' + e.pts + '!' + (e.bon ? ' Bounty +' + e.bon : ''), '#8fe3ff'); else if (e.bon && e.team !== H.team) banner('Red claimed a bounty: +' + e.bon, '#ff8a8a'); break;
       case 'struct': if (seen(e.x, e.y)) { spr('boom', e.x, e.y + 14, e.k === 'core' ? 2.2 : 1.7); novaFx({ x: e.x, y: e.y, r: e.k === 'core' ? 260 : 190, ty: e.team ? 9 : 10, ult: true }); trauma = 1; stopT = Math.max(stopT, 6); slowT = 24; } sfx('fall'); break;
       case 'banner': banner(e.s, e.c); break;
       case 'recalled': case 'spawn': { const u = unitById(e.id); if (u && seen(u.x, u.y)) spr('dust', u.x, u.y + 10, 0.7); } if (e.t === 'recalled' && e.id === H.id) { camX = H.x; camY = H.y; } break;
@@ -522,7 +549,9 @@ function drawUnit(u, t) {
   // a shadow as wide as the body, and under a Pokémon a ring in its team's colour (yellow for you)
   const rx = Math.round(clamp((set ? set.h : 20) * 0.21 * px, 6, 30)), ry = Math.max(2, Math.round(rx * 0.4));
   ctx.globalAlpha = z > 0 ? 0.22 : 0.3; ctx.fillStyle = '#000'; pxOval(ctx, x, y + 2, z > 0 ? rx - 2 : rx, z > 0 ? ry - 1 : ry); ctx.globalAlpha = 1;
-  if (u.k === 'mon') { ctx.globalAlpha = 0.9; ctx.fillStyle = u === H ? '#ffd23f' : TEAMC[u.team]; pxRing(ctx, x, y + 2, rx + 3, ry + 2); if (u === H) pxRing(ctx, x, y + 2, rx + 4, ry + 3); ctx.globalAlpha = 1; }
+  if (u.k === 'mon') { ctx.globalAlpha = 0.9; ctx.fillStyle = u === H ? '#ffd23f' : TEAMC[u.team]; pxRing(ctx, x, y + 2, rx + 3, ry + 2); if (u === H) pxRing(ctx, x, y + 2, rx + 4, ry + 3);
+    if (S.buff[u.team] > t) { ctx.globalAlpha = 0.45 + 0.35 * Math.sin(t * 0.15); ctx.fillStyle = '#ffd23f'; pxCircle(ctx, x, y + 2, rx * 2 + 16, 1, [6, 6, t * 0.5]); } // the boss's buff
+    ctx.globalAlpha = 1; }
   else if (u.k === 'min') { ctx.globalAlpha = 0.55; ctx.fillStyle = TEAMC[u.team]; pxRing(ctx, x, y + 2, rx + 1, ry + 1); ctx.globalAlpha = 1; }
   // telegraphs for a move being wound up
   if (u.cast) { const C = u.cast, mv = C.mv, q = mv.q, k = 1 - C.t / C.t0, tc = TCOL[mv.t], warn = foe ? '#ff4040' : '#8fd0ff', an = Math.atan2(C.ay, C.ax);
@@ -560,7 +589,7 @@ function drawUnit(u, t) {
   }
   if (u.beam) { const B = u.beam; drawBeam(x + B.ax * 16, y - 12 + B.ay * 16, x + B.ax * B.len, y - 12 + B.ay * B.len, B.w, B.mv.t, t, maHas(B.mv.n)); }
   // goal attempt and recall: rings filling around the feet
-  if (u.scoring) { const need = 30 + 2 * u.energy, k = Math.min(1, u.scoring.t / need); ctx.globalAlpha = 0.5; ctx.fillStyle = '#101624'; pxCircle(ctx, x, y - 18, 30, 3); ctx.globalAlpha = 1; ctx.fillStyle = '#8fe3ff'; pxCircle(ctx, x, y - 18, 30, 2, null, -1.5708, -1.5708 + 6.2832 * k); }
+  if (u.scoring) { const k = Math.min(1, u.scoring.t / scoreNeed(S, u)); ctx.globalAlpha = 0.5; ctx.fillStyle = '#101624'; pxCircle(ctx, x, y - 18, 30, 3); ctx.globalAlpha = 1; ctx.fillStyle = S.buff[u.team] > S.t ? '#ffd23f' : '#8fe3ff'; pxCircle(ctx, x, y - 18, 30, 2, null, -1.5708, -1.5708 + 6.2832 * k); }
   if (u.recall) { const k = u.recall.t / 180; ctx.fillStyle = TEAMC[u.team]; pxCircle(ctx, x, y, 26, 2, null, -1.5708, -1.5708 + 6.2832 * k); if (!paused && t % 3 === 0) emit('magic', x, y, 4, 1, { spd: 0.4, up: 2, life: 22, s: 4, jx: 30, ty: u.team ? 9 : 10 }); }
 }
 // The towers and core: pre-rendered mage towers, one row per team and level (outer, inner, core), six frames of a turning crystal.
@@ -684,6 +713,7 @@ function drawStruct(s, t) {
   // the goal ring: brighter when it is the one you can score at
   const mine = s.team !== H.team && !prot, ZR = Math.round(MAP.zoneR / 2); ctx.globalAlpha = mine ? 0.13 + (H.energy > 0 ? 0.08 * (1 + Math.sin(t * 0.12)) : 0) : 0.06; ctx.fillStyle = col; pxOval(ctx, x, y, ZR, ZR); ctx.globalAlpha = 1;
   if (!prot) ring(x, y, MAP.zoneR, col, 3, [12, 8, mine ? t * 0.6 : 0], 0.75);
+  const gb = prot ? 0 : goalBounty(S, 1 - s.team); s.bounty = gb ? (s.team === H.team ? 'RED BOUNTY +' : 'BOUNTY +') + gb : ''; // a team that is behind gets bonus points for its next score here
   if (s.team !== H.team && !H.dead && dist(H, s) < towerRange(s) + 160) ring(x, y, towerRange(s), s.tgt === H.id ? '#ff3030' : 'rgba(255,90,90,.7)', s.tgt === H.id ? 3 : 2, [4, 8]);
   const f = s.flash > 0;
   if (ART.tw.ok) {
@@ -735,8 +765,11 @@ function drawBars(list) {
     if (lw > fw) pxBox(g, X + fw, Y, lw - fw, h, '#f4e4c0');
     if (fw > 0) { pxBox(g, X, Y, fw, h, col); pxBox(g, X, Y, fw, 1, lit(col)); }
     if (u.shield > 0 && fw < w) pxBox(g, X + fw, Y, Math.min(w - fw, Math.ceil(w * u.shield / u.mhp)), h, '#e8f4ff');
+    if (isS && u.bounty) ptext(g, u.bounty, u.x, (Y - 8) * 2, u.team === H.team ? '#ff8a8a' : '#ffd23f', 5, '#101624');
+    if (u.boss) { const bb = bossBounty(S, H.team), be = bossBounty(S, 1 - H.team); if (bb || be) ptext(g, bb ? 'BOUNTY +' + bb + '◆' : 'RED BOUNTY +' + be + '◆', u.x, (Y - 8) * 2, bb ? '#ffd23f' : '#ff8a8a', 5, '#101624'); }
     if (mon) {
       for (let k = 1; k < 4; k++) pxBox(g, X + Math.round(w * k / 4), Y + 1, 1, h - 1, 'rgba(16,22,36,.55)');
+      const sh = u.team !== H.team ? shutdown(S, u) : 0; if (sh >= 3) ptext(g, '+' + sh, (X + w + 2) * 2, (Y - 6) * 2, '#ffd23f', 5, '#101624', 1, -1); // what a KO on it pays extra
       const lv = String(u.lvl), bw = lv.length * 4 + 1, OX = X - bw - 2; // the level, in a badge on the bar's left
       pxBox(g, OX, Y - 3, bw + 2, 9, '#101624'); pxBox(g, OX + 1, Y - 2, bw, 7, u === H ? '#3a4a20' : '#26365a'); ptext(g, lv, (OX + 2) * 2, (Y + 1) * 2, '#ffffff', 5, null, 1, -1);
       if (u.energy > 0) ptext(g, '◆' + u.energy, u.x, (Y - 7) * 2, '#8fe3ff', 5, '#101624');
@@ -769,6 +802,18 @@ function drawProj(p, t) {
   else { gA.fillStyle = col; disc(gA, p.x, p.y, r); gL.fillStyle = '#ffffff'; disc(gL, p.x, p.y, r * 0.5); }
   if (!paused && (p.tower || p.boost)) emit(p.tower ? 'magic' : 'spark', p.x, p.y + 12, 12, 1, { spd: 0.3, up: 0.2, life: 10, s: 3, ty: p.ty || 0 });
 }
+// Energy orbs on the ground: small cyan gems that hop out where they fell, then bob. They blink in their last four seconds.
+function drawOrbs(t) {
+  for (let i = 0; i < S.orbs.length; i++) {
+    const o = S.orbs[i]; if (!seen(o.x, o.y, 40) || (o.end - S.t < 240 && (t >> 3) % 2)) continue;
+    const land = Math.min(1, (S.t - o.t) / 24), z = land < 1 ? Math.sin(land * 3.1416) * 22 : 2 + Math.sin(t * 0.1 + o.id) * 2, X = Math.round(o.x / 2), Y = Math.round((o.y - 6 - z) / 2), R = o.n >= 3 ? 3 : 2;
+    ctx.globalAlpha = 0.3; ctx.fillStyle = '#000'; pxOval(ctx, o.x, o.y + 1, R * 2 + 2, 2); ctx.globalAlpha = 1;
+    for (let j = -R - 1; j <= R + 1; j++) { const w = R + 1 - Math.abs(j); pxBox(ctx, X - w, Y + j, w * 2 + 1, 1, '#0c1830'); }
+    for (let j = -R; j <= R; j++) { const w = R - Math.abs(j); pxBox(ctx, X - w, Y + j, w * 2 + 1, 1, j < 0 ? '#bff4ff' : j === 0 ? '#8fe3ff' : '#3aa8d8'); }
+    pxBox(ctx, X - 1, Y - R + 1, 1, 1, '#ffffff');
+    light(o.x, o.y - z, 34, '143,227,255', 0.22);
+  }
+}
 function drawZone(z) { const k = 1 - z.t / z.t0, foe = z.team !== 0; reticle(z.x, z.y, z.r, k, foe, TCOL[z.mv.t]); if (z.k === 'rain' && k > 0.4) { const h = (1 - k) * 260; gL.fillStyle = TLT[z.mv.t]; disc(gL, z.x, z.y - h, 8); gA.fillStyle = TCOL[z.mv.t]; disc(gA, z.x, z.y - h, 11); } }
 function render() {
   const H = S.human, t = S.t;
@@ -776,7 +821,7 @@ function render() {
     const w = H.moving && !paused ? 1 : 0; leadX += (H.fx * 40 * w - leadX) * 0.04; leadY += (H.fy * 26 * w - leadY) * 0.04;
     camX += (H.x + leadX - camX) * 0.16; camY += (H.y - 10 + leadY - camY) * 0.16;
   }
-  tgtMark = H.dead || H.air ? null : pickTarget(S, H, H.range, true, false); // what your attack button would hit
+  if (H.dead || H.air) tgtMark = null; else { const T = attackTarget(H); tgtMark = T.t || (T.only === 'pick' ? null : pickTarget(S, H, H.range, true, false)); } // what your attack would hit
   const hw = vw / 2 / zoom, hh = vh / 2 / zoom;
   camX = MAP.W > hw * 2 ? clamp(camX, hw, MAP.W - hw) : MAP.W / 2; camY = MAP.H > hh * 2 ? clamp(camY, hh, MAP.H - hh) : MAP.H / 2;
   const sh = st.shake && !paused ? trauma * trauma * 14 : 0, ox = (Math.random() - 0.5) * sh, oy = (Math.random() - 0.5) * sh;
@@ -794,6 +839,7 @@ function render() {
   list.sort(function (a, b) { return a.y - b.y; });
   for (let i = 0; i < list.length; i++) { const u = list[i]; if (u.dec) drawDecor(u, t); else if (u.k === 'tow' || u.k === 'core') drawStruct(u, t); else drawUnit(u, t); }
   for (let i = 0; i < S.zones.length; i++) drawZone(S.zones[i]);
+  drawOrbs(t);
   for (let i = 0; i < S.proj.length; i++) { const p = S.proj[i]; if (seen(p.x, p.y, 60)) drawProj(p, t); }
   drawAim();
   drawAmbient(); drawSlashes(); drawMoveAnims(); drawSprites(); drawVfx(); drawParts();
@@ -847,6 +893,9 @@ function updateHud() {
   const hpw = Math.round(clamp(H.hp / H.mhp, 0, 1) * 100); if (hc.hp !== hpw) { hc.hp = hpw; $('meh').style.width = hpw + '%'; $('meh').style.background = hpw > 50 ? '#48d868' : hpw > 22 ? '#f0c030' : '#f05040'; }
   const xw = H.lvl >= MAXLV ? 100 : Math.round((H.xp - XP_AT[H.lvl]) / (XP_AT[H.lvl + 1] - XP_AT[H.lvl]) * 100); if (hc.xp !== xw) { hc.xp = xw; $('mex').style.width = xw + '%'; }
   drawBuffs(H); drawPips(); drawBoss();
+  // the Poké Ball and tower buttons dim when there is nothing for them to hit
+  const farm = !H.dead && S.units.some(function (w) { return !w.dead && w.team !== H.team && (w.k === 'min' || w.k === 'wild') && dist(H, w) - w.r < H.range + 160; }), tf = frontOf(S, 1 - H.team), tow = !H.dead && !!tf && dist(H, tf) - tf.r < H.range + 260;
+  if (hc.lh !== farm) { hc.lh = farm; $('lh').classList.toggle('off', !farm); } if (hc.tw !== tow) { hc.tw = tow; $('tw').classList.toggle('off', !tow); }
   for (let s = 0; s < 3; s++) moveBtn(s);
   const rf = H.recall ? Math.round(H.recall.t / 180 * 100) : 0; if (hc.rf !== rf) { hc.rf = rf; $('recf').style.width = rf + '%'; }
   // the upgrade picker
@@ -868,6 +917,7 @@ function drawBuffs(H) {
   if (H.haste > 0) b.push(['Speed', '#7ce0a0', H.haste]);
   if (H.power > 0) b.push(['Power', '#ffb070', H.power]);
   if (H.ccImm > 0) b.push(['Unstoppable', '#c8c0ff', H.ccImm]);
+  if (S.buff[H.team] > S.t) b.push([BYDEX[CAMPS[CAMPS.length - 1].dex].name + ' buff', '#ffd23f', S.buff[H.team] - S.t]);
   const key = b.map(function (x) { return x[0] + Math.ceil(x[2] / 60); }).join(); if (hc.buffs === key) return; hc.buffs = key;
   const r = $('buffs'); r.textContent = ''; b.forEach(function (x) { const i = el('i', '', x[0] + ' ' + Math.ceil(x[2] / 60)); i.style.setProperty('--c', x[1]); r.appendChild(i); });
 }
@@ -879,7 +929,8 @@ function drawPips() {
 // The boss's timer under the score: a countdown while it is away, its name while it is up.
 function drawBoss() {
   const cp = S.camps.find(function (c) { return c.c.sz === 'boss'; }); if (!cp) return;
-  const nm = BYDEX[cp.c.dex].name, n = cp.alive > 0 ? -1 : Math.ceil((cp.at - S.t) / 60), s = n < 0 ? nm + ' is up' : n > 90 && S.t < 60 ? '' : nm + ' ' + Math.floor(n / 60) + ':' + ('0' + n % 60).slice(-2);
+  const nm = BYDEX[cp.c.dex].name, n = cp.alive > 0 ? -1 : Math.ceil((cp.at - S.t) / 60), eb = S.buff[1 - S.human.team] > S.t ? Math.ceil((S.buff[1 - S.human.team] - S.t) / 60) : 0;
+  const s = (n < 0 ? nm + ' is up' : n > 90 && S.t < 60 ? '' : nm + ' ' + Math.floor(n / 60) + ':' + ('0' + n % 60).slice(-2)) + (eb ? ' · red buff ' + eb + ' s' : '');
   if (hc.boss === s) return; hc.boss = s; const b = $('boss'); b.textContent = s; b.classList.toggle('hid', !s); b.classList.toggle('dim', n >= 0);
 }
 // The knocked-out panel: who did it, the damage of the last ten seconds by source and move, and the energy lost.

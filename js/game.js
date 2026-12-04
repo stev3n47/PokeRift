@@ -112,6 +112,21 @@ function mvObj(i, plus) { const m = MOVES[i]; return { i: i, n: m.n, t: m.t, p: 
 const UNLOCK = { 2: 'b', 5: 'upA', 7: 'upB', 9: 'ult', 11: 'plusA', 13: 'plusB' };
 const XP_AT = [0, 0]; for (let L = 2; L <= 15; L++) XP_AT[L] = XP_AT[L - 1] + 100 + 60 * (L - 2);
 const MAXLV = 15, EN_MAX = 50;
+// Comebacks. A knocked-out Pokémon drops half the energy it carried as orbs anyone can pick up, and energy past the cap drops
+// for teammates. A KO pays more when the victim's team leads on points (a shutdown), never when it trails, and the boss pays
+// a bounty to a team that is behind. Both are shown to both teams.
+const ORB = { life: 20 * 60, r: 26, size: 5 }, KO_EN = 4, BUFF_T = 45 * 60;
+function shutdown(S, u) { const lead = S.score[u.team] - S.score[1 - u.team]; return lead > 0 ? Math.min(20, Math.round(lead * 0.15)) : 0; }
+function bossBounty(S, team) { const gap = S.score[1 - team] - S.score[team]; return gap >= 20 ? Math.min(15, Math.round(gap * 0.1)) : 0; }
+// A team 20 or more points behind also has a bounty on the enemy goal: its next score there adds bonus points. Once claimed,
+// the next one comes 40 s later.
+function goalBounty(S, team) { const gap = S.score[1 - team] - S.score[team]; return gap >= 20 && S.t >= S.gb[team] ? Math.min(25, Math.max(5, Math.round(gap * 0.15))) : 0; }
+// How far a team's average level is behind the other's.
+function levelLag(S, team) { let a = 0, b = 0, na = 0, nb = 0; S.mons.forEach(function (m) { if (m.team === team) { a += m.lvl; na++; } else { b += m.lvl; nb++; } }); return na && nb ? b / nb - a / na : 0; }
+// Kill XP by level gap, as in LoL: 20% more for each level the victim is above you past the first, 20% less below, at least 40%.
+function gapXp(d) { return d > 1 ? Math.min(1.8, 1 + 0.2 * (d - 1)) : d < -1 ? Math.max(0.4, 1 + 0.2 * (d + 1)) : 1; }
+// Ticks a score takes: half a second plus 2 ticks per energy, twice as fast with the boss's buff.
+function scoreNeed(S, u) { return (30 + 2 * u.energy) * (S.buff[u.team] > S.t ? 0.5 : 1); }
 
 // Status: 1 paralysis (slow), 2 sleep, 3 freeze (both a short stun), 4 burn, 5 poison (both drain health).
 const STAT = { 1: { n: 'PAR', c: '#e8b818', t: 180 }, 2: { n: 'SLP', c: '#b4b8e0', t: 70 }, 3: { n: 'FRZ', c: '#70c8d8', t: 50 }, 4: { n: 'BRN', c: '#f07828', t: 240 }, 5: { n: 'PSN', c: '#b060c0', t: 300 } };
@@ -124,10 +139,11 @@ function mkUnit(o) {
   return Object.assign({ id: UID++, x: 0, y: 0, r: 16, hp: 1, mhp: 1, dead: false, team: 2, ty: [], atk: 50, spa: 50, def: 50, sdf: 50, spd: 2, fx: 1, fy: 0, moving: false,
     st: null, ccImm: 0, shield: 0, shieldT: 0, lastHurt: -9999, flash: 0, tgt: 0, tgtT: 0, cd: 0, sn: 0, sk: '', an: '', at0: 0, row: 2, once: false, alen: 30 }, o);
 }
+// Difficulty applies to the enemy team only; your CPU teammates always play on Normal. Easy also hits softer and comes back slower.
 const DIFF = {
-  easy: { think: 22, err: 0.35, engage: 0.75, scoreAt: 30, ult: 0.4, dodge: 0 },
-  normal: { think: 12, err: 0.15, engage: 1, scoreAt: 20, ult: 0.75, dodge: 0.3 },
-  hard: { think: 5, err: 0.03, engage: 1.15, scoreAt: 14, ult: 1, dodge: 0.7 }
+  easy: { think: 22, err: 0.35, engage: 0.75, scoreAt: 30, ult: 0.4, dodge: 0, dmg: 0.85, resp: 1.25 },
+  normal: { think: 12, err: 0.15, engage: 1, scoreAt: 20, ult: 0.75, dodge: 0.3, dmg: 1, resp: 1 },
+  hard: { think: 5, err: 0.03, engage: 1.15, scoreAt: 14, ult: 1, dodge: 0.7, dmg: 1, resp: 1 }
 };
 function mkMon(S, team, pick, ctl) {
   const paths = linePaths(pick.base), path = paths[clamp(pick.path || 0, 0, paths.length - 1)], fin = BYDEX[path[path.length - 1][0]], cls = classOf(path);
@@ -136,11 +152,11 @@ function mkMon(S, team, pick, ctl) {
     cds: [0, 0, 0], basicCd: 0, basicN: 0, energy: 0, scoring: null, recall: null, cast: null, dash: null, beam: null, flurry: null, air: null,
     haste: 0, power: 0, respawn: 0, kos: 0, deaths: 0, assists: 0, dealt: 0, taken: 0, scored: 0, log: [], ko: null, hitBy: {}, mhit: -9999, inp: null, ai: null });
   u.kit = makeKit(path); u.ultMv = u.kit.ult; u.mv[0] = mvObj(u.kit.a);
-  if (ctl === 'cpu') u.ai = { think: (rnd() * 20) | 0, mode: 'lane', scoreAt: S.diff.scoreAt + ((rnd() * 12) | 0), inp: idleInp(), jungle: 0, side: rnd() < 0.5 ? -1 : 1 };
+  if (ctl === 'cpu') { const D = S.dif[team]; u.ai = { D: D, think: (rnd() * 20) | 0, mode: 'lane', scoreAt: D.scoreAt + ((rnd() * 12) | 0), inp: idleInp(), jungle: 0, side: rnd() < 0.5 ? -1 : 1 }; }
   restat(u); u.hp = u.mhp; place(u, SPAWN[team]);
   return u;
 }
-function idleInp() { return { mx: 0, my: 0, basic: false, cast: -1, aim: null, recall: false, pick: null }; }
+function idleInp() { return { mx: 0, my: 0, basic: false, cast: -1, aim: null, recall: false, pick: null, target: 0, only: '' }; }
 function place(u, p) { u.x = p.x + (rnd() - 0.5) * 60; u.y = p.y + (rnd() - 0.5) * 80; u.fx = u.team === 0 ? 1 : -1; u.fy = 0; }
 // Stats follow the current form's real base stats, scaled by level. Each line is balanced on its final form,
 // so evolving is a real step up. Single-stage Pokémon start a little weaker and catch up by level 9.
@@ -154,11 +170,16 @@ function restat(u) {
 
 // ----- a match -----
 // opts: { blue: [picks], red: [picks], human: index of the player's Pokémon in blue (or -1), diff, minutes }
+// With no human (tools/sim.js), diff is blue's difficulty and diffRed, if given, red's.
 function newMatch(opts) {
   if (opts.seed) seed = opts.seed;
   UID = 1;
-  const S = { t: 0, end: Math.round((opts.minutes || 10) * 3600), diff: DIFF[opts.diff] || DIFF.normal, units: [], mons: [], structs: [], proj: [], zones: [], ev: [], score: [0, 0], feed: [],
-    over: null, wave: 0, nextWave: FIRST_WAVE, camps: [], stretch: false, intro: 120, human: null, mins: opts.minutes || 10 };
+  const m = opts.minutes || 10, dB = DIFF[opts.diff] || DIFF.normal, human = opts.human !== undefined && opts.human >= 0;
+  const S = { t: 0, end: Math.round(m * 3600), diff: dB, dif: human ? [DIFF.normal, dB] : [dB, DIFF[opts.diffRed] || dB], units: [], mons: [], structs: [], proj: [], zones: [], ev: [], score: [0, 0], feed: [],
+    over: null, wave: 0, nextWave: FIRST_WAVE, camps: [], stretch: false, intro: 120, human: null, mins: m,
+    orbs: [], oid: 0, buff: [0, 0], breach: [0, 0], gb: [0, 0], firstKO: false,
+    // Levelling keeps pace with the match: the Ultimate (level 9) comes at about 40% of it and level 15 at about 85%.
+    xpK: 1.3 * Math.pow(10 / m, 1.05), respK: 0.7 + 0.03 * m };
   [0, 1].forEach(function (team) {
     STRUCTS.forEach(function (d) { const s = mkUnit({ k: d.k, team: team, x: team ? MAP.W - d.x : d.x, y: MAP.LY, r: d.k === 'core' ? 46 : 34, hp: d.hp, mhp: d.hp, o: d.o, def: 100, sdf: 100 }); S.structs.push(s); S.units.push(s); });
     (team ? opts.red : opts.blue).forEach(function (p, i) { const u = mkMon(S, team, p, team === 0 && i === opts.human ? 'human' : 'cpu'); S.mons.push(u); S.units.push(u); if (u.ctl === 'human') S.human = u; });
@@ -189,6 +210,7 @@ function hurt(S, src, tgt, o) {
     const stab = src.k === 'mon' && o.t >= 0 && src.ty.indexOf(o.t) >= 0 ? 1.2 : 1, eff = o.t >= 0 && tgt.ty.length ? typeMul(o.t, tgt.ty) : 1;
     dmg = o.pow * 0.7 * A / D * stab * eff * (0.92 + rnd() * 0.16);
     if (isS && src.k === 'min') dmg *= 0.75;
+    if (src.ai) dmg *= src.ai.D.dmg;
     if (o.eff !== undefined) o.eff = eff;
   }
   dmg = Math.max(1, Math.round(dmg));
@@ -198,7 +220,7 @@ function hurt(S, src, tgt, o) {
   if (src.k === 'mon') { src.dealt += dmg; if (src.ultOn && src.ult < 100) src.ult = Math.min(100, src.ult + dmg * (tgt.k === 'mon' ? 0.05 : 0.012)); }
   if (tgt.k === 'mon' && src.k === 'mon') {
     tgt.hitBy[src.id] = S.t; tgt.mhit = S.t;
-    if (tgt.scoring) tgt.scoring.t = 0; // a hit from a Pokémon breaks a goal attempt
+    if (tgt.scoring && !(S.buff[tgt.team] > S.t)) tgt.scoring.t = 0; // a hit from a Pokémon breaks a goal attempt, unless the boss's buff protects it
     // Hitting a Pokémon near its own tower or minions draws their fire, as in other MOBAs.
     for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.team !== tgt.team || (w.k !== 'tow' && w.k !== 'core' && w.k !== 'min')) continue; const rr = w.k === 'min' ? 320 : towerRange(w); if (dist(w, src) < rr) { w.tgt = src.id; w.tgtT = S.t + 180; } }
   }
@@ -222,8 +244,35 @@ function applyStatus(S, u, k) {
 function heal(S, u, n) { if (u.dead) return; const a = Math.min(u.mhp - u.hp, n); if (a < 1) return; u.hp += a; txt(S, u.x, u.y - (u.r + 26), '+' + Math.round(a), '#6ae08a'); }
 
 // ----- experience, levels and evolution -----
-function gainXp(S, u, n) { if (u.lvl >= MAXLV) return; u.xp += n; while (u.lvl < MAXLV && u.xp >= XP_AT[u.lvl + 1]) levelUp(S, u); }
-function gainEn(S, u, n, any) { if ((u.dead && !any) || n <= 0) return; const a = Math.min(EN_MAX - u.energy, n); if (a <= 0) return; u.energy += a; if (u === S.human) txt(S, u.x + 18, u.y - 54, '+' + a + '◆', '#8fe3ff'); }
+// XP is scaled to the match's length, and a little more of it comes early. Past level 15 it charges the Ultimate instead.
+function gainXp(S, u, n) {
+  n *= S.xpK * (1.2 - 0.4 * Math.min(1, S.t / S.end));
+  if (u.lvl >= MAXLV) { if (u.ultOn && u.ult < 100) u.ult = Math.min(100, u.ult + n * 0.03); return; }
+  u.xp += n; while (u.lvl < MAXLV && u.xp >= XP_AT[u.lvl + 1]) levelUp(S, u);
+}
+function gainEn(S, u, n, any) {
+  if ((u.dead && !any) || n <= 0) return; const a = Math.min(EN_MAX - u.energy, n);
+  if (n > a && !u.dead) dropOrbs(S, u.x, u.y, n - a); // past the cap it falls to the ground for teammates
+  if (a <= 0) return; u.energy += a; if (u === S.human) txt(S, u.x + 18, u.y - 54, '+' + a + '◆', '#8fe3ff');
+}
+// Energy on the ground, in orbs of up to 5. Any Pokémon with room picks one up by walking over it; they fade after 20 s.
+function dropOrbs(S, x, y, n) {
+  if (n <= 0) return;
+  while (n > 0) { const v = Math.min(ORB.size, n), a = rnd() * 6.283, r = 12 + rnd() * 34; n -= v; S.orbs.push({ id: ++S.oid, x: clamp(x + Math.cos(a) * r, 40, MAP.W - 40), y: clamp(y + Math.sin(a) * r * 0.7, 56, MAP.H - 40), n: v, t: S.t, end: S.t + ORB.life }); }
+  ev(S, { t: 'orbs', x: x, y: y });
+}
+function stepOrbs(S) {
+  for (let i = S.orbs.length - 1; i >= 0; i--) {
+    const o = S.orbs[i]; if (S.t >= o.end) { S.orbs.splice(i, 1); continue; }
+    if (S.t - o.t < 24) continue; // it lands first
+    let best = null, bd = 1e9;
+    for (let j = 0; j < S.mons.length; j++) { const m = S.mons[j]; if (m.dead || m.air || m.energy >= EN_MAX) continue; const d = Math.hypot(m.x - o.x, m.y - o.y); if (d < ORB.r + m.r && d < bd) { bd = d; best = m; } }
+    if (!best) continue;
+    const a = Math.min(EN_MAX - best.energy, o.n); best.energy += a; o.n -= a;
+    ev(S, { t: 'orb', id: best.id, x: o.x, y: o.y, n: a }); if (best === S.human) txt(S, best.x + 18, best.y - 54, '+' + a + '◆', '#8fe3ff');
+    if (o.n <= 0) S.orbs.splice(i, 1);
+  }
+}
 function levelUp(S, u) {
   const was = u.mhp; u.lvl++;
   const nx = u.path[u.pi + 1];
@@ -254,32 +303,44 @@ function kill(S, u, src) {
   if (!by && u.k === 'mon') { let bt = -1; S.mons.forEach(function (m) { const h = u.hitBy[m.id]; if (m.team !== u.team && h && S.t - h < 600 && h > bt) { bt = h; by = m; } }); }
   const team = by ? by.team : src ? src.team : u.k === 'mon' ? 1 - u.team : 2;
   if (u.k === 'mon') {
-    u.deaths++; u.respawn = Math.round((4 + 0.9 * u.lvl) * 60); const drop = u.energy; u.energy = 0;
+    // Back sooner in a short match and when your team is behind, later when it leads (by up to 15%).
+    const lead = S.score[u.team] - S.score[1 - u.team], shut = shutdown(S, u);
+    u.deaths++; u.respawn = Math.round((4 + 0.9 * u.lvl) * 60 * S.respK * (1 + clamp(lead / 200, -0.15, 0.15)) * (u.ai ? u.ai.D.resp : 1));
+    const drop = u.energy; u.energy = 0; dropOrbs(S, u.x, u.y, Math.ceil(drop / 2)); // half falls as orbs, the rest is lost
     u.ko = { t: S.t, by: by ? by.id : 0, n: by ? by.M.name : !src ? 'Enemy base' : src.k === 'tow' || src.k === 'core' ? 'Tower' : src.k === 'min' ? 'Minions' : 'Wild', lost: drop, wait: u.respawn };
     const xp = 110 + 22 * u.lvl;
     const helpers = S.mons.filter(function (m) { return m.team !== u.team && !m.dead && m !== by && u.hitBy[m.id] && S.t - u.hitBy[m.id] < 600; });
-    if (by) { by.kos++; gainXp(S, by, xp); gainEn(S, by, Math.floor(drop / 2) + 4); }
-    helpers.forEach(function (m) { m.assists++; gainXp(S, m, Math.round(xp * 0.6)); });
+    if (by) { by.kos++; gainXp(S, by, xp * gapXp(u.lvl - by.lvl)); gainEn(S, by, KO_EN + shut); if (shut) txt(S, u.x, u.y - 64, 'Shutdown +' + shut + '◆', '#ffd23f', true); }
+    helpers.forEach(function (m) { m.assists++; gainXp(S, m, Math.round(xp * 0.6 * gapXp(u.lvl - m.lvl))); gainEn(S, m, 1); });
     if (!by) nearAllies(S, 1 - u.team, u.x, u.y, 800).forEach(function (m) { gainXp(S, m, Math.round(xp * 0.6)); });
     u.hitBy = {};
-    S.feed.push({ t: S.t, a: by ? by.M.name : !src ? 'Enemy base' : src.k === 'tow' || src.k === 'core' ? 'Tower' : src.k === 'min' ? 'Minions' : 'Wild', at: team, b: u.M.name, bt: u.team });
-    ev(S, { t: 'ko', id: u.id, x: u.x, y: u.y, by: by ? by.id : 0 });
+    S.feed.push({ t: S.t, a: by ? by.M.name : !src ? 'Enemy base' : src.k === 'tow' || src.k === 'core' ? 'Tower' : src.k === 'min' ? 'Minions' : 'Wild', at: team, b: u.M.name, bt: u.team, sh: by ? shut : 0 });
+    ev(S, { t: 'ko', id: u.id, x: u.x, y: u.y, by: by ? by.id : 0, shut: by ? shut : 0, first: !S.firstKO && !!by }); if (by) S.firstKO = true;
   } else if (u.k === 'min') {
     const mates = nearAllies(S, 1 - u.team, u.x, u.y, 720);
-    mates.forEach(function (m) { gainXp(S, m, m === by ? 30 : 18); });
-    if (by) gainEn(S, by, 2);
+    mates.forEach(function (m) { gainXp(S, m, (m === by ? 30 : 18) * (u.big ? 2 : 1)); });
+    if (by) gainEn(S, by, u.big ? 5 : 2); // a big minion is worth more, so defending a breach pays
     ev(S, { t: 'die', id: u.id, x: u.x, y: u.y });
   } else if (u.k === 'wild') {
     const W = WILD[u.sz], camp = S.camps[u.camp];
     if (by) {
       const mates = nearAllies(S, by.team, u.x, u.y, 800);
-      if (u.boss) { S.mons.forEach(function (m) { if (m.team === by.team) { gainXp(S, m, W.xp); gainEn(S, m, W.en, true); } }); S.feed.push({ t: S.t, a: by.M.name, at: by.team, b: u.M.name, bt: 2, boss: true }); ev(S, { t: 'banner', s: (by.team === 0 ? 'Your team' : 'The red team') + ' defeated ' + u.M.name + '!', c: by.team === 0 ? '#8fd0ff' : '#ff8a8a' }); }
+      if (u.boss) { // the whole team gains, with extra XP for a team behind on levels and a bounty for one behind on points
+        const bon = bossBounty(S, by.team), xk = Math.min(2, 1 + 0.25 * Math.max(0, levelLag(S, by.team)));
+        S.buff[by.team] = S.t + BUFF_T;
+        S.mons.forEach(function (m) { if (m.team === by.team) { gainXp(S, m, W.xp * xk); gainEn(S, m, W.en + bon, true); } });
+        S.feed.push({ t: S.t, a: by.M.name, at: by.team, b: u.M.name, bt: 2, boss: true });
+        ev(S, { t: 'banner', s: (by.team === 0 ? 'Your team' : 'The red team') + ' defeated ' + u.M.name + '!' + (bon ? ' Bounty +' + bon + '◆ each' : ''), c: by.team === 0 ? '#8fd0ff' : '#ff8a8a' });
+        ev(S, { t: 'banner', s: (by.team === 0 ? 'Your' : 'Red') + ' scoring can\'t be stopped and is twice as fast for ' + BUFF_T / 60 + ' s', c: by.team === 0 ? '#ffd23f' : '#ff8a8a' });
+        ev(S, { t: 'buff', team: by.team });
+      }
       else { gainXp(S, by, W.xp); gainEn(S, by, W.en); mates.forEach(function (m) { if (m !== by) gainXp(S, m, Math.round(W.xp * 0.4)); }); }
     }
     if (camp) { camp.alive--; if (camp.alive <= 0) camp.at = S.t + W.again; }
     ev(S, { t: 'die', id: u.id, x: u.x, y: u.y, big: true });
   } else { // a structure
     S.mons.forEach(function (m) { if (m.team !== u.team) gainXp(S, m, 150); });
+    S.breach[1 - u.team] = 3; // its big minions come in full for three waves
     const nm = u.k === 'core' ? 'core' : u.o === 0 ? 'outer tower' : 'inner tower';
     S.feed.push({ t: S.t, a: by ? by.M.name : 'Minions', at: 1 - u.team, b: (u.team === 0 ? 'Blue ' : 'Red ') + nm, bt: u.team, st: true });
     ev(S, { t: 'struct', id: u.id, x: u.x, y: u.y, team: u.team, k: u.k });
@@ -317,7 +378,7 @@ function startCast(S, u, s, aim) {
   const l = Math.hypot(ax, ay) || 1; ax /= l; ay /= l;
   if (aim && aim.d > 0) { tx = u.x + ax * aim.d; ty = u.y + ay * aim.d; } // dragged or clicked to a spot
   else if (tgt && !aim) { tx = tgt.x; ty = tgt.y; } else { tx = u.x + ax * Math.min(rng, 260); ty = u.y + ay * Math.min(rng, 260); }
-  if (u.ai && S.diff.err) { const e = (rnd() - 0.5) * S.diff.err; const c = Math.cos(e), sn = Math.sin(e); const nx = ax * c - ay * sn; ay = ax * sn + ay * c; ax = nx; }
+  if (u.ai && u.ai.D.err) { const e = (rnd() - 0.5) * u.ai.D.err; const c = Math.cos(e), sn = Math.sin(e); const nx = ax * c - ay * sn; ay = ax * sn + ay * c; ax = nx; }
   u.cast = { s: s, mv: mv, t: q.wind, t0: q.wind, ax: ax, ay: ay, tx: tx, ty: ty };
   ev(S, { t: 'cast', id: u.id, mn: mv.n, k: mv.k, ax: ax, ay: ay, tx: tx, ty: ty, tg: tgt ? tgt.id : 0, w: q.wind }); // for the move's animation
   u.fx = ax; u.fy = ay;
@@ -379,10 +440,11 @@ function swing(S, u, mv, ax, ay, range, half, frac) {
 // lowest roll. A ranged attack's shot always uses Sp. Atk.
 function basicMin(u, t) { const sp = u.range > 100 || u.spa > u.atk, pow = (30 + 2.6 * (u.lvl - 1)) * ((u.basicN + 1) % 3 === 0 ? 1.7 : 1), A = (sp ? u.spa : u.atk) * (u.power > 0 ? 1.25 : 1); return Math.max(1, Math.round(pow * 0.7 * A / (sp ? t.sdf : t.def) * 0.92)); }
 // Basic attacks: every third one is boosted. Melee classes strike, the others fire a shot that cannot miss.
-function basicAttack(S, u, prefer) {
+// only: 'mon' attacks nothing but Pokémon; 'pick' attacks nothing but the chosen target.
+function basicAttack(S, u, prefer, only) {
   if (u.basicCd > 0 || u.cast || u.dash || u.beam || u.flurry || u.air || stunned(u)) return false;
   let t = prefer && !prefer.dead && targetable(prefer) && dist(u, prefer) - prefer.r < u.range + 8 && (prefer.k !== 'tow' && prefer.k !== 'core' || exposed(S, prefer)) ? prefer : null;
-  if (!t) t = pickTarget(S, u, u.range, true, false);
+  if (!t && only !== 'pick') { t = pickTarget(S, u, u.range, true, false); if (t && only === 'mon' && t.k !== 'mon') t = null; }
   if (!t) return false;
   u.basicN++; const boost = u.basicN % 3 === 0, pow = (30 + 2.6 * (u.lvl - 1)) * (boost ? 1.7 : 1), sp = u.spa > u.atk;
   const d = dist(u, t) || 1; u.fx = (t.x - u.x) / d; u.fy = (t.y - u.y) / d; u.basicCd = u.bint; u.sn++; u.sk = u.range > 100 ? 'shot' : 'melee';
@@ -403,7 +465,7 @@ function step(S, inputs) {
   waves(S); camps(S);
   for (let i = 0; i < S.mons.length; i++) { const u = S.mons[i]; stepMon(S, u, u.ctl === 'human' ? inputs.human || idleInp() : aiInput(S, u)); }
   for (let i = 0; i < S.units.length; i++) { const u = S.units[i]; if (u.dead) continue; if (u.k === 'min') stepMinion(S, u); else if (u.k === 'wild') stepWild(S, u); else if (u.k === 'tow' || u.k === 'core') stepTower(S, u); tickStatus(S, u); }
-  stepProj(S); stepZones(S); separate(S);
+  stepProj(S); stepZones(S); stepOrbs(S); separate(S);
   if (S.t % 300 === 0) S.units = S.units.filter(function (u) { return !u.dead || u.k === 'mon' || u.k === 'tow' || u.k === 'core'; });
 }
 function tickStatus(S, u) {
@@ -454,20 +516,20 @@ function stepMon(S, u, inp) {
   if (inp.recall && !u.recall && !u.moving && !inBase(u, u.team)) { u.recall = { t: 0 }; u.scoring = null; ev(S, { t: 'snd', n: 'swap', x: u.x, y: u.y }); }
   if (u.recall) { if (u.moving) u.recall = null; else if (++u.recall.t >= 180) { u.recall = null; place(u, SPAWN[u.team]); ev(S, { t: 'recalled', id: u.id }); } }
   // basic attack
-  if (inp.basic) basicAttack(S, u, inp.target ? byId(S, inp.target) : null);
+  if (inp.basic) basicAttack(S, u, inp.target ? byId(S, inp.target) : null, inp.only);
   // scoring: stand in the enemy's front goal ring with energy
   const f = frontOf(S, 1 - u.team);
   if (f && u.energy > 0 && dist(u, f) < MAP.zoneR + 10) {
     if (!u.scoring) u.scoring = { t: 0, f: f.id };
-    const need = 30 + 2 * u.energy;
-    if (++u.scoring.t >= need) score(S, u, f);
+    if (++u.scoring.t >= scoreNeed(S, u)) score(S, u, f);
   } else u.scoring = null;
 }
 function score(S, u, f) {
-  const pts = u.energy * (S.stretch ? 2 : 1);
+  const bon = goalBounty(S, u.team), en = u.energy, pts = en * (S.stretch ? 2 : 1) + bon;
+  if (bon) { S.gb[u.team] = S.t + 40 * 60; txt(S, f.x, f.y - 120, 'Bounty +' + bon, '#ffd23f', true); }
   S.score[u.team] += pts; u.scored += pts; u.energy = 0; u.scoring = null;
-  ev(S, { t: 'score', id: u.id, pts: pts, x: f.x, y: f.y, team: u.team });
-  hurt(S, u, f, { flat: pts * 40 / (S.stretch ? 2 : 1), kind: 'score' });
+  ev(S, { t: 'score', id: u.id, pts: pts, bon: bon, x: f.x, y: f.y, team: u.team });
+  hurt(S, u, f, { flat: en * 40, kind: 'score' });
   if (u.ultOn) u.ult = Math.min(100, u.ult + 4 + pts * 0.4);
   gainXp(S, u, 10 + pts * 2);
 }
@@ -479,7 +541,9 @@ function waves(S) {
   const m = minute(S);
   [0, 1].forEach(function (team) {
     const core = S.structs.find(function (s) { return s.team === team && s.k === 'core'; }); if (!core || core.dead) return;
-    const big = S.structs.filter(function (s) { return s.team !== team && s.dead; }).length;
+    // A fallen structure's big minions join the next three waves (one per structure down), then one fewer for good.
+    const down = S.structs.filter(function (s) { return s.team !== team && s.dead; }).length, big = S.breach[team] > 0 ? down : Math.max(0, down - 1);
+    if (S.breach[team] > 0) S.breach[team]--;
     for (let i = 0; i < 4 + big; i++) {
       const ranged = i === 2 || i === 3, huge = i >= 4, dex = MINION[team][huge ? 2 : ranged ? 1 : 0], dir = team ? -1 : 1;
       const u = mkUnit({ k: 'min', team: team, M: BYDEX[dex], ty: BYDEX[dex].ty, r: huge ? 17 : 13, ranged: ranged, big: huge, x: core.x + dir * (70 + (ranged ? 0 : 40) + (huge ? 40 : 0) + (i % 2) * 18), y: MAP.LY + (i % 2 ? -28 : 28),
@@ -601,12 +665,13 @@ function separate(S) {
 }
 
 // ===== CPU players =====
-// Each CPU Pokémon thinks every few ticks: retreat when hurt, score when carrying enough energy and the goal is clear,
-// fight enemy Pokémon it can beat, otherwise farm minions behind its own wave and clear nearby wild camps.
+// Each CPU Pokémon thinks every few ticks: dodge a move aimed at it, finish a score nobody can stop, retreat when hurt (sooner
+// when carrying a lot, using escape moves), fight enemy Pokémon it can beat, pick up energy orbs, score when it carries enough
+// (less the riskier it gets), otherwise farm minions behind its own wave and clear nearby wild camps.
 function aiInput(S, u) {
   const A = u.ai; if (!A || u.dead) return idleInp();
-  const D = S.diff;
-  if (--A.think > 0) { const keep = A.inp; keep.cast = -1; keep.recall = A.recall; return keep; }
+  const D = A.D;
+  if (--A.think > 0) { const keep = A.inp; keep.cast = -1; keep.aim = null; keep.recall = A.recall; return keep; }
   A.think = D.think + ((rnd() * 6) | 0);
   const inp = A.inp = idleInp(); A.recall = false;
   if (u.pend.length) inp.pick = [u.pend[0], cpuPick(u, u.pend[0])];
@@ -616,13 +681,23 @@ function aiInput(S, u) {
   const tower = frontOf(S, 1 - u.team), myFront = frontOf(S, u.team);
   const underTower = tower && dist(u, tower) < towerRange(tower) + 30;
   const towerOnMe = underTower && tower.tgt === u.id;
-  // retreat
+  const buffed = S.buff[u.team] > S.t, carry = u.energy / EN_MAX;
+  if (D.dodge && dodge(S, u, A, foes, inp)) return inp;
+  // a score under way that nobody can stop: stand still and finish it
+  if (u.scoring && (buffed || !foes.some(function (m) { return dist(m, u) < 420; })) && (!towerOnMe || hpF > 0.35) && hpF > 0.12) return inp;
+  // retreat: sooner when carrying a lot, or when a much stronger Pokémon is close
   if (A.mode === 'back' && hpF > 0.95) A.mode = 'lane';
-  if (hpF < 0.28 || (hpF < 0.45 && foes.length > 1) || towerOnMe && hpF < 0.6) A.mode = 'back';
+  if (hpF < 0.28 + 0.14 * carry || (hpF < 0.45 + 0.1 * carry && foes.length > 1) || towerOnMe && hpF < 0.6 || (hpF < 0.5 && foes.some(function (m) { return m.lvl >= u.lvl + 2 && dist(m, u) < 450; }))) A.mode = 'back';
   if (A.mode === 'back') {
     if (inBase(u, u.team)) return inp;
-    if (!foes.some(function (m) { return dist(m, u) < 650; }) && S.t - u.lastHurt > 90) { A.recall = inp.recall = true; return inp; }
-    go(home.x, home.y); return inp;
+    const near = foes.filter(function (m) { return dist(m, u) < 650; });
+    if (!near.length && S.t - u.lastHurt > 90) { A.recall = inp.recall = true; return inp; }
+    const orb = nearOrb(S, u, 110); if (orb && !near.some(function (m) { return dist(m, u) < 260; })) go(orb.x, orb.y, 4); else go(home.x, home.y);
+    escape(S, u, inp, near, home);
+    // keep shooting back at whoever chases, and turn to fight one that is weaker
+    const ch = near.filter(function (m) { return dist(m, u) < u.range + m.r + 40; }).sort(function (x, y) { return x.hp - y.hp; })[0];
+    if (ch) { inp.basic = true; inp.target = ch.id; inp.only = 'mon'; if (inp.cast < 0) fightMoves(S, u, ch, inp); if (near.length === 1 && ch.hp < u.hp * 0.8) return fight(S, u, ch, inp, go); }
+    return inp;
   }
   // fight
   let foe = null, best = 1e9;
@@ -634,8 +709,16 @@ function aiInput(S, u) {
     if (myPow * D.engage * (1 + allies * 0.4) > theirPow * 0.85 && (!foeUnderTower || foe.hp / foe.mhp < 0.25)) return fight(S, u, foe, inp, go);
     if (dist(foe, u) < 260 && foe.hp / foe.mhp > hpF + 0.2) { go(u.x - dir * 300, u.y); fightMoves(S, u, foe, inp); return inp; } // back off but keep swinging
   }
-  // score
-  if (tower && u.energy >= A.scoreAt && !foes.some(function (m) { return dist(m, tower) < 380; }) && (dist(u, tower) < 900 || u.energy >= EN_MAX - 4)) {
+  // energy on the ground that it can reach first
+  const orb = nearOrb(S, u, 340);
+  if (orb && !foes.some(function (m) { return Math.hypot(m.x - orb.x, m.y - orb.y) < dist(u, orb) - 30 && m.hp / m.mhp > hpF * 0.8; })) { go(orb.x, orb.y, 4); lanePoke(S, u, inp); return inp; }
+  // score: the riskier it is to keep carrying (low health, the final stretch, a buff to use), the less it waits for
+  let want = A.scoreAt * (0.45 + 0.55 * hpF) * (S.stretch ? 0.6 : 1);
+  if (buffed) want = Math.min(want, 6);
+  if (tower && dist(u, tower) < 520) want = Math.min(want, 10);
+  // a guarded goal is still worth a try with enough teammates alongside
+  const guards = tower ? foes.filter(function (m) { return dist(m, tower) < 380; }).length : 0, open = buffed || !guards || (hpF > 0.6 && allies + 1 > guards);
+  if (tower && u.energy >= Math.max(4, want) && open && (dist(u, tower) < 1000 + 30 * u.energy || buffed)) {
     const zx = tower.x - dir * (MAP.zoneR - 40), zy = tower.y + A.side * 60;
     go(zx, zy, 10);
     if (dist(u, tower) < MAP.zoneR) { inp.mx = inp.my = 0; }
@@ -655,6 +738,34 @@ function aiInput(S, u) {
   lanePoke(S, u, inp);
   return inp;
 }
+function nearOrb(S, u, r) { let b = null, bd = r; if (u.energy >= EN_MAX) return null; for (let i = 0; i < S.orbs.length; i++) { const o = S.orbs[i], d = Math.hypot(o.x - u.x, o.y - u.y); if (d < bd && !inBase(o, 1 - u.team)) { bd = d; b = o; } } return b; }
+// Running home with enemies close: leap, dash or burrow towards home, or shield, speed up or heal.
+function escape(S, u, inp, near, home) {
+  if (!near.some(function (m) { return dist(m, u) < 380; })) return;
+  const dx = home.x - u.x, dy = home.y - u.y, d = Math.hypot(dx, dy) || 1;
+  for (let s = 0; s < 2; s++) {
+    const mv = u.mv[s]; if (!mv || u.cds[s] > 0) continue; const k = mv.k;
+    if (k === 'leap' || k === 'air' || k === 'burrow') { inp.cast = s; inp.aim = { x: dx / d, y: dy / d, d: Math.min(mv.q.reach, d) }; return; }
+    if (k === 'dash') { inp.cast = s; inp.aim = { x: dx / d, y: dy / d }; return; }
+    if (k === 'guard' || k === 'haste' || (k === 'heal' && u.hp < u.mhp * 0.7)) { inp.cast = s; return; }
+  }
+}
+// A move winding up that would hit it: step out of the way (away from the caster or its landing spot, or sideways off its line).
+// Each wind-up is judged once, so how often it dodges is the difficulty's dodge chance.
+function dodge(S, u, A, foes, inp) {
+  for (let i = 0; i < foes.length; i++) {
+    const m = foes[i], C = m.cast; if (!C || C.t < 4 || A.dseen === C) continue;
+    A.dseen = C; if (rnd() >= A.D.dodge) continue;
+    const q = C.mv.q, k = C.mv.k; let px = 0, py = 0;
+    if (k === 'air' || k === 'leap' || k === 'burrow' || k === 'rain') { const dx = u.x - C.tx, dy = u.y - C.ty, d = Math.hypot(dx, dy); if (d > (q.r || 100) + u.r + 12) continue; px = d ? dx / d : 1; py = d ? dy / d : 0; }
+    else if (k === 'nova' || k === 'rally' || k === 'melee' || k === 'flurry' || k === 'cone') { const dx = u.x - m.x, dy = u.y - m.y, d = Math.hypot(dx, dy); if (d > (k === 'nova' || k === 'rally' ? q.r : q.range) + u.r + 12) continue; px = d ? dx / d : 1; py = d ? dy / d : 0; }
+    else { const dx = u.x - m.x, dy = u.y - m.y, along = dx * C.ax + dy * C.ay, side = dx * C.ay - dy * C.ax, reach = k === 'beam' ? q.len : k === 'dash' ? q.spd * q.t : k === 'erupt' ? 60 + q.n * 64 : q.range;
+      if (along < 0 || along > reach + 40 || Math.abs(side) > (q.w || q.r || 20) + u.r + 16) continue;
+      const sg = side >= 0 ? 1 : -1; px = C.ay * sg; py = -C.ax * sg; }
+    inp.mx = px; inp.my = py; A.think = C.t + 4; return true;
+  }
+  return false;
+}
 function fight(S, u, foe, inp, go) {
   const d = dist(u, foe), want = u.range > 100 ? u.range - 30 : 40;
   if (d > want) go(foe.x, foe.y); else if (u.range > 100 && d < want - 80) go(u.x - (foe.x - u.x), u.y - (foe.y - u.y));
@@ -663,7 +774,8 @@ function fight(S, u, foe, inp, go) {
 }
 function fightMoves(S, u, foe, inp) {
   const d = dist(u, foe);
-  if (u.ultOn && u.ult >= 100 && rnd() < S.diff.ult) { const q = u.ultMv.q; if (q.range > 5000 ? u.hp < u.mhp * 0.5 || foe.hp < foe.mhp * 0.6 : d < q.range && (foe.hp / foe.mhp < 0.7 || foe.boss)) { inp.cast = 2; return; } }
+  if (u.ultOn && u.ult >= 100 && rnd() < u.ai.D.ult) { const q = u.ultMv.q, worth = foe.k === 'mon' || foe.boss; // never on minions or small camps
+    if (worth && (q.range > 5000 ? u.hp < u.mhp * 0.5 || foe.hp < foe.mhp * 0.6 : d < q.range && (foe.hp / foe.mhp < 0.7 || foe.boss))) { inp.cast = 2; return; } }
   for (let s = 0; s < 2; s++) { const mv = u.mv[s]; if (!mv || u.cds[s] > 0) continue; const r = moveRange(mv); if (r > 5000 ? (mv.k === 'heal' ? u.hp < u.mhp * 0.7 : true) : d < r) { inp.cast = s; return; } }
 }
 function lanePoke(S, u, inp) {
@@ -686,4 +798,4 @@ function pushTower(S, u, inp, go) {
 function frontMinion(S, team) { let f = null; const dir = team ? -1 : 1; for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.k !== 'min' || w.team !== team) continue; if (!f || (w.x - f.x) * dir > 0) f = w; } return f; }
 function nearestCamp(S, u) { let b = null, bd = 1e9; for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.k !== 'wild') continue; if (w.boss && S.mons.filter(function (m) { return m.team === u.team && !m.dead && dist(m, w) < 500; }).length < 2 && u.lvl < 9) continue; const d = dist(u, w); if (d < bd) { bd = d; b = w; } } return b && bd < 1100 ? b : null; }
 
-if (typeof module !== 'undefined') module.exports = { newMatch: newMatch, step: step, BASES: BASES, linePaths: linePaths, classOf: classOf, makeKit: makeKit, BYDEX: BYDEX, MOVES: MOVES, CLS: CLS, XP_AT: XP_AT };
+if (typeof module !== 'undefined') module.exports = { newMatch: newMatch, step: step, scoreNeed: scoreNeed, goalBounty: goalBounty, BASES: BASES, linePaths: linePaths, classOf: classOf, makeKit: makeKit, BYDEX: BYDEX, MOVES: MOVES, CLS: CLS, XP_AT: XP_AT };
