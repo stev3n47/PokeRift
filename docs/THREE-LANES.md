@@ -4,33 +4,17 @@ The plan for phase 2 of [DESIGN.md](DESIGN.md): a full map with top, middle and 
 
 ## The map
 
-Horizontal, like the one-lane map, so it still reads well on a phone held either way. Bases sit at the middle of the left and right edges. Mid runs straight between them. Top and bottom leave the base, turn, run along the edge and turn back into the enemy base, like League of Legends' side lanes laid flat. A river runs top to bottom through the middle, with a boss den in it between each pair of lanes.
+Decided in [ADR-0001](adr/0001-rift-map-and-structures.md): a square 3600 x 3600 map, diagonal like League of Legends.
 
-```
- 0                              x                              4800
- 0 +------------------------------------------------------------+
-   |  /=========== top lane ======|=======================\     |
-   | //  T1                       ~                     T1 \\   |
-   | ||      NW jungle            ~        NE jungle       ||   |
-   | ||  T2       (camps)     [ Boss A ]     (camps)    T2 ||   |
- y |[B]==T2====T1============ mid ~ lane ============T1====T2==[R]|
-   | ||  T2       (camps)     [ Boss B ]     (camps)    T2 ||   |
-   | ||      SW jungle            ~        SE jungle       ||   |
-   | \\  T1                       ~                     T1 //   |
-   |  \=========== bottom lane ===|=======================/     |
-3000 +------------------------------------------------------------+
-   B, R: bases with the cores.  T1: outer towers.  T2: inner towers.  ~: river.
-```
+- **Bases:** blue at the bottom left, red at the top right.
+- **Lanes:** mid on the diagonal between them; top and bottom along the edges.
+- **River and dens:** the river on the other diagonal, with a boss den in each half of it.
+- **Jungle:** four triangles between the lanes and the river.
+- **Structures:** Wild Rift's, with an outer tower, an inner tower, an inhibitor tower and an inhibitor in each lane, and a nexus that shoots.
 
-| | One lane (now) | Three lanes |
-|---|---|---|
-| World size | 3600 x 1000 | 4800 x 3000 |
-| Baked art | 1800 x 500 px, 0.9 MP | 2400 x 1500 px, 3.6 MP (14 MB). Safari's limit is 16.7 MP per canvas, so this fits. It could be cut into 512 px tiles if memory is short on older phones |
-| Lanes | 1, straight | mid straight (about 4200 long); top and bottom about 5400, with two turns each |
-| Structures a side | outer, inner, core | an outer and inner tower in each lane, and one core |
-| Camps | 2 small, 2 big, 1 boss | in each of the 4 quadrants: 2 small and 1 big; 2 river bosses |
-| Pokémon | 2 to 6 | 10 |
-| Units alive at once | about 20, at most 31 (measured in 3 v 3 CPU matches) | about 60, at most about 90 (estimate: 10 Pokémon, 18 towers, 14 wild Pokémon, and minion waves in 3 lanes) |
+On the Rift, coins work as gold and there is no energy ([ADR-0002](adr/0002-energy-on-the-rift.md)). The one-lane map stays as Skirmish, with energy scoring. Both run on one engine that reads the map as data, with a golden-master test guarding Skirmish ([ADR-0003](adr/0003-map-as-data.md)).
+
+The sections below are the first plan. Where they differ from the ADRs (a horizontal layout, two towers a lane, energy scoring on every lane), the ADRs win.
 
 ## Rules that change
 
@@ -94,9 +78,9 @@ Each phase ships on its own and leaves the game playable.
    - phone frame time;
    - the pick screen with roles, and a ten-row scoreboard.
 
-## Questions to settle
+## Questions settled
 
-- Keep the map horizontal (recommended for phones), or diagonal like League of Legends?
-- Two towers per lane plus the core (recommended, shorter matches), or three plus an inhibitor?
-- Should energy scoring stay at every lane's front tower (recommended: it is what makes this game different), or move to the core only?
-- 15 minutes by default for the full map?
+- **Layout:** diagonal, like League of Legends (the owner).
+- **Structures:** Wild Rift's: three towers and an inhibitor a lane, and a nexus that shoots (delegated, ADR-0001).
+- **Energy:** none on the Rift; coins are gold (recommended, ADR-0002; to revisit after play-testing).
+- **Length:** 15 minutes by default (the owner).
