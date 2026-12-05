@@ -112,3 +112,30 @@ test('pace: out of base fast after a respawn until a hit, the base heals quickly
   const wait = function (lead) { R.mons[1].earned = 5000; u.earned = 5000 + lead; u.dead = false; u.hp = u.mhp; kill(R, u, null); return u.respawn; };
   const even = wait(0); assert.ok(Math.abs(wait(3000) / even - 1.15) < 0.01); assert.ok(Math.abs(wait(-3000) / even - 0.85) < 0.01);
 });
+
+test('battle items: each does what it says, then recharges; a chosen one is carried, or the one for the class', function () {
+  const G = load(), S = G.newMatch({ blue: [{ base: 4, bi: 'potion' }], red: [{ base: 1, bi: 'nonsense' }], human: 0, minutes: 5, seed: 3 }), H = S.human, R = S.mons[1];
+  const use = G.useItem, B = G.BITEMS, idle = G.get('idleInp');
+  assert.strictEqual(H.bi, 'potion'); assert.strictEqual(R.bi, G.BI_CLS[R.cls], 'an unknown item falls back to the class one');
+  H.hp = H.mhp * 0.5; assert.ok(use(S, H, idle())); assert.ok(Math.abs(H.hp - H.mhp * 0.7) < 1, 'Potion heals 20%');
+  assert.strictEqual(H.biCd, B.potion.cd * 60); assert.ok(!use(S, H, idle()), 'not again until it recharges');
+  const fresh = function (k) { H.bi = k; H.biCd = 0; return use(S, H, idle()); };
+  assert.ok(fresh('xspeed') && H.haste >= 240); assert.ok(fresh('xattack') && H.power >= 300);
+  H.shield = 0; assert.ok(fresh('xdefense') && Math.abs(H.shield - H.mhp * 0.16) < 1e-6 && H.shieldT >= 180);
+  H.st = { k: 2, t: 200 }; assert.ok(fresh('fullheal')); assert.strictEqual(H.st, null); assert.ok(H.ccImm >= 120, 'and no stun for 2 s');
+  // Air Balloon: a hop the way the stick points, about 220
+  S.intro = 0; H.x = S.map.W / 2; const x0 = H.x, y0 = H.y, inp = idle(); inp.mx = 1;
+  H.bi = 'balloon'; H.biCd = 0; H.cast = { t: 5 }; assert.ok(!use(S, H, inp), 'not while casting'); H.cast = null;
+  assert.ok(use(S, H, inp)); for (let i = 0; i < 12; i++) G.get('stepMon')(S, H, idle());
+  assert.ok(Math.abs(H.x - x0 - 220) < 2 && Math.abs(H.y - y0) < 2, 'hopped ' + (H.x - x0));
+  H.dead = true; H.biCd = 0; assert.ok(!use(S, H, idle()), 'not while knocked out');
+});
+
+test('battle items: CPUs use theirs on Normal and Hard, and leave them alone on Easy', function () {
+  const G = load(), pick = require('./load').picker(5), count = function (diff) {
+    const blue = [], red = []; for (let i = 0; i < 3; i++) { blue.push(pick(G)); red.push(pick(G)); }
+    const S = G.newMatch({ blue: blue, red: red, human: -1, minutes: 4, diff: diff, seed: 11 }); let n = 0;
+    while (!S.over) { G.step(S, {}); for (let i = 0; i < S.ev.length; i++) if (S.ev[i].t === 'item') n++; S.ev.length = 0; }
+    return n; };
+  assert.strictEqual(count('easy'), 0); assert.ok(count('normal') > 3); assert.ok(count('hard') > 3);
+});

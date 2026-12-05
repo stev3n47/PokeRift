@@ -190,6 +190,17 @@ function moveCard(mv, note) {
   d.appendChild(el('b', '', mv.n)); d.appendChild(el('span', '', moveInfo(mv) + (note ? ' · ' + note : '')));
   return d;
 }
+// Battle items (game.js BITEMS): a pixel icon each, and the picker on a Pokémon's page. A line keeps its choice; with none,
+// it carries the one suggested for its class.
+const BICON = { potion: '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#16203a" d="M5 0h6v3h1v1h1v1h1v10h-1v1H3v-1H2V5h1V4h1V3h1z"/><path fill="#dff2ff" d="M6 1h4v3h1v1h1v1h1v8H3V6h1V5h1V4h1z"/><path fill="#c070e8" d="M3 8h10v6H3z"/><path fill="#c8925a" d="M6 1h4v2H6z"/><path fill="rgba(255,255,255,.7)" d="M4 9h1v4H4z"/></svg>', xspeed: '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#16203a" d="M5 0h6v3h1v1h1v1h1v10h-1v1H3v-1H2V5h1V4h1V3h1z"/><path fill="#dff2ff" d="M6 1h4v3h1v1h1v1h1v8H3V6h1V5h1V4h1z"/><path fill="#4a8cf0" d="M3 8h10v6H3z"/><path fill="#c8925a" d="M6 1h4v2H6z"/><path fill="rgba(255,255,255,.7)" d="M4 9h1v4H4z"/></svg>', xattack: '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#16203a" d="M5 0h6v3h1v1h1v1h1v10h-1v1H3v-1H2V5h1V4h1V3h1z"/><path fill="#dff2ff" d="M6 1h4v3h1v1h1v1h1v8H3V6h1V5h1V4h1z"/><path fill="#f05a3a" d="M3 8h10v6H3z"/><path fill="#c8925a" d="M6 1h4v2H6z"/><path fill="rgba(255,255,255,.7)" d="M4 9h1v4H4z"/></svg>', xdefense: '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#16203a" d="M5 0h6v3h1v1h1v1h1v10h-1v1H3v-1H2V5h1V4h1V3h1z"/><path fill="#dff2ff" d="M6 1h4v3h1v1h1v1h1v8H3V6h1V5h1V4h1z"/><path fill="#58b848" d="M3 8h10v6H3z"/><path fill="#c8925a" d="M6 1h4v2H6z"/><path fill="rgba(255,255,255,.7)" d="M4 9h1v4H4z"/></svg>', fullheal: '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#16203a" d="M5 0h6v3h1v1h1v1h1v10h-1v1H3v-1H2V5h1V4h1V3h1z"/><path fill="#dff2ff" d="M6 1h4v3h1v1h1v1h1v8H3V6h1V5h1V4h1z"/><path fill="#ffd23f" d="M3 8h10v6H3z"/><path fill="#c8925a" d="M6 1h4v2H6z"/><path fill="rgba(255,255,255,.7)" d="M4 9h1v4H4z"/></svg>', balloon: '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#16203a" d="M5 0h6v1h1v1h1v6h-1v1h-1v1H9v1H7v-1H5V9H4V8H3V2h1V1h1z"/><path fill="#ff6a8a" d="M5 1h6v1h1v6h-1v1H9v1H7V9H5V8H4V2h1z"/><path fill="#ffd0dc" d="M5 2h2v1H6v2H5z"/><path fill="#16203a" d="M7 11h2v1H8v4H7z"/></svg>' };
+function biRow(L, cls) {
+  const wrap = el('div', 'biw'), r = el('div', 'bis'), nt = el('small'), ln = lineOf(st.tr, L.m.dex), cur = function () { return BITEMS[ln.bi] ? ln.bi : BI_CLS[cls]; };
+  const note = function () { const k = cur(), B = BITEMS[k]; nt.textContent = B.d + '. Then ' + B.cd + ' s to recharge.' + (k === BI_CLS[cls] ? ' Suggested for ' + (/^[AE]/.test(cls) ? 'an ' : 'a ') + cls + '.' : ''); };
+  wrap.appendChild(el('div', 'sub', 'Battle item'));
+  Object.keys(BITEMS).forEach(function (k) { const b = el('button', cur() === k ? 'on' : ''); b.type = 'button'; b.innerHTML = BICON[k]; b.appendChild(el('span', '', BITEMS[k].n));
+    b.onclick = function () { ln.bi = k; save(); Array.prototype.forEach.call(r.children, function (x) { x.classList.toggle('on', x === b); }); note(); }; r.appendChild(b); });
+  wrap.appendChild(r); wrap.appendChild(nt); note(); return wrap;
+}
 // A line's style and trail (progress.js), with a live preview of its last stage. Locked ones name the trainer level that
 // unlocks them.
 let lookRaf = 0;
@@ -249,6 +260,7 @@ function openDetail(L, pi, from) {
   const top = el('div', 'dtop'); top.appendChild(pimg(L.m.dex, true));
   const tt = el('div'); tt.appendChild(el('h2', '', L.m.name)); const tg = el('span', 'ctag', cls); tg.style.setProperty('--c', CLS[cls].c); tt.appendChild(tg); tt.appendChild(el('p', '', CLS[cls].d)); const rec = st.tr.lines[String(L.m.dex)]; if (rec && rec.g) tt.appendChild(el('p', 'lrec', 'Bond ' + bondOf(rec.g) + ' · played ' + rec.g + ' · won ' + (rec.w | 0) + (rec.bk ? ' · best ' + rec.bk + ' KOs' : '') + (rec.bg ? ' · best grade ' + rec.bg : ''))); top.appendChild(tt); box.appendChild(top);
   box.appendChild(looksRow(L, fin.dex));
+  box.appendChild(biRow(L, cls));
   if (L.paths.length > 1) {
     box.appendChild(el('div', 'sub', 'Evolves into'));
     const pr = el('div', 'paths');
@@ -288,7 +300,7 @@ let drawAcc = 0, S = null, vw = 0, vh = 0, dpr = 1, zoom = 1, camX = 0, camY = 0
 // Game feel: stopT ticks the match holds still after a big hit (hit-stop), slowT drawings left of slow motion after a KO,
 // the camera's lead ahead of where you walk, the enemy your attack would hit, and a move being aimed by dragging its button.
 let stopT = 0, slowT = 0, leadX = 0, leadY = 0, tgtMark = null, aimUI = null;
-const held = { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, basicN: 0, casts: [], recT: 0, pick: null, lh: false, tw: false, mon: false, focus: 0, buy: '', sell: -1, ping: null, smite: 0 };
+const held = { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, basicN: 0, casts: [], recT: 0, pick: null, lh: false, tw: false, mon: false, focus: 0, buy: '', sell: -1, ping: null, smite: 0, item: 0 };
 function cpuPicks(n, taken) {
   const out = [], have = {};
   for (let k = 0; k < n; k++) {
@@ -306,8 +318,10 @@ function startMatch(again) {
   if (!teams || teams.blue.length !== mode().size) { const n = mode().size, taken = new Set([st.pick.base]); teams = { blue: [st.pick].concat(cpuPicks(n - 1, taken)), red: cpuPicks(n, taken) }; }
   lastTeams = teams;
   const M = mode();
+  teams.blue[0] = Object.assign({}, teams.blue[0], { bi: lineOf(st.tr, teams.blue[0].base).bi || '' }); // the battle item chosen for the line
   S = newMatch({ blue: teams.blue, red: teams.red, human: 0, diff: st.diff, minutes: M.mins, map: M.map, role: M.role, seed: (Math.random() * 2e9) | 0 });
   $('battle').classList.toggle('rift', M.rift); $('battle').classList.toggle('jg', !!S.human.pet); // the jungler's Smite button
+  { const B = BITEMS[S.human.bi], b = $('itb'); b.querySelector('.ic').innerHTML = BICON[S.human.bi] || ''; b.setAttribute('aria-label', B.n + '. ' + B.d + (useMouse ? ' (T)' : '')); b.title = B.n + ' (T)'; }
   look = lookOf(st.tr, S.human.path[0][0]);
   const keep = {}; S.mons.forEach(function (m) { m.path.forEach(function (e) { keep[e[0]] = 1; if (m === S.human && look.style) keep[scKey(e[0], look.style)] = 1; }); }); MINION.forEach(function (p) { p.forEach(function (d) { keep[d] = 1; }); }); MAP.camps.forEach(function (c) { keep[c.dex] = 1; }); scPrune(keep);
   preload(); maReset(); maPreload(S);
@@ -318,7 +332,7 @@ function startMatch(again) {
   hintAt = hintChk = beatAt = 0;
   camX = S.human.x; camY = S.human.y; trauma = 0; parts = []; vfx = []; texts = []; dying = []; clearScars(); wasDead = false;
   endT = 0; endAt = null; crestNow = crestNext = null; multi = {}; cdLast = -1; $('battle').classList.remove('ending'); if ($('cutin')) $('cutin').className = '';
-  Object.assign(held, { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, basicN: 0, casts: [], recT: 0, pick: null, lh: false, tw: false, mon: false, focus: 0, buy: '', sell: -1, ping: null, smite: 0 }); aimUI = null; showShop(false); shopArm = -1;
+  Object.assign(held, { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, basicN: 0, casts: [], recT: 0, pick: null, lh: false, tw: false, mon: false, focus: 0, buy: '', sell: -1, ping: null, smite: 0, item: 0 }); aimUI = null; showShop(false); shopArm = -1;
   paused = true; $('coach').classList.add('hid'); vsScreen();
   last = performance.now(); acc = 0; drawAcc = 1e3; cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
   window.PR_CRIT = 0;
@@ -637,6 +651,7 @@ function playerInput() {
   const Q = held.casts; while (Q.length && (Q[0].t-- <= 0 || (Q[0].s === 2 ? !H.ultOn || H.ult < 100 : !H.mv[Q[0].s] || H.cds[Q[0].s] > 0))) Q.shift();
   if (held.basicT > 0 && H.basicN !== held.basicN) held.basicT = 0; // a tapped attack waits for the next swing, then stops
   const inp = { mx: mx, my: my, basic: held.basic || held.basicT > 0 || held.lh || held.tw, cast: Q.length && !held.pick ? Q[0].s : -1, aim: null, recall: held.recT > 0, pick: held.pick, target: 0, only: '', buy: held.buy, sell: held.sell, ping: held.ping }; held.buy = ''; held.sell = -1; held.ping = null;
+  if (held.item) { held.item = 0; if (!H.dead && H.biCd > 0) toast(BITEMS[H.bi].n + ' recharges in ' + Math.ceil(H.biCd / 60) + ' s'); else inp.item = true; }
   if (held.smite) { held.smite = 0; const t = H.pet ? smiteTarget(S, H, false) : null; if (t) inp.smite = t.id; else if (H.pet && !(H.smiteCd > 0)) toast('Nothing in reach to Smite'); } // the best target in reach (game.js smiteTarget)
   if (inp.basic) { const T = attackTarget(H); inp.only = T.only; if (T.t) { inp.target = T.t.id; const d = dist(H, T.t) - T.t.r; if (T.walk && d > H.range && !mx && !my) { let gx = T.t.x, gy = T.t.y; if (MAP.walls) { WK.x = H.x; WK.y = H.y; WK.r = H.r; const p = route(S, WK, gx, gy); gx = p.x; gy = p.y; } const l = Math.hypot(gx - H.x, gy - H.y) || 1; inp.mx = (gx - H.x) / l; inp.my = (gy - H.y) / l; } } } // walk into reach, around thickets and deep water
   if (held.basicT > 0) held.basicT--;
@@ -716,6 +731,7 @@ function bindInput() {
   bindBtn('basic', tapAttack, function () { held.basic = false; });
   bindBtn('rec', function () { held.recT = 8; });
   bindBtn('smb', function () { held.smite = 1; });
+  bindBtn('itb', function () { held.item = 1; });
   bindBtn('lh', function () { held.lh = true; }, function () { held.lh = false; });
   bindBtn('tw', function () { held.tw = true; }, function () { held.tw = false; });
   // The stick: a thumb anywhere in the lower corner on its side (#szone, sized in layoutZone) moves it there, so a thumb that
@@ -749,7 +765,7 @@ function bindInput() {
     if (k === 'i') { e.preventDefault(); if (!e.repeat) showShop($('shop').classList.contains('hid')); return; }
     if (k === 'w' || k === 'arrowup') held.up = 1; else if (k === 's' || k === 'arrowdown') held.dn = 1; else if (k === 'a' || k === 'arrowleft') held.lf = 1; else if (k === 'd' || k === 'arrowright') held.rt = 1;
     else if (k === 'g') { if (!e.repeat && !paused && MAP.river) { const H = S.human, at = useMouse && mouseAim ? { x: (mouseAim.x - vw / 2) / zoom + camX, y: (mouseAim.y - vh / 2) / zoom + camY } : { x: H.x, y: H.y }; held.ping = at; } } // ping where the cursor is
-    else if (k in KM) { if (!e.repeat && !paused) press(KM[k]); } else if (k === ' ' || k === 'f') { if (!e.repeat && !paused) tapAttack(); } else if (k === 'z') held.lh = true; else if (k === 'x') held.tw = true; else if (k === 'c') held.mon = true; else if (k === 'b') { if (!paused) held.recT = 8; } else if (k === 'v') { if (!paused) held.smite = 1; } else if (k === 'p' || k === 'escape') togglePause(); else return;
+    else if (k in KM) { if (!e.repeat && !paused) press(KM[k]); } else if (k === ' ' || k === 'f') { if (!e.repeat && !paused) tapAttack(); } else if (k === 'z') held.lh = true; else if (k === 'x') held.tw = true; else if (k === 'c') held.mon = true; else if (k === 'b') { if (!paused) held.recT = 8; } else if (k === 'v') { if (!paused) held.smite = 1; } else if (k === 't') { if (!e.repeat && !paused) held.item = 1; } else if (k === 'p' || k === 'escape') togglePause(); else return;
     e.preventDefault();
   });
   window.addEventListener('keyup', function (e) { const k = e.key.toLowerCase(); if (k === 'tab' && S) showBoard(false); if (k === 'w' || k === 'arrowup') held.up = 0; else if (k === 's' || k === 'arrowdown') held.dn = 0; else if (k === 'a' || k === 'arrowleft') held.lf = 0; else if (k === 'd' || k === 'arrowright') held.rt = 0; else if (k === ' ' || k === 'f') held.basic = false; else if (k === 'z') held.lh = false; else if (k === 'x') held.tw = false; else if (k === 'c') held.mon = false; });
@@ -788,7 +804,7 @@ function keysUp() { held.up = held.dn = held.lf = held.rt = 0; held.mon = false;
 // The stick's touch area: the lower part of the screen on the stick's side, up to the buttons.
 function layoutZone() {
   const z = $('szone'), W = window.innerWidth, Hh = window.innerHeight; let L = W, R = 0;
-  ['m0', 'm1', 'm2', 'basic', 'rec', 'lh', 'tw', 'smb'].forEach(function (id) { const r = $(id).getBoundingClientRect(); if (!r.width) return; L = Math.min(L, r.left); R = Math.max(R, r.right); });
+  ['m0', 'm1', 'm2', 'basic', 'rec', 'lh', 'tw', 'smb', 'itb'].forEach(function (id) { const r = $(id).getBoundingClientRect(); if (!r.width) return; L = Math.min(L, r.left); R = Math.max(R, r.right); });
   const top = Math.max($('pz').getBoundingClientRect().bottom + 12, Hh * (Hh > W ? 0.5 : 0.36));
   if (st.left) { z.style.left = (R + 10) + 'px'; z.style.right = '0px'; } else { z.style.left = '0px'; z.style.right = (W - L + 10) + 'px'; }
   z.style.top = top + 'px'; z.style.bottom = '0px';
@@ -901,6 +917,9 @@ function drainEvents() {
       case 'legend': sfx(e.team === H.team ? 'evo' : 'bad'); trauma = Math.min(1, trauma + 0.3); break;
       case 'loot': if (seen(e.x, e.y)) { emit('spark', e.x, e.y, 14, 10, { spd: 2.6, up: 2.4, life: 14, c: '#ffd23f' }); if (e.id === H.id) sfx('pick'); } break;
       case 'campbuff': if (e.id === H.id) sfx('evo'); break;
+      case 'item': if (vis) { const k = e.k, c = k === 'potion' || k === 'fullheal' ? '#a8ffb8' : k === 'xattack' ? '#ffb090' : k === 'xdefense' ? '#c8f0ff' : '#cfe8ff';
+        emit('magic', e.x, e.y, 20, 12, { spd: 1.6, up: 1.2, life: 22, s: 4, jx: 20, ty: k === 'xattack' ? T_FIRE : k === 'xspeed' || k === 'balloon' ? 2 : k === 'xdefense' ? T_ICE : T_GRASS, c: c });
+        sfx(k === 'balloon' ? 'dash' : k === 'xspeed' ? 'swap' : k === 'xattack' ? 'charge' : k === 'xdefense' ? 'block' : 'heal'); } break;
       case 'smite': if (vis) { spr('sparkle', e.x, e.y + 6, 1.4); emit('spark', e.x, e.y, 30, 18, { spd: 4, up: 4, life: 16, c: '#c8ff7a' }); sfx('boom'); stopT = Math.max(stopT, 2); } break;
       case 'pet': if (e.id === H.id) { sfx('evo'); banner(e.st === 2 ? 'Your companion is fully grown: Smite now hits enemy Pokémon and slows them' : 'Your companion grew: you deal more to wild Pokémon and take less', '#c8ff7a'); } break;
       case 'ping': if (e.team === H.team) { sfx('pick'); const u = unitById(e.id); toast((e.id === H.id ? 'You' : u ? u.M.name : 'Ally') + ': ' + e.s); } break;
@@ -1511,6 +1530,7 @@ function hints(H) {
   if (paused || S.over || S.t < hintChk || S.t < 5 * 60 || S.t < hintAt) return; hintChk = S.t + 30;
   const foe = S.mons.some(function (m) { return m.team !== H.team && !m.dead && !hidden(S, H.team, m) && Math.hypot(m.x - H.x, m.y - H.y) < 560; });
   if (!H.dead && H.hp < H.mhp * 0.3 && !inBase(H, H.team) && !foe && hint('recall', 'low on HP? ' + (useMouse ? 'Press B' : 'Tap the house button') + ' and stand still for 3 s to go back to base, where you heal fast.')) return;
+  if (!H.dead && !(H.biCd > 0) && H.hp < H.mhp * 0.5 && S.t - H.lastHurt < 60 && hint('item', 'your battle item, ' + BITEMS[H.bi].n + ', is ready: ' + BITEMS[H.bi].d.charAt(0).toLowerCase() + BITEMS[H.bi].d.slice(1) + '. ' + (useMouse ? 'Press T.' : 'Tap its button by the recall button.'))) return;
   if (!H.dead && S.structs.some(function (s) { return !s.dead && s.team !== H.team && s.tgt === H.id; }) && hint('tower', 'the enemy tower is shooting you. Let your minions walk in first: towers hit minions before Pokémon.')) return;
   if (H.ultOn && H.ult >= 100 && hint('ult', 'your Ultimate is ready. It is your strongest move: save it for a fight with enemy Pokémon.')) return;
   const cheap = ITEMS.some(function (it) { const c = itemCost(H, it.k); return c && c <= H.coin; });
@@ -1535,6 +1555,7 @@ function updateHud() {
   if (H.energy > 0 && !st.tipEn) { st.tipEn = true; save(); toast("Bring ◆ to the enemy tower's ring to score", 260); } // once, the first time you carry energy
   // the Poké Ball and tower buttons dim when there is nothing for them to hit
   const farm = !H.dead && S.units.some(function (w) { return !w.dead && w.team !== H.team && (w.k === 'min' || w.k === 'wild') && dist(H, w) - w.r < H.range + 160; }), tf = hittable(S, H)[0], tow = !H.dead && !!tf && dist(H, tf) - tf.r < H.range + 260;
+  { const cd = H.biCd > 0 ? Math.ceil(H.biCd / 60) : 0; if (hc.bi !== cd) { if (!cd && hc.bi) { const b = $('itb'); b.classList.remove('back'); void b.offsetWidth; b.classList.add('back'); } hc.bi = cd; $('itb').classList.toggle('cool', cd > 0); $('itb').querySelector('.cdn').textContent = cd ? String(cd) : ''; } }
   if (H.pet) { const cd = H.smiteCd > 0 ? Math.ceil(H.smiteCd / 60) : 0, fin = !cd && !H.dead && cpuSmite(S, H) ? 1 : 0, k = cd + ':' + fin; // Smite: seconds left, and a glow when it would finish a boss, a buff, a crab or a big one
     if (hc.sm !== k) { hc.sm = k; const b = $('smb'); b.classList.toggle('cool', cd > 0); b.classList.toggle('fin', !!fin); b.querySelector('.cdn').textContent = cd ? String(cd) : ''; } }
   if (hc.lh !== farm) { hc.lh = farm; $('lh').classList.toggle('off', !farm); } if (hc.tw !== tow) { hc.tw = tow; $('tw').classList.toggle('off', !tow); }

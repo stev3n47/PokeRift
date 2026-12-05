@@ -7,8 +7,8 @@
 <meta name="theme-color" content="#0f1424">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="css/style.css?v=00d51060">
-<script id="build">var PR_BUILD = 'f1d4d8aa', PR_VERSION = 40, PR_DATE = '2026-12-05', PR_REV = {"ambient.png":"42ce6ec8","arsenal.png":"29f5b76d","banners.png":"3e9ba99c","cainos-props.png":"d765ea11","cainos-stone.png":"77efa962","fx.webp":"7aef6766","orbs.webp":"92b43fcd","serene-village.png":"e204716e","serene-waves.png":"a9fb469b","slashes.webp":"7a7d24f3","totems.png":"e36e8b48","towers.webp":"efbf65b3","vfx.png":"71c7d5d0"};</script>
+<link rel="stylesheet" href="css/style.css?v=159765b5">
+<script id="build">var PR_BUILD = '6f19408b', PR_VERSION = 41, PR_DATE = '2026-12-05', PR_REV = {"ambient.png":"42ce6ec8","arsenal.png":"29f5b76d","banners.png":"3e9ba99c","cainos-props.png":"d765ea11","cainos-stone.png":"77efa962","fx.webp":"7aef6766","orbs.webp":"92b43fcd","serene-village.png":"e204716e","serene-waves.png":"a9fb469b","slashes.webp":"7a7d24f3","totems.png":"e36e8b48","towers.webp":"efbf65b3","vfx.png":"71c7d5d0"};</script>
 <script>
 // Browsers and GitHub's CDN keep each file for ten minutes, so just after a release a phone can be left with an old page.
 // Every file the page loads carries its own version (tools/stamp.js), so the files always match one another; this checks
@@ -94,8 +94,9 @@
   <p><b>Comebacks:</b> knocking out a Pokémon whose team leads on points pays a shutdown bonus (the gold +number over it), and a team 20 or more points behind gets a bounty on the enemy tower (bonus points for its next score there) and on the big wild Pokémon. Defeating it also makes your team's scoring twice as fast and impossible to interrupt for 45 seconds, and gives extra experience to a team behind on levels. When a tower falls, its big minions join the next three waves, and they are worth more energy to the defenders.</p>
   <p><b>Grow:</b> experience comes from everything you defeat, and a little over time. Your Pokémon evolves at the levels shown on its page. You learn your second move at level 2, choose an upgrade for each move at levels 5 and 7, and unlock your ultimate at level 9. Levels 11 and 13 strengthen your moves (+). Levels come faster in shorter matches, so you reach your ultimate about two fifths of the way through any match, and past level 15 experience charges your ultimate. Knocking out a higher-level Pokémon gives more experience, a lower-level one less.</p>
   <p><b>Shop:</b> you earn coins (₽) by scoring, knocking out and helping knock out enemy Pokémon, defeating minions, wild Pokémon and towers, and a little every second. The team behind earns more. Tap the bag with your coins (₽), at the top left, or press I to see the held items. You can buy at your base or while knocked out. You hold up to three, and buying one again raises it a tier (three at most). Selling gives back half. Items count in fights with Pokémon, not against towers.</p>
+  <p><b>Battle item:</b> each Pokémon also carries one battle item, chosen on its page: a Potion, X Speed, X Attack, X Defense, Full Heal or an Air Balloon. Use it with its button above the house button (or T); it recharges on its own, in 40 to 65 seconds.</p>
   <p><b>Towers</b> shoot whatever comes in range, minions first, but they switch to you if you hit an enemy Pokémon near them. Push with your minions. <b>Wild Pokémon</b> live in the jungle above and below the lane; the big one at the top of the river rewards your whole team. The river is deep: cross it on the bridge, or wade the shallow ford below the big one's den. Your base heals you; the enemy base hurts.</p>
-  <p><b>Phone:</b> left thumb moves. Hold or tap ATTACK: it goes for the nearest enemy Pokémon in reach, or the weakest if you choose that in the settings. The stick follows your thumb anywhere in the lower corner on its side. Hold the Poké Ball button to finish off minions and wild Pokémon (energy goes to whoever lands the last hit), and the tower button to hit the tower. Tap a move to aim it at the nearest enemy, or drag from it to aim it yourself (for leaps, how far you drag is how far you go); drag back to where you started to cancel. The house button recalls you home after three seconds standing still. <b>Computer:</b> WASD or arrows move, the mouse aims, hold left click or Space to attack (clicking an enemy locks onto it), hold Z for minions and wild Pokémon, X for the tower and C to attack only Pokémon, Q and E (or 1 and 2) use moves, R (or 3) is the ultimate, B recalls, P or Esc pauses. <b>Both:</b> tap the points (or hold Tab) for the scoreboard. The pause menu holds the settings and Forfeit, which counts as a loss. <b>Version:</b> the bottom of Settings shows which version you are playing and whether a newer one is out (tap it to update); the pause menu shows it too.</p>
+  <p><b>Phone:</b> left thumb moves. Hold or tap ATTACK: it goes for the nearest enemy Pokémon in reach, or the weakest if you choose that in the settings. The stick follows your thumb anywhere in the lower corner on its side. Hold the Poké Ball button to finish off minions and wild Pokémon (energy goes to whoever lands the last hit), and the tower button to hit the tower. Tap a move to aim it at the nearest enemy, or drag from it to aim it yourself (for leaps, how far you drag is how far you go); drag back to where you started to cancel. The house button recalls you home after three seconds standing still, and the button above it uses your battle item. <b>Computer:</b> WASD or arrows move, the mouse aims, hold left click or Space to attack (clicking an enemy locks onto it), hold Z for minions and wild Pokémon, X for the tower and C to attack only Pokémon, Q and E (or 1 and 2) use moves, R (or 3) is the ultimate, B recalls, T uses your battle item, P or Esc pauses. <b>Both:</b> tap the points (or hold Tab) for the scoreboard. The pause menu holds the settings and Forfeit, which counts as a loss. <b>Version:</b> the bottom of Settings shows which version you are playing and whether a newer one is out (tap it to update); the pause menu shows it too.</p>
   <button class="btn primary" id="howx" type="button">Close</button>
 </div></div>
 <div id="battle" class="hid">
@@ -120,6 +121,7 @@
     <button class="cb glass" id="basic" type="button"><b>ATTACK</b><i class="key">SPACE</i></button>
     <button class="cb sm glass" id="smb" type="button" aria-label="Smite"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#16203a" d="M9 0h5l-3 6h3L5 16l2-7H3z"/><path fill="#c8ff7a" d="M9.6 1h3l-3 6h2.6L7 13l1.3-5H4.6z"/><path fill="#f4ffd8" d="M9.6 1h1.6l-2.4 5H7.4z"/></svg><i class="cdn"></i><i class="key">V</i></button>
     <button class="cb sm glass" id="rec" type="button" aria-label="Recall"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#16203a" d="M8 1l7 6v1h-1v7H2V8H1V7z"/><path fill="#8fd0ff" d="M8 2.6l5 4.2V14h-3v-4H6v4H3V6.8z"/><path fill="#d8f0ff" d="M8 2.6l5 4.2V8L8 3.8 3 8V6.8z"/></svg><i class="key">B</i></button>
+    <button class="cb sm glass" id="itb" type="button" aria-label="Battle item"><span class="ic"></span><i class="cdn"></i></button>
     <button class="cb sm tb glass" id="lh" type="button" aria-label="Attack minions and wild Pokémon"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#16203a" d="M5 1h6v1h2v2h1v2h1v4h-1v2h-1v2h-2v1H5v-1H3v-2H2v-2H1V6h1V4h1V2h2z"/><path fill="#ee4040" d="M5 2h6v1h2v2h1v2H2V5h1V3h2z"/><path fill="#f4f4f4" d="M2 9h12v1h-1v2h-2v1H5v-1H3v-2H2z"/><path fill="#ff9a9a" d="M5 3h2v1H5zM4 4h1v1H4z"/><path fill="#16203a" d="M6 6h4v4H6z"/><path fill="#fff" d="M7 7h2v2H7z"/></svg><i class="key">Z</i></button>
     <button class="cb sm tb glass" id="tw" type="button" aria-label="Attack the tower"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#16203a" d="M3 1h2v1h1V1h4v1h1V1h2v4h-1v8h1v2H2v-2h1V5H2V1z"/><path fill="#b8c0d0" d="M3 2h1v1h3V2h2v1h3V2h1v2H3zM4 5h8v8H4z"/><path fill="#8a93a8" d="M9 5h3v8H9z"/><path fill="#5ab8ff" d="M7 7h2v3H7z"/><path fill="#d8dee8" d="M3 13h10v1H3z"/></svg><i class="key">X</i></button>
   </div>
@@ -132,7 +134,7 @@
 </div>
 <script src="js/data.js?v=713343a3"></script>
 <script src="js/maps.js?v=46a31580"></script>
-<script src="js/game.js?v=ddb82ede"></script>
+<script src="js/game.js?v=a4194509"></script>
 <script src="js/progress.js?v=399b0091"></script>
 <script src="js/assets.js?v=27f77002"></script>
 <script src="js/pixel.js?v=c4cebbbd"></script>
@@ -141,6 +143,6 @@
 <script src="js/scars.js?v=e594f4ea"></script>
 <script src="js/moveanims.js?v=663cfd16"></script>
 <script src="js/moveanim.js?v=16733493"></script>
-<script src="js/main.js?v=8c3e22d5"></script>
+<script src="js/main.js?v=82a05768"></script>
 </body>
 </html>

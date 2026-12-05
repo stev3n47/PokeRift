@@ -370,7 +370,8 @@ test('events: one every two and a half minutes from minute 3, warned, never the 
   const { G, S } = rift(5, { fog: false, legend: false }), E = G.get('EVENTS'), hurt = G.get('hurt');
   assert.strictEqual(S.evNext, E.first);
   const seen = []; let warned = 0;
-  while (S.t < 14 * 3600) { G.step(S, {}); S.ev.forEach(function (e) { if (e.t === 'weather' && e.k) seen.push([e.k, S.t]); if (e.t === 'banner' && Object.keys(E.kinds).some(function (k) { return E.kinds[k].soon === e.s; })) warned++; }); S.ev.length = 0; if (S.over) break; }
+  // the nexuses stay up, so the match runs long enough for four events however the fights go
+  while (S.t < 14 * 3600) { G.step(S, {}); S.structs.forEach(function (s) { if (s.k === 'core') s.hp = s.mhp; }); S.ev.forEach(function (e) { if (e.t === 'weather' && e.k) seen.push([e.k, S.t]); if (e.t === 'banner' && Object.keys(E.kinds).some(function (k) { return E.kinds[k].soon === e.s; })) warned++; }); S.ev.length = 0; if (S.over) break; }
   assert.ok(seen.length >= 4, seen.length + ' events');
   seen.forEach(function (x, i) { assert.strictEqual(x[1], E.first + i * E.every, 'on time'); if (i) assert.notStrictEqual(x[0], seen[i - 1][0], 'not twice running'); });
   assert.strictEqual(warned, seen.length, 'each one warned');
