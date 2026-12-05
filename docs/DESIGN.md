@@ -74,7 +74,7 @@ After them, in the same CPU matches, the half-time leader wins about 70% of the 
   - Red minions: Rattata, Slugma, Raticate (big).
 - **Towers** shoot the nearest target, minions first. They switch to an enemy Pokémon that hits one of their team's Pokémon while in range. Tower shots get stronger over the match.
 - **Recall:** stand still for 3 seconds to return to base.
-- **Respawn:** 4 s + 0.9 s per level, times 0.85 in a 5-minute match, 1 in 10 minutes and 1.15 in 15; up to 15% shorter for the team behind on points and longer for the team ahead; 25% longer for Easy CPU opponents.
+- **Respawn:** 4 s + 0.9 s per level, times 0.85 in a 5-minute match, 1 in 10 minutes and 1.15 in 15; up to 15% shorter for the team behind on points and longer for the team ahead; 25% longer for Easy CPU opponents. Move cooldowns keep counting down while knocked out.
 - **KO credit:** a Pokémon finished off by a tower, minions or the enemy base counts as a KO for the last enemy Pokémon that hit it in the 10 s before, who also gets the energy and XP. Other enemy Pokémon that hit it in those 10 s get assists.
 
 ## Wild Pokémon (the jungle)

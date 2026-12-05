@@ -376,7 +376,8 @@ test('events: one every two and a half minutes from minute 3, warned, never the 
   assert.strictEqual(warned, seen.length, 'each one warned');
   // rain and sun: Fire and Water
   const a = team(S, 0)[0], b = team(S, 1)[0]; b.x = a.x + 40; b.y = a.y;
-  const dmg = function (ty) { const h = b.hp; b.shield = 0; hurt(S, a, b, { t: ty, pow: 60, kind: 'move', sp: true }); const d = h - b.hp; b.hp = h; return d; };
+  b.dead = false; b.hp = b.mhp; // whoever it is may be knocked out at that moment
+  const dmg = function (ty) { let d = 0; for (let i = 0; i < 40; i++) { const h = b.hp; b.shield = 0; hurt(S, a, b, { t: ty, pow: 60, kind: 'move', sp: true }); d += h - b.hp; b.hp = h; } return d / 40; }; // the mean: each hit rolls ±8%
   S.event = null; const fire0 = dmg(9), water0 = dmg(10);
   S.event = { k: 'rain', at: S.t, until: S.t + 600, on: true }; assert.ok(dmg(10) > water0 * 1.2 && dmg(9) < fire0 * 0.8, 'rain');
   S.event.k = 'sun'; assert.ok(dmg(9) > fire0 * 1.2 && dmg(10) < water0 * 0.8, 'sun');

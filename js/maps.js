@@ -101,7 +101,7 @@ function buildProps(m) {
       [-1, 1].forEach(function (s) { add('tot', t, b.x + ux * 150 - uy * s * 150, b.y + uy * 150 + ux * s * 150, 24); add('ban', t, b.x - ux * 120 - uy * s * 110, b.y - uy * 120 + ux * s * 110); }); });
     m.structDefs[0].forEach(function (d) { if (d.k !== 'core') return; [[80, 160], [-160, -80]].forEach(function (o) { const p = m.turn(d.x + o[0], d.y + o[1]); add('lan', -1, d.x + o[0], d.y + o[1], 10); add('lan', -1, p.x, p.y, 10); }); });
   }
-  m.camps.forEach(function (c) { if (c.sz !== 'boss') return; const dx = m.river ? 132 : 140; add('rune', 0, c.x - dx, c.y + 60, 16); add('rune', 1, c.x + dx + 4, c.y + 60, 16); });
+  m.camps.forEach(function (c) { if (c.sz !== 'boss') return; const dx = m.river ? 132 : 140, q = m.river ? m.turn(c.x - dx, c.y + 60) : { x: c.x + dx + 4, y: c.y + 60 }; add('rune', 0, c.x - dx, c.y + 60, 16); add('rune', 1, q.x, q.y, 16); }); // on the Rift, mirrored across the river
   m.solid = D.filter(function (d) { return d.r > 0; });
 }
 

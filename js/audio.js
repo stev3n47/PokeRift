@@ -4,7 +4,7 @@
 // cries archive, and Pokémon Mystery Dungeon move sounds from the PMD Origins asset archive, all fetched through getAsset.
 // st.snd (the sound setting) lives in main.js.
 let AC = null, sfxN = 0;
-function audio() { if (!st.snd) return null; if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; } } if (AC.state === 'suspended') AC.resume(); return AC; }
+function audio() { if (!st.snd) return null; if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; } } if (AC.state !== 'running' && AC.state !== 'closed') AC.resume(); return AC; }
 function tone(f0, f1, dur, type, vol) { const a = AC, o = a.createOscillator(), g = a.createGain(), t = a.currentTime; o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur); o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + dur + 0.02); }
 let noiseBuf = null;
 function noise(dur, vol, lp) { const a = AC; if (!noiseBuf) { noiseBuf = a.createBuffer(1, a.sampleRate * 0.5, a.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; } const s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(), t = a.currentTime; s.buffer = noiseBuf; f.type = 'lowpass'; f.frequency.value = lp; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur); s.connect(f); f.connect(g); g.connect(a.destination); s.start(t); s.stop(t + dur + 0.02); }
@@ -47,7 +47,7 @@ function msndPump() {
 }
 // Cast sound when the move is used, hit sound on contact (a blast uses its hit sound, else its cast sound). Returns false when the synth should play.
 function msndPlay(mn, n) {
-  const r = mn && MSND[mn]; if (!r || n === 'tick' || !st.snd || !AC || AC.state !== 'running' || sfxN > 5) return false;
+  const r = mn && MSND[mn]; if (!r || n === 'tick' || n === 'charge0' || n === 'ult' || !st.snd || !AC || AC.state !== 'running' || sfxN > 5) return false;
   const f = n === 'hit' || n === 'heavy' ? r[1] : n === 'boom' && r[1] >= 0 ? r[1] : r[0]; if (f < 0) return false;
   const b = msnd[f]; if (b === undefined) { msndQ.push(f); msndPump(); } if (!b) return false;
   sfxN++; try { const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = b; g.gain.value = n === 'hit' ? 0.32 : 0.42; s.connect(g); g.connect(AC.destination); s.start(); } catch (e) { } return true;

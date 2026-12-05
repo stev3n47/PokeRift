@@ -4,7 +4,7 @@
 // Time runs in ticks, 60 a second. Distances are world pixels; the map is MAP.W wide (js/maps.js).
 
 const TY = DATA.types, EFF = DATA.eff;
-const MOVES = DATA.moves.map(function (m) { return { n: m[0], t: m[1], p: m[2], k: m[3], sp: !!m[4], drain: m[5] || 0, ail: m[6] || 0, ch: m[7] || 0 }; });
+const MOVES = DATA.moves.map(function (m) { return { n: m[0], t: m[1], p: m[2], k: m[3], sp: !!m[4], drain: m[5] ? 50 : 0, ail: m[6] || 0, ch: m[7] || 0 }; });
 (DATA.hom || []).forEach(function (i) { if (MOVES[i]) MOVES[i].hm = true; }); // never-miss moves (Swift, Aura Sphere...) home in
 const MONS = DATA.mons.map(function (m, i) { return { i: i, dex: m[0], name: m[1], ty: m[2], st: m[3], mv: m[4], h: m[6] || 10, ult: m[7], lo: m[8] || 'w', bst: m[3].reduce(function (a, b) { return a + b; }, 0) }; });
 const BYDEX = {}; MONS.forEach(function (m) { BYDEX[m.dex] = m; });
@@ -244,7 +244,7 @@ function newMatch(opts) {
   if (opts.seed) seed = opts.seed;
   UID = 1;
   MAP = MAPS[opts.map] || MAPS.skirmish;
-  const m = opts.minutes || 10, dB = DIFF[opts.diff] || DIFF.normal, human = opts.human !== undefined && opts.human >= 0;
+  const mm = +opts.minutes, m = mm > 0 && mm < 1000 ? mm : 10, dB = DIFF[opts.diff] || DIFF.normal, human = opts.human !== undefined && opts.human >= 0;
   const S = { map: MAP, rules: MAP.rules, kills: [0, 0], fell: [0, 0], stacks: [0, 0], t: 0, end: Math.round(m * 3600), diff: dB, dif: human ? [DIFF.normal, dB] : [dB, DIFF[opts.diffRed] || dB], units: [], mons: [], structs: [], proj: [], zones: [], ev: [], score: [0, 0], feed: [],
     over: null, wave: 0, nextWave: MAP.rules === 'rift' ? RIFT.firstWave : FIRST_WAVE, camps: [], plan: [null, null], ping: [null, null], shrines: [], stretch: false, intro: 120, human: null, mins: m,
     orbs: [], oid: 0, buff: [0, 0], breach: [0, 0], gb: [0, 0], firstKO: false,
@@ -258,7 +258,9 @@ function newMatch(opts) {
   MAP.camps.forEach(function (c, i) { const B = c.boss && MAP.rules === 'rift' ? RIFT.boss[c.boss] : MAP.rules === 'rift' ? RWILD[c.buff ? 'buff' : c.sz] || WILD[c.sz] : WILD[c.sz]; S.camps.push({ c: c, i: i, at: B.first, alive: 0 }); });
   if (MAP.rules === 'rift') { // the legendary and the map events
     const den = MAP.camps.find(function (c) { return c.boss === 'snorlax'; });
-    if (den && opts.legend !== false) { S.legendAt = Math.round(S.end * LEGENDARY.at / 600) * 600; S.legend = [0, 0]; S.camps.push({ c: { dex: LEGENDARY.dex, n: 1, x: den.x, y: den.y, sz: 'boss', mid: true, boss: 'legend' }, i: S.camps.length, at: S.legendAt, alive: 0 }); }
+    if (den && opts.legend !== false) { S.legendAt = Math.round(S.end * LEGENDARY.at / 600) * 600; S.legend = [0, 0];
+      S.camps.forEach(function (k) { if (k.c.boss === 'snorlax') k.at = Math.min(k.at, S.legendAt - 2 * 3600); }); // in a short match Snorlax still comes, two minutes before Rayquaza takes its den
+      S.camps.push({ c: { dex: LEGENDARY.dex, n: 1, x: den.x, y: den.y, sz: 'boss', mid: true, boss: 'legend' }, i: S.camps.length, at: S.legendAt, alive: 0 }); }
     S.loot = []; S.sight = 1; if (opts.events !== false) S.evNext = EVENTS.first; }
   if (MAP.rules === 'rift' && opts.fog !== false) { S.fog = true; updateVision(S); } // fog of war
   return S;
@@ -398,7 +400,7 @@ function levelUp(S, u) {
   const was = u.mhp; u.lvl++;
   const nx = u.path[u.pi + 1];
   if (nx && u.lvl >= nx[1]) { const from = u.M.dex; u.pi++; u.M = BYDEX[nx[0]]; ev(S, { t: 'evo', id: u.id, from: from, to: u.M.dex }); }
-  restat(u); u.hp = Math.min(u.mhp, u.hp + (u.mhp - was) + u.mhp * 0.08);
+  restat(u); if (!u.dead) u.hp = Math.min(u.mhp, u.hp + (u.mhp - was) + u.mhp * 0.08); // XP still comes in while knocked out
   ev(S, { t: 'lvl', id: u.id, lvl: u.lvl });
   const w = UNLOCK[u.lvl];
   if (w === 'b') u.mv[1] = mvObj(u.kit.b);
@@ -639,7 +641,7 @@ function startCast(S, u, s, aim) {
   if (aim && aim.d > 0) { tx = u.x + ax * aim.d; ty = u.y + ay * aim.d; } // dragged or clicked to a spot
   else if (tgt && !aim) { tx = tgt.x; ty = tgt.y; } else { tx = u.x + ax * Math.min(rng, 260); ty = u.y + ay * Math.min(rng, 260); }
   if (u.ai && u.ai.D.err) { const e = (rnd() - 0.5) * u.ai.D.err; const c = Math.cos(e), sn = Math.sin(e); const nx = ax * c - ay * sn; ay = ax * sn + ay * c; ax = nx; }
-  u.cast = { s: s, mv: mv, t: q.wind, t0: q.wind, ax: ax, ay: ay, tx: tx, ty: ty };
+  u.cast = { s: s, mv: mv, t: q.wind, t0: q.wind, ax: ax, ay: ay, tx: tx, ty: ty, tid: tgt ? tgt.id : 0 }; // tid: what a never-miss shot homes on
   ev(S, { t: 'cast', id: u.id, mn: mv.n, k: mv.k, ax: ax, ay: ay, tx: tx, ty: ty, tg: tgt ? tgt.id : 0, w: q.wind }); // for the move's animation
   u.fx = ax; u.fy = ay;
   if (s === 2) { u.ult = 0; ev(S, { t: 'ultgo', id: u.id }); } else u.cds[s] = Math.round(q.cd * (mv.plus ? 0.85 : 1));
@@ -704,7 +706,7 @@ function basicMin(u, t) { const sp = u.range > 100 || u.spa > u.atk, pow = (30 +
 // only: 'mon' attacks nothing but Pokémon; 'pick' attacks nothing but the chosen target.
 function basicAttack(S, u, prefer, only) {
   if (u.basicCd > 0 || u.cast || u.dash || u.beam || u.flurry || u.air || stunned(u)) return false;
-  let t = prefer && !prefer.dead && targetable(prefer) && !hidden(S, u.team, prefer) && dist(u, prefer) - prefer.r < u.range + 8 && (!isStruct(prefer) || exposed(S, prefer)) ? prefer : null;
+  let t = prefer && prefer.team !== u.team && !prefer.dead && targetable(prefer) && !hidden(S, u.team, prefer) && dist(u, prefer) - prefer.r < u.range + 8 && (!isStruct(prefer) || exposed(S, prefer)) ? prefer : null;
   if (!t && only !== 'pick') { t = pickTarget(S, u, u.range, true, false); if (t && only === 'mon' && t.k !== 'mon') t = null; }
   if (!t) return false;
   u.basicN++; const boost = u.basicN % 3 === 0, pow = (30 + 2.6 * (u.lvl - 1)) * (boost ? 1.7 : 1), sp = u.spa > u.atk;
@@ -836,9 +838,9 @@ function stepMon(S, u, inp) {
   if (MAP.brush) u.brush = brushAt(MAP, u.x, u.y);
   if (S.t % 60 === 0 && S.intro <= 0) gainCoin(S, u, COIN_TICK);
   if (canShop(u)) { if (inp.buy) buyItem(S, u, inp.buy); if (inp.sell >= 0) sellItem(S, u, inp.sell); if (u.ai && S.t % 30 === 0) cpuShop(S, u); }
-  if (u.dead) { if (S.t % 60 === 0 && u.lvl < MAXLV) gainXp(S, u, 1); if (--u.respawn <= 0) { u.dead = false; u.hp = u.mhp; u.st = null; u.shield = 0; place(u, MAP.bases[u.team]); ev(S, { t: 'spawn', id: u.id }); } return; }
-  for (let s = 0; s < 3; s++) if (u.cds[s] > 0) u.cds[s]--;
+  for (let s = 0; s < 3; s++) if (u.cds[s] > 0) u.cds[s]--; // cooldowns keep running while knocked out, as in Unite and LoL
   if (u.smiteCd > 0) u.smiteCd--;
+  if (u.dead) { if (S.t % 60 === 0 && u.lvl < MAXLV) gainXp(S, u, 1); if (--u.respawn <= 0) { u.dead = false; u.hp = u.mhp; u.st = null; u.shield = 0; place(u, MAP.bases[u.team]); ev(S, { t: 'spawn', id: u.id }); } return; }
   if (S.shrines && S.shrines.length) for (let i = 0; i < S.shrines.length; i++) { const h = S.shrines[i]; if (h.team === u.team && S.t < h.until && Math.hypot(u.x - h.x, u.y - h.y) < SHRINE.r) u.haste = Math.max(u.haste || 0, 30); } // a crab's shrine
   if (u.bb > S.t && S.t % RIFT.camp.cdEvery === 0) for (let s = 0; s < 2; s++) if (u.cds[s] > 0) u.cds[s]--; // the blue buff
   if (u.basicCd > 0) u.basicCd--;
@@ -907,7 +909,7 @@ function riftBoss(S, u, by, W) {
   const you = by.team === 0, c = you ? '#8fd0ff' : '#ff8a8a';
   ev(S, { t: 'banner', s: (you ? 'Your team' : 'The red team') + ' defeated ' + u.M.name + '!', c: c });
   ev(S, { t: 'banner', s: drg ? (you ? 'Your' : 'Red') + ' team deals ' + Math.round(RIFT.dragonK * 100 * S.stacks[by.team]) + '% more damage for the rest of the match' : (you ? 'Your' : 'Red') + ' team hits harder and its minions push for ' + RIFT.buffT / 60 + ' s', c: you ? '#ffd23f' : '#ff8a8a' });
-  if (!drg) ev(S, { t: 'buff', team: by.team });
+  ev(S, { t: 'buff', team: by.team, drg: drg });
 }
 function waves(S) {
   if (S.t < S.nextWave) return;

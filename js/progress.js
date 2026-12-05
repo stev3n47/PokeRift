@@ -36,8 +36,8 @@ function levelOf(xp) {
   while (L < TRAINER.max && xp >= need) { xp -= need; L++; need += TRAINER.step; }
   return { lvl: L, into: xp, need: need };
 }
-function trainerOf(tr) { if (!tr || typeof tr !== 'object') tr = {}; if (!(tr.xp >= 0)) tr.xp = 0; if (!tr.lines || typeof tr.lines !== 'object') tr.lines = {}; return tr; }
-function lineOf(tr, base) { const k = String(base); tr = trainerOf(tr); return tr.lines[k] || (tr.lines[k] = { g: 0, w: 0, style: '', trail: '' }); }
+function trainerOf(tr) { if (!tr || typeof tr !== 'object') tr = {}; tr.xp = Math.floor(+tr.xp); if (!(tr.xp >= 0)) tr.xp = 0; if (!tr.lines || typeof tr.lines !== 'object') tr.lines = {}; return tr; }
+function lineOf(tr, base) { const k = String(base); tr = trainerOf(tr); const v = tr.lines[k]; return v && typeof v === 'object' ? v : (tr.lines[k] = { g: 0, w: 0, style: '', trail: '' }); }
 // The style and trail a line is drawn with: what was chosen, unless it is no longer unlocked (or no longer exists).
 function lookOf(tr, base) {
   tr = trainerOf(tr); const L = levelOf(tr.xp).lvl, ln = tr.lines[String(base)] || {};

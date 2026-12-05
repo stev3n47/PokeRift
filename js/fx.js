@@ -125,7 +125,7 @@ function impactFx(e) { // e.lite: the move has its own animation, so this is a s
   else if (kd === 'wind') { emit('wind', x, y, z, n(24), { spd: 5.5, life: 13 }); emit('dust', x, y, 2, n(9), { spd: 2.6, up: 0.4, life: 22, s: 6 }); }
   else if (kd === 'debris') { for (let i = 0; i < n(16); i++) emit('debris', x, y, z, 1, { spd: 3, up: 3.8, life: 30, s: 4, c: pcol('debris', 0, i) }); emit('dust', x, y, 2, n(10), { spd: 2.6, up: 0.5, life: 26, s: 6 }); emit('spark', x, y, z, n(6), { spd: 4, up: 2.6, life: 12 }); }
   else { emit('spark', x, y, z, n(20), { spd: 5.6, up: 2.8, life: 12 }); emit('dust', x, y, 2, n(7), { spd: 2.4, up: 0.4, life: 22, s: 6 }); }
-  if (!e.quiet && AC && st.snd && AC.state === 'running' && sfxN < 6) { sfxN++; try { tsfx(ty, 1, e.big ? 0.8 : 0.4); } catch (er) { } }
+  if (!e.quiet && !(e.mn && msndPlay(e.mn, 'hit')) && AC && st.snd && AC.state === 'running' && sfxN < 6) { sfxN++; try { tsfx(ty, 1, e.big ? 0.8 : 0.4); } catch (er) { } }
 }
 function drawBeam(x1, y1, x2, y2, w, ty, t, soft) {
   if (soft) { // the move has its own animation: only a faint band shows where the beam hurts

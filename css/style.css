@@ -118,9 +118,9 @@ h1{margin:0;font-size:24px;font-weight:800;letter-spacing:-0.02em}
 #score div{display:flex;flex-direction:column;align-items:center;line-height:1.1}#clock{font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}#stretch{font-style:normal;font-size:10px;font-weight:800;color:var(--acc)}
 #mini{position:absolute;right:calc(8px + env(safe-area-inset-right));top:calc(8px + env(safe-area-inset-top));width:198px;height:55px;border-radius:10px;border:1px solid rgba(255,255,255,.25);pointer-events:none}
 #feed{position:absolute;right:calc(8px + env(safe-area-inset-right));top:calc(70px + env(safe-area-inset-top));display:flex;flex-direction:column;align-items:flex-end;gap:3px;pointer-events:none}
-#feed div{font-size:11px;padding:3px 8px;border-radius:8px;background:rgba(10,14,30,.7);white-space:nowrap}
+#feed div{font-size:11px;padding:3px 8px;border-radius:8px;background:rgba(10,14,30,.7);white-space:nowrap}#feed i{font-style:normal;color:rgba(255,255,255,.6)}
 #feed .b{color:#8fd0ff;font-weight:700}#feed .r{color:#ff9a9a;font-weight:700}#feed .n{color:#ffd23f;font-weight:700}
-#banner{position:absolute;left:50%;top:24%;transform:translateX(-50%);padding:8px 18px;border-radius:14px;background:rgba(10,14,30,.78);font-size:18px;font-weight:800;text-align:center;pointer-events:none;max-width:min(90vw,560px)}
+#banner{position:absolute;left:50%;top:24%;transform:translateX(-50%);width:max-content;padding:8px 18px;border-radius:14px;background:rgba(10,14,30,.78);font-size:18px;font-weight:800;text-align:center;pointer-events:none;max-width:min(90vw,560px)}
 @media (orientation:landscape){#banner{top:17%;max-width:min(46vw,560px);font-size:16px}}
 @keyframes ban{0%{opacity:0;transform:translate(-50%,8px)}12%{opacity:1;transform:translate(-50%,0)}85%{opacity:1}100%{opacity:0}}#banner.go{animation:ban 2.8s ease-out forwards}
 #toast{position:absolute;left:50%;bottom:calc(26px + var(--ctop) + env(safe-area-inset-bottom));transform:translateX(-50%);padding:6px 14px;border-radius:12px;background:rgba(10,14,30,.78);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);font-size:13px;font-weight:700;pointer-events:none;white-space:nowrap;max-width:calc(100vw - 24px);overflow:hidden;text-overflow:ellipsis}
@@ -145,7 +145,7 @@ h1{margin:0;font-size:24px;font-weight:800;letter-spacing:-0.02em}
 #shop .slots{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 #shop .slot{min-height:58px;padding:6px;border-radius:10px;background:rgba(255,255,255,.07);display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:700;border-left:3px solid var(--c,transparent)}
 #shop .slot.empty{color:rgba(255,255,255,.45);align-items:center;justify-content:center;border-left-color:transparent}
-#shop .slot button{margin-top:auto;border:0;border-radius:7px;padding:4px;font-family:inherit;font-size:10px;font-weight:800;line-height:1;background:rgba(255,255,255,.14);color:#fff}
+#shop .slot button{margin-top:auto;border:0;border-radius:7px;padding:4px;min-height:28px;font-family:inherit;font-size:11px;font-weight:800;line-height:1;background:rgba(255,255,255,.14);color:#fff}#shop .slot button.arm{background:#cc3a26}
 #shop .pips{letter-spacing:2px;color:#ffd23f;font-size:9px}
 #shop .it{display:grid;grid-template-columns:10px 1fr auto;align-items:center;gap:8px;padding:7px 8px;border-radius:10px;border:0;background:rgba(255,255,255,.06);color:#fff;text-align:left;font:inherit;width:100%}
 #shop .it i{width:10px;height:10px;border-radius:3px;background:var(--c)}#shop .it b{display:block;font-size:13px}#shop .it small{display:block;font-size:11px;color:rgba(255,255,255,.65)}
@@ -185,11 +185,11 @@ h1{margin:0;font-size:24px;font-weight:800;letter-spacing:-0.02em}
 #back{background:rgba(255,255,255,.14);color:#fff}
 #over .row,#paused .row{display:flex;gap:8px;width:min(360px,90%)}#over .row .btn,#paused .row .btn{flex:1}
 @media (orientation:landscape) and (max-height:520px){#oi{width:min(780px,100%);display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:0 12px;align-items:start}#oi>div:first-child{grid-column:1/3}#oi .tr{margin-top:8px}#over{gap:8px;padding:12px 20px}#over h2{font-size:28px}}
-.stats{display:grid;grid-template-columns:auto 1fr auto auto;gap:4px 12px;font-size:13px;text-align:left;margin:8px auto 2px;align-items:center;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);font-variant-numeric:tabular-nums;width:min(360px,100%)}
+.stats{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto auto;gap:4px 10px;font-size:13px;text-align:left;margin:8px auto 2px;align-items:center;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);font-variant-numeric:tabular-nums;width:min(430px,100%)}.stats span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .stats .h{font-size:10px;color:var(--dim);text-transform:uppercase}.stats .b{color:#8fd0ff}.stats .r{color:#ff9a9a}.stats .me{color:var(--acc);font-weight:800}
 .key{position:absolute;right:4px;top:2px;font-style:normal;font-size:8px;color:rgba(255,255,255,.6)}
 @media (pointer:coarse){.key{display:none}}
-#coach .kb{display:none}@media (pointer:fine){#coach .kb{display:block}}
+#coach .kb,#coach .ph{display:none}@media (pointer:fine){#coach .kb{display:block}}@media (pointer:coarse){#coach .ph{display:block}}
 @media (max-height:430px){#me{width:min(220px,36vw)}#me img{width:34px;height:34px}}
 @media (orientation:portrait) and (max-width:700px){#score{left:auto;right:calc(8px + env(safe-area-inset-right));transform:none}#mini{top:calc(54px + env(safe-area-inset-top));width:min(198px,46vw);height:calc(min(198px,46vw) * .278)}#feed{top:calc(60px + 13vw + env(safe-area-inset-top))}#boss{left:auto;right:calc(8px + env(safe-area-inset-right));transform:none;top:calc(64px + 13vw + env(safe-area-inset-top))}#board{top:calc(54px + env(safe-area-inset-top))}
   #battle.rift #mini{width:min(132px,34vw);height:min(132px,34vw)}#battle.rift #feed{top:calc(96px + min(132px,34vw) + env(safe-area-inset-top))}#battle.rift #boss{top:calc(62px + min(132px,34vw) + env(safe-area-inset-top))}}

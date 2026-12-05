@@ -5,9 +5,18 @@
 if (!window.PR_BUILD && location.protocol !== 'file:') { try { if (Date.now() - (+sessionStorage.getItem('pr-old') || 0) > 60000) { sessionStorage.setItem('pr-old', String(Date.now())); location.replace(location.pathname + '?b=' + Date.now().toString(36)); } } catch (e) { } }
 const SAVE = 'pokerift-v1';
 let st = { pick: null, map: 'skirmish', size: 3, rsize: 5, role: 'mid', diff: 'normal', mins: 10, rmins: 15, snd: true, shake: true, left: false, weak: false, seen: false, rec: { w: 0, l: 0, d: 0 }, tr: null };
-try { const o = JSON.parse(localStorage.getItem(SAVE) || 'null'); if (o && typeof o === 'object') st = Object.assign(st, o); } catch (e) { }
+try { const raw = localStorage.getItem(SAVE); let o = null; try { o = JSON.parse(raw || 'null'); } catch (e) { try { localStorage.setItem(SAVE + '-bad', raw); } catch (e2) { } } if (o && typeof o === 'object') st = Object.assign(st, o); } catch (e) { } // a save that can't be read is kept aside, never just overwritten
+(function () { // a save edited by hand, or from an old or broken version: anything out of range goes back to its default
+  const one = function (k, list, d) { if (list.indexOf(st[k]) < 0) st[k] = d; };
+  one('map', ['skirmish', 'rift'], 'skirmish'); one('size', [1, 2, 3], 3); one('rsize', [3, 4, 5], 5); one('mins', [5, 10, 15], 10); one('rmins', [10, 15, 20], 15);
+  if (!DIFF[st.diff]) st.diff = 'normal';
+  const r = st.rec && typeof st.rec === 'object' ? st.rec : {}; st.rec = { w: Math.max(0, r.w | 0), l: Math.max(0, r.l | 0), d: Math.max(0, r.d | 0) };
+  if (!st.pick || typeof st.pick !== 'object') st.pick = null;
+})();
 st.tr = trainerOf(st.tr || { xp: startXP(st.rec) }); // trainer XP and each line's games, style and trail (progress.js); matches from before it count
-function save() { try { localStorage.setItem(SAVE, JSON.stringify(st)); } catch (e) { } }
+let saveWarned = false;
+function save() { try { localStorage.setItem(SAVE, JSON.stringify(st)); } catch (e) { if (!saveWarned) { saveWarned = true; setTimeout(function () { if (typeof toast === 'function') toast('Your progress could not be saved on this device', 240); }, 0); } } }
+try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { } // ask the browser not to clear the save
 function el(tag, cls, txt) { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; }
 const KLABEL = { melee: 'strike', flurry: 'combo', dash: 'charge', shot: 'shot', multi: 'volley', beam: 'beam', cone: 'spray', nova: 'blast', air: 'fly', leap: 'leap', burrow: 'burrow', rain: 'barrage', erupt: 'eruption', hex: 'status', heal: 'heal', guard: 'shield', haste: 'speed up', power: 'power up', rally: 'team heal' };
 const TEAMC = ['#4aa8ff', '#ff5a5a'], TEAMRGB = ['74,168,255', '255,90,90'];
@@ -15,6 +24,7 @@ const CLASSES = Object.keys(CLS);
 const LINES = BASES.map(function (m) { const paths = linePaths(m.dex); return { m: m, paths: paths, cls: classOf(paths[0]) }; });
 const LBYDEX = {}; LINES.forEach(function (L) { LBYDEX[L.m.dex] = L; });
 if (!st.pick || !LBYDEX[st.pick.base]) st.pick = { base: LBYDEX[4] ? 4 : LINES[0].m.dex, path: 0 };
+if (!(Number.isInteger(st.pick.path) && st.pick.path >= 0 && st.pick.path < LBYDEX[st.pick.base].paths.length)) st.pick.path = 0;
 const finalOf = function (path) { return BYDEX[path[path.length - 1][0]]; };
 
 // ----- menu -----
@@ -62,6 +72,7 @@ function buildMenu() {
   drawVersion(); $('verb').onclick = function () { if (newerBuild) loadBuild(newerBuild); else checkVersion(); };
   ['detail', 'settings', 'credits', 'how'].forEach(function (id) { const s = $(id); s.addEventListener('click', function (e) { if (e.target === s) closeSheet(id); }); });
   $('setx').onclick = function () { closeSheet('settings'); }; $('howb').onclick = function () { swapSheet('settings', 'how'); }; $('credb').onclick = function () { swapSheet('settings', 'credits'); };
+  $('tipsb').onclick = function () { st.seen = false; st.seenRift = false; save(); $('tipsb').textContent = 'Tips will show at your next match'; };
   $('howx').onclick = function () { closeSheet('how'); }; $('credx').onclick = function () { closeSheet('credits'); };
   setPills($('setrow')); setPills($('ppills'));
   filter(); drawPick();
@@ -248,8 +259,9 @@ function cpuPicks(n, taken) {
   const out = [], have = {};
   for (let k = 0; k < n; k++) {
     let L, tries = 0;
-    do { L = LINES[(Math.random() * LINES.length) | 0]; tries++; } while (tries < 80 && (taken.has(L.m.dex) || (have[L.cls] && tries < 50)));
-    taken.add(L.m.dex); have[L.cls] = 1; out.push({ base: L.m.dex, path: (Math.random() * L.paths.length) | 0 });
+    let p = 0, cls = '';
+    do { L = LINES[(Math.random() * LINES.length) | 0]; p = (Math.random() * L.paths.length) | 0; cls = classOf(L.paths[p]); tries++; } while (tries < 80 && (taken.has(L.m.dex) || (have[cls] && tries < 50)));
+    taken.add(L.m.dex); have[cls] = 1; out.push({ base: L.m.dex, path: p }); // classes vary by the branch it will grow into
   }
   return out;
 }
@@ -270,7 +282,7 @@ function startMatch(again) {
   $('battle').classList.toggle('lefty', !!st.left);
   resize(); placeDecor(); bakeMap(); buildHud(); layoutZone();
   camX = S.human.x; camY = S.human.y; trauma = 0; parts = []; vfx = []; texts = []; clearScars(); wasDead = false;
-  Object.assign(held, { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, basicN: 0, casts: [], recT: 0, pick: null, lh: false, tw: false, mon: false, focus: 0, buy: '', sell: -1 }); aimUI = null; showShop(false);
+  Object.assign(held, { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, basicN: 0, casts: [], recT: 0, pick: null, lh: false, tw: false, mon: false, focus: 0, buy: '', sell: -1, ping: null, smite: 0 }); aimUI = null; showShop(false); shopArm = -1;
   paused = true; $('coach').classList.add('hid'); vsScreen();
   last = performance.now(); acc = 0; drawAcc = 1e3; cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
   window.PR_CRIT = 0;
@@ -282,7 +294,7 @@ function vsScreen() {
   const side = function (team) { const d = el('div', 'side'); S.mons.filter(function (m) { return m.team === team; }).forEach(function (m) { const c = el('div', m === H ? 'me' : ''); c.style.setProperty('--c', TEAMC[team]); c.appendChild(pimg(m.M.dex, true)); const tx = el('div'); tx.appendChild(el('b', '', m.M.name)); tx.appendChild(el('span', '', m === H ? 'You' : CLS[classOf(m.path)] ? classOf(m.path) : '')); c.appendChild(tx); d.appendChild(c); }); return d; };
   const mid = el('div', 'mid'); mid.appendChild(el('h3', '', 'VS')); const M = mode(); mid.appendChild(el('span', '', (M.rift ? 'The Rift · ' : '') + M.size + ' v ' + M.size + ' · ' + st.diff + ' · ' + M.mins + ' min')); const l = el('span'); l.id = 'vsl'; mid.appendChild(l);
   v.appendChild(side(0)); v.appendChild(mid); v.appendChild(side(1)); v.classList.remove('hid');
-  const go = function () { clearTimeout(vsT); if (v.classList.contains('hid')) return; v.classList.add('hid'); $('coach').classList.toggle('hid', !!st.seen); paused = !st.seen; last = performance.now(); if (vh > vw * 1.15) toast('Turn your phone sideways for a wider view', 200); };
+  const go = function () { clearTimeout(vsT); if (v.classList.contains('hid')) return; v.classList.add('hid'); const seenM = MAP.river ? st.seenRift : st.seen; if (!seenM) coachFill(); $('coach').classList.toggle('hid', !!seenM); paused = !seenM; last = performance.now(); if (vh > vw * 1.15) toast('Turn your phone sideways for a wider view', 200); };
   v.onpointerdown = function (e) { e.preventDefault(); audio(); if (performance.now() - t0 > 700) go(); };
   const tick = function () {
     if (!S || S.human !== H) return;
@@ -586,7 +598,8 @@ function playerInput() {
   const inp = { mx: mx, my: my, basic: held.basic || held.basicT > 0 || held.lh || held.tw, cast: Q.length && !held.pick ? Q[0].s : -1, aim: null, recall: held.recT > 0, pick: held.pick, target: 0, only: '', buy: held.buy, sell: held.sell, ping: held.ping }; held.buy = ''; held.sell = -1; held.ping = null;
   if (held.smite) { held.smite = 0; const t = H.pet ? smiteTarget(S, H, false) : null; if (t) inp.smite = t.id; else if (H.pet && !(H.smiteCd > 0)) toast('Nothing in reach to Smite'); } // the best target in reach (game.js smiteTarget)
   if (inp.basic) { const T = attackTarget(H); inp.only = T.only; if (T.t) { inp.target = T.t.id; const d = dist(H, T.t) - T.t.r; if (T.walk && d > H.range && !mx && !my) { let gx = T.t.x, gy = T.t.y; if (MAP.walls) { WK.x = H.x; WK.y = H.y; WK.r = H.r; const p = route(S, WK, gx, gy); gx = p.x; gy = p.y; } const l = Math.hypot(gx - H.x, gy - H.y) || 1; inp.mx = (gx - H.x) / l; inp.my = (gy - H.y) / l; } } } // walk into reach, around thickets and deep water
-  if (held.basicT > 0) held.basicT--; if (held.recT > 0) held.recT--;
+  if (held.basicT > 0) held.basicT--;
+  if (held.recT > 0) { if (mx || my || H.dead || H.recall) held.recT = 0; else if (!(H.cast || H.flurry || H.dash || H.beam || H.air)) held.recT--; } // a recall tapped mid-move waits for it to end; walking drops it
   held.pick = null;
   if (inp.cast >= 0 && Q[0].aim) inp.aim = Q[0].aim; // dragged on its button
   else if (useMouse && mouseAim && inp.cast >= 0) { const wx = (mouseAim.x - vw / 2) / zoom + camX, wy = (mouseAim.y - vh / 2) / zoom + camY, dx = wx - H.x, dy = wy - (H.y - 14), d = Math.hypot(dx, dy); if (d > 6) inp.aim = { x: dx / d, y: dy / d, d: d }; }
@@ -695,7 +708,7 @@ function bindInput() {
     if (k === 'i') { e.preventDefault(); if (!e.repeat) showShop($('shop').classList.contains('hid')); return; }
     if (k === 'w' || k === 'arrowup') held.up = 1; else if (k === 's' || k === 'arrowdown') held.dn = 1; else if (k === 'a' || k === 'arrowleft') held.lf = 1; else if (k === 'd' || k === 'arrowright') held.rt = 1;
     else if (k === 'g') { if (!e.repeat && !paused && MAP.river) { const H = S.human, at = useMouse && mouseAim ? { x: (mouseAim.x - vw / 2) / zoom + camX, y: (mouseAim.y - vh / 2) / zoom + camY } : { x: H.x, y: H.y }; held.ping = at; } } // ping where the cursor is
-    else if (k in KM) { if (!e.repeat && !paused) press(KM[k]); } else if (k === ' ' || k === 'f') { if (!e.repeat) tapAttack(); } else if (k === 'z') held.lh = true; else if (k === 'x') held.tw = true; else if (k === 'c') held.mon = true; else if (k === 'b') held.recT = 8; else if (k === 'v') held.smite = 1; else if (k === 'p' || k === 'escape') togglePause(); else return;
+    else if (k in KM) { if (!e.repeat && !paused) press(KM[k]); } else if (k === ' ' || k === 'f') { if (!e.repeat && !paused) tapAttack(); } else if (k === 'z') held.lh = true; else if (k === 'x') held.tw = true; else if (k === 'c') held.mon = true; else if (k === 'b') { if (!paused) held.recT = 8; } else if (k === 'v') { if (!paused) held.smite = 1; } else if (k === 'p' || k === 'escape') togglePause(); else return;
     e.preventDefault();
   });
   window.addEventListener('keyup', function (e) { const k = e.key.toLowerCase(); if (k === 'tab' && S) showBoard(false); if (k === 'w' || k === 'arrowup') held.up = 0; else if (k === 's' || k === 'arrowdown') held.dn = 0; else if (k === 'a' || k === 'arrowleft') held.lf = 0; else if (k === 'd' || k === 'arrowright') held.rt = 0; else if (k === ' ' || k === 'f') held.basic = false; else if (k === 'z') held.lh = false; else if (k === 'x') held.tw = false; else if (k === 'c') held.mon = false; });
@@ -714,14 +727,16 @@ function bindInput() {
   $('again').addEventListener('click', function () { startMatch(true); }); $('back').addEventListener('click', endMatch);
   document.addEventListener('visibilitychange', function () { if (document.hidden && S && !S.over && !paused) togglePause(); });
   $('coach').addEventListener('pointerdown', function (e) { e.preventDefault(); dismissCoach(); });
-  if (matchMedia('(pointer:fine)').matches) $('coachgo').textContent = 'Click or press any key to start';
   // Safari on iPhone zooms on a quick second tap and pinches to zoom, whatever the viewport says. In a match, touches on the
   // controls and the map are taken over (their pointer events still arrive, which is all they use); the buttons that act on
-  // click (pause, the upgrade choice, the pause and end menus) keep their taps, and a second tap within 350 ms is stopped there.
-  const bt = $('battle'); let lastEnd = 0;
+  // click (pause, the upgrade choice, the pause and end menus) keep their taps, and a second tap within 350 ms on the same
+  // button, close to the first, is stopped there: a quick tap on another button (ATTACK, then an upgrade) still counts.
+  const bt = $('battle'); let lastEnd = 0, lastT = null, lastX = 0, lastY = 0;
   const clicky = function (t) { return t.closest && t.closest('#pz,#upg,#paused,#over,#board,#shopb,#shop'); }, shopT = function (t) { return t.closest && t.closest('#shopb,#shop'); };
   bt.addEventListener('touchstart', function (e) { if (!clicky(e.target)) e.preventDefault(); }, { passive: false });
-  bt.addEventListener('touchend', function (e) { if (shopT(e.target)) return; /* quick taps to buy: touch-action stops the zoom there */ const now = Date.now(); if (now - lastEnd < 350 && e.cancelable) e.preventDefault(); lastEnd = now; }, { passive: false });
+  bt.addEventListener('touchend', function (e) { if (shopT(e.target)) return; /* quick taps to buy: touch-action stops the zoom there */ const now = Date.now(), c = e.changedTouches[0], x = c ? c.clientX : 0, y = c ? c.clientY : 0, on = clicky(e.target) && (e.target.closest('button') || clicky(e.target));
+    if (on && on === lastT && now - lastEnd < 350 && Math.abs(x - lastX) + Math.abs(y - lastY) < 40 && e.cancelable) e.preventDefault();
+    lastEnd = now; lastT = on; lastX = x; lastY = y; }, { passive: false });
   bt.addEventListener('dblclick', function (e) { e.preventDefault(); });
   ['gesturestart', 'gesturechange'].forEach(function (n) { document.addEventListener(n, function (e) { if (S) e.preventDefault(); }, { passive: false }); });
   window.addEventListener('online', function () { netPause = 0; netBack = 0; }); // downloads waiting out a dropped connection retry at once
@@ -743,7 +758,20 @@ function unitAt(cx, cy) {
   for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.team === S.human.team || !targetable(w) || hidden(S, S.human.team, w)) continue; const isS = isStruct(w), d = Math.hypot(w.x - wx, (w.y - (isS ? 60 : 18)) - wy); if (d < (isS ? 70 : w.r + 22) && d < bd) { bd = d; best = w.id; } }
   return best;
 }
-function dismissCoach() { audio(); $('coach').classList.add('hid'); st.seen = true; save(); paused = false; last = performance.now(); }
+// The first match on each map opens with a card of its rules and the controls for this device.
+const COACH = {
+  skirmish: { t: 'Skirmish: one lane', s: ['Walk right along the lane with your minions. Hold ATTACK to fight.', 'Defeat minions and wild Pokémon for experience and energy ◆.', 'Carry energy into the ring around the enemy tower to score. Points also damage the tower.', 'Destroy the enemy core, or lead on points when time runs out.'] },
+  rift: { t: 'The Rift: three lanes and a jungle', s: ['Head for your role\'s lane, or the jungle between the lanes if you are the jungler. Hold ATTACK to fight.', 'Last hits on minions and wild Pokémon pay coins ₽ and experience. Spend coins in the shop (the bag) at your base.', 'Push with your minions: each lane has towers, then an inhibitor guarding the nexus.', 'Destroy the enemy nexus to win. Bosses and Rayquaza help a push, and tall grass hides you.'] }
+};
+function coachFill() {
+  const rf = !!MAP.river, C = COACH[rf ? 'rift' : 'skirmish'], d = $('coachc'); d.textContent = '';
+  d.appendChild(el('b', '', C.t));
+  C.s.forEach(function (x, i) { const p = el('p'); p.appendChild(el('i', '', String(i + 1))); p.appendChild(document.createTextNode(x)); d.appendChild(p); });
+  const ph = el('p', 'ph'); ph.appendChild(el('i', '', '☝')); ph.appendChild(document.createTextNode('Left thumb moves. Hold ATTACK. Tap a move to aim at the nearest enemy, or drag from its button to aim. The house recalls to base, the Poké Ball finishes a minion and the tower button hits the tower' + (rf ? '; the jungler\'s bolt Smites. Tap the minimap to ping.' : '.'))); d.appendChild(ph);
+  const kb = el('p', 'kb'); kb.appendChild(el('i', '', '⌨')); kb.appendChild(document.createTextNode('WASD or arrows move, the mouse aims. Hold left click or Space to attack, Z for minions, X for the tower. Q, E and R use moves, B recalls' + (rf ? ', V Smites, G pings' : '') + ', Tab shows the scoreboard, Esc pauses.')); d.appendChild(kb);
+  d.appendChild(el('em', '', matchMedia('(pointer:fine)').matches ? 'Click or press any key to start' : 'Tap anywhere to start'));
+}
+function dismissCoach() { audio(); $('coach').classList.add('hid'); if (MAP.river) st.seenRift = true; else st.seen = true; save(); paused = false; last = performance.now(); }
 // Forfeit asks first and counts as a loss, so a losing match can't be dodged by quitting.
 function ffAsk(on) { $('prow').classList.toggle('hid', on); $('frow').classList.toggle('hid', !on); $('ffq').classList.toggle('hid', !on); }
 function forfeit() { if (!S || S.over) return; ffAsk(false); paused = false; $('paused').classList.add('hid'); S.over = { win: 1 - S.human.team, why: 'ff' }; showOver(); }
@@ -796,7 +824,7 @@ function drainEvents() {
     switch (e.t) {
       case 'snd': if (vis && seen(e.x, e.y, 0)) { if (!msndPlay(e.mn, e.n)) sfx(e.n, e.ty); } break;
       case 'burst': if (vis) { burstParts(e.ty < 0 ? 0 : e.ty, e.x, e.y - 18, e.n); hitSpark(e.ty, e.x, e.y - 18, e.n <= 3); } break;
-      case 'impact': maImpact(e); scarEvent(e); if (vis && e.tw) spr('burst' + (e.tw - 1), e.x, e.y + 22, 0.62); if (vis && e.big && !maHas(e.mn) && (e.ty === T_FIRE || e.ty === T_WATER)) spr(e.ty === T_FIRE ? 'fburst' : 'wburst', e.x, e.y + 4, 2); if (vis && !e.tw && !e.miss) hitSpark(e.ty, e.x, e.y - 4, e.small); if (vis) impactFx({ x: e.x, y: e.y, ty: e.ty < 0 ? 0 : e.ty, vx: e.vx, vy: e.vy, big: e.big, quiet: e.small || !seen(e.x, e.y, 0), lite: maHas(e.mn) }); break;
+      case 'impact': maImpact(e); scarEvent(e); if (vis && e.tw) spr('burst' + (e.tw - 1), e.x, e.y + 22, 0.62); if (vis && e.big && !maHas(e.mn) && (e.ty === T_FIRE || e.ty === T_WATER)) spr(e.ty === T_FIRE ? 'fburst' : 'wburst', e.x, e.y + 4, 2); if (vis && !e.tw && !e.miss) hitSpark(e.ty, e.x, e.y - 4, e.small); if (vis) impactFx({ x: e.x, y: e.y, ty: e.ty < 0 ? 0 : e.ty, vx: e.vx, vy: e.vy, big: e.big, quiet: e.small || !seen(e.x, e.y, 0), lite: maHas(e.mn), mn: e.miss ? '' : e.mn }); break;
       case 'nova': scarEvent(e); if (vis) { novaFx(maHas(e.mn) ? Object.assign({}, e, { lite: true }) : e); if (e.zone && !maHas(e.mn) && (e.ty === T_FIRE || e.ty === T_WATER)) spr(e.ty === T_FIRE ? 'pillar' : 'geyser', e.x, e.y + 6, 2); if (e.ult) trauma = Math.min(1, trauma + 0.35); } break;
       case 'spray': scarEvent(e); if (vis) sprayFx(maHas(e.mn) ? Object.assign({}, e, { lite: true }) : e); break;
       case 'swing': if (vis && !maHas(e.mn) && !slashFx(e)) swingFx(e); break; // a move with its own animation needs no slash
@@ -1148,7 +1176,7 @@ function drawBars(list) {
     if (u.boss) { const bb = bossBounty(S, H.team), be = bossBounty(S, 1 - H.team); if (bb || be) ptext(g, bb ? 'BOUNTY +' + bb + '◆' : 'RED BOUNTY +' + be + '◆', u.x, (Y - 8) * 2, bb ? '#ffd23f' : '#ff8a8a', 5, '#101624'); }
     if (mon) {
       for (let k = 1; k < 4; k++) pxBox(g, X + Math.round(w * k / 4), Y + 1, 1, h - 1, 'rgba(16,22,36,.55)');
-      const sh = u.team !== H.team ? shutdown(S, u) : 0; if (sh >= 3) ptext(g, '+' + sh, (X + w + 2) * 2, (Y - 6) * 2, '#ffd23f', 5, '#101624', 1, -1); // what a KO on it pays extra
+      const rb = !!MAP.river, sh = u.team !== H.team ? rb ? koBounty(S, u) : shutdown(S, u) : 0; if (sh >= (rb ? 40 : 3)) ptext(g, '+' + sh + (rb ? '₽' : ''), (X + w + 2) * 2, (Y - 6) * 2, '#ffd23f', 5, '#101624', 1, -1); // what a KO on it pays extra
       const lv = String(u.lvl), bw = lv.length * 4 + 1, OX = X - bw - 2; // the level, in a badge on the bar's left
       pxBox(g, OX, Y - 3, bw + 2, 9, '#101624'); pxBox(g, OX + 1, Y - 2, bw, 7, u === H ? '#3a4a20' : '#26365a'); ptext(g, lv, (OX + 2) * 2, (Y + 1) * 2, '#ffffff', 5, null, 1, -1);
       if (u.energy > 0) ptext(g, '◆' + u.energy, u.x, (Y - 7) * 2, '#8fe3ff', 5, '#101624');
@@ -1343,7 +1371,7 @@ function buildHud() {
 function moveBtn(s) {
   const H = S.human, b = $('m' + s), mv = s === 2 ? H.ultMv : H.mv[s], locked = s === 2 ? !H.ultOn : !mv, k = 'mb' + s;
   const key = (mv ? mv.n + mv.plus : '') + locked;
-  if (hc[k] !== key) { hc[k] = key; const n = b.querySelector('b'); n.textContent = locked ? (s === 2 ? 'Ultimate' : 'Move 2') : mv.n + (mv.plus ? '+' : ''); n.classList.toggle('long', !locked && mv.n.length > 9); b.querySelector('span').textContent = locked ? 'Lv ' + (s === 2 ? 9 : 2) : KLABEL[mv.k]; b.style.setProperty('--c', locked ? '#59627e' : s === 2 ? '#ffd23f' : TCOL[mv.t]); b.classList.toggle('lock', locked); b.setAttribute('aria-label', locked ? (s === 2 ? 'Ultimate, unlocks at level 9' : 'Move 2, unlocks at level 2') : mv.n); }
+  if (hc[k] !== key) { hc[k] = key; const n = b.querySelector('b'); n.textContent = locked ? (s === 2 ? 'Ultimate' : 'Move 2') : mv.n + (mv.plus ? '+' : ''); n.classList.toggle('long', !locked && mv.n.length > 9); b.querySelector('span').textContent = locked ? 'Lv ' + (s === 2 ? 9 : 2) : KLABEL[mv.k].toLowerCase() === mv.n.toLowerCase() ? '' : KLABEL[mv.k]; b.style.setProperty('--c', locked ? '#59627e' : s === 2 ? '#ffd23f' : TCOL[mv.t]); b.classList.toggle('lock', locked); b.setAttribute('aria-label', locked ? (s === 2 ? 'Ultimate, unlocks at level 9' : 'Move 2, unlocks at level 2') : mv.n); }
   if (locked) return;
   if (s === 2) { const f = Math.floor(H.ult); if (hc.uf !== f) { hc.uf = f; b.style.setProperty('--f', (f / 100).toFixed(2)); b.classList.toggle('full', f >= 100); if (f >= 100) { b.classList.remove('rdy'); void b.offsetWidth; b.classList.add('rdy'); } } return; }
   const cd = H.cds[s], full = Math.round(mv.q.cd * (mv.plus ? 0.85 : 1)), fr = cd > 0 ? cd / full : 0, sec = cd > 0 ? Math.ceil(cd / 60) : 0, ck = 'cd' + s, q = sec + ':' + Math.round(fr * 120);
@@ -1383,37 +1411,43 @@ function updateHud() {
   if (S.t % 15 === 0) { drawFeed(); if (!$('board').classList.contains('hid')) drawBoard(); }
 }
 // The shop: what you hold, with a sell button each, and every item with what its next tier gives and costs.
-function showShop(on) { if (!S || S.over) on = false; $('shop').classList.toggle('hid', !on); if (on) { hc.shop = ''; drawShop(); } }
+function showShop(on) { if (!S || S.over) on = false; $('shop').classList.toggle('hid', !on); if (on) { hc.shop = ''; drawShop(); } else shopArm = -1; }
 function itemTxt(it, l) { const v = it.t[l - 1], p = v < 0.01 ? (v * 100).toFixed(1) : Math.round(v * 100); return /^[a-z]/.test(it.d) ? '+' + p + '% ' + it.d : it.d + ' +' + p + '%'; }
+// The shop is built again only when what you hold or where you stand changes. As coins come in, its rows are only
+// enabled in place, so a tap is never lost to a rebuild. Selling takes two taps: the first asks, the second sells.
+let shopArm = -1, shopRows = [], shopCoin = null;
 function drawShop() {
-  const H = S.human, sh = canShop(H), key = [H.coin, sh, H.items.map(function (x) { return x.k + x.l; }).join()].join('|');
-  if (hc.shop === key) return; hc.shop = key;
-  const b = $('shop'), old = b.querySelector('.list'), top = old ? old.scrollTop : 0; b.textContent = ''; // rebuilt as coins come in, keeping the list where it was scrolled
-  const hd = el('div', 'hd'); hd.appendChild(el('b', '', 'Held items')); hd.appendChild(el('span', '', '₽' + H.coin));
-  const x = el('button', '', '✕'); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.addEventListener('click', function () { showShop(false); }); hd.appendChild(x); b.appendChild(hd);
-  if (!sh) b.appendChild(el('div', 'note', 'Buy at your base, or while knocked out.'));
-  const sl = el('div', 'slots');
-  for (let i = 0; i < ITEM_SLOTS; i++) {
-    const h = H.items[i];
-    if (!h) { sl.appendChild(el('div', 'slot empty', 'Empty')); continue; }
-    const it = IBY[h.k], d = el('div', 'slot'); d.style.setProperty('--c', it.c);
-    d.appendChild(el('span', '', it.n)); d.appendChild(el('span', 'pips', '●●●'.slice(0, h.l) + '○○○'.slice(h.l)));
-    if (sh) { const s = el('button', '', 'Sell ₽' + itemRefund(h)); s.type = 'button'; s.addEventListener('click', function () { held.sell = i; }); d.appendChild(s); }
-    sl.appendChild(d);
+  const H = S.human, sh = canShop(H), key = [sh, H.items.map(function (x) { return x.k + x.l; }).join(), shopArm].join('|');
+  if (hc.shop !== key) { hc.shop = key; hc.shopc = -1;
+    const b = $('shop'), old = b.querySelector('.list'), top = old ? old.scrollTop : 0; b.textContent = ''; // keeping the list where it was scrolled
+    const hd = el('div', 'hd'); hd.appendChild(el('b', '', 'Held items')); shopCoin = el('span', '', ''); hd.appendChild(shopCoin);
+    const x = el('button', '', '✕'); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.addEventListener('click', function () { showShop(false); }); hd.appendChild(x); b.appendChild(hd);
+    if (!sh) b.appendChild(el('div', 'note', 'Buy at your base, or while knocked out.'));
+    const sl = el('div', 'slots');
+    for (let i = 0; i < ITEM_SLOTS; i++) {
+      const h = H.items[i];
+      if (!h) { sl.appendChild(el('div', 'slot empty', 'Empty')); continue; }
+      const it = IBY[h.k], d = el('div', 'slot'); d.style.setProperty('--c', it.c);
+      d.appendChild(el('span', '', it.n)); d.appendChild(el('span', 'pips', '●●●'.slice(0, h.l) + '○○○'.slice(h.l)));
+      if (sh) { const arm = shopArm === i, sb = el('button', arm ? 'arm' : '', (arm ? 'Sell? ₽' : 'Sell ₽') + itemRefund(h)); sb.type = 'button';
+        sb.addEventListener('click', function () { if (shopArm === i) { held.sell = i; shopArm = -1; } else { shopArm = i; const k = i; setTimeout(function () { if (shopArm === k) { shopArm = -1; if (S) drawShop(); } }, 2500); } drawShop(); });
+        d.appendChild(sb); }
+      sl.appendChild(d);
+    }
+    b.appendChild(sl);
+    const ls = el('div', 'list'); b.appendChild(ls); shopRows = [];
+    ITEMS.forEach(function (it) {
+      const own = H.items.filter(function (h) { return h.k === it.k; })[0], l = own ? own.l : 0;
+      const r = el('button', 'it' + (own ? ' own' : '')); r.type = 'button'; r.style.setProperty('--c', it.c);
+      r.appendChild(el('i')); const m = el('div'); m.appendChild(el('b', '', it.n + (l ? ' ' + '●●●'.slice(0, l) : '')));
+      m.appendChild(el('small', '', l >= 3 ? itemTxt(it, 3) : (l ? itemTxt(it, l) + ' → ' : '') + itemTxt(it, l + 1))); r.appendChild(m);
+      const c = itemCost(H, it.k), em = el('em', '', l >= 3 ? 'Max' : !c ? 'Slots full' : '₽' + c); r.appendChild(em);
+      r.addEventListener('click', function () { held.buy = it.k; });
+      ls.appendChild(r); shopRows.push({ r: r, c: c });
+    });
+    ls.scrollTop = top;
   }
-  b.appendChild(sl);
-  const ls = el('div', 'list'); b.appendChild(ls);
-  ITEMS.forEach(function (it) {
-    const own = H.items.filter(function (h) { return h.k === it.k; })[0], l = own ? own.l : 0, c = itemCost(H, it.k);
-    const r = el('button', 'it' + (own ? ' own' : '')); r.type = 'button'; r.style.setProperty('--c', it.c);
-    r.appendChild(el('i')); const m = el('div'); m.appendChild(el('b', '', it.n + (l ? ' ' + '●●●'.slice(0, l) : '')));
-    m.appendChild(el('small', '', l >= 3 ? itemTxt(it, 3) : (l ? itemTxt(it, l) + ' → ' : '') + itemTxt(it, l + 1))); r.appendChild(m);
-    r.appendChild(el('em', '', l >= 3 ? 'Max' : !c ? 'Slots full' : '₽' + c));
-    r.disabled = !sh || !c || H.coin < c;
-    r.addEventListener('click', function () { held.buy = it.k; });
-    ls.appendChild(r);
-  });
-  ls.scrollTop = top;
+  if (hc.shopc !== H.coin) { hc.shopc = H.coin; shopCoin.textContent = '₽' + H.coin; shopRows.forEach(function (q) { q.r.disabled = !sh || !q.c || H.coin < q.c; }); }
 }
 // While you carry energy and the ring you can score at is off screen, an arrow on the screen's edge points to it.
 function goalPtr(H) {
@@ -1438,7 +1472,7 @@ function drawBuffs(H) {
   if (H.shield > 0 && H.shieldT > 0) b.push(['Shield', '#e8f2ff', H.shieldT]);
   if (H.haste > 0) b.push(['Speed', '#7ce0a0', H.haste]);
   if (H.power > 0) b.push(['Power', '#ffb070', H.power]);
-  if (H.ccImm > 0) b.push(['Unstoppable', '#c8c0ff', H.ccImm]);
+  if (H.ccImm > 0) b.push(['Stun-proof', '#c8c0ff', H.ccImm]);
   if (S.buff[H.team] > S.t) { const bc = MAP.camps.filter(function (c) { return c.sz === 'boss' && c.boss !== 'dragon'; })[0]; b.push([BYDEX[bc.dex].name + ' buff', '#ffd23f', S.buff[H.team] - S.t]); }
   if (S.legend && S.legend[H.team] > S.t) b.push(['Rayquaza', '#7cffb0', S.legend[H.team] - S.t]);
   if (H.bb > S.t) b.push(['Blue buff', '#7cc8ff', H.bb - S.t]);
@@ -1508,29 +1542,33 @@ function riftOverTxt() {
   return by ? 'Time up. Decided on ' + (by === 'coins' ? 'coins' : by) + ': blue ' + v[0] + ', red ' + v[1] + unit + '.' : 'Time up, and every tie-break was level: a draw.';
 }
 function drawFeed() {
-  const f = $('feed'), items = S.feed.filter(function (x) { return S.t - x.t < 420; }).slice(-4), key = items.map(function (x) { return x.t; }).join(',');
+  const f = $('feed'), items = S.feed.filter(function (x) { return S.t - x.t < 420; }).slice(vh < 460 ? -3 : -4), key = items.map(function (x) { return x.t; }).join(',');
   if (hc.feed === key) return; hc.feed = key; f.textContent = '';
-  items.forEach(function (x) { const d = el('div'); const a = el('span', x.at === 0 ? 'b' : x.at === 1 ? 'r' : 'n', x.a); const b = el('span', x.bt === 0 ? 'b' : x.bt === 1 ? 'r' : 'n', x.b); d.appendChild(a); d.appendChild(document.createTextNode(x.st ? ' destroyed ' : ' defeated ')); d.appendChild(b); f.appendChild(d); });
+  items.forEach(function (x) { const d = el('div'); const a = el('span', x.at === 0 ? 'b' : x.at === 1 ? 'r' : 'n', x.a); const b = el('span', x.bt === 0 ? 'b' : x.bt === 1 ? 'r' : 'n', x.b); d.appendChild(a); d.appendChild(el('i', '', x.st ? ' ⤫ ' : ' › ')); d.appendChild(b); d.title = x.a + (x.st ? ' destroyed ' : ' defeated ') + x.b; f.appendChild(d); });
 }
 function showOver() {
   const H = S.human, w = S.over.win, win = w === 0, draw = w === -1;
   $('dead').classList.add('hid'); $('battle').classList.remove('ko'); $('board').classList.add('hid'); wasDead = false; $('shop').classList.add('hid');
   $('ot').textContent = draw ? 'Draw' : win ? 'Victory!' : 'Defeat'; $('ot').style.color = draw ? '#fff' : win ? '#ffd23f' : '#ff8a8a';
   if (!st.rec) st.rec = { w: 0, l: 0, d: 0 }; if (draw) st.rec.d = (st.rec.d || 0) + 1; else if (win) st.rec.w = (st.rec.w || 0) + 1; else st.rec.l = (st.rec.l || 0) + 1;
-  const A = award(st.tr, H.path[0][0], { mins: S.t / 3600, kos: H.kos, assists: H.assists, win: draw ? -1 : win ? 1 : 0, ff: S.over.why === 'ff' }); save(); drawTrainer();
+  let A = null; try { A = award(st.tr, H.path[0][0], { mins: S.t / 3600, kos: H.kos, assists: H.assists, win: draw ? -1 : win ? 1 : 0, ff: S.over.why === 'ff' }); } catch (e) { } save(); drawTrainer(); // the results come up whatever the save holds
   const oi = $('oi'); oi.textContent = '';
   oi.appendChild(el('div', '', S.over.why === 'ff' ? 'You forfeited. It counts as a loss.' : S.over.why === 'core' ? (win ? 'You destroyed the red ' + (MAP.river ? 'nexus.' : 'core.') : 'Your ' + (MAP.river ? 'nexus' : 'core') + ' was destroyed.') : MAP.river ? riftOverTxt() : 'Time up. Points: blue ' + S.score[0] + ', red ' + S.score[1] + '.'));
-  const g = el('div', 'stats'); ['Pokémon', '', 'KO / out / assist', 'Scored'].forEach(function (h) { g.appendChild(el('span', 'h', h)); });
-  S.mons.slice().sort(function (a, b) { return a.team - b.team; }).forEach(function (m) { const c = m === H ? 'me' : m.team ? 'r' : 'b'; g.appendChild(el('span', c, m.M.name)); g.appendChild(el('span', '', 'Lv ' + m.lvl)); g.appendChild(el('span', '', m.kos + ' / ' + m.deaths + ' / ' + m.assists)); g.appendChild(el('span', '', m.scored)); });
+  const g = el('div', 'stats'), rf = !!MAP.river; ['Pokémon', '', 'KO / out / ast', rf ? 'Coins' : 'Scored', 'Damage'].forEach(function (h) { g.appendChild(el('span', 'h', h)); });
+  S.mons.slice().sort(function (a, b) { return a.team - b.team; }).forEach(function (m) { const c = m === H ? 'me' : m.team ? 'r' : 'b'; g.appendChild(el('span', c, m.M.name)); g.appendChild(el('span', '', 'Lv ' + m.lvl)); g.appendChild(el('span', '', m.kos + ' / ' + m.deaths + ' / ' + m.assists)); g.appendChild(el('span', '', rf ? '₽' + m.earned : String(m.scored))); g.appendChild(el('span', '', (m.dealt / 1000).toFixed(1) + 'k')); });
   oi.appendChild(g);
   // trainer XP: the bar fills from where it was once the screen is up; a level up names what it unlocked
-  const tr = el('div', 'tr'), up = A.to.lvl > A.from.lvl, bar = el('i'), fill = el('u'), wait = S.over.why === 'ff' ? 200 : 1300;
+  const wait = S.over.why === 'ff' ? 200 : 1300;
+  if (A) {
+  const tr = el('div', 'tr'), up = A.to.lvl > A.from.lvl, bar = el('i'), fill = el('u');
   tr.appendChild(el('b', '', 'Trainer level ' + A.to.lvl)); tr.appendChild(el('span', '', '+' + A.xp + ' XP'));
   fill.style.width = (up ? 0 : A.from.into / A.from.need * 100) + '%'; bar.appendChild(fill); tr.appendChild(bar);
-  tr.appendChild(el('small', '', A.to.into + ' of ' + A.to.need + ' XP to level ' + (A.to.lvl + 1)));
+  const top = A.to.lvl >= TRAINER.max; if (top) A.to.into = A.to.need; // the top level: a full bar
+  tr.appendChild(el('small', '', top ? 'Top trainer level' : A.to.into + ' of ' + A.to.need + ' XP to level ' + (A.to.lvl + 1)));
   if (up) tr.appendChild(el('div', 'up', 'Level up!' + (A.unlocked.length ? ' Unlocked: ' + A.unlocked.join(', ') + '. Choose it in your Pokémon\'s details.' : '')));
   oi.appendChild(tr);
   setTimeout(function () { fill.style.width = (A.to.into / A.to.need * 100) + '%'; if (up) sfx('evo'); }, wait + 350);
+  }
   setTimeout(function () { if (S && S.over) $('over').classList.remove('hid'); }, wait);
 }
 
