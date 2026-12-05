@@ -66,12 +66,12 @@ function buildMenu() {
   const q = $('q'); q.addEventListener('input', function () { fQ = q.value.trim().toLowerCase(); $('qx').classList.toggle('hid', !fQ); filter(); });
   $('qx').onclick = function () { q.value = ''; fQ = ''; $('qx').classList.add('hid'); filter(); };
   $('pick').onclick = function () { openDetail(LBYDEX[st.pick.base], st.pick.path); };
-  $('trn').onclick = function () { openDetail(LBYDEX[st.pick.base], st.pick.path); };
+  $('trn').onclick = openTrainer;
   $('rand').onclick = function () { const pool = LINES.filter(function (L) { return !cards[L.m.dex].classList.contains('hid'); }), from = pool.length ? pool : LINES, L = from[(Math.random() * from.length) | 0], ok = L.paths.map(function (p, i) { return i; }).filter(function (i) { return !fCls || classOf(L.paths[i]) === fCls; }); st.pick = { base: L.m.dex, path: ok.length ? ok[(Math.random() * ok.length) | 0] : (Math.random() * L.paths.length) | 0 }; save(); drawPick(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   $('go').onclick = function () { startMatch(false); };
   $('gear').onclick = function () { openSheet('settings'); checkVersion(); };
   drawVersion(); $('verb').onclick = function () { if (newerBuild) loadBuild(newerBuild); else checkVersion(); };
-  ['detail', 'settings', 'credits', 'how'].forEach(function (id) { const s = $(id); s.addEventListener('click', function (e) { if (e.target === s) closeSheet(id); }); });
+  ['detail', 'settings', 'credits', 'how', 'trainer'].forEach(function (id) { const s = $(id); s.addEventListener('click', function (e) { if (e.target === s) closeSheet(id); }); });
   $('setx').onclick = function () { closeSheet('settings'); }; $('howb').onclick = function () { swapSheet('settings', 'how'); }; $('credb').onclick = function () { swapSheet('settings', 'credits'); };
   $('tipsb').onclick = function () { st.seen = false; st.seenRift = false; save(); $('tipsb').textContent = 'Tips will show at your next match'; };
   $('howx').onclick = function () { closeSheet('how'); }; $('credx').onclick = function () { closeSheet('credits'); };
@@ -137,8 +137,30 @@ function drawPick() {
 // The trainer chip: level and the way to the next. Tapping it opens your Pokémon's details, where styles are chosen.
 function drawTrainer() {
   const L = levelOf(st.tr.xp), b = $('trn'); b.textContent = '';
-  b.appendChild(el('b', '', 'Trainer ' + L.lvl)); const i = el('i'), u = el('u'); u.style.width = Math.round(L.into / L.need * 100) + '%'; i.appendChild(u); b.appendChild(i);
-  b.setAttribute('aria-label', 'Trainer level ' + L.lvl + ', ' + L.into + ' of ' + L.need + ' XP to the next level. Open styles');
+  b.appendChild(el('b', '', 'Trainer ' + L.lvl + (L.stars ? ' ★' + L.stars : ''))); const i = el('i'), u = el('u'); u.style.width = Math.round(L.into / L.need * 100) + '%'; i.appendChild(u); b.appendChild(i);
+  b.setAttribute('aria-label', 'Trainer level ' + L.lvl + (L.stars ? ' with ' + L.stars + ' stars' : '') + ', ' + titleOf(L.lvl) + ', ' + L.into + ' of ' + L.need + ' XP to the next ' + (L.lvl >= TRAINER.max ? 'star' : 'level') + '. Open your trainer page');
+}
+function today() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+// The trainer page: level, title and what the next level brings, the first win of the day, bonds and the last matches.
+function openTrainer() {
+  const tr = st.tr, L = levelOf(tr.xp), box = $('tbox'); box.textContent = ''; box.appendChild(el('div', 'grab'));
+  const hd = el('div', 'tlvl'); hd.appendChild(el('h2', '', 'Trainer ' + L.lvl + (L.stars ? ' ★' + L.stars : ''))); hd.appendChild(el('b', '', titleOf(L.lvl))); box.appendChild(hd);
+  const bar = el('i', 'tbar'), u = el('u'); u.style.width = Math.round(L.into / L.need * 100) + '%'; bar.appendChild(u); box.appendChild(bar);
+  const nx = L.lvl + 1, next = STYLES.map(function (s) { return [s.lvl, s.n + ' style']; }).concat(TRAILS.map(function (s) { return [s.lvl, s.n + ' trail']; }), TITLES.map(function (s) { return [s.lvl, 'the title ' + s.n]; })).filter(function (q) { return q[0] === nx; }).map(function (q) { return q[1]; });
+  box.appendChild(el('p', '', L.into + ' of ' + L.need + ' XP to ' + (L.lvl >= TRAINER.max ? 'the next star.' : 'level ' + nx + (next.length ? ', which unlocks ' + next.join(' and ') : '') + '.') + ' Every match earns XP; a good grade earns more.'));
+  const done = tr.day === today(); box.appendChild(el('p', 'daily' + (done ? ' done' : ''), 'First win of the day: +' + TRAINER.daily + ' XP' + (done ? ', earned. Another tomorrow.' : ', ready.')));
+  const lines = Object.keys(tr.lines).filter(function (k) { const ln = tr.lines[k]; return ln && ln.g > 0 && LBYDEX[k]; }).sort(function (a, b) { return tr.lines[b].g - tr.lines[a].g; }).slice(0, 6);
+  if (lines.length) { box.appendChild(el('h3', '', 'Bond'));
+    lines.forEach(function (k) { const ln = tr.lines[k], r = el('div', 'brow'), t = el('div'); r.appendChild(pimg(LBYDEX[k].m.dex, true)); t.appendChild(el('b', '', LBYDEX[k].m.name)); t.appendChild(el('span', '', ln.g + ' played · ' + (ln.w | 0) + ' won' + (ln.bk ? ' · best ' + ln.bk + ' KOs' : '') + (ln.bg ? ' · best grade ' + ln.bg : ''))); r.appendChild(t); r.appendChild(el('em', 'bond', 'Bond ' + bondOf(ln.g))); box.appendChild(r); }); }
+  box.appendChild(el('h3', '', 'Recent matches'));
+  const hist = tr.hist || []; if (!hist.length) box.appendChild(el('p', '', 'Your last 20 matches show here.'));
+  hist.forEach(function (h) { const r = el('div', 'hrow'), L2 = LBYDEX[h.b], t = el('div'), res = h.ff ? ['l', 'Forfeit'] : h.r === 1 ? ['w', 'Win'] : h.r === -1 ? ['d', 'Draw'] : ['l', 'Loss'];
+    r.appendChild(L2 ? pimg(L2.m.dex, true) : el('i')); t.appendChild(el('b', res[0], res[1] + (h.m === 'rift' ? ' · Rift' : h.m === 'skirmish' ? ' · Skirmish' : '')));
+    t.appendChild(el('span', '', (L2 ? L2.m.name : '') + ' · ' + (h.k | 0) + ' / ' + (h.o | 0) + ' / ' + (h.a | 0) + ' · +' + (h.x | 0) + ' XP')); r.appendChild(t); r.appendChild(el('em', 'grd' + (h.g ? ' g' + h.g : ''), h.g || '–')); box.appendChild(r); });
+  const acts = el('div', 'acts'), sb = el('button', 'btn', 'Styles and trails'), cx = el('button', 'btn primary', 'Close'); sb.type = cx.type = 'button';
+  sb.onclick = function () { openDetail(LBYDEX[st.pick.base], st.pick.path, 'trainer'); }; cx.onclick = function () { closeSheet('trainer'); };
+  acts.appendChild(sb); acts.appendChild(cx); box.appendChild(acts);
+  openSheet('trainer');
 }
 // Each open sheet and each match holds one history entry, so the phone's Back button closes the sheet or pauses the match
 // instead of leaving the page.
@@ -146,7 +168,7 @@ function openSheet(id) { const s = $(id); if (!s.classList.contains('open')) his
 function swapSheet(a, b) { hideSheet(a); if (history.state && history.state.sheet === a) history.replaceState({ pr: 1, sheet: b }, ''); const s = $(b); s.classList.remove('hid'); void s.offsetWidth; s.classList.add('open'); }
 function hideSheet(id) { const s = $(id); s.classList.remove('open'); setTimeout(function () { if (!s.classList.contains('open')) s.classList.add('hid'); }, 260); }
 function closeSheet(id) { if (history.state && history.state.sheet === id) history.back(); else hideSheet(id); }
-function openSheets() { return ['how', 'credits', 'settings', 'detail'].filter(function (id) { return $(id).classList.contains('open'); }); }
+function openSheets() { return ['how', 'credits', 'settings', 'detail', 'trainer'].filter(function (id) { return $(id).classList.contains('open'); }); }
 window.addEventListener('popstate', function () {
   const o = openSheets(); if (o.length) { o.forEach(hideSheet); return; }
   if (S && S.over) { endMatch(); return; }
@@ -193,7 +215,7 @@ function looksRow(L, dex) {
 }
 // The preview walks in place, turning every two seconds, with its style's sparkle and its trail drifting off behind it.
 const LOOKFX = { shiny: ['#ffffff', '#fff3a0'], gold: ['#fff7c0', '#ffd23f'], shadow: ['#a070d0', '#6a3a9a', '#3a1a5a'], crystal: ['#ffffff', '#c8f0ff'] };
-const TRAILG = { ember: -0.06, bubble: -0.035, sparkle: 0, petal: 0.012, frost: 0.025, rainbow: -0.025 };
+const TRAILG = { ember: -0.06, bubble: -0.035, sparkle: 0, petal: 0.012, frost: 0.025, rainbow: -0.025, spark: -0.02, leaf: 0.012, sand: 0.05, smoke: -0.04, star: -0.015, shade: -0.045, aurora: -0.025, legend: -0.03 };
 function previewLook(cv, dex, cur) {
   cancelAnimationFrame(lookRaf);
   const dpr = Math.min(3, window.devicePixelRatio || 1), W = Math.round(112 * dpr), g = cv.getContext('2d'), ps = []; let f = 0;
@@ -207,12 +229,12 @@ function previewLook(cv, dex, cur) {
     let set = cur.style ? scGet(dex, true, cur.style) : null; const wait = cur.style && !set; if (!set) set = scGet(dex, true);
     const row = (f / 120 | 0) % 8, a = Math.PI / 2 - row * Math.PI / 4, fx = Math.cos(a), fy = Math.sin(a), X = W / 2, Y = Math.round(W * 0.8);
     const sc = set ? clamp(Math.floor(W * 0.5 / Math.max(set.h, 20)), 1, Math.round(4 * dpr)) : 2, px = Math.max(2, Math.round(sc * 1.2)), T = TRAILS.find(function (q) { return q.id === cur.trail; });
-    if (T && T.c.length && f % 3 === 0) { const c = cur.trail === 'rainbow' ? T.c[(f >> 2) % T.c.length] : T.c[(Math.random() * T.c.length) | 0];
+    if (T && T.c.length && f % 3 === 0) { const c = CYCLE[cur.trail] ? T.c[(f >> 2) % T.c.length] : T.c[(Math.random() * T.c.length) | 0];
       add(X - fx * 8 * sc + (Math.random() - 0.5) * 10 * sc, Y - Math.random() * 4 * sc, -fx * 0.6 * dpr + (Math.random() - 0.5) * 0.4 * dpr, -fy * 0.45 * dpr - 0.2 * dpr, 50, c, px, cur.trail); }
     const L = LOOKFX[cur.style]; if (L && (cur.style === 'shiny' ? f % 150 < 24 && f % 3 === 0 : f % (cur.style === 'shadow' ? 3 : 10) === 0)) {
       const h = set ? set.h * sc : 40 * dpr; add(X + (Math.random() - 0.5) * h * 0.9, Y - Math.random() * h, 0, cur.style === 'shadow' ? -0.5 * dpr : -0.15 * dpr, cur.style === 'shadow' ? 34 : 22, L[(Math.random() * L.length) | 0], cur.style === 'shadow' ? px * 1.5 : px, 'glint'); }
     g.globalAlpha = 0.3; g.fillStyle = '#000'; g.beginPath(); g.ellipse(X, Y + sc, 9 * sc, 3.5 * sc, 0, 0, 6.2832); g.fill(); g.globalAlpha = 1;
-    for (let i = ps.length - 1; i >= 0; i--) { const p = ps[i], k = p.life / p.max; p.vy += (TRAILG[p.k] || 0) * dpr; p.x += p.vx + (p.k === 'petal' ? Math.sin(p.life * 0.2) * 0.3 * dpr : 0); p.y += p.vy; if (--p.life <= 0) { ps.splice(i, 1); continue; }
+    for (let i = ps.length - 1; i >= 0; i--) { const p = ps[i], k = p.life / p.max; p.vy += (TRAILG[p.k] || 0) * dpr; p.x += p.vx + (p.k === 'petal' || p.k === 'leaf' ? Math.sin(p.life * 0.2) * 0.3 * dpr : 0); p.y += p.vy; if (--p.life <= 0) { ps.splice(i, 1); continue; }
       if (p.y < Y - 4 * sc || p.k !== 'glint') { g.globalAlpha = Math.min(1, k * 3); g.fillStyle = p.c; const s = p.k === 'glint' && k > 0.5 && p.c === '#ffffff' ? p.s * 1.5 : p.s; g.fillRect(Math.round(p.x - s / 2), Math.round(p.y - s / 2), Math.round(s), Math.round(s)); } }
     g.globalAlpha = wait ? 0.45 : 1;
     if (set) scDraw(g, set, 'Walk', f, row, X, Y, sc);
@@ -220,12 +242,12 @@ function previewLook(cv, dex, cur) {
   };
   lookRaf = requestAnimationFrame(tick);
 }
-function openDetail(L, pi) {
+function openDetail(L, pi, from) {
   pi = clamp(pi | 0, 0, L.paths.length - 1);
   const path = L.paths[pi], cls = classOf(path), kit = makeKit(path), fin = finalOf(path), box = $('dbox'), wasOpen = !$('detail').classList.contains('hid');
   box.textContent = ''; box.appendChild(el('div', 'grab'));
   const top = el('div', 'dtop'); top.appendChild(pimg(L.m.dex, true));
-  const tt = el('div'); tt.appendChild(el('h2', '', L.m.name)); const tg = el('span', 'ctag', cls); tg.style.setProperty('--c', CLS[cls].c); tt.appendChild(tg); tt.appendChild(el('p', '', CLS[cls].d)); const rec = st.tr.lines[String(L.m.dex)]; if (rec && rec.g) tt.appendChild(el('p', 'lrec', 'Played ' + rec.g + ' · won ' + rec.w)); top.appendChild(tt); box.appendChild(top);
+  const tt = el('div'); tt.appendChild(el('h2', '', L.m.name)); const tg = el('span', 'ctag', cls); tg.style.setProperty('--c', CLS[cls].c); tt.appendChild(tg); tt.appendChild(el('p', '', CLS[cls].d)); const rec = st.tr.lines[String(L.m.dex)]; if (rec && rec.g) tt.appendChild(el('p', 'lrec', 'Bond ' + bondOf(rec.g) + ' · played ' + rec.g + ' · won ' + (rec.w | 0) + (rec.bk ? ' · best ' + rec.bk + ' KOs' : '') + (rec.bg ? ' · best grade ' + rec.bg : ''))); top.appendChild(tt); box.appendChild(top);
   box.appendChild(looksRow(L, fin.dex));
   if (L.paths.length > 1) {
     box.appendChild(el('div', 'sub', 'Evolves into'));
@@ -253,7 +275,7 @@ function openDetail(L, pi) {
   const acts = el('div', 'acts'), go = el('button', 'btn primary', 'Choose ' + L.m.name + (L.paths.length > 1 ? ' → ' + fin.name : '')); go.type = 'button';
   go.onclick = function () { st.pick = { base: L.m.dex, path: pi }; save(); drawPick(); closeSheet('detail'); };
   acts.appendChild(go); box.appendChild(acts);
-  if (!wasOpen) openSheet('detail');
+  if (from) swapSheet(from, 'detail'); else if (!wasOpen) openSheet('detail');
 }
 
 // ----- the match -----
@@ -947,13 +969,19 @@ function styleFx(id, x, y, t) {
   else if (id === 'shadow' && t % 2 === 0) emit('shade', x, y, 2 + Math.random() * 26, 1, { spd: 0.3, up: 0.8, life: 24, s: 6, jx: 24, ty: 7 });
   else if (id === 'crystal' && t % 8 === 0) emit('magic', x, y, 6 + Math.random() * 30, 1, { spd: 0.1, up: 0.3, life: 16, s: 3, jx: 22, ty: 14 });
 }
+const CYCLE = { rainbow: 1, aurora: 1, legend: 1 }; // trails whose colours take turns instead of mixing
 function trailFx(id, x, y, n, sp, t) {
   const T = TRAILS.find(function (q) { return q.id === id; }); if (!T || !T.c.length) return;
-  for (let i = 0; i < n; i++) { const c = id === 'rainbow' ? T.c[((t >> 2) + i) % T.c.length] : T.c[(Math.random() * T.c.length) | 0];
+  for (let i = 0; i < n; i++) { const c = CYCLE[id] ? T.c[((t >> 2) + i) % T.c.length] : T.c[(Math.random() * T.c.length) | 0];
     if (id === 'ember') emit('fire', x, y, 4, 1, { spd: 0.3 * sp, up: 0.8, life: 18, s: 5, jx: 14 * sp });
     else if (id === 'sparkle') emit('magic', x, y, 4 + Math.random() * 24, 1, { spd: 0.25 * sp, up: 0.5, life: 26, s: 5, jx: 18 * sp, ty: 17 });
     else if (id === 'frost') emit('ice', x, y, 8, 1, { spd: 0.6 * sp, up: 0.9, life: 20, s: 4, jx: 14 * sp });
-    else if (id === 'petal') emit('leaf', x, y, 8 + Math.random() * 12, 1, { spd: 0.6 * sp, up: 0.4, life: 36, s: 4, jx: 10 * sp, c: c });
+    else if (id === 'petal' || id === 'leaf') emit('leaf', x, y, 8 + Math.random() * 12, 1, { spd: 0.6 * sp, up: 0.4, life: 36, s: 4, jx: 10 * sp, c: c });
+    else if (id === 'spark') emit('elec', x, y, 4 + Math.random() * 14, 1, { spd: 0.4 * sp, life: 8, s: 3, jx: 16 * sp });
+    else if (id === 'sand') emit('debris', x, y, 4, 1, { spd: 0.5 * sp, up: 1, life: 22, s: 3, jx: 12 * sp, c: c });
+    else if (id === 'smoke') emit('smoke', x, y, 4, 1, { spd: 0.2 * sp, up: 0.4, life: 30, s: 6, jx: 12 * sp });
+    else if (id === 'star' || (id === 'legend' && i % 2)) emit('magic', x, y, 6 + Math.random() * 24, 1, { spd: 0.2 * sp, up: 0.4, life: 24, s: 5, jx: 18 * sp, ty: T_ELEC });
+    else if (id === 'shade') emit('shade', x, y, 2 + Math.random() * 20, 1, { spd: 0.3 * sp, up: 0.7, life: 24, s: 5, jx: 16 * sp, ty: T_GHOST });
     else emit('bub', x, y, 2 + Math.random() * 10, 1, { spd: 0.2 * sp, up: 0.7, life: 30, s: id === 'bubble' ? 5 : 4, jx: 16 * sp, c: c }); } // bubbles and the rainbow rise as coloured squares
 }
 // Units knocked out: drawn for DIE_T ticks more, flashing white, then sinking and fading where they fell.
@@ -1682,7 +1710,8 @@ function showOver() {
   $('ot').textContent = draw ? 'Draw' : win ? 'Victory!' : 'Defeat'; $('ot').style.color = draw ? '#fff' : win ? '#ffd23f' : '#ff8a8a';
   if (!st.rec) st.rec = { w: 0, l: 0, d: 0 }; if (draw) st.rec.d = (st.rec.d || 0) + 1; else if (win) st.rec.w = (st.rec.w || 0) + 1; else st.rec.l = (st.rec.l || 0) + 1;
   const easyDone = st.easyStart && (st.rec.w | 0) + (st.rec.l | 0) + (st.rec.d | 0) >= 3; if (easyDone) { delete st.easyStart; st.diff = 'normal'; }
-  let A = null; try { A = award(st.tr, H.path[0][0], { mins: S.t / 3600, kos: H.kos, assists: H.assists, win: draw ? -1 : win ? 1 : 0, ff: S.over.why === 'ff' }); } catch (e) { } save(); drawTrainer(); // the results come up whatever the save holds
+  const ranked = S.mons.slice().sort(function (a, b) { return mvpScore(b) - mvpScore(a); }), grade = gradeOf(ranked.indexOf(H), ranked.length);
+  let A = null; try { A = award(st.tr, H.path[0][0], { mins: S.t / 3600, kos: H.kos, deaths: H.deaths, assists: H.assists, win: draw ? -1 : win ? 1 : 0, ff: S.over.why === 'ff', grade: grade, day: today(), map: MAP.river ? 'rift' : 'skirmish' }); } catch (e) { } save(); drawTrainer(); // the results come up whatever the save holds
   const oi = $('oi'); oi.textContent = '';
   oi.appendChild(el('div', '', S.over.why === 'ff' ? 'You forfeited. It counts as a loss.' : S.over.why === 'core' ? (win ? 'You destroyed the red ' + (MAP.river ? 'nexus.' : 'core.') : 'Your ' + (MAP.river ? 'nexus' : 'core') + ' was destroyed.') : MAP.river ? riftOverTxt() : 'Time up. Points: blue ' + S.score[0] + ', red ' + S.score[1] + '.'));
   const g = el('div', 'stats'), rf = !!MAP.river; ['Pokémon', '', 'KO / out / ast', rf ? 'Coins' : 'Scored', 'Damage'].forEach(function (h) { g.appendChild(el('span', 'h', h)); });
@@ -1693,14 +1722,18 @@ function showOver() {
   if (easyDone) oi.appendChild(el('div', 'tip', 'Three matches played: opponents are on Normal from now on. You can change this in the menu.'));
   const wait = S.over.why === 'ff' ? 200 : core ? 2600 : 1800;
   if (A) {
-  const tr = el('div', 'tr'), up = A.to.lvl > A.from.lvl, bar = el('i'), fill = el('u');
-  tr.appendChild(el('b', '', 'Trainer level ' + A.to.lvl)); tr.appendChild(el('span', '', '+' + A.xp + ' XP'));
-  fill.style.width = (up ? 0 : A.from.into / A.from.need * 100) + '%'; bar.appendChild(fill); tr.appendChild(bar);
-  const top = A.to.lvl >= TRAINER.max; if (top) A.to.into = A.to.need; // the top level: a full bar
-  tr.appendChild(el('small', '', top ? 'Top trainer level' : A.to.into + ' of ' + A.to.need + ' XP to level ' + (A.to.lvl + 1)));
-  if (up) tr.appendChild(el('div', 'up', 'Level up!' + (A.unlocked.length ? ' Unlocked: ' + A.unlocked.join(', ') + '. Choose it in your Pokémon\'s details.' : '')));
+  const tr = el('div', 'tr'), up = A.to.lvl > A.from.lvl, star = A.to.stars > A.from.stars, bar = el('i'), fill = el('u');
+  tr.appendChild(el('b', '', 'Trainer level ' + A.to.lvl + (A.to.stars ? ' ★' + A.to.stars : '') + ' · ' + titleOf(A.to.lvl))); tr.appendChild(el('span', '', '+' + A.xp + ' XP'));
+  const chips = el('div', 'chips'); if (A.grade) chips.appendChild(el('em', 'g' + A.grade, 'Grade ' + A.grade + (A.gradeXP ? ' · +' + A.gradeXP + ' XP' : '')));
+  if (A.daily) chips.appendChild(el('em', '', 'First win of the day · +' + A.daily + ' XP')); if (A.bond.to > A.bond.from) chips.appendChild(el('em', '', 'Bond ' + A.bond.to + ' with ' + LBYDEX[H.path[0][0]].m.name));
+  if (chips.children.length) tr.appendChild(chips);
+  fill.style.width = (up || star ? 0 : A.from.into / A.from.need * 100) + '%'; bar.appendChild(fill); tr.appendChild(bar);
+  tr.appendChild(el('small', '', A.to.into + ' of ' + A.to.need + ' XP to ' + (A.to.lvl >= TRAINER.max ? 'the next star' : 'level ' + (A.to.lvl + 1))));
+  const styl = A.unlocked.some(function (s) { return / (style|trail)$/.test(s); });
+  if (up) tr.appendChild(el('div', 'up', 'Level up!' + (A.unlocked.length ? ' Unlocked: ' + A.unlocked.join(', ') + '.' + (styl ? ' Choose it in your Pokémon\'s details.' : '') : '')));
+  else if (star) tr.appendChild(el('div', 'up', 'A new star: ★' + A.to.stars + '!'));
   oi.appendChild(tr);
-  setTimeout(function () { fill.style.width = (A.to.into / A.to.need * 100) + '%'; if (up) sfx('evo'); }, wait + 350);
+  setTimeout(function () { fill.style.width = (A.to.into / A.to.need * 100) + '%'; if (up || star) sfx('evo'); }, wait + 350);
   }
   setTimeout(function () { if (S && S.over) $('over').classList.remove('hid'); }, wait);
 }
