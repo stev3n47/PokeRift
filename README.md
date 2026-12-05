@@ -7,6 +7,8 @@ Two maps, against CPU Pokémon:
 - **Skirmish:** one lane, 1 v 1 to 3 v 3. Win by destroying the enemy core, or by leading on points when time runs out.
 - **The Rift:** three lanes and a jungle on a diagonal square map, 3 v 3 to 5 v 5, laid out like League of Legends. Each lane has three towers and an inhibitor; win by destroying the nexus. No points here: coins are gold. You pick a role (top, jungle, mid, bottom or support). Fog of war hides whatever your team can't see. The jungle has walls, tall grass that hides you, packs of wild Pokémon that fight back together, blue and red buff camps, river crabs that leave a speed shrine, and two bosses, joined late in the match by the legendary Rayquaza; map events (rain, sun, sandstorm, fog and Pay Day) change the fight every few minutes; the jungler has Smite and a companion that grows as it clears; tap the minimap to ping your team. See [docs/adr/0001-rift-map-and-structures.md](docs/adr/0001-rift-map-and-structures.md).
 
+Every match earns trainer XP (shown at the top of the menu). Trainer levels unlock **styles** for your Pokémon (Shiny, Golden, Shadow, Crystal) and **trails** it leaves as it walks (Sparkles, Embers, Bubbles, Petals, Frost, Rainbow), chosen for each Pokémon in its details. Progress, each Pokémon's games and wins, and the settings are saved in the browser.
+
 The full plan (CPU roles, jungle walls and tall grass, Styles) is in [docs/DESIGN.md](docs/DESIGN.md) and [docs/THREE-LANES.md](docs/THREE-LANES.md).
 
 **Play:** https://stev3n47.github.io/PokeRift/ (once GitHub Pages is turned on for this repository)
@@ -37,6 +39,7 @@ Left-handed controls, and attacking the weakest Pokémon in reach instead of the
 | `js/data.js` | Pokémon, moves, types and evolution levels (generated, see below) |
 | `js/maps.js` | The maps as data (lanes, bases, structures, camps) and the lane geometry. See [docs/adr/0003-map-as-data.md](docs/adr/0003-map-as-data.md) |
 | `js/game.js` | The rules engine. No page code, so it also runs in Node |
+| `js/progress.js` | Trainer XP and levels, and the styles and trails they unlock. No page code |
 | `js/assets.js` | Downloads and the 30-day cache; sprites and portraits from the PMD Sprite Collab |
 | `js/pixel.js` | Shapes and a pixel font drawn in whole art pixels |
 | `js/audio.js` | Cries, move sounds and synthesized effects |
@@ -95,6 +98,7 @@ No dependencies: it uses Node's own test runner (Node 20 or later). It takes abo
 
 - **The Skirmish golden master** (`tests/golden.test.js`): 14 CPU matches with fixed seeds, each reduced to a hash of every event and the final state. Any change to how Skirmish plays fails it. When a change is meant, record it again with `node tests/golden/digest.js --write` and say so in the commit.
 - **The map data and lane geometry** (`tests/maps.test.js`): lanes join the bases, structures stand on their lanes in the order they fall, camps are off the lanes, and the two sides match.
+- **Trainer progress and styles** (`tests/progress.test.js`): XP for a match, the level curve, what each level unlocks, a line's games and wins, and that a look is only used while unlocked.
 - **Whole matches and rules** (`tests/sim.test.js`): CPU matches end with no bad numbers and nobody stuck, plus the shop and coin catch-up.
 - **The Rift's rules** (`tests/rift.test.js`): gating per lane and the nexus, inhibitors rebuilding and super minions, no energy, the tie-break at the cap, roles, team calls, tall grass, fog of war, Rayquaza and the map events, buff camps, pings, the jungle (packs, Smite, the companion, crabs and shrines, laners leaving camps to the jungler), and 3 v 3 and 5 v 5 CPU matches. `tests/maps.test.js` also checks the jungle walls (symmetry, every open cell reachable, collision, paths).
 

@@ -4,8 +4,9 @@
 // current one. At most once a minute, so a tab that was sent back to an old page later still recovers, and nothing can loop.
 if (!window.PR_BUILD && location.protocol !== 'file:') { try { if (Date.now() - (+sessionStorage.getItem('pr-old') || 0) > 60000) { sessionStorage.setItem('pr-old', String(Date.now())); location.replace(location.pathname + '?b=' + Date.now().toString(36)); } } catch (e) { } }
 const SAVE = 'pokerift-v1';
-let st = { pick: null, map: 'skirmish', size: 3, rsize: 5, role: 'mid', diff: 'normal', mins: 10, rmins: 15, snd: true, shake: true, left: false, weak: false, seen: false, rec: { w: 0, l: 0, d: 0 } };
+let st = { pick: null, map: 'skirmish', size: 3, rsize: 5, role: 'mid', diff: 'normal', mins: 10, rmins: 15, snd: true, shake: true, left: false, weak: false, seen: false, rec: { w: 0, l: 0, d: 0 }, tr: null };
 try { const o = JSON.parse(localStorage.getItem(SAVE) || 'null'); if (o && typeof o === 'object') st = Object.assign(st, o); } catch (e) { }
+st.tr = trainerOf(st.tr || { xp: startXP(st.rec) }); // trainer XP and each line's games, style and trail (progress.js); matches from before it count
 function save() { try { localStorage.setItem(SAVE, JSON.stringify(st)); } catch (e) { } }
 function el(tag, cls, txt) { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; }
 const KLABEL = { melee: 'strike', flurry: 'combo', dash: 'charge', shot: 'shot', multi: 'volley', beam: 'beam', cone: 'spray', nova: 'blast', air: 'fly', leap: 'leap', burrow: 'burrow', rain: 'barrage', erupt: 'eruption', hex: 'status', heal: 'heal', guard: 'shield', haste: 'speed up', power: 'power up', rally: 'team heal' };
@@ -54,6 +55,7 @@ function buildMenu() {
   const q = $('q'); q.addEventListener('input', function () { fQ = q.value.trim().toLowerCase(); $('qx').classList.toggle('hid', !fQ); filter(); });
   $('qx').onclick = function () { q.value = ''; fQ = ''; $('qx').classList.add('hid'); filter(); };
   $('pick').onclick = function () { openDetail(LBYDEX[st.pick.base], st.pick.path); };
+  $('trn').onclick = function () { openDetail(LBYDEX[st.pick.base], st.pick.path); };
   $('rand').onclick = function () { const pool = LINES.filter(function (L) { return !cards[L.m.dex].classList.contains('hid'); }), from = pool.length ? pool : LINES, L = from[(Math.random() * from.length) | 0], ok = L.paths.map(function (p, i) { return i; }).filter(function (i) { return !fCls || classOf(L.paths[i]) === fCls; }); st.pick = { base: L.m.dex, path: ok.length ? ok[(Math.random() * ok.length) | 0] : (Math.random() * L.paths.length) | 0 }; save(); drawPick(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   $('go').onclick = function () { startMatch(false); };
   $('gear').onclick = function () { openSheet('settings'); checkVersion(); };
@@ -117,7 +119,14 @@ function drawPick() {
   box.appendChild(t);
   Object.keys(cards).forEach(function (d) { cards[d].classList.toggle('in', +d === st.pick.base); });
   const M = mode(); $('gosub').textContent = finalOf(path).name + ' line · ' + (M.rift ? 'Rift ' : '') + M.size + ' v ' + M.size + (M.rift ? ' ' + ROLE_NAME[M.role].toLowerCase() : '') + ' · ' + st.diff + ' · ' + M.mins + ' min';
+  drawTrainer();
   const r = st.rec || {}; $('recs').textContent = (r.w || r.l || r.d) ? 'Record: ' + (r.w || 0) + ' won, ' + (r.l || 0) + ' lost' + (r.d ? ', ' + r.d + ' drawn' : '') : 'Pokémon battles: one-lane Skirmish or the 5 v 5 Rift';
+}
+// The trainer chip: level and the way to the next. Tapping it opens your Pokémon's details, where styles are chosen.
+function drawTrainer() {
+  const L = levelOf(st.tr.xp), b = $('trn'); b.textContent = '';
+  b.appendChild(el('b', '', 'Trainer ' + L.lvl)); const i = el('i'), u = el('u'); u.style.width = Math.round(L.into / L.need * 100) + '%'; i.appendChild(u); b.appendChild(i);
+  b.setAttribute('aria-label', 'Trainer level ' + L.lvl + ', ' + L.into + ' of ' + L.need + ' XP to the next level. Open styles');
 }
 // Each open sheet and each match holds one history entry, so the phone's Back button closes the sheet or pauses the match
 // instead of leaving the page.
@@ -136,12 +145,65 @@ function moveCard(mv, note) {
   d.appendChild(el('b', '', mv.n)); d.appendChild(el('span', '', TY[mv.t] + ' · ' + KLABEL[mv.k] + (mv.p > 0 && !mv.ult ? ' · ' + mv.p : '') + (note ? ' · ' + note : '')));
   return d;
 }
+// A line's style and trail (progress.js), with a live preview of its last stage. Locked ones name the trainer level that
+// unlocks them.
+let lookRaf = 0;
+function looksRow(L, dex) {
+  const lvl = levelOf(st.tr.xp).lvl, cur = lookOf(st.tr, L.m.dex), wrap = el('div', 'lookw'), row = el('div', 'looks'), cv = document.createElement('canvas'), side = el('div'), nt = el('small');
+  wrap.appendChild(el('div', 'sub', 'Style and trail')); row.appendChild(cv); row.appendChild(side); wrap.appendChild(row);
+  const note = function () {
+    const s0 = STYLES.find(function (x) { return x.id === cur.style; }), next = STYLES.concat(TRAILS).filter(function (x) { return x.lvl > lvl; }).sort(function (a, b) { return a.lvl - b.lvl; })[0];
+    nt.textContent = s0.d + '. ' + (next ? 'Trainer level ' + next.lvl + ' unlocks ' + next.n + (STYLES.indexOf(next) >= 0 ? ' style' : ' trail') + '; every match earns XP.' : 'Everything is unlocked.');
+  };
+  const group = function (list, key) {
+    const r = el('div', 'row');
+    list.forEach(function (it) {
+      const b = el('button', cur[key] === it.id ? 'on' : '', it.lvl > lvl ? it.n + ' · Lv ' + it.lvl : it.n); b.type = 'button'; b.disabled = it.lvl > lvl;
+      b.onclick = function () { lineOf(st.tr, L.m.dex)[key] = it.id; cur[key] = it.id; save(); Array.prototype.forEach.call(r.children, function (x, i) { x.classList.toggle('on', list[i].id === it.id); }); note(); };
+      r.appendChild(b);
+    });
+    return r;
+  };
+  side.appendChild(el('b', '', 'Style')); side.appendChild(group(STYLES, 'style')); side.appendChild(el('b', '', 'Trail')); side.appendChild(group(TRAILS, 'trail')); side.appendChild(nt); note();
+  previewLook(cv, dex, cur);
+  return wrap;
+}
+// The preview walks in place, turning every two seconds, with its style's sparkle and its trail drifting off behind it.
+const LOOKFX = { shiny: ['#ffffff', '#fff3a0'], gold: ['#fff7c0', '#ffd23f'], shadow: ['#a070d0', '#6a3a9a', '#3a1a5a'], crystal: ['#ffffff', '#c8f0ff'] };
+const TRAILG = { ember: -0.06, bubble: -0.035, sparkle: 0, petal: 0.012, frost: 0.025, rainbow: -0.025 };
+function previewLook(cv, dex, cur) {
+  cancelAnimationFrame(lookRaf);
+  const dpr = Math.min(3, window.devicePixelRatio || 1), W = Math.round(112 * dpr), g = cv.getContext('2d'), ps = []; let f = 0;
+  cv.width = cv.height = W;
+  const add = function (x, y, vx, vy, life, c, s, k) { if (ps.length < 160) ps.push({ x: x, y: y, vx: vx, vy: vy, life: life, max: life, c: c, s: s, k: k }); };
+  const tick = function () {
+    if (!cv.isConnected || $('detail').classList.contains('hid')) { // closed: let go of the styled sheets the preview loaded, except those a match is using
+      lookRaf = 0; if (!cv.isConnected) return; const keep = {}; if (S && look.style) S.human.path.forEach(function (e) { keep[scKey(e[0], look.style)] = 1; });
+      Object.keys(SC).forEach(function (k) { if (k.indexOf(':') > 0 && !keep[k] && SC[k].st !== 0) delete SC[k]; }); return; }
+    f++; g.clearRect(0, 0, W, W); g.imageSmoothingEnabled = false;
+    let set = cur.style ? scGet(dex, true, cur.style) : null; const wait = cur.style && !set; if (!set) set = scGet(dex, true);
+    const row = (f / 120 | 0) % 8, a = Math.PI / 2 - row * Math.PI / 4, fx = Math.cos(a), fy = Math.sin(a), X = W / 2, Y = Math.round(W * 0.8);
+    const sc = set ? clamp(Math.floor(W * 0.5 / Math.max(set.h, 20)), 1, Math.round(4 * dpr)) : 2, px = Math.max(2, Math.round(sc * 1.2)), T = TRAILS.find(function (q) { return q.id === cur.trail; });
+    if (T && T.c.length && f % 3 === 0) { const c = cur.trail === 'rainbow' ? T.c[(f >> 2) % T.c.length] : T.c[(Math.random() * T.c.length) | 0];
+      add(X - fx * 8 * sc + (Math.random() - 0.5) * 10 * sc, Y - Math.random() * 4 * sc, -fx * 0.6 * dpr + (Math.random() - 0.5) * 0.4 * dpr, -fy * 0.45 * dpr - 0.2 * dpr, 50, c, px, cur.trail); }
+    const L = LOOKFX[cur.style]; if (L && (cur.style === 'shiny' ? f % 150 < 24 && f % 3 === 0 : f % (cur.style === 'shadow' ? 3 : 10) === 0)) {
+      const h = set ? set.h * sc : 40 * dpr; add(X + (Math.random() - 0.5) * h * 0.9, Y - Math.random() * h, 0, cur.style === 'shadow' ? -0.5 * dpr : -0.15 * dpr, cur.style === 'shadow' ? 34 : 22, L[(Math.random() * L.length) | 0], cur.style === 'shadow' ? px * 1.5 : px, 'glint'); }
+    g.globalAlpha = 0.3; g.fillStyle = '#000'; g.beginPath(); g.ellipse(X, Y + sc, 9 * sc, 3.5 * sc, 0, 0, 6.2832); g.fill(); g.globalAlpha = 1;
+    for (let i = ps.length - 1; i >= 0; i--) { const p = ps[i], k = p.life / p.max; p.vy += (TRAILG[p.k] || 0) * dpr; p.x += p.vx + (p.k === 'petal' ? Math.sin(p.life * 0.2) * 0.3 * dpr : 0); p.y += p.vy; if (--p.life <= 0) { ps.splice(i, 1); continue; }
+      if (p.y < Y - 4 * sc || p.k !== 'glint') { g.globalAlpha = Math.min(1, k * 3); g.fillStyle = p.c; const s = p.k === 'glint' && k > 0.5 && p.c === '#ffffff' ? p.s * 1.5 : p.s; g.fillRect(Math.round(p.x - s / 2), Math.round(p.y - s / 2), Math.round(s), Math.round(s)); } }
+    g.globalAlpha = wait ? 0.45 : 1;
+    if (set) scDraw(g, set, 'Walk', f, row, X, Y, sc);
+    g.globalAlpha = 1; lookRaf = requestAnimationFrame(tick);
+  };
+  lookRaf = requestAnimationFrame(tick);
+}
 function openDetail(L, pi) {
   pi = clamp(pi | 0, 0, L.paths.length - 1);
   const path = L.paths[pi], cls = classOf(path), kit = makeKit(path), fin = finalOf(path), box = $('dbox'), wasOpen = !$('detail').classList.contains('hid');
   box.textContent = ''; box.appendChild(el('div', 'grab'));
   const top = el('div', 'dtop'); top.appendChild(pimg(L.m.dex, true));
-  const tt = el('div'); tt.appendChild(el('h2', '', L.m.name)); const tg = el('span', 'ctag', cls); tg.style.setProperty('--c', CLS[cls].c); tt.appendChild(tg); tt.appendChild(el('p', '', CLS[cls].d)); top.appendChild(tt); box.appendChild(top);
+  const tt = el('div'); tt.appendChild(el('h2', '', L.m.name)); const tg = el('span', 'ctag', cls); tg.style.setProperty('--c', CLS[cls].c); tt.appendChild(tg); tt.appendChild(el('p', '', CLS[cls].d)); const rec = st.tr.lines[String(L.m.dex)]; if (rec && rec.g) tt.appendChild(el('p', 'lrec', 'Played ' + rec.g + ' · won ' + rec.w)); top.appendChild(tt); box.appendChild(top);
+  box.appendChild(looksRow(L, fin.dex));
   if (L.paths.length > 1) {
     box.appendChild(el('div', 'sub', 'Evolves into'));
     const pr = el('div', 'paths');
@@ -200,7 +262,8 @@ function startMatch(again) {
   const M = mode();
   S = newMatch({ blue: teams.blue, red: teams.red, human: 0, diff: st.diff, minutes: M.mins, map: M.map, role: M.role, seed: (Math.random() * 2e9) | 0 });
   $('battle').classList.toggle('rift', M.rift); $('battle').classList.toggle('jg', !!S.human.pet); // the jungler's Smite button
-  const keep = {}; S.mons.forEach(function (m) { m.path.forEach(function (e) { keep[e[0]] = 1; }); }); MINION.forEach(function (p) { p.forEach(function (d) { keep[d] = 1; }); }); MAP.camps.forEach(function (c) { keep[c.dex] = 1; }); scPrune(keep);
+  look = lookOf(st.tr, S.human.path[0][0]);
+  const keep = {}; S.mons.forEach(function (m) { m.path.forEach(function (e) { keep[e[0]] = 1; if (m === S.human && look.style) keep[scKey(e[0], look.style)] = 1; }); }); MINION.forEach(function (p) { p.forEach(function (d) { keep[d] = 1; }); }); MAP.camps.forEach(function (c) { keep[c.dex] = 1; }); scPrune(keep);
   preload(); maReset(); maPreload(S);
   $('menu').classList.add('hid'); $('bar').classList.add('hid'); $('battle').classList.remove('hid'); $('over').classList.add('hid'); $('paused').classList.add('hid'); $('dead').classList.add('hid'); $('board').classList.add('hid'); $('battle').classList.remove('ko');
   if (!history.state || !history.state.match) history.pushState({ pr: 1, match: 1 }, '');
@@ -223,7 +286,7 @@ function vsScreen() {
   v.onpointerdown = function (e) { e.preventDefault(); audio(); if (performance.now() - t0 > 700) go(); };
   const tick = function () {
     if (!S || S.human !== H) return;
-    const need = S.mons.map(function (m) { return m.M.dex; }), done = need.filter(function (d) { return SC[d] && SC[d].st !== 0; }).length, el2 = performance.now() - t0;
+    const need = S.mons.map(function (m) { return m.M.dex; }).concat(look.style ? [scKey(H.M.dex, look.style)] : []), done = need.filter(function (d) { return SC[d] && SC[d].st !== 0; }).length, el2 = performance.now() - t0;
     $('vsl').textContent = done < need.length ? 'Loading Pokémon ' + done + ' of ' + need.length + '…' : 'Ready';
     if ((done === need.length && el2 > 1500) || el2 > 8000) go(); else vsT = setTimeout(tick, 120);
   };
@@ -232,9 +295,9 @@ function vsScreen() {
 // The player's sprites come first, then everyone else on the field, then evolutions; sounds for the player's own moves.
 function preload() {
   const H = S.human;
-  scGet(H.M.dex, true); S.mons.forEach(function (m) { scGet(m.M.dex, true); });
+  if (look.style) scGet(H.M.dex, true, look.style); scGet(H.M.dex, true); S.mons.forEach(function (m) { scGet(m.M.dex, true); });
   MINION.forEach(function (p) { p.forEach(function (d) { scGet(d); }); }); MAP.camps.forEach(function (c) { scGet(c.dex); });
-  S.mons.forEach(function (m) { m.path.forEach(function (e) { scGet(e[0]); }); });
+  S.mons.forEach(function (m) { m.path.forEach(function (e) { scGet(e[0]); }); }); if (look.style) H.path.forEach(function (e) { scGet(e[0], false, look.style); });
   if (AC) { S.mons.forEach(function (m) { m.path.forEach(function (e) { cryLoad(e[0]); }); }); msndWant([H.kit.a, H.kit.b].concat(H.kit.opts[0], H.kit.opts[1]).map(function (i) { return MOVES[i].n; }).concat([H.ultMv.n])); }
   pset($('mep'), H.M.dex); $('mep').dataset.dex = H.M.dex;
 }
@@ -704,7 +767,7 @@ function drainEvents() {
       case 'txt': if (vis && texts.length < 70) { let y = e.y; for (let i = 0; i < texts.length; i++) { const f = texts[i]; if (f.life > 33 && Math.abs(f.x - e.x) < 34 && Math.abs(f.y - y) < 16) y = f.y - 16; } texts.push({ x: e.x, y: y, s: e.s, c: e.c, big: e.big, life: 45 }); } break; // stacked above any number just shown there
       case 'die': if (vis) { emit('dust', e.x, e.y, 2, e.big ? 14 : 6, { spd: 1.6, up: 0.4, life: 20, s: 5 }); emit('spark', e.x, e.y, 14, 5, { spd: 3, up: 2, life: 12 }); } break;
       case 'lvl': { const u = unitById(e.id); if (u && u.k === 'mon' && seen(u.x, u.y) && !hidden(S, H.team, u)) { spr('sparkle', u.x, u.y + 8, 0.9); spr('v_lvlup', u.x, u.y - 6, 2); } } if (e.id === H.id) { sfx('lvl'); toast('Level ' + e.lvl + (UNLOCK[e.lvl] === 'b' ? ': move 2 learned' : UNLOCK[e.lvl] === 'ult' ? ': ultimate unlocked' : '')); } break;
-      case 'evo': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { evoFx(u.x, u.y); spr('sparkle', u.x, u.y + 10, 1.4); cry(e.to, 1, 0.45); } scGet(e.to, true); if (e.id === H.id) { sfx('evo'); banner(BYDEX[e.from].name + ' evolved into ' + BYDEX[e.to].name + '!', '#ffffff'); pset($('mep'), e.to); $('mep').dataset.dex = e.to; } break; }
+      case 'evo': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { evoFx(u.x, u.y); spr('sparkle', u.x, u.y + 10, 1.4); cry(e.to, 1, 0.45); } scGet(e.to, true); if (e.id === H.id) { if (look.style) scGet(e.to, true, look.style); sfx('evo'); banner(BYDEX[e.from].name + ' evolved into ' + BYDEX[e.to].name + '!', '#ffffff'); pset($('mep'), e.to); $('mep').dataset.dex = e.to; } break; }
       case 'upg': if (e.id === H.id) toast('New move: ' + e.n); break;
       case 'buy': if (e.id === H.id) { sfx('swap'); toast(IBY[e.k].n + (e.l > 1 ? ' raised to tier ' + e.l : ' bought')); const u = unitById(e.id); if (u && !u.dead) spr('v_lvlup', u.x, u.y, 2); } break;
       case 'sell': if (e.id === H.id) { sfx('swap'); toast(IBY[e.k].n + ' sold'); } break;
@@ -725,7 +788,7 @@ function drainEvents() {
       case 'score': if (seen(e.x, e.y)) { scoreFx(e.x, e.y, e.team); sfx('score'); const u = unitById(e.id); if (u) spr('coins', u.x, u.y - 24, 1.3); } if (e.id === H.id) banner('Scored ' + e.pts + '!' + (e.bon ? ' Bounty +' + e.bon : ''), '#8fe3ff'); else if (e.bon && e.team !== H.team) banner('Red claimed a bounty: +' + e.bon, '#ff8a8a'); break;
       case 'struct': scarEvent(e); if (seen(e.x, e.y)) { spr('boom', e.x, e.y + 14, e.k === 'core' ? 2.2 : 1.7); for (let i = 0; i < 3; i++) emit('debris', e.x, e.y + 4, 40, 9, { spd: 3.4, up: 5, life: 42, s: 4.5, jx: 60, c: OBC[i] }); spr('v_rocks', e.x, e.y - 30, 4); novaFx({ x: e.x, y: e.y, r: e.k === 'core' ? 260 : 190, ty: e.team ? 9 : 10, ult: true }); trauma = 1; stopT = Math.max(stopT, 6); slowT = 24; } sfx('fall'); break;
       case 'banner': banner(e.s, e.c); break;
-      case 'recalled': case 'spawn': { const u = unitById(e.id); if (u && seen(u.x, u.y)) { spr('dust', u.x, u.y + 10, 0.7); spr('v_tele', u.x, u.y - 18, 2); } } if (e.t === 'recalled' && e.id === H.id) { camX = H.x; camY = H.y; } break;
+      case 'recalled': case 'spawn': { const u = unitById(e.id); if (u && seen(u.x, u.y)) { spr('dust', u.x, u.y + 10, 0.7); spr('v_tele', u.x, u.y - 18, 2); } if (u === H) { if (look.trail) trailFx(look.trail, u.x, u.y, 16, 3, S.t); if (look.style === 'shiny') spr('sparkle', u.x, u.y - 10, 1.2); } } if (e.t === 'recalled' && e.id === H.id) { camX = H.x; camY = H.y; } break;
     }
   }
   S.ev.length = 0;
@@ -762,12 +825,29 @@ function reticle(x, y, r, k, foe, col) {
 // World units per sprite pixel: a Pokémon is drawn at its own size in the Sprite Collab (one sprite pixel to one art pixel),
 // and the jungle boss at twice that. (An evolution borrowing its previous stage's sprites has them enlarged on loading: assets.js.)
 function unitPx(u) { return u.boss ? 4 : 2; }
+// Your Pokémon's look (progress.js): its line's style and trail, fixed when the match starts. Styled sprites come from
+// assets.js; here are the extras: a glint on gold, a smouldering aura on shadow, sparkles on crystal, and the trail.
+let look = { style: '', trail: '' };
+function styleFx(id, x, y, t) {
+  if (id === 'gold' && t % 9 === 0) emit('magic', x, y, 8 + Math.random() * 30, 1, { spd: 0.1, up: 0.2, life: 14, s: 3, jx: 22, ty: T_ELEC });
+  else if (id === 'shadow' && t % 2 === 0) emit('shade', x, y, 2 + Math.random() * 26, 1, { spd: 0.3, up: 0.8, life: 24, s: 6, jx: 24, ty: 7 });
+  else if (id === 'crystal' && t % 8 === 0) emit('magic', x, y, 6 + Math.random() * 30, 1, { spd: 0.1, up: 0.3, life: 16, s: 3, jx: 22, ty: 14 });
+}
+function trailFx(id, x, y, n, sp, t) {
+  const T = TRAILS.find(function (q) { return q.id === id; }); if (!T || !T.c.length) return;
+  for (let i = 0; i < n; i++) { const c = id === 'rainbow' ? T.c[((t >> 2) + i) % T.c.length] : T.c[(Math.random() * T.c.length) | 0];
+    if (id === 'ember') emit('fire', x, y, 4, 1, { spd: 0.3 * sp, up: 0.8, life: 18, s: 5, jx: 14 * sp });
+    else if (id === 'sparkle') emit('magic', x, y, 4 + Math.random() * 24, 1, { spd: 0.25 * sp, up: 0.5, life: 26, s: 5, jx: 18 * sp, ty: 17 });
+    else if (id === 'frost') emit('ice', x, y, 8, 1, { spd: 0.6 * sp, up: 0.9, life: 20, s: 4, jx: 14 * sp });
+    else if (id === 'petal') emit('leaf', x, y, 8 + Math.random() * 12, 1, { spd: 0.6 * sp, up: 0.4, life: 36, s: 4, jx: 10 * sp, c: c });
+    else emit('bub', x, y, 2 + Math.random() * 10, 1, { spd: 0.2 * sp, up: 0.7, life: 30, s: id === 'bubble' ? 5 : 4, jx: 16 * sp, c: c }); } // bubbles and the rainbow rise as coloured squares
+}
 function drawUnit(u, t) {
   const A = u.air, x = Math.round(u.x / 2) * 2, y = Math.round(u.y / 2) * 2, foe = u.team !== 0, H = S.human;
   let z = 0, hidden = false;
   if (A) { const k = A.t / A.T; if (A.k === 'leap') z = 190 * k * (1 - k); else if (A.k === 'air') z = k < 0.25 ? 80 * k / 0.25 : k > 0.8 ? 80 * (1 - k) / 0.2 : 80; else hidden = A.t > 8 && A.t < A.T - 6; reticle(A.tx, A.ty, A.r, k, foe, TCOL[A.mv.t]); }
   if (hidden) { gA.fillStyle = '#6a5030'; gA.globalAlpha = 0.85; pxOval(gA, x, y + 3, 10 + Math.round(Math.sin(t * 0.5)), 4); gA.globalAlpha = 1; if (!paused) emit('debris', x, y, 2, 1, { spd: 1.6, up: 2.6, life: 20, s: 3, jx: 20, c: '#8a6a44' }); return; }
-  const set = scGet(u.M.dex, u.k === 'mon'), px = unitPx(u), time = animOf(u, t);
+  const set = u === H && look.style ? scGet(u.M.dex, true, look.style) || scGet(u.M.dex, true) : scGet(u.M.dex, u.k === 'mon'), px = unitPx(u), time = animOf(u, t);
   // a shadow as wide as the body, and under a Pokémon a ring in its team's colour (yellow for you)
   const rx = Math.round(clamp((set ? set.h : 20) * 0.21 * px, 6, 30)), ry = Math.max(2, Math.round(rx * 0.4));
   ctx.globalAlpha = z > 0 ? 0.22 : 0.3; ctx.fillStyle = '#000'; pxOval(ctx, x, y + 2, z > 0 ? rx - 2 : rx, z > 0 ? ry - 1 : ry); ctx.globalAlpha = 1;
@@ -812,6 +892,7 @@ function drawUnit(u, t) {
     if (u.haste > 0 && u.moving && t % 2 === 0) emit('wind', x - u.fx * 14, y, 4 + Math.random() * 26, 1, { dir: Math.atan2(-u.fy, -u.fx), arc: 0.2, spd: 3, life: 9 });
     if (u.dash) { const dt2 = u.dash.mv.t; for (let q = 0; q < 3; q++) trail(PKIND[TSTY[dt2]], dt2, x + (Math.random() - 0.5) * 22, y, 6 + Math.random() * 26, u.dash.dx * 4, u.dash.dy * 4); }
     else if (u.moving && u.k === 'mon' && t % 10 === 0 && u.M.lo !== 'f' && u.M.lo !== 'h') emit('dust', x - u.fx * 6, y + 4, 0, 1, { spd: 0.3, up: 0.15, life: 14, s: 3 });
+    if (u === H && !u.dead) { if (look.style) styleFx(look.style, x, y, t); if (look.trail && (u.moving || u.recall) && t % 2 === 0) trailFx(look.trail, x - u.fx * 10, y, 2, u.recall ? 2 : 1, t); }
   }
   if (u.beam) { const B = u.beam; drawBeam(x + B.ax * 16, y - 12 + B.ay * 16, x + B.ax * B.len, y - 12 + B.ay * B.len, B.w, B.mv.t, t, maHas(B.mv.n)); }
   // goal attempt and recall: rings filling around the feet
@@ -1385,13 +1466,22 @@ function showOver() {
   const H = S.human, w = S.over.win, win = w === 0, draw = w === -1;
   $('dead').classList.add('hid'); $('battle').classList.remove('ko'); $('board').classList.add('hid'); wasDead = false; $('shop').classList.add('hid');
   $('ot').textContent = draw ? 'Draw' : win ? 'Victory!' : 'Defeat'; $('ot').style.color = draw ? '#fff' : win ? '#ffd23f' : '#ff8a8a';
-  if (!st.rec) st.rec = { w: 0, l: 0, d: 0 }; if (draw) st.rec.d = (st.rec.d || 0) + 1; else if (win) st.rec.w = (st.rec.w || 0) + 1; else st.rec.l = (st.rec.l || 0) + 1; save();
+  if (!st.rec) st.rec = { w: 0, l: 0, d: 0 }; if (draw) st.rec.d = (st.rec.d || 0) + 1; else if (win) st.rec.w = (st.rec.w || 0) + 1; else st.rec.l = (st.rec.l || 0) + 1;
+  const A = award(st.tr, H.path[0][0], { mins: S.t / 3600, kos: H.kos, assists: H.assists, win: draw ? -1 : win ? 1 : 0, ff: S.over.why === 'ff' }); save(); drawTrainer();
   const oi = $('oi'); oi.textContent = '';
   oi.appendChild(el('div', '', S.over.why === 'ff' ? 'You forfeited. It counts as a loss.' : S.over.why === 'core' ? (win ? 'You destroyed the red ' + (MAP.river ? 'nexus.' : 'core.') : 'Your ' + (MAP.river ? 'nexus' : 'core') + ' was destroyed.') : MAP.river ? riftOverTxt() : 'Time up. Points: blue ' + S.score[0] + ', red ' + S.score[1] + '.'));
   const g = el('div', 'stats'); ['Pokémon', '', 'KO / out / assist', 'Scored'].forEach(function (h) { g.appendChild(el('span', 'h', h)); });
   S.mons.slice().sort(function (a, b) { return a.team - b.team; }).forEach(function (m) { const c = m === H ? 'me' : m.team ? 'r' : 'b'; g.appendChild(el('span', c, m.M.name)); g.appendChild(el('span', '', 'Lv ' + m.lvl)); g.appendChild(el('span', '', m.kos + ' / ' + m.deaths + ' / ' + m.assists)); g.appendChild(el('span', '', m.scored)); });
   oi.appendChild(g);
-  setTimeout(function () { if (S && S.over) $('over').classList.remove('hid'); }, S.over.why === 'ff' ? 200 : 1300);
+  // trainer XP: the bar fills from where it was once the screen is up; a level up names what it unlocked
+  const tr = el('div', 'tr'), up = A.to.lvl > A.from.lvl, bar = el('i'), fill = el('u'), wait = S.over.why === 'ff' ? 200 : 1300;
+  tr.appendChild(el('b', '', 'Trainer level ' + A.to.lvl)); tr.appendChild(el('span', '', '+' + A.xp + ' XP'));
+  fill.style.width = (up ? 0 : A.from.into / A.from.need * 100) + '%'; bar.appendChild(fill); tr.appendChild(bar);
+  tr.appendChild(el('small', '', A.to.into + ' of ' + A.to.need + ' XP to level ' + (A.to.lvl + 1)));
+  if (up) tr.appendChild(el('div', 'up', 'Level up!' + (A.unlocked.length ? ' Unlocked: ' + A.unlocked.join(', ') + '. Choose it in your Pokémon\'s details.' : '')));
+  oi.appendChild(tr);
+  setTimeout(function () { fill.style.width = (A.to.into / A.to.need * 100) + '%'; if (up) sfx('evo'); }, wait + 350);
+  setTimeout(function () { if (S && S.over) $('over').classList.remove('hid'); }, wait);
 }
 
 buildMenu(); bindInput();

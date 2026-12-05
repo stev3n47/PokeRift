@@ -46,19 +46,28 @@ const scTmp = document.createElement('canvas'), scTG = scTmp.getContext('2d', { 
 function spSrc(dex) { return SPRITE[dex]; }
 function spDir(dex) { const sp = spSrc(dex); return SC_BASE + 'sprite/' + pad4(sp ? sp[0] : dex) + '/' + (sp && sp[1] ? sp[1] + '/' : ''); }
 function portrait(dex) { const sp = spSrc(dex); return SC_BASE + 'portrait/' + pad4(sp && sp[3] ? sp[0] : dex) + '/Normal.png'; }
-function scGet(dex, urgent) {
-  let set = SC[dex];
-  if (!set) { set = SC[dex] = { st: 0, an: {}, h: 24, foot: 8 }; if (urgent) scQ.unshift(dex); else scQ.push(dex); scPump(); }
-  else if (set.st === 0 && urgent) { const i = scQ.indexOf(dex); if (i > 0) { scQ.splice(i, 1); scQ.unshift(dex); } }
+// A set is keyed by dex, or dex:style for a style of progress.js (only the player's own Pokémon has one).
+function scKey(dex, style) { return style ? dex + ':' + style : String(dex); }
+function scGet(dex, urgent, style) {
+  const k = scKey(dex, style); let set = SC[k];
+  if (!set) { set = SC[k] = { st: 0, an: {}, h: 24, foot: 8 }; if (urgent) scQ.unshift(k); else scQ.push(k); scPump(); }
+  else if (set.st === 0 && urgent) { const i = scQ.indexOf(k); if (i > 0) { scQ.splice(i, 1); scQ.unshift(k); } }
   return set.st === 1 ? set : null;
 }
 // Free the sheets a match no longer needs: each species holds about 4.5 MB of decoded pictures, and iOS closes apps that keep too much.
 function scPrune(keep) { Object.keys(SC).forEach(function (d) { if (!keep[d] && SC[d].st !== 0) delete SC[d]; }); }
 function scPump() { while (scBusy < 4 && scQ.length) { scBusy++; scFetch(scQ.shift()); } }
-function scFetch(dex) {
-  const set = SC[dex], dir = spDir(dex);
-  const done = function (ok, e) { set.st = ok ? 1 : -1; scBusy--; scPump(); if (!ok && !(e && e.missing)) setTimeout(function () { if (SC[dex] === set) delete SC[dex]; }, 20000); };
-  getAsset(dir + 'AnimData.xml').then(function (r) { return r.text(); }).then(function (xml) {
+// Shiny sheets sit in the form folder's 0001 subfolder (sprite/0025/0000/0001/); a Pokémon without them gets a hue turn
+// instead. The other styles recolour the usual sheets (scTint).
+function shinyDir(dex) { const sp = spSrc(dex), f = (sp && sp[1] ? sp[1] : '0000').split('/'); f[1] = '0001'; return SC_BASE + 'sprite/' + pad4(sp ? sp[0] : dex) + '/' + f.join('/') + '/'; }
+function scFetch(key) {
+  const set = SC[key], ks = String(key).split(':'), dex = +ks[0], style = ks[1] || '';
+  const done = function (ok, e) { set.st = ok ? 1 : -1; scBusy--; scPump(); if (!ok && !(e && e.missing)) setTimeout(function () { if (SC[key] === set) delete SC[key]; }, 20000); };
+  const p = style === 'shiny' ? scLoad(set, dex, shinyDir(dex), '').catch(function (e) { if (!e || !e.missing) throw e; set.an = {}; return scLoad(set, dex, spDir(dex), 'hue'); }) : scLoad(set, dex, spDir(dex), style);
+  p.then(function () { if (!set.an.Walk && !set.an.Idle) throw new Error('no sheets'); scMeasure(set, dex); done(true); }).catch(function (e) { done(false, e); });
+}
+function scLoad(set, dex, dir, tint) {
+  return getAsset(dir + 'AnimData.xml').then(function (r) { return r.text(); }).then(function (xml) {
     const doc = new DOMParser().parseFromString(xml, 'text/xml'), meta = {}, list = doc.getElementsByTagName('Anim');
     for (let i = 0; i < list.length; i++) {
       const a = list[i], g = function (tag) { const e = a.getElementsByTagName(tag)[0]; return e ? e.textContent.trim() : ''; }, ds = a.getElementsByTagName('Duration'), dur = [];
@@ -72,13 +81,13 @@ function scFetch(dex) {
       return getAsset(dir + file + '-Anim.png').then(function (r) { return r.blob(); }).then(function (b) {
         return new Promise(function (res) {
           const im = new Image(), u = URL.createObjectURL(b);
-          im.onload = function () { URL.revokeObjectURL(u); let tot = 0; for (let j = 0; j < m.dur.length; j++) tot += m.dur[j]; const sp = SPRITE[dex], z = sp && sp[2] !== 1 ? scScale(im, m.fw, m.fh, sp[2]) : null; set.an[name] = { img: z ? z.c : im, fw: z ? z.fw : m.fw, fh: z ? z.fh : m.fh, dur: m.dur, tot: tot }; res(); };
+          im.onload = function () { URL.revokeObjectURL(u); let tot = 0; for (let j = 0; j < m.dur.length; j++) tot += m.dur[j]; const sp = SPRITE[dex], z = sp && sp[2] !== 1 ? scScale(im, m.fw, m.fh, sp[2]) : null, img = z ? z.c : im; set.an[name] = { img: tint ? scTint(img, tint) : img, fw: z ? z.fw : m.fw, fh: z ? z.fh : m.fh, dur: m.dur, tot: tot }; res(); };
           im.onerror = function () { URL.revokeObjectURL(u); res(); };
           im.src = u;
         });
       }, function () { });
     }));
-  }).then(function () { if (!set.an.Walk && !set.an.Idle) throw new Error('no sheets'); scMeasure(set, dex); done(true); }).catch(function (e) { done(false, e); });
+  });
 }
 // An evolution drawn with its previous stage's sprites is drawn bigger (SPRITE's size factor, 1.2 or 1.44). Pixel art scaled
 // by that straight off gets uneven pixels, so each sheet is doubled once with Scale2x (which rounds off stair-steps the way an
@@ -99,6 +108,31 @@ function scScale(im, fw, fh, f) {
   const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
   for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) g.drawImage(c2, k * fw * 2, r * fh * 2, fw * 2, fh * 2, k * FW, r * FH, FW, FH);
   return { c: c, fw: FW, fh: FH };
+}
+// The recoloured styles (progress.js STYLES): each pixel's brightness, stretched over the sheet's own range, is looked up
+// on a ramp, which keeps the outlines and shading. Shadow keeps a little of the colours; crystal is a little see-through.
+// 'hue' turns colours a third of the way round the wheel, for a Pokémon the Sprite Collab has no shiny sheets for.
+const TINT = { gold: [[34, 18, 2], [112, 70, 10], [206, 150, 34], [255, 220, 96], [255, 250, 220]], shadow: [[8, 2, 18], [36, 14, 58], [84, 42, 116], [146, 98, 178], [210, 180, 232]], crystal: [[14, 40, 84], [44, 116, 188], [116, 204, 242], [196, 244, 255], [255, 255, 255]] };
+function scTint(im, tint) {
+  const w = im.width, h = im.height, c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0);
+  let d; try { d = g.getImageData(0, 0, w, h); } catch (e) { return im; }
+  const p = d.data, R = TINT[tint];
+  if (tint === 'hue') {
+    const a = 2.44, co = Math.cos(a), si = Math.sin(a), M = [0.213 + co * 0.787 - si * 0.213, 0.715 - co * 0.715 - si * 0.715, 0.072 - co * 0.072 + si * 0.928, 0.213 - co * 0.213 + si * 0.143, 0.715 + co * 0.285 + si * 0.14, 0.072 - co * 0.072 - si * 0.283, 0.213 - co * 0.213 - si * 0.787, 0.715 - co * 0.715 + si * 0.715, 0.072 + co * 0.928 + si * 0.072];
+    for (let i = 0; i < p.length; i += 4) { if (!p[i + 3]) continue; const r = p[i], gg = p[i + 1], b = p[i + 2]; p[i] = M[0] * r + M[1] * gg + M[2] * b; p[i + 1] = M[3] * r + M[4] * gg + M[5] * b; p[i + 2] = M[6] * r + M[7] * gg + M[8] * b; }
+  } else if (R) {
+    let lo = 255, hi = 0;
+    for (let i = 0; i < p.length; i += 4) if (p[i + 3] > 128) { const l = 0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2]; if (l < lo) lo = l; if (l > hi) hi = l; }
+    const span = Math.max(24, hi - lo), n = R.length - 1;
+    for (let i = 0; i < p.length; i += 4) { if (!p[i + 3]) continue;
+      const l = Math.min(1, Math.max(0, (0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2] - lo) / span)), f = l * n, j = Math.min(n - 1, f | 0), k = f - j, A = R[j], B = R[j + 1];
+      let r = A[0] + (B[0] - A[0]) * k, gg = A[1] + (B[1] - A[1]) * k, b = A[2] + (B[2] - A[2]) * k;
+      if (tint === 'shadow') { r = r * 0.75 + p[i] * 0.18; gg = gg * 0.75 + p[i + 1] * 0.12; b = b * 0.75 + p[i + 2] * 0.2; }
+      p[i] = r; p[i + 1] = gg; p[i + 2] = b; if (tint === 'crystal') p[i + 3] = p[i + 3] * (0.72 + 0.28 * l);
+    }
+  }
+  g.putImageData(d, 0, 0); return c;
 }
 // Sheets have wide empty margins: measure the visible body once so every Pokémon stands on its feet at a sensible size.
 function scMeasure(set, dex) {
