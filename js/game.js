@@ -144,23 +144,33 @@ function scoreNeed(S, u) { return (30 + 2 * u.energy) * (S.buff[u.team] > S.t ? 
 // Coins (₽) come from scoring, KOs, assists, minions, wild Pokémon, towers and a steady trickle. They buy held items at
 // your own base or while you are knocked out. Up to three at once; each has three tiers bought one after another, and
 // t holds its bonus at each tier. Selling one gives back half of what it cost.
+// g: the shop's group (attack, defense, other). u: how its tiers read when they are not a percentage (seconds).
 const ITEMS = [
-  { k: 'band', n: 'Muscle Band', d: 'Attack', t: [0.08, 0.14, 0.2], c: '#f07040' },
-  { k: 'glasses', n: 'Wise Glasses', d: 'Sp. Atk', t: [0.08, 0.14, 0.2], c: '#a070f0' },
-  { k: 'weight', n: 'Power Weight', d: 'Max HP', t: [0.06, 0.1, 0.14], c: '#a0a8b8' },
-  { k: 'helmet', n: 'Rocky Helmet', d: 'Defense', t: [0.1, 0.18, 0.26], c: '#c09058' },
-  { k: 'vest', n: 'Assault Vest', d: 'Sp. Def', t: [0.1, 0.18, 0.26], c: '#e05058' },
-  { k: 'left', n: 'Leftovers', d: 'of max HP back each second', t: [0.003, 0.005, 0.007], c: '#58b848' },
-  { k: 'bell', n: 'Shell Bell', d: 'of damage dealt heals you', t: [0.04, 0.07, 0.1], c: '#f0c890' },
-  { k: 'claw', n: 'Quick Claw', d: 'faster attacks', t: [0.06, 0.11, 0.16], c: '#e8d040' },
-  { k: 'float', n: 'Float Stone', d: 'Move speed', t: [0.05, 0.08, 0.11], c: '#70c8e8' },
-  { k: 'egg', n: 'Lucky Egg', d: 'Experience', t: [0.1, 0.18, 0.25], c: '#f4e8c8' }
+  { k: 'band', n: 'Muscle Band', d: 'Attack', t: [0.08, 0.14, 0.2], c: '#f07040', g: 'atk' },
+  { k: 'glasses', n: 'Wise Glasses', d: 'Sp. Atk', t: [0.08, 0.14, 0.2], c: '#a070f0', g: 'atk' },
+  { k: 'scope', n: 'Scope Lens', d: 'chance of a critical hit (1.5x damage) on Pokémon and wild Pokémon', t: [0.1, 0.17, 0.25], c: '#e85a5a', g: 'atk' },
+  { k: 'orb', n: 'Life Orb', d: 'move damage; each damaging move costs 3% of your max HP', t: [0.1, 0.16, 0.22], c: '#9a5ad0', g: 'atk' },
+  { k: 'belt', n: 'Expert Belt', d: 'damage when it is super effective', t: [0.15, 0.25, 0.35], c: '#d0a040', g: 'atk' },
+  { k: 'claw', n: 'Quick Claw', d: 'faster attacks', t: [0.06, 0.11, 0.16], c: '#e8d040', g: 'atk' },
+  { k: 'weight', n: 'Power Weight', d: 'Max HP', t: [0.06, 0.1, 0.14], c: '#a0a8b8', g: 'def' },
+  { k: 'helmet', n: 'Rocky Helmet', d: 'Defense', t: [0.1, 0.18, 0.26], c: '#c09058', g: 'def' },
+  { k: 'vest', n: 'Assault Vest', d: 'Sp. Def', t: [0.1, 0.18, 0.26], c: '#e05058', g: 'def' },
+  { k: 'evio', n: 'Eviolite', d: 'Defense and Sp. Def while you can still evolve', t: [0.2, 0.32, 0.45], c: '#c878d8', g: 'def' },
+  { k: 'left', n: 'Leftovers', d: 'of max HP back each second', t: [0.003, 0.005, 0.007], c: '#58b848', g: 'def' },
+  { k: 'bell', n: 'Shell Bell', d: 'of damage dealt heals you', t: [0.04, 0.07, 0.1], c: '#f0c890', g: 'def' },
+  { k: 'sash', n: 'Focus Sash', d: 'A knockout blow leaves you at 1 HP, once every', t: [120, 100, 80], u: 's', c: '#f08848', g: 'def' },
+  { k: 'cloak', n: 'Covert Cloak', d: 'shorter status effects on you', t: [0.2, 0.35, 0.5], c: '#6a8aa8', g: 'def' },
+  { k: 'float', n: 'Float Stone', d: 'Move speed', t: [0.05, 0.08, 0.11], c: '#70c8e8', g: 'other' },
+  { k: 'herb', n: 'Power Herb', d: 'shorter move cooldowns (not the Ultimate)', t: [0.06, 0.11, 0.16], c: '#68c060', g: 'other' },
+  { k: 'soothe', n: 'Soothe Bell', d: 'heals and shields you give', t: [0.1, 0.18, 0.26], c: '#f0a0c0', g: 'other' },
+  { k: 'eject', n: 'Eject Button', d: 'Falling below 30% HP gives a burst of speed for', t: [1.5, 2, 2.5], u: 's', c: '#e84848', g: 'other' },
+  { k: 'egg', n: 'Lucky Egg', d: 'Experience (sells back in full at the top level)', t: [0.1, 0.18, 0.25], c: '#f4e8c8', g: 'other' }
 ];
 const IBY = {}; ITEMS.forEach(function (it) { IBY[it.k] = it; });
 const ITEM_COST = [200, 400, 650], ITEM_SLOTS = 3, COIN_TICK = 2; // the trickle: 2 ₽ a second
 function itemB(u, k) { const L = u.items; if (L) for (let i = 0; i < L.length; i++) if (L[i].k === k) return IBY[k].t[L[i].l - 1]; return 0; }
 function itemCost(u, k) { const L = u.items; let l = 0; for (let i = 0; i < L.length; i++) if (L[i].k === k) l = L[i].l; return l >= 3 || (!l && L.length >= ITEM_SLOTS) ? 0 : ITEM_COST[l]; }
-function itemRefund(it) { let c = 0; for (let l = 0; l < it.l; l++) c += ITEM_COST[l]; return Math.floor(c / 2); }
+function itemRefund(it, u) { let c = 0; for (let l = 0; l < it.l; l++) c += ITEM_COST[l]; return it.k === 'egg' && u && u.lvl >= MAXLV ? c : Math.floor(c / 2); } // a Lucky Egg is no use at the top level: it sells back in full
 function canShop(u) { return u.dead || inBase(u, u.team); }
 // Catch-up, so items don't snowball: a team behind on points or on coins earned gets up to 60% more, one ahead up to 30% less.
 function coinK(S, team) {
@@ -178,16 +188,16 @@ function buyItem(S, u, k) {
 }
 function sellItem(S, u, i) {
   const it = u.items[i]; if (!it || !canShop(u)) return false;
-  u.coin += itemRefund(it); u.items.splice(i, 1); restat(u); u.hp = Math.min(u.hp, u.mhp);
+  u.coin += itemRefund(it, u); u.items.splice(i, 1); restat(u); u.hp = Math.min(u.hp, u.mhp);
   ev(S, { t: 'sell', id: u.id, k: it.k }); return true;
 }
 // What a CPU buys, by class: its damage item first, then the rest; one of each, then upgrades in the same order.
-function cpuBuild(u) {
+function cpuBuild(u, S) {
   const dmg = u.atk >= u.spa ? 'band' : 'glasses';
-  return u.cls === 'Defender' ? ['weight', 'helmet', 'left'] : u.cls === 'Supporter' ? ['weight', 'left', 'float'] : u.cls === 'Speedster' ? [dmg, 'float', 'claw'] : u.cls === 'Attacker' ? [dmg, 'bell', 'float'] : [dmg, 'weight', 'bell'];
+  return u.cls === 'Defender' ? ['weight', S && rift(S) ? 'vest' : 'helmet', 'left'] : u.cls === 'Supporter' ? ['weight', 'soothe', 'left'] : u.cls === 'Speedster' ? [dmg, 'float', 'scope'] : u.cls === 'Attacker' ? [dmg, 'scope', 'float'] : [dmg, 'weight', 'bell'];
 }
 function cpuShop(S, u) {
-  const B = u.ai.build || (u.ai.build = cpuBuild(u));
+  const B = u.ai.build || (u.ai.build = cpuBuild(u, S));
   for (let i = 0; i < B.length; i++) if (!itemB(u, B[i])) { if (u.coin >= itemCost(u, B[i])) buyItem(S, u, B[i]); return; }
   let lo = null; u.items.forEach(function (x) { if (x.l < 3 && (!lo || x.l < lo.l)) lo = x; });
   if (lo && u.coin >= itemCost(u, lo.k)) buyItem(S, u, lo.k);
@@ -234,6 +244,7 @@ function restat(u) {
   if (u.items && u.items.length) { // held items
     u.mhp = Math.round(u.mhp * (1 + itemB(u, 'weight'))); u.atk *= 1 + itemB(u, 'band'); u.spa *= 1 + itemB(u, 'glasses');
     u.def *= 1 + itemB(u, 'helmet'); u.sdf *= 1 + itemB(u, 'vest'); u.spd *= 1 + itemB(u, 'float'); u.bint = Math.round(u.bint * (1 - itemB(u, 'claw')));
+    const ev = itemB(u, 'evio'); if (ev && u.path && u.path[u.pi + 1]) { u.def *= 1 + ev; u.sdf *= 1 + ev; } // Eviolite: until the last evolution
   }
 }
 
@@ -330,6 +341,10 @@ function hurt(S, src, tgt, o) {
     }
     if (S.event && S.event.on && (o.t === T_WATER || o.t === T_FIRE)) { const w = S.event.k; if (w === 'rain' || w === 'sun') dmg *= 1 + ((o.t === T_WATER) === (w === 'rain') ? EVENTS.typeK : -EVENTS.typeK); } // the weather
     if (rift(S)) { if (src.pet && tgt.k === 'wild') dmg *= PET.dmg[petStage(src)]; else if (tgt.pet && src.k === 'wild') dmg *= PET.taken[petStage(tgt)]; } // the jungler's companion
+    if (src.k === 'mon' && !isS && src.items.length) { // held items that change damage
+      const lo = itemB(src, 'orb'); if (lo && (o.kind === 'move' || o.kind === 'ult')) dmg *= 1 + lo;
+      const eb = itemB(src, 'belt'); if (eb && eff > 1.05) dmg *= 1 + eb;
+      const sc = itemB(src, 'scope'); if (sc && rnd() < sc) { dmg *= 1.5; o.crit = true; } }
     if (o.eff !== undefined) o.eff = eff;
   }
   dmg = Math.max(1, Math.round(dmg));
@@ -352,8 +367,11 @@ function hurt(S, src, tgt, o) {
   if (o.kind === 'basic' && src.rb > S.t && !isStruct(tgt)) { tgt.rbT = S.t + RIFT.camp.burnT; tgt.rbBy = src.id; } // the red buff
   const show = src === S.human || tgt === S.human || (src.k === 'mon' && tgt.k === 'mon'); // like LoL: your own numbers, and fights between Pokémon
   const big = o.kind === 'ult' || (tgt.k === 'mon' && dmg > tgt.mhp * 0.2);
-  if (show) txt(S, tgt.x + (rnd() - 0.5) * 16, tgt.y - (tgt.r + 22), String(dmg), tgt === S.human ? '#ff8a8a' : o.eff > 1.2 ? '#ffd23f' : '#ffffff', big);
+  if (show) txt(S, tgt.x + (rnd() - 0.5) * 16, tgt.y - (tgt.r + 22), dmg + (o.crit ? '!' : ''), tgt === S.human ? '#ff8a8a' : o.eff > 1.2 ? '#ffd23f' : '#ffffff', big);
   if (big && (src === S.human || tgt === S.human)) ev(S, { t: 'jolt', n: 3 }); // the screen holds still for a moment
+  if (tgt.k === 'mon' && tgt.items.length) {
+    const fs = itemB(tgt, 'sash'); if (fs && tgt.hp <= 0 && !(tgt.sashT > S.t)) { tgt.hp = 1; tgt.sashT = S.t + fs * 60; txt(S, tgt.x, tgt.y - (tgt.r + 44), 'Focus Sash!', '#f08848'); ev(S, { t: 'snd', n: 'block', x: tgt.x, y: tgt.y }); }
+    const ej = itemB(tgt, 'eject'); if (ej && tgt.hp > 0 && tgt.hp < tgt.mhp * 0.3 && tgt.hp + dmg >= tgt.mhp * 0.3 && !(tgt.ejT > S.t)) { tgt.haste = Math.max(tgt.haste, Math.round(ej * 60)); tgt.ejT = S.t + 40 * 60; txt(S, tgt.x, tgt.y - (tgt.r + 44), 'Eject!', '#e84848'); } }
   if (tgt.hp <= 0) kill(S, tgt, src);
   return dmg;
 }
@@ -361,7 +379,7 @@ function applyStatus(S, u, k) {
   if (u.st || u.dead || isStruct(u)) return;
   const im = STIMM[k]; if (im && u.ty.some(function (t) { return im.indexOf(t) >= 0; })) return;
   if ((k === 2 || k === 3) && u.ccImm > 0) return; // no stun chains
-  u.st = { k: k, t: STAT[k].t * (u.k === 'wild' && u.boss ? 0.5 : 1) }; ev(S, { t: 'snd', n: 'status', x: u.x, y: u.y });
+  u.st = { k: k, t: Math.round(STAT[k].t * (u.k === 'wild' && u.boss ? 0.5 : 1) * (1 - itemB(u, 'cloak'))) }; ev(S, { t: 'snd', n: 'status', x: u.x, y: u.y });
 }
 function heal(S, u, n) { if (u.dead) return; const a = Math.min(u.mhp - u.hp, n); if (a < 1) return; u.hp += a; txt(S, u.x, u.y - (u.r + 26), '+' + Math.round(a), '#6ae08a'); }
 
@@ -648,7 +666,8 @@ function startCast(S, u, s, aim) {
   u.cast = { s: s, mv: mv, t: q.wind, t0: q.wind, ax: ax, ay: ay, tx: tx, ty: ty, tid: tgt ? tgt.id : 0 }; // tid: what a never-miss shot homes on
   ev(S, { t: 'cast', id: u.id, mn: mv.n, k: mv.k, ax: ax, ay: ay, tx: tx, ty: ty, tg: tgt ? tgt.id : 0, w: q.wind }); // for the move's animation
   u.fx = u.ax = ax; u.fy = u.ay = ay; // ax, ay: which way it faces while the move plays, whichever way it then walks
-  if (s === 2) { u.ult = 0; ev(S, { t: 'ultgo', id: u.id }); } else u.cds[s] = Math.round(q.cd * (mv.plus ? 0.85 : 1));
+  if (s === 2) { u.ult = 0; ev(S, { t: 'ultgo', id: u.id }); } else u.cds[s] = Math.round(q.cd * (mv.plus ? 0.85 : 1) * (1 - itemB(u, 'herb')));
+  if (mv.p > 0 && itemB(u, 'orb')) u.hp = Math.max(1, u.hp - u.mhp * 0.03); // Life Orb's cost: never a knockout
   u.scoring = null; u.recall = null;
   ev(S, { t: 'snd', n: s === 2 ? 'ult' : 'charge0', ty: mv.t, mn: mv.n, x: u.x, y: u.y });
   return true;
@@ -697,13 +716,13 @@ function fire(S, u, C) {
     }
   } else if (k === 'rally') {
     const al = nearAllies(S, u.team, u.x, u.y, q.ally);
-    al.forEach(function (m) { heal(S, m, m.mhp * 0.3 * u.CL.heal); m.shield = Math.max(m.shield, m.mhp * 0.15); m.shieldT = 240; m.haste = Math.max(m.haste, 180); });
+    const sb = 1 + itemB(u, 'soothe'); al.forEach(function (m) { heal(S, m, m.mhp * 0.3 * u.CL.heal * sb); m.shield = Math.max(m.shield, m.mhp * 0.15 * sb); m.shieldT = 240; m.haste = Math.max(m.haste, 180); });
     enemiesIn(S, u, u.x, u.y, q.r).forEach(function (w) { hurt(S, u, w, hitOpts(u, mv)); });
     ev(S, { t: 'nova', x: u.x, y: u.y, r: q.r, ty: mv.t, ult: true, mn: mv.n }); ev(S, { t: 'rally', x: u.x, y: u.y, r: q.ally }); ev(S, { t: 'snd', n: 'heal', ty: mv.t, mn: mv.n, x: u.x, y: u.y });
   } else if (k === 'heal') {
-    nearAllies(S, u.team, u.x, u.y, 260).forEach(function (m) { heal(S, m, m.mhp * (m === u ? 0.18 : 0.12) * u.CL.heal); });
+    nearAllies(S, u.team, u.x, u.y, 260).forEach(function (m) { heal(S, m, m.mhp * (m === u ? 0.18 : 0.12) * u.CL.heal * (1 + itemB(u, 'soothe'))); });
     ev(S, { t: 'rally', x: u.x, y: u.y, r: 260 }); ev(S, { t: 'snd', n: 'heal', ty: mv.t, mn: mv.n, x: u.x, y: u.y });
-  } else if (k === 'guard') { u.shield = Math.max(u.shield, u.mhp * 0.22 * u.CL.heal); u.shieldT = q.t; ev(S, { t: 'snd', n: 'block', mn: mv.n, x: u.x, y: u.y }); }
+  } else if (k === 'guard') { u.shield = Math.max(u.shield, u.mhp * 0.22 * u.CL.heal * (1 + itemB(u, 'soothe'))); u.shieldT = q.t; ev(S, { t: 'snd', n: 'block', mn: mv.n, x: u.x, y: u.y }); }
   else if (k === 'haste') { u.haste = q.t; ev(S, { t: 'snd', n: 'swap', mn: mv.n, x: u.x, y: u.y }); }
   else { u.power = q.t; ev(S, { t: 'snd', n: 'charge', mn: mv.n, x: u.x, y: u.y }); }
 }

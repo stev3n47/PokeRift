@@ -147,6 +147,8 @@ h1{margin:0;font-size:24px;font-weight:800;letter-spacing:-0.02em}
 #shop .slot.empty{color:rgba(255,255,255,.45);align-items:center;justify-content:center;border-left-color:transparent}
 #shop .slot button{margin-top:auto;border:0;border-radius:7px;padding:4px;min-height:28px;font-family:inherit;font-size:11px;font-weight:800;line-height:1;background:rgba(255,255,255,.14);color:#fff}#shop .slot button.arm{background:#cc3a26}
 #shop .pips{letter-spacing:2px;color:#ffd23f;font-size:9px}
+#shop .tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}#shop .tabs button{min-height:32px;border:0;border-radius:8px;background:rgba(255,255,255,.08);color:rgba(255,255,255,.8);font:inherit;font-size:12px;font-weight:800}#shop .tabs button.on{background:#ffd23f;color:#16203a}
+#shop .sug{margin-left:6px;padding:1px 5px;border-radius:5px;background:rgba(255,210,63,.2);color:#ffd23f;font-size:9px;font-weight:800;vertical-align:1px}
 #shop .it{display:grid;grid-template-columns:10px 1fr auto;align-items:center;gap:8px;padding:7px 8px;border-radius:10px;border:0;background:rgba(255,255,255,.06);color:#fff;text-align:left;font:inherit;width:100%}
 #shop .it i{width:10px;height:10px;border-radius:3px;background:var(--c)}#shop .it b{display:block;font-size:13px}#shop .it small{display:block;font-size:11px;color:rgba(255,255,255,.65)}
 #shop .it em{font-style:normal;font-weight:800;font-variant-numeric:tabular-nums;color:#ffd23f;white-space:nowrap}

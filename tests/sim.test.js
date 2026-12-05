@@ -48,3 +48,38 @@ test('a match length that is not a number plays ten minutes', function () {
   const G = load(), S = G.newMatch({ blue: [{ base: 1 }], red: [{ base: 4 }], human: -1, minutes: 'x', seed: 3 }), T = G.newMatch({ blue: [{ base: 1 }], red: [{ base: 4 }], human: -1, minutes: 10, seed: 3 });
   assert.strictEqual(S.end, T.end);
 });
+
+test('items: Scope Lens crits, Life Orb and Expert Belt add damage, Power Herb shortens cooldowns, Eviolite until evolved', function () {
+  const G = load(), S = G.newMatch({ blue: [{ base: 4 }], red: [{ base: 1 }], human: -1, minutes: 5, seed: 3 }), a = S.mons[0], b = S.mons[1], hurt = G.get('hurt');
+  S.intro = 0; b.x = a.x + 40; b.y = a.y;
+  const mean = function (o) { let d = 0; for (let i = 0; i < 200; i++) { const h = b.hp; b.shield = 0; hurt(S, a, b, Object.assign({ t: 9, pow: 60, sp: true }, o)); d += h - b.hp; b.hp = h; } return d / 200; };
+  const base = mean({ kind: 'move' }), baseB = mean({ kind: 'basic' });
+  a.items = [{ k: 'scope', l: 3 }]; const sc = mean({ kind: 'basic' }); assert.ok(sc > baseB * 1.08 && sc < baseB * 1.18, 'Scope Lens: about 12% more on average (' + (sc / baseB).toFixed(3) + ')');
+  a.items = [{ k: 'orb', l: 3 }]; assert.ok(mean({ kind: 'move' }) > base * 1.17, 'Life Orb: moves'); assert.ok(Math.abs(mean({ kind: 'basic' }) / baseB - 1) < 0.05, 'not basic attacks');
+  a.items = [{ k: 'belt', l: 3 }]; assert.ok(Math.abs(mean({ kind: 'move' }) / base - 1.35) < 0.06, 'Expert Belt: Fire on Grass is super effective');
+  a.items = [{ k: 'belt', l: 3 }]; const nb = mean({ kind: 'move', t: 10 }); a.items = []; assert.ok(Math.abs(nb / mean({ kind: 'move', t: 10 }) - 1) < 0.06, 'nothing when it is not');
+  // Life Orb's cost and Power Herb
+  a.items = [{ k: 'orb', l: 1 }, { k: 'herb', l: 3 }]; a.cds[0] = 0; a.hp = a.mhp; const cd = a.mv[0].q.cd;
+  G.get('startCast')(S, a, 0, null); assert.ok(Math.abs(a.hp - a.mhp * 0.97) < 1, 'pays 3% HP'); assert.strictEqual(a.cds[0], Math.round(cd * (a.mv[0].plus ? 0.85 : 1) * 0.84));
+  // Eviolite: only while it can still evolve
+  a.cast = null; a.items = []; G.get('restat')(a); const def = a.def; a.items = [{ k: 'evio', l: 1 }]; G.get('restat')(a); assert.ok(Math.abs(a.def / def - 1.2) < 1e-9);
+  a.pi = a.path.length - 1; a.M = G.get('BYDEX')[a.path[a.pi][0]]; G.get('restat')(a); const d2 = a.def; a.items = []; G.get('restat')(a); assert.strictEqual(d2, a.def, 'fully evolved: no bonus');
+});
+
+test('items: Focus Sash, Eject Button, Covert Cloak, Soothe Bell, and the Lucky Egg sells back in full at the top level', function () {
+  const G = load(), S = G.newMatch({ blue: [{ base: 4 }, { base: 7 }], red: [{ base: 1 }], human: -1, minutes: 5, seed: 3 }), a = S.mons[2], b = S.mons[0], hurt = G.get('hurt');
+  S.intro = 0; b.items = [{ k: 'sash', l: 1 }]; b.hp = 50;
+  hurt(S, a, b, { flat: 500, kind: 'move' }); assert.strictEqual(b.hp, 1, 'left at 1 HP'); assert.ok(!b.dead);
+  hurt(S, a, b, { flat: 500, kind: 'move' }); assert.ok(b.dead, 'once per 120 s');
+  const c = S.mons[1]; c.items = [{ k: 'eject', l: 3 }]; c.hp = c.mhp * 0.35; c.haste = 0;
+  hurt(S, a, c, { flat: Math.ceil(c.mhp * 0.1), kind: 'move' }); assert.strictEqual(c.haste, 150, '2.5 s of speed'); c.haste = 0; c.hp = c.mhp * 0.35;
+  hurt(S, a, c, { flat: Math.ceil(c.mhp * 0.1), kind: 'move' }); assert.strictEqual(c.haste, 0, '40 s cooldown');
+  c.items = [{ k: 'cloak', l: 3 }]; c.st = null; G.get('applyStatus')(S, c, 4); assert.strictEqual(c.st.t, Math.round(G.get('STAT')[4].t * 0.5));
+  // Soothe Bell: a heal goes further
+  c.st = null; c.mv[0] = Object.assign({}, c.mv[0], { k: 'heal', p: 0, q: { wind: 1, cd: 60, range: 9999 } }); c.cds[0] = 0; c.items = [];
+  const heal = function () { c.hp = 1; c.cast = null; c.cds[0] = 0; G.get('startCast')(S, c, 0, null); G.get('fire')(S, c, c.cast); c.cast = null; return c.hp - 1; };
+  const h0 = heal(); c.items = [{ k: 'soothe', l: 3 }]; assert.ok(Math.abs(heal() / h0 - 1.26) < 0.02);
+  // the Lucky Egg
+  const sell = G.get('sellItem'); c.items = [{ k: 'egg', l: 2 }]; c.lvl = G.get('MAXLV'); c.dead = true; const k0 = c.coin; sell(S, c, 0); assert.strictEqual(c.coin - k0, 600, 'in full at the top level');
+  c.items = [{ k: 'egg', l: 2 }]; c.lvl = 5; const k1 = c.coin; sell(S, c, 0); assert.strictEqual(c.coin - k1, 300, 'half before it');
+});

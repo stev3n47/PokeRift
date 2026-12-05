@@ -1438,13 +1438,21 @@ function updateHud() {
   if (S.t % 15 === 0) { drawFeed(); if (!$('board').classList.contains('hid')) drawBoard(); }
 }
 // The shop: what you hold, with a sell button each, and every item with what its next tier gives and costs.
-function showShop(on) { if (!S || S.over) on = false; $('shop').classList.toggle('hid', !on); if (on) { hc.shop = ''; drawShop(); } else shopArm = -1; }
-function itemTxt(it, l) { const v = it.t[l - 1], p = v < 0.01 ? (v * 100).toFixed(1) : Math.round(v * 100); return /^[a-z]/.test(it.d) ? '+' + p + '% ' + it.d : it.d + ' +' + p + '%'; }
+function showShop(on) { if (!on) shopTab = 'you'; if (!S || S.over) on = false; $('shop').classList.toggle('hid', !on); if (on) { hc.shop = ''; drawShop(); } else shopArm = -1; }
+// An item's effect at a level; with a second level, the numbers change in place ("+10% → +17% chance of ...").
+function itemTxt(it, l, l2) {
+  const num = function (k) { const v = it.t[k - 1]; if (it.u) return v + ' ' + it.u; return '+' + (v < 0.01 ? (v * 100).toFixed(1) : Math.round(v * 100)) + '%'; };
+  const n = l2 ? num(l) + ' → ' + num(l2) : num(l);
+  return it.u || !/^[a-z]/.test(it.d) ? it.d + ' ' + n : n + ' ' + it.d;
+}
+// The shop's tabs: what suits your Pokémon (the build a CPU of its class would buy, and what you hold), then by kind.
+const SHOP_TABS = [['you', 'For you'], ['atk', 'Attack'], ['def', 'Defense'], ['other', 'Other']];
+let shopTab = 'you';
 // The shop is built again only when what you hold or where you stand changes. As coins come in, its rows are only
 // enabled in place, so a tap is never lost to a rebuild. Selling takes two taps: the first asks, the second sells.
 let shopArm = -1, shopRows = [], shopCoin = null;
 function drawShop() {
-  const H = S.human, sh = canShop(H), key = [sh, H.items.map(function (x) { return x.k + x.l; }).join(), shopArm].join('|');
+  const H = S.human, sh = canShop(H), key = [sh, H.items.map(function (x) { return x.k + x.l; }).join(), shopArm, shopTab, H.lvl >= MAXLV].join('|');
   if (hc.shop !== key) { hc.shop = key; hc.shopc = -1;
     const b = $('shop'), old = b.querySelector('.list'), top = old ? old.scrollTop : 0; b.textContent = ''; // keeping the list where it was scrolled
     const hd = el('div', 'hd'); hd.appendChild(el('b', '', 'Held items')); shopCoin = el('span', '', ''); hd.appendChild(shopCoin);
@@ -1456,18 +1464,20 @@ function drawShop() {
       if (!h) { sl.appendChild(el('div', 'slot empty', 'Empty')); continue; }
       const it = IBY[h.k], d = el('div', 'slot'); d.style.setProperty('--c', it.c);
       d.appendChild(el('span', '', it.n)); d.appendChild(el('span', 'pips', '●●●'.slice(0, h.l) + '○○○'.slice(h.l)));
-      if (sh) { const arm = shopArm === i, sb = el('button', arm ? 'arm' : '', (arm ? 'Sell? ₽' : 'Sell ₽') + itemRefund(h)); sb.type = 'button';
+      if (sh) { const arm = shopArm === i, sb = el('button', arm ? 'arm' : '', (arm ? 'Sell? ₽' : 'Sell ₽') + itemRefund(h, H)); sb.type = 'button';
         sb.addEventListener('click', function () { if (shopArm === i) { held.sell = i; shopArm = -1; } else { shopArm = i; const k = i; setTimeout(function () { if (shopArm === k) { shopArm = -1; if (S) drawShop(); } }, 2500); } drawShop(); });
         d.appendChild(sb); }
       sl.appendChild(d);
     }
     b.appendChild(sl);
+    const tb = el('div', 'tabs'); SHOP_TABS.forEach(function (q) { const t = el('button', shopTab === q[0] ? 'on' : '', q[1]); t.type = 'button'; t.setAttribute('aria-pressed', shopTab === q[0] ? 'true' : 'false'); t.addEventListener('click', function () { shopTab = q[0]; drawShop(); }); tb.appendChild(t); }); b.appendChild(tb);
+    const sug = cpuBuild(H, S), list = shopTab === 'you' ? ITEMS.filter(function (it) { return sug.indexOf(it.k) >= 0 || H.items.some(function (h) { return h.k === it.k; }); }) : ITEMS.filter(function (it) { return it.g === shopTab; });
     const ls = el('div', 'list'); b.appendChild(ls); shopRows = [];
-    ITEMS.forEach(function (it) {
+    list.forEach(function (it) {
       const own = H.items.filter(function (h) { return h.k === it.k; })[0], l = own ? own.l : 0;
       const r = el('button', 'it' + (own ? ' own' : '')); r.type = 'button'; r.style.setProperty('--c', it.c);
-      r.appendChild(el('i')); const m = el('div'); m.appendChild(el('b', '', it.n + (l ? ' ' + '●●●'.slice(0, l) : '')));
-      m.appendChild(el('small', '', l >= 3 ? itemTxt(it, 3) : (l ? itemTxt(it, l) + ' → ' : '') + itemTxt(it, l + 1))); r.appendChild(m);
+      r.appendChild(el('i')); const m = el('div'), nm = el('b', '', it.n + (l ? ' ' + '●●●'.slice(0, l) : '')); if (sug.indexOf(it.k) >= 0 && shopTab !== 'you') nm.appendChild(el('span', 'sug', 'Suggested')); m.appendChild(nm);
+      m.appendChild(el('small', '', l >= 3 ? itemTxt(it, 3) : l ? itemTxt(it, l, l + 1) : itemTxt(it, 1))); r.appendChild(m);
       const c = itemCost(H, it.k), em = el('em', '', l >= 3 ? 'Max' : !c ? 'Slots full' : '₽' + c); r.appendChild(em);
       r.addEventListener('click', function () { held.buy = it.k; });
       ls.appendChild(r); shopRows.push({ r: r, c: c });
