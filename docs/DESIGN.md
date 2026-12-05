@@ -116,6 +116,8 @@ Full game: legendary Pokémon as timed objectives (for example a mid-game legend
 
 Each Pokémon has a basic attack, two moves and an Ultimate.
 
+Wherever a move is shown (the pick screen, a Pokémon's page, the upgrade choice), one line says what it does: type and shape, power and whether it uses Attack or Sp. Atk, cooldown, reach, its chance to cause a status, and how much it heals.
+
 | Level | Unlock |
 |---|---|
 | 1 | Move 1 |
@@ -222,6 +224,8 @@ In CPU test matches (3 v 3, 10 minutes), Normal beats Easy about 80% of the time
 - **Scoreboard:** tap the points, or hold Tab. It lists each Pokémon's level, KO / out / assist, energy carried (or seconds until it is back), points scored and damage dealt, plus each team's points and standing structures.
 - **Knocked out:** the world turns grey and a panel says who did it. It also shows the damage taken in the last 10 s by source (each enemy Pokémon, towers, minions, wild Pokémon, burn, poison, the enemy base) with their top moves, the energy lost and the seconds until you are back.
 - **Messages:** banners and level-up notes queue instead of replacing each other.
+- **Tips:** short tips at the moment they help: low on HP away from enemies (recall), a tower shooting you, the Ultimate ready, coins to spend while you can shop, how to aim on a touch screen, and Smite for a jungler. Each is shown at most three times ever, at least 25 s apart.
+- **A gentle start:** a new player's first three matches are against Easy opponents, then Normal (the results screen says so). Choosing a difficulty in the menu ends this.
 - **Big moments** (as in LoL and Unite):
   - **The end:** when a core or nexus falls, the camera goes to it while it goes up in a few more blasts, the HUD steps aside, and VICTORY, DEFEAT or DRAW comes up in big pixel letters with a short tune. The results follow after 2.6 s (1.8 s when time runs out).
   - **Results:** a podium of the winners' MVP, the other team's best Pokémon and you, with portraits and KO / out / assist. A Pokémon's score is 3 a KO, 1.5 an assist, −1 a fall, 1 per 1500 damage and 1 per 8 points (on the Rift, per 800 coins).

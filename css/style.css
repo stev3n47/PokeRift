@@ -279,6 +279,7 @@ h1{margin:0;font-size:24px;font-weight:800;letter-spacing:-0.02em}
 @keyframes cut{0%{opacity:1;transform:translateX(-105%)}16%{transform:translateX(0)}78%{opacity:1;transform:translateX(0)}100%{opacity:0;transform:translateX(-24%)}}
 @keyframes cutr{0%{opacity:1;transform:translateX(105%)}16%{transform:translateX(0)}78%{opacity:1;transform:translateX(0)}100%{opacity:0;transform:translateX(24%)}}
 @keyframes cutf{0%,100%{opacity:0}15%,80%{opacity:1}}
+#oi .tip{margin-top:8px;padding:8px 10px;border-radius:10px;background:rgba(143,208,255,.12);color:#cfe8ff;font-size:13px}
 #over .podium{display:flex;gap:8px;justify-content:center;margin:2px 0 10px}
 #over .pc{flex:0 1 118px;min-width:0;display:flex;flex-direction:column;align-items:center;gap:1px;padding:8px 6px;border-radius:12px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1)}
 #over .pc img{width:52px;height:52px;image-rendering:pixelated}#over .pc small{font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;opacity:.7}

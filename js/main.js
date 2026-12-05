@@ -5,6 +5,7 @@
 if (!window.PR_BUILD && location.protocol !== 'file:') { try { if (Date.now() - (+sessionStorage.getItem('pr-old') || 0) > 60000) { sessionStorage.setItem('pr-old', String(Date.now())); location.replace(location.pathname + '?b=' + Date.now().toString(36)); } } catch (e) { } }
 const SAVE = 'pokerift-v1';
 let st = { pick: null, map: 'skirmish', size: 3, rsize: 5, role: 'mid', diff: 'normal', mins: 10, rmins: 15, snd: true, shake: true, left: false, weak: false, seen: false, rec: { w: 0, l: 0, d: 0 }, tr: null };
+try { if (!localStorage.getItem(SAVE)) { st.diff = 'easy'; st.easyStart = true; } } catch (e) { } // a new player starts on Easy
 try { const raw = localStorage.getItem(SAVE); let o = null; try { o = JSON.parse(raw || 'null'); } catch (e) { try { localStorage.setItem(SAVE + '-bad', raw); } catch (e2) { } } if (o && typeof o === 'object') st = Object.assign(st, o); } catch (e) { } // a save that can't be read is kept aside, never just overwritten
 (function () { // a save edited by hand, or from an old or broken version: anything out of range goes back to its default
   const one = function (k, list, d) { if (list.indexOf(st[k]) < 0) st[k] = d; };
@@ -32,7 +33,7 @@ let fCls = '', fQ = '';
 const cards = {};
 function segRow(id, items, key, then) {
   const row = $(id); row.textContent = '';
-  items.forEach(function (it) { const b = el('button', st[key] === it[0] ? 'on' : '', it[1]); b.type = 'button'; b.setAttribute('aria-pressed', st[key] === it[0] ? 'true' : 'false'); b.onclick = function () { st[key] = it[0]; save(); if (then) then(); else segRow(id, items, key); drawPick(); }; row.appendChild(b); });
+  items.forEach(function (it) { const b = el('button', st[key] === it[0] ? 'on' : '', it[1]); b.type = 'button'; b.setAttribute('aria-pressed', st[key] === it[0] ? 'true' : 'false'); b.onclick = function () { st[key] = it[0]; if (key === 'diff') delete st.easyStart; save(); if (then) then(); else segRow(id, items, key); drawPick(); }; row.appendChild(b); });
 }
 // The match chosen in the menu. Skirmish (one lane, 1 v 1 to 3 v 3) and the Rift (three lanes, 3 v 3 to 5 v 5, with a
 // role) keep their own size and length, so switching maps does not lose either.
@@ -151,9 +152,20 @@ window.addEventListener('popstate', function () {
   if (S && S.over) { endMatch(); return; }
   if (S && !S.over) { history.pushState({ pr: 1, match: 1 }, ''); if ($('vs').classList.contains('hid') && $('coach').classList.contains('hid')) togglePause(); }
 });
+// What a move does, in one line: type and shape, power and the stat it uses, cooldown, reach, and what else it does.
+const AIL_TXT = { 1: 'to paralyse', 2: 'to put to sleep', 3: 'to freeze', 4: 'to burn', 5: 'to poison' }, SUP_TXT = { heal: 'heals you 18% and allies near you 12%', guard: 'shields you for 22% of your max HP', haste: 'you move 30% faster', power: 'your attacks hit 25% harder', rally: 'heals allies 20%, shields 10% and speeds them up' };
+function moveInfo(mv) {
+  const q = mv.q || {}, p = [TY[mv.t] + ' ' + KLABEL[mv.k]];
+  if (SUP_TXT[mv.k]) p.push(SUP_TXT[mv.k]); else if (mv.p > 0) p.push('power ' + Math.round(mv.p) + (mv.sp ? ', Sp. Atk' : ', Attack'));
+  if (!mv.ult && q.cd) p.push(+(q.cd / 60).toFixed(1) + ' s cooldown');
+  if (q.range && q.range < 9000 && !SUP_TXT[mv.k]) p.push('reach ' + q.range);
+  if (mv.ail) p.push((mv.k === 'hex' ? 'sure ' : (mv.ch || 30) + '% chance ') + AIL_TXT[mv.ail]); else if (mv.k === 'hex') p.push('slows');
+  if (mv.drain) p.push('heals you ' + mv.drain + '% of the damage');
+  return p.join(' · ');
+}
 function moveCard(mv, note) {
   const d = el('div'); d.style.setProperty('--c', TCOL[mv.t]);
-  d.appendChild(el('b', '', mv.n)); d.appendChild(el('span', '', TY[mv.t] + ' · ' + KLABEL[mv.k] + (mv.p > 0 && !mv.ult ? ' · ' + mv.p : '') + (note ? ' · ' + note : '')));
+  d.appendChild(el('b', '', mv.n)); d.appendChild(el('span', '', moveInfo(mv) + (note ? ' · ' + note : '')));
   return d;
 }
 // A line's style and trail (progress.js), with a live preview of its last stage. Locked ones name the trainer level that
@@ -281,6 +293,7 @@ function startMatch(again) {
   if (!history.state || !history.state.match) history.pushState({ pr: 1, match: 1 }, '');
   $('battle').classList.toggle('lefty', !!st.left);
   resize(); placeDecor(); bakeMap(); buildHud(); layoutZone();
+  hintAt = 0;
   camX = S.human.x; camY = S.human.y; trauma = 0; parts = []; vfx = []; texts = []; dying = []; clearScars(); wasDead = false;
   endT = 0; endAt = null; crestNow = crestNext = null; multi = {}; cdLast = -1; $('battle').classList.remove('ending'); if ($('cutin')) $('cutin').className = '';
   Object.assign(held, { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, basicN: 0, casts: [], recT: 0, pick: null, lh: false, tw: false, mon: false, focus: 0, buy: '', sell: -1, ping: null, smite: 0 }); aimUI = null; showShop(false); shopArm = -1;
@@ -1454,6 +1467,21 @@ function finalTxt() {
   const r = riftTieBreak(S), v = r.by === 'structures' ? S.fell : r.by === 'KOs' ? S.kills : null;
   return 'One minute left: ' + (r.win < 0 ? 'level on everything' : (r.win === H.team ? 'you lead' : 'red leads') + ' on ' + r.by + (v ? ' ' + Math.max(v[0], v[1]) + '–' + Math.min(v[0], v[1]) : ''));
 }
+// Tips while you play, at the moment they help. Each is shown at most three times ever (the save counts them), one at
+// a time and at least 25 s apart, never in the first 5 s of a match.
+let hintAt = 0;
+function hint(k, s) { const c = st.hints || (st.hints = {}), n = c[k] | 0; if (n >= 3) return false; c[k] = n + 1; hintAt = S.t + 25 * 60; toast('Tip: ' + s, 280); save(); return true; }
+function hints(H) {
+  if (paused || S.over || S.t % 30 || S.t < 5 * 60 || S.t < hintAt) return;
+  const foe = S.mons.some(function (m) { return m.team !== H.team && !m.dead && !hidden(S, H.team, m) && Math.hypot(m.x - H.x, m.y - H.y) < 560; });
+  if (!H.dead && H.hp < H.mhp * 0.3 && !inBase(H, H.team) && !foe && hint('recall', 'low on HP? ' + (useMouse ? 'Press B' : 'Tap the house button') + ' and stand still for 3 s to go back to base, where you heal fast.')) return;
+  if (!H.dead && S.structs.some(function (s) { return !s.dead && s.team !== H.team && s.tgt === H.id; }) && hint('tower', 'the enemy tower is shooting you. Let your minions walk in first: towers hit minions before Pokémon.')) return;
+  if (H.ultOn && H.ult >= 100 && hint('ult', 'your Ultimate is ready. It is your strongest move: save it for a fight with enemy Pokémon.')) return;
+  const cheap = ITEMS.some(function (it) { const c = itemCost(H, it.k); return c && c <= H.coin; });
+  if (cheap && canShop(H) && hint('shop', 'you have ₽' + H.coin + ' to spend. Open the shop (the bag) to buy a held item; you can only shop at base or while knocked out.')) return;
+  if (!useMouse && !H.dead && S.t > 20 * 60 && hint('aim', 'drag from a move button to aim it; a quick tap fires at the nearest enemy.')) return;
+  if (MAP.river && H.role === 'jungle' && hint('smite', 'as the jungler, Smite ' + (useMouse ? '(V) ' : '') + 'finishes off a wild Pokémon for coins and grows your companion. Leave the lane minions to your laners.')) return;
+}
 function updateHud() {
   const H = S.human;
   setTxt('sb', String(S.score[0])); setTxt('sr', String(S.score[1]));
@@ -1461,6 +1489,7 @@ function updateHud() {
   const fin = left <= 60 && left > 0 && !S.over; if (hc.fin !== fin) { hc.fin = fin; $('clock').classList.toggle('fin', fin); if (fin) banner(finalTxt(), '#ffd23f'); }
   if (fin && left <= 10 && left !== cdLast) { cdLast = left; crest(String(left), left <= 3 ? '#ff8a8a' : '#ffd23f', 52, 1, 0, 30, 0.2); sfx('tick'); }
   if (hc.str !== S.stretch) { hc.str = S.stretch; $('stretch').textContent = MAP.river ? 'PUSH' : '×2'; $('stretch').classList.toggle('hid', !S.stretch); }
+  hints(H);
   setTxt('men', H.M.name); setTxt('mel', 'Lv ' + H.lvl); setTxt('mee', MAP.river ? '' : '◆ ' + H.energy + (H.energy >= EN_MAX ? ' full' : '')); setTxt('mek', H.kos + ' / ' + H.deaths + ' / ' + H.assists);
   const hpw = Math.round(clamp(H.hp / H.mhp, 0, 1) * 100); if (hc.hp !== hpw) { hc.hp = hpw; $('meh').style.width = hpw + '%'; $('meh').style.background = hpw > 50 ? '#48d868' : hpw > 22 ? '#f0c030' : '#f05040'; }
   const xw = H.lvl >= MAXLV ? 100 : Math.round((H.xp - XP_AT[H.lvl]) / (XP_AT[H.lvl + 1] - XP_AT[H.lvl]) * 100); if (hc.xp !== xw) { hc.xp = xw; $('mex').style.width = xw + '%'; }
@@ -1480,7 +1509,7 @@ function updateHud() {
   if (hc.pend !== ps) { hc.pend = ps; const u = $('upg'); u.textContent = ''; u.classList.toggle('hid', ps < 0);
     $('battle').classList.toggle('upgon', ps >= 0);
     if (ps >= 0) { const t0 = performance.now(); u.appendChild(el('b', '', 'Level ' + (ps ? 7 : 5) + ': choose a new move ' + (ps + 1)));
-      H.kit.opts[ps].forEach(function (i, o) { const m = MOVES[i], b = el('button'); b.type = 'button'; b.style.setProperty('--c', TCOL[m.t]); b.appendChild(el('b', '', m.n)); b.appendChild(el('span', '', TY[m.t] + ' · ' + KLABEL[m.k] + (m.p ? ' · ' + m.p : ''))); b.addEventListener('pointerdown', function (e) { e.preventDefault(); e.stopPropagation(); });
+      H.kit.opts[ps].forEach(function (i, o) { const m = MOVES[i], b = el('button'); b.type = 'button'; b.style.setProperty('--c', TCOL[m.t]); b.appendChild(el('b', '', m.n)); b.appendChild(el('span', '', moveInfo(m))); b.addEventListener('pointerdown', function (e) { e.preventDefault(); e.stopPropagation(); });
         b.addEventListener('click', function () { if (performance.now() - t0 > 400) held.pick = [ps, o]; }); u.appendChild(b); }); // on release, and not a tap already on its way when the panel appeared
       $('battle').style.setProperty('--upgh', u.offsetHeight + 'px'); } }
   // knocked out: the world goes grey and a recap says what did it
@@ -1644,6 +1673,7 @@ function showOver() {
   $('dead').classList.add('hid'); $('battle').classList.remove('ko'); $('board').classList.add('hid'); wasDead = false; $('shop').classList.add('hid');
   $('ot').textContent = draw ? 'Draw' : win ? 'Victory!' : 'Defeat'; $('ot').style.color = draw ? '#fff' : win ? '#ffd23f' : '#ff8a8a';
   if (!st.rec) st.rec = { w: 0, l: 0, d: 0 }; if (draw) st.rec.d = (st.rec.d || 0) + 1; else if (win) st.rec.w = (st.rec.w || 0) + 1; else st.rec.l = (st.rec.l || 0) + 1;
+  const easyDone = st.easyStart && (st.rec.w | 0) + (st.rec.l | 0) + (st.rec.d | 0) >= 3; if (easyDone) { delete st.easyStart; st.diff = 'normal'; }
   let A = null; try { A = award(st.tr, H.path[0][0], { mins: S.t / 3600, kos: H.kos, assists: H.assists, win: draw ? -1 : win ? 1 : 0, ff: S.over.why === 'ff' }); } catch (e) { } save(); drawTrainer(); // the results come up whatever the save holds
   const oi = $('oi'); oi.textContent = '';
   oi.appendChild(el('div', '', S.over.why === 'ff' ? 'You forfeited. It counts as a loss.' : S.over.why === 'core' ? (win ? 'You destroyed the red ' + (MAP.river ? 'nexus.' : 'core.') : 'Your ' + (MAP.river ? 'nexus' : 'core') + ' was destroyed.') : MAP.river ? riftOverTxt() : 'Time up. Points: blue ' + S.score[0] + ', red ' + S.score[1] + '.'));
@@ -1652,6 +1682,7 @@ function showOver() {
   const pod = podium(H, w); if (pod) oi.appendChild(pod);
   oi.appendChild(g);
   // trainer XP: the bar fills from where it was once the screen is up; a level up names what it unlocked
+  if (easyDone) oi.appendChild(el('div', 'tip', 'Three matches played: opponents are on Normal from now on. You can change this in the menu.'));
   const wait = S.over.why === 'ff' ? 200 : core ? 2600 : 1800;
   if (A) {
   const tr = el('div', 'tr'), up = A.to.lvl > A.from.lvl, bar = el('i'), fill = el('u');
