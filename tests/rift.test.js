@@ -408,3 +408,50 @@ test('legendary and events: none on Skirmish', function () {
   const G = load(), pk = picker(1), Sk = G.newMatch({ blue: [pk(G)], red: [pk(G)], human: -1, minutes: 15, seed: 3 });
   assert.ok(!Sk.legendAt && !Sk.evNext);
 });
+
+// ----- v33: the CPU and pathing fixes from the audits -----
+test('pings: the player\'s "on my way" brings the two nearest CPU teammates, and they come', function () {
+  const { S, G } = calls(function () {}), H = team(S, 0)[0]; H.ai = null; S.plan[0] = null;
+  const c = S.map.camps.find(function (c) { return !c.boss && S.structs.every(function (x) { return Math.hypot(x.x - c.x, x.y - c.y) > 500; }); }), spot = { x: c.x, y: c.y };
+  S.t += 60; G.get('ping')(S, H, spot.x, spot.y); assert.strictEqual(S.ping[0].k, 'go');
+  G.get('teamCalls')(S); assert.strictEqual(S.plan[0].k, 'go');
+  const come = team(S, 0).filter(function (m) { return m.ai && m.ai.call && m.ai.call.k === 'go'; }); assert.strictEqual(come.length, 2);
+  const m = come[0], d0 = Math.hypot(m.x - spot.x, m.y - spot.y); m.ai.think = 0; const inp = G.get('aiInput')(S, m);
+  const d1 = Math.hypot(m.x + inp.mx * 50 - spot.x, m.y + inp.my * 50 - spot.y); assert.ok(d1 < d0, 'heads for the spot');
+});
+
+test('minions keep to their lane on the Rift: a Pokémon far off it is not chased', function () {
+  const { G, S } = rift(5, { fog: false, legend: false });
+  for (let i = 0; i < 40 * 60; i++) { G.step(S, {}); S.ev.length = 0; }
+  const mn = S.units.find(function (u) { return u.k === 'min' && !u.dead && u.team === 0; }), L = S.map.lanes[mn.ln], ld = G.get('laneDist');
+  const foe = team(S, 1)[0], P = G.get('laneProject')(L, mn.x, mn.y); mn.x = P.px; mn.y = P.py; foe.x = P.px + P.nx * 240; foe.y = P.py + P.ny * 240; foe.dead = false; foe.hp = foe.mhp;
+  assert.ok(ld(L, foe.x, foe.y) > G.get('MIN_LEASH'));
+  S.units.forEach(function (u) { if (u.k === 'min' && u !== mn) u.dead = true; }); mn.tgt = 0; S.t = S.t - (S.t % 8) + (mn.id % 8);
+  G.get('stepMinion')(S, mn); assert.ok(mn.tgt !== foe.id, 'not taken as a target');
+  foe.x = P.px + P.nx * 290; foe.y = P.py + P.ny * 290; mn.x = P.px; mn.y = P.py; mn.tgt = foe.id; mn.tgtT = S.t + 600; G.get('stepMinion')(S, mn); assert.strictEqual(mn.tgt, 0, 'dropped when it is already the target');
+});
+
+test('a leap aimed into a thicket lands on open ground short of it, and the warning shows where', function () {
+  const { G, S } = rift(5, { fog: false, legend: false }), M = S.map, bl = G.get('blockedAt'), landAt = G.get('landAt');
+  const u = team(S, 0)[0]; let wall = null;
+  for (let y = 600; y < M.H - 600 && !wall; y += 20) for (let x = 600; x < M.W - 600 && !wall; x += 20) if (bl(M, x, y) && !bl(M, x - 160, y)) wall = { x: x + 40, y: y };
+  assert.ok(wall, 'a thicket edge'); u.x = wall.x - 200; u.y = wall.y;
+  const L = landAt(u, wall.x, wall.y, 360); assert.ok(!bl(M, L.x, L.y), 'open ground'); assert.ok(L.x < wall.x, 'short of the thicket');
+});
+
+test('a wild Pokémon held in place by a wall gives up, heals on the way home and ignores hits for a while', function () {
+  const { G, S } = rift(5, { fog: false, legend: false }); S.camps.forEach(function (c) { if (!c.c.boss) c.at = 0; }); G.get('camps')(S);
+  const w = S.units.find(function (u) { return u.k === 'wild' && !u.crab && !u.boss; }), a = team(S, 0)[0];
+  a.x = w.x + 380; a.y = w.y; w.tgt = a.id; w.tgtT = S.t + 600; w.hp = w.mhp * 0.5;
+  for (let i = 0; i < 100; i++) { S.t++; const x = w.x, y = w.y; G.get('stepWild')(S, w); w.x = x; w.y = y; } // held where it is
+  assert.strictEqual(w.tgt, 0, 'gave up'); assert.ok(w.calm > S.t);
+  G.get('hurt')(S, a, w, { flat: 10 }); assert.strictEqual(w.tgt, 0, 'a hit does not bring it back'); w.x += 100; const h = w.hp; S.t++; G.get('stepWild')(S, w); assert.ok(w.hp > h, 'heals on the way');
+});
+
+test('a CPU Supporter heals a hurt teammate near it', function () {
+  const { G, S } = rift(5, { fog: false, legend: false }); S.intro = 0;
+  const u = team(S, 0)[0], ally = team(S, 0)[1]; u.mv[0] = Object.assign({}, u.mv[0], { k: 'heal', q: { wind: 20, cd: 300, range: 9999 } }); u.cds[0] = 0;
+  ally.x = u.x + 100; ally.y = u.y; ally.hp = ally.mhp * 0.4;
+  const inp = { cast: -1 }; G.get('supportCast')(S, u, inp); assert.strictEqual(inp.cast, 0);
+  ally.hp = ally.mhp; const inp2 = { cast: -1 }; G.get('supportCast')(S, u, inp2); assert.strictEqual(inp2.cast, -1, 'not when everyone is fine');
+});

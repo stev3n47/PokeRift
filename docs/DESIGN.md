@@ -157,10 +157,11 @@ Classes change HP, defense, speed, basic-attack range and healing.
 ## CPU Pokémon
 
 CPU Pokémon:
-- step out of the way of a move winding up at them (Normal 30% of the time, Hard 70%);
+- step out of the way of a move winding up at them, or out of a barrage or eruption about to land (Normal 30% of the time, Hard 70%);
 - finish a score that nobody can stop rather than walking away;
-- retreat or recall when hurt, sooner when carrying a lot of energy or near a much stronger Pokémon; while retreating they leap, dash or burrow home, shield or speed up, keep shooting back, and turn on a lone chaser that is weaker;
-- fight when they are stronger;
+- retreat or recall when hurt, sooner when carrying a lot of energy, near a much stronger Pokémon, or after losing 30% of their HP in two seconds; below half HP they think again every time they are hit; while retreating they leap, dash or burrow home (along their path around the thickets), shield or speed up, keep shooting back, and turn on a lone chaser that is weaker;
+- fight when they are stronger, but not under any enemy tower or nexus (unless the enemy is nearly out), and aim their moves and Ultimate at the Pokémon they are fighting;
+- as Supporters, heal a teammate below 60% close by, and use a team-heal Ultimate when two or more are below half;
 - pick up energy orbs they can reach first;
 - score when they carry enough energy: less the lower their health, in the final stretch and with the boss's buff, and even at a guarded goal when they have more teammates there than it has guards;
 - push towers while their minions tank;

@@ -196,7 +196,7 @@ const MAPS = {
     // Tall grass (ellipses), on blue's half; red's are reflected. Beside each lane where it nears the river, on the river
     // by each den, and at the jungle's mouths.
     brushDefs: [
-      { x: 500, y: 1450, rx: 70, ry: 150 }, { x: 1600, y: 2210, rx: 120, ry: 70 }, { x: 2150, y: 3100, rx: 150, ry: 70 },
+      { x: 500, y: 1450, rx: 70, ry: 150 }, { x: 1776, y: 2064, rx: 120, ry: 70 }, // (beside mid, clear of the outer tower) { x: 2150, y: 3100, rx: 150, ry: 70 },
       { x: 950, y: 1400, rx: 90, ry: 90 }, { x: 2200, y: 2700, rx: 90, ry: 90 },
       { x: 1350, y: 2700, rx: 100, ry: 70 }, { x: 1000, y: 1950, rx: 70, ry: 100 }
     ],

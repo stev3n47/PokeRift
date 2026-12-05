@@ -344,7 +344,7 @@ function hurt(S, src, tgt, o) {
     for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.team !== tgt.team || (!isStruct(w) && w.k !== 'min')) continue; const rr = w.k === 'min' ? 320 : towerRange(w); if (dist(w, src) < rr) { w.tgt = src.id; w.tgtT = S.t + 180; } }
   }
   if (tgt.recall) tgt.recall = null;
-  if (tgt.k === 'wild' && src.team !== 2) { tgt.tgt = src.id; tgt.tgtT = S.t + 300;
+  if (tgt.k === 'wild' && src.team !== 2 && !(tgt.calm > S.t)) { tgt.tgt = src.id; tgt.tgtT = S.t + 300;
     if (rift(S) && tgt.camp !== undefined) for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w !== tgt && !w.dead && w.k === 'wild' && w.camp === tgt.camp && !(w.tgtT > S.t)) { w.tgt = src.id; w.tgtT = S.t + 300; } } } // on the Rift the whole camp fights back
   if (o.drain && src.k === 'mon') src.hp = Math.min(src.mhp, src.hp + dmg * o.drain / 100);
   if (src.k === 'mon' && !src.dead && src.items.length) { const sb = itemB(src, 'bell'); if (sb) src.hp = Math.min(src.mhp, src.hp + dmg * sb * (tgt.k === 'mon' ? 1 : isS ? 0 : 0.5)); } // Shell Bell: half as much from minions and wild Pokémon, nothing from towers
@@ -634,13 +634,17 @@ function stunned(u) { return !!(u.st && (u.st.k === 2 || u.st.k === 3)); }
 function startCast(S, u, s, aim) {
   if (!canCast(u, s)) return false;
   const mv = s === 2 ? u.ultMv : u.mv[s], q = mv.q, rng = moveRange(mv), self = rng > 5000;
-  const tgt = self ? null : pickTarget(S, u, rng + 30, true, true) || pickTarget(S, u, rng + 30, false, true);
+  const chose = aim && aim.id ? byId(S, aim.id) : null; // a CPU names the enemy it means
+  const tgt = self ? null : chose && !chose.dead ? chose : pickTarget(S, u, rng + 30, true, true) || pickTarget(S, u, rng + 30, false, true);
   let ax = u.fx, ay = u.fy, tx, ty;
   if (aim) { ax = aim.x; ay = aim.y; } else if (tgt) { const d = dist(u, tgt) || 1; ax = (tgt.x - u.x) / d; ay = (tgt.y - u.y) / d; }
   const l = Math.hypot(ax, ay) || 1; ax /= l; ay /= l;
   if (aim && aim.d > 0) { tx = u.x + ax * aim.d; ty = u.y + ay * aim.d; } // dragged or clicked to a spot
   else if (tgt && !aim) { tx = tgt.x; ty = tgt.y; } else { tx = u.x + ax * Math.min(rng, 260); ty = u.y + ay * Math.min(rng, 260); }
-  if (u.ai && u.ai.D.err) { const e = (rnd() - 0.5) * u.ai.D.err; const c = Math.cos(e), sn = Math.sin(e); const nx = ax * c - ay * sn; ay = ax * sn + ay * c; ax = nx; }
+  if (u.ai && u.ai.D.err) { // a CPU's aim is off by up to its difficulty's error: the direction, and the spot it aims at with it
+    const e = (rnd() - 0.5) * u.ai.D.err, c = Math.cos(e), sn = Math.sin(e), nx = ax * c - ay * sn; ay = ax * sn + ay * c; ax = nx;
+    const ox = tx - u.x, oy = ty - u.y; tx = u.x + ox * c - oy * sn; ty = u.y + ox * sn + oy * c; }
+  if (mv.k === 'air' || mv.k === 'leap' || mv.k === 'burrow') { const L = landAt(u, tx, ty, q.reach); tx = L.x; ty = L.y; } // where it will really land: the warning circle and dodging use it
   u.cast = { s: s, mv: mv, t: q.wind, t0: q.wind, ax: ax, ay: ay, tx: tx, ty: ty, tid: tgt ? tgt.id : 0 }; // tid: what a never-miss shot homes on
   ev(S, { t: 'cast', id: u.id, mn: mv.n, k: mv.k, ax: ax, ay: ay, tx: tx, ty: ty, tg: tgt ? tgt.id : 0, w: q.wind }); // for the move's animation
   u.fx = ax; u.fy = ay;
@@ -648,6 +652,16 @@ function startCast(S, u, s, aim) {
   u.scoring = null; u.recall = null;
   ev(S, { t: 'snd', n: s === 2 ? 'ult' : 'charge0', ty: mv.t, mn: mv.n, x: u.x, y: u.y });
   return true;
+}
+// Where a leap, flight or burrow aimed at (tx, ty) comes down: no further than its reach, on the map, and, aimed into a
+// thicket, at the last open ground short of it on the way from the caster (then clear of walls and props).
+function landAt(u, tx, ty, reach) {
+  const d = Math.hypot(tx - u.x, ty - u.y); if (d > reach) { tx = u.x + (tx - u.x) / d * reach; ty = u.y + (ty - u.y) / d * reach; }
+  tx = clamp(tx, 40, MAP.W - 40); ty = clamp(ty, 50, MAP.H - 40);
+  if (MAP.walls && blockedAt(MAP, tx, ty)) { const dx = u.x - tx, dy = u.y - ty, l = Math.hypot(dx, dy) || 1;
+    for (let k = 15; k < l; k += 15) { const x = tx + dx / l * k, y = ty + dy / l * k; if (!blockedAt(MAP, x, y)) { tx = x; ty = y; break; } } }
+  const p = { x: tx, y: ty, r: u.r, air: null }; solidPush(p); if (MAP.walls) wallPush(MAP.walls, p);
+  return p;
 }
 function mvPow(u, mv) { return mv.p > 0 ? mv.p : 40; }
 function hitOpts(u, mv, frac, kind) { return { t: mv.t, sp: mv.sp, pow: mvPow(u, mv) * (frac || 1), kind: kind || (mv.ult ? 'ult' : 'move'), mn: mv.n, ail: mv.ail, ch: mv.ch, drain: mv.drain, eff: 1 }; }
@@ -673,8 +687,7 @@ function fire(S, u, C) {
     enemiesIn(S, u, u.x, u.y, q.r).forEach(function (w) { hurt(S, u, w, hitOpts(u, mv)); });
     ev(S, { t: 'nova', x: u.x, y: u.y, r: q.r, ty: mv.t, ult: !!mv.ult, mn: mv.n }); ev(S, { t: 'snd', n: 'boom', ty: mv.t, mn: mv.n, x: u.x, y: u.y });
   } else if (k === 'air' || k === 'leap' || k === 'burrow') {
-    let tx = C.tx, ty = C.ty; const d = Math.hypot(tx - u.x, ty - u.y); if (d > q.reach) { tx = u.x + (tx - u.x) / d * q.reach; ty = u.y + (ty - u.y) / d * q.reach; }
-    const land = { x: clamp(tx, 40, MAP.W - 40), y: clamp(ty, 50, MAP.H - 40), r: u.r, air: null }; solidPush(land); if (MAP.walls) wallPush(MAP.walls, land); // it lands where it can stand
+    const land = landAt(u, C.tx, C.ty, q.reach); // it lands where it can stand (worked out at the cast; again here, as the caster may have been pushed)
     u.air = { mv: mv, k: k, t: 0, T: q.T, sx: u.x, sy: u.y, tx: land.x, ty: land.y, r: q.r };
     ev(S, { t: 'snd', n: k === 'burrow' ? 'dig' : 'dash', ty: mv.t, mn: mv.n, x: u.x, y: u.y });
   } else if (k === 'rain' || k === 'erupt') {
@@ -953,16 +966,18 @@ function stepMinion(S, u) {
   if (u.cd > 0) u.cd--;
   if (stunned(u)) { u.moving = false; return; }
   const range = u.ranged ? 210 : 44, dir = u.team ? -1 : 1;
+  // on a map with a jungle a minion keeps to its lane: nothing more than MIN_LEASH off it is worth chasing
+  const L = MAP.lanes[u.ln], leash = MAP.walls ? function (w) { return laneDist(L, w.x, w.y) < MIN_LEASH; } : null;
   let t = u.tgt ? byId(S, u.tgt) : null;
-  if (t && (t.dead || !targetable(t) || S.t > u.tgtT || dist(u, t) > 360 || isStruct(t) && !exposed(S, t))) { t = null; u.tgt = 0; }
+  if (t && (t.dead || !targetable(t) || S.t > u.tgtT || dist(u, t) > 360 || isStruct(t) && !exposed(S, t) || leash && !isStruct(t) && laneDist(L, t.x, t.y) > MIN_LEASH + 40)) { t = null; u.tgt = 0; }
   if (!t && S.t % 8 === u.id % 8) { // minions before Pokémon, then the front structure
     let best = null, bd = 1e9;
-    for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.team === u.team || w.team === 2 || !targetable(w)) continue; const isS = isStruct(w); if (isS && !exposed(S, w)) continue; const d = dist(u, w) - w.r; if (d > 260) continue; const sc = d + (w.k === 'mon' ? 160 : isS ? 60 : 0); if (sc < bd) { bd = sc; best = w; } }
+    for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.team === u.team || w.team === 2 || !targetable(w)) continue; const isS = isStruct(w); if (isS && !exposed(S, w)) continue; const d = dist(u, w) - w.r; if (d > 260) continue; if (leash && !isS && !leash(w)) continue; const sc = d + (w.k === 'mon' ? 160 : isS ? 60 : 0); if (sc < bd) { bd = sc; best = w; } }
     if (best) { t = best; u.tgt = best.id; u.tgtT = S.t + 600; }
   }
   if (t) {
     const d = dist(u, t) - t.r;
-    if (d > range) { const dx = t.x - u.x, dy = t.y - u.y, l = Math.hypot(dx, dy) || 1; moveUnit(S, u, dx / l * u.spd, dy / l * u.spd); u.fx = dx / l; u.fy = dy / l; u.moving = true; }
+    if (d > range) { const w = MAP.walls ? route(S, u, t.x, t.y) : t, dx = w.x - u.x, dy = w.y - u.y, l = Math.hypot(dx, dy) || 1; moveUnit(S, u, dx / l * u.spd, dy / l * u.spd); u.fx = dx / l; u.fy = dy / l; u.moving = true; } // around the thickets
     else { u.moving = false; const l = dist(u, t) || 1; u.fx = (t.x - u.x) / l; u.fy = (t.y - u.y) / l;
       if (u.cd <= 0) { u.cd = u.ranged ? 75 : u.big ? 70 : 62; u.sn++; u.sk = u.ranged ? 'shot' : 'melee';
         if (u.ranged) S.proj.push({ x: u.x, y: u.y - 12, vx: u.fx * 8, vy: u.fy * 8, r: 5, life: 60, src: u, team: u.team, basic: true, home: t.id, pow: 34, ty: u.ty[0], minion: true });
@@ -970,13 +985,21 @@ function stepMinion(S, u) {
     return;
   }
   // march down the lane: along it toward the enemy base, steering back to its own place across it (off)
-  const L = MAP.lanes[u.ln], P = laneProject(L, u.x, u.y);
+  const P = laneProject(L, u.x, u.y);
   if (L.segs.length > 1 || rift(S)) { if (dir > 0 ? P.s > L.len - 4 : P.s < 4) { u.moving = false; return; } } // at the end of the lane, in front of the enemy nexus: wait there
+  if (MAP.walls && Math.hypot(u.x - P.px, u.y - P.py) > 90) { // pushed or drawn off the lane: back to it the way it came, around the thickets
+    const a = lanePoint(L, clamp(P.s + dir * 60, 0, L.len), u.off), w = route(S, u, a.x, a.y), dx = w.x - u.x, dy = w.y - u.y, l = Math.hypot(dx, dy) || 1;
+    moveUnit(S, u, dx / l * u.spd, dy / l * u.spd); u.fx = dx / l; u.fy = dy / l; u.moving = true; return; }
   let tx = P.tx * dir, ty = P.ty * dir;
   if (L.segs.length > 1) { const a = lanePoint(L, clamp(P.s + dir * 90, 0, L.len), u.off), dx = a.x - u.x, dy = a.y - u.y, l = Math.hypot(dx, dy); if (l > 1) { tx = dx / l; ty = dy / l; } } // a bent lane: aim a little ahead, to round its corners
+  // a structure of its own just ahead (on a bent lane the march runs into it): go round it on the minion's own side
+  for (let i = 0; i < S.structs.length; i++) { const st = S.structs[i]; if (st.dead || st.team !== u.team) continue; const ox = st.x - u.x, oy = st.y - u.y, od = Math.hypot(ox, oy);
+    if (od > st.r + u.r + 50 || ox * tx + oy * ty <= 0) continue;
+    const sx = -ty, sy = tx, sg = (u.x - st.x) * sx + (u.y - st.y) * sy >= 0 ? 1 : -1, k = 1 - (od - st.r - u.r) / 50; tx += sx * sg * k; ty += sy * sg * k; const l = Math.hypot(tx, ty) || 1; tx /= l; ty /= l; break; }
   const e = (P.px + P.nx * u.off - u.x) * P.nx + (P.py + P.ny * u.off - u.y) * P.ny, c = clamp(e * 0.05, -0.8, 0.8);
   moveUnit(S, u, tx * u.spd + P.nx * c, ty * u.spd + P.ny * c); u.fx = tx; u.fy = ty; u.moving = true;
 }
+const MIN_LEASH = 220;
 
 // ----- towers and cores -----
 function stepTower(S, u) {
@@ -1024,14 +1047,17 @@ function stepWild(S, u) {
   let t = u.tgt ? byId(S, u.tgt) : null;
   const home = Math.hypot(u.x - u.hx, u.y - u.hy);
   if (t && (t.dead || !targetable(t) || S.t > u.tgtT || Math.hypot(t.x - u.hx, t.y - u.hy) > 420)) { t = null; u.tgt = 0; }
+  const range = u.boss ? 70 : u.rng ? 250 : 52;
+  if (t) { // chasing but held in place for a second and a half (shot at from across a thicket or the river): give up and go home
+    if (dist(u, t) - t.r <= range || u.chT === undefined || Math.hypot(u.x - u.chX, u.y - u.chY) > 20) { u.chX = u.x; u.chY = u.y; u.chT = S.t; } else if (S.t - u.chT > 90) { t = null; u.tgt = 0; u.chT = undefined; u.calm = S.t + 180; } }
   if (!t) { // walk home, then recover: nothing on the way back, and only once nobody has hurt it for a second and a half
-    if (home > 4) { const l = home; u.fx = (u.hx - u.x) / l; u.fy = (u.hy - u.y) / l; moveUnit(S, u, u.fx * Math.min(3.5, l), u.fy * Math.min(3.5, l)); u.moving = true; }
+    if (home > 4) { const w = MAP.walls ? route(S, u, u.hx, u.hy) : { x: u.hx, y: u.hy }, l = Math.hypot(w.x - u.x, w.y - u.y) || 1; u.fx = (w.x - u.x) / l; u.fy = (w.y - u.y) / l; moveUnit(S, u, u.fx * Math.min(3.5, home), u.fy * Math.min(3.5, home)); u.moving = true; if (u.calm > S.t && u.hp < u.mhp) u.hp = Math.min(u.mhp, u.hp + u.mhp / 360); } // given up on a target it couldn't reach: it heals on the way and ignores hits for three seconds
     else { u.moving = false; if (u.hp < u.mhp && S.t - u.lastHurt > 90) u.hp = Math.min(u.mhp, u.hp + u.mhp / 360); } // full again in six seconds
     return;
   }
-  const range = u.boss ? 70 : u.rng ? 250 : 52, d = dist(u, t) - t.r, l = dist(u, t) || 1;
+  const d = dist(u, t) - t.r, l = dist(u, t) || 1;
   u.fx = (t.x - u.x) / l; u.fy = (t.y - u.y) / l;
-  if (d > range) { moveUnit(S, u, u.fx * u.spd, u.fy * u.spd); u.moving = true; return; }
+  if (d > range) { const w = MAP.walls ? route(S, u, t.x, t.y) : t, wl = Math.hypot(w.x - u.x, w.y - u.y) || 1; u.fx = (w.x - u.x) / wl; u.fy = (w.y - u.y) / wl; moveUnit(S, u, u.fx * u.spd, u.fy * u.spd); u.moving = true; return; }
   u.moving = false;
   if (u.cd <= 0) {
     u.cd = u.boss ? 80 : 70; u.sn++; u.sk = 'melee';
@@ -1129,7 +1155,7 @@ function pushLane(S, team) {
 // A tap on the minimap (or G at the cursor) tells the team what you mean by what is there: an enemy structure you can hit,
 // attack it; one of ours, defend it; a boss that is up, take it; anywhere else, "on my way". Your CPU teammates follow the
 // first three as a team call (teamCalls) in place of their own plan; one ping a second at most, kept for PING.show to draw.
-const PING = { gap: 60, show: 4 * 60, near: 420, defendFor: 30 * 60 };
+const PING = { gap: 60, show: 4 * 60, near: 420, defendFor: 30 * 60, goFor: 15 * 60 };
 function ping(S, u, x, y) {
   const was = S.ping[u.team]; if (was && was.by === u.id && S.t - was.t < PING.gap) return;
   x = clamp(x, 0, MAP.W); y = clamp(y, 0, MAP.H);
@@ -1151,7 +1177,8 @@ function teamCalls(S) {
     const G = S.ping[team]; if (G && !G.used) { G.used = true;
       if (G.k === 'boss' && S.camps[G.camp].alive > 0) P = S.plan[team] = { k: 'boss', camp: G.camp, x: G.x, y: G.y, until: S.t + CALL.bossFor, ping: true };
       else if (G.k === 'push' && frontOf(S, 1 - team, G.ln)) P = S.plan[team] = { k: 'push', ln: G.ln, until: S.t + CALL.pushFor, ping: true };
-      else if (G.k === 'defend') P = S.plan[team] = { k: 'defend', ln: G.ln, sid: G.sid, x: G.x, y: G.y, until: S.t + PING.defendFor, ping: true }; }
+      else if (G.k === 'defend') P = S.plan[team] = { k: 'defend', ln: G.ln, sid: G.sid, x: G.x, y: G.y, until: S.t + PING.defendFor, ping: true };
+      else if (G.k === 'go' && (!P || P.k === 'push' && !P.ping) && !mine.some(function (m) { return m.id === G.by; })) P = S.plan[team] = { k: 'go', x: G.x, y: G.y, until: S.t + PING.goFor, ping: true }; } // the player's "on my way": the nearest two come too
     // drop a plan whose reason is gone (one you pinged holds on against the odds)
     if (P && (S.t > P.until || up < 2 || (P.k === 'boss' && S.camps[P.camp].alive <= 0) || (P.k === 'defend' && byId(S, P.sid).dead) || (P.k === 'push' && ((!P.ping && foes.length > up + 1) || !frontOf(S, 1 - team, P.ln))))) P = S.plan[team] = null;
     if (!P) {
@@ -1168,6 +1195,7 @@ function teamCalls(S) {
       const d = function (m) { return m.ai.role === 'jungle' ? -1 : Math.hypot(m.x - P.x, m.y - P.y) + (m.ai.role === 'top' ? 1500 : 0); }; // top comes last: it holds the side lane
       mine.filter(function (m) { return healthy(m, CALL.bossHp) && d(m) < CALL.bossR + (m.ai.role === 'top' ? 1500 : 0); }).sort(function (a, b) { return d(a) - d(b) || a.id - b.id; }).slice(0, CALL.party).forEach(function (m) { m.ai.call = { k: 'boss', camp: P.camp }; }); }
     if (P && P.k === 'push') mine.filter(function (m) { return healthy(m, CALL.pushHp); }).forEach(function (m) { m.ai.call = { k: 'lane', ln: P.ln, push: true }; });
+    if (P && P.k === 'go') mine.filter(function (m) { return healthy(m, 0.5); }).sort(function (a, b) { return Math.hypot(a.x - P.x, a.y - P.y) - Math.hypot(b.x - P.x, b.y - P.y) || a.id - b.id; }).slice(0, 2).forEach(function (m) { m.ai.call = { k: 'go', x: P.x, y: P.y }; });
     if (P && P.k === 'defend') mine.filter(function (m) { return healthy(m, 0.4); }).sort(function (a, b) { return Math.hypot(a.x - P.x, a.y - P.y) - Math.hypot(b.x - P.x, b.y - P.y) || a.id - b.id; }).slice(0, CALL.party).forEach(function (m) { m.ai.call = { k: 'lane', ln: P.ln }; }); // the nearest, so a lane is still held
     S.structs.forEach(function (s) {
       if (s.team !== team || s.dead || s.ln === undefined || !exposed(S, s)) return;
@@ -1199,7 +1227,8 @@ function aiInput(S, u) {
   const A = u.ai; if (!A || u.dead) return idleInp();
   const D = A.D;
   const sm = u.pet && !(u.smiteCd > 0) ? cpuSmite(S, u) : 0; // checked every tick, to win a race for a boss
-  if (--A.think > 0) { const keep = A.inp; keep.cast = -1; keep.aim = null; keep.recall = A.recall; keep.smite = sm; return keep; }
+  const urgent = u.hp < u.mhp * 0.5 && A.mode !== 'back' && S.t - u.lastHurt < 2; // hit while below half: think again at once
+  if (--A.think > 0 && !urgent) { const keep = A.inp; keep.cast = -1; keep.aim = null; keep.recall = A.recall; keep.smite = sm; return keep; }
   A.think = D.think + ((rnd() * 6) | 0);
   const inp = A.inp = idleInp(); A.recall = false; inp.smite = sm;
   if (u.pend.length) inp.pick = [u.pend[0], cpuPick(u, u.pend[0])];
@@ -1209,14 +1238,19 @@ function aiInput(S, u) {
     else { inp.mx = dx / d; inp.my = dy / d; } } };
   const foes = S.mons.filter(function (m) { return m.team !== u.team && !m.dead && dist(m, u) < 700 && !hidden(S, u.team, m); });
   const tower = frontOf(S, 1 - u.team, ln), myFront = frontOf(S, u.team, ln);
-  const underTower = tower && dist(u, tower) < towerRange(tower) + 30;
-  const towerOnMe = underTower && tower.tgt === u.id;
+  // any enemy tower or nexus that shoots, not only the lane's front one: a fight can drift under the next tower or another lane's
+  const towerAt = function (x, y, pad) { for (let i = 0; i < S.structs.length; i++) { const s = S.structs[i]; if (!s.dead && s.team !== u.team && s.k !== 'inhib' && Math.hypot(s.x - x, s.y - y) < towerRange(s) + pad) return s; } return null; };
+  const towerOnMe = S.structs.some(function (s) { return !s.dead && s.team !== u.team && s.tgt === u.id && dist(s, u) < towerRange(s) + 30; });
   const buffed = S.buff[u.team] > S.t, carry = u.energy / EN_MAX;
   if (D.dodge && dodge(S, u, A, foes, inp)) return inp;
+  supportCast(S, u, inp); // a heal for a hurt teammate goes first; whatever it does next, it does as well
   // a score under way that nobody can stop: stand still and finish it
   if (u.scoring && (buffed || !foes.some(function (m) { return dist(m, u) < 420; })) && (!towerOnMe || hpF > 0.35) && hpF > 0.12) return inp;
   // retreat: sooner when carrying a lot, or when a much stronger Pokémon is close
   if (A.mode === 'back' && hpF > 0.95) A.mode = 'lane';
+  const hs = A.hs || (A.hs = []); hs.push(S.t, u.hp); while (hs.length > 4 && S.t - hs[2] >= 120) hs.splice(0, 2); // HP about two seconds ago
+  const lost = S.t - hs[0] >= 100 ? (hs[1] - u.hp) / u.mhp : 0;
+  if (lost > 0.3 && hpF < 0.7 && foes.some(function (m) { return dist(m, u) < 450; })) A.mode = 'back'; // losing a fight fast: leave before it is too late
   if (hpF < 0.28 + 0.14 * carry || (hpF < 0.45 + 0.1 * carry && foes.length > 1) || towerOnMe && hpF < 0.6 || (hpF < 0.5 && foes.some(function (m) { return m.lvl >= u.lvl + 2 && dist(m, u) < 450; }))) A.mode = 'back';
   if (A.mode === 'back') {
     if (inBase(u, u.team)) return inp;
@@ -1229,21 +1263,24 @@ function aiInput(S, u) {
     if (ch) { inp.basic = true; inp.target = ch.id; inp.only = 'mon'; if (inp.cast < 0) fightMoves(S, u, ch, inp); if (near.length === 1 && ch.hp < u.hp * 0.8) return fight(S, u, ch, inp, go); }
     return inp;
   }
+  const bossJob = function () { const b = bossUnit(S, C.camp); if (!b) return false;
+    const near = S.mons.filter(function (m) { return m.team === u.team && !m.dead && dist(m, b) < 650; }).length;
+    if (near < 2 && b.hp > b.mhp * 0.5 && !b.tgt) { go(b.x - (b.x - u.x) / (dist(u, b) || 1) * 420, b.y - (b.y - u.y) / (dist(u, b) || 1) * 420, 30); return true; } // wait at the den for a teammate
+    go(b.x, b.y, u.range * 0.7); inp.basic = true; inp.target = b.id; fightMoves(S, u, b, inp); return true; };
+  if (C && C.k === 'boss' && !foes.some(function (m) { return dist(m, u) < 300; }) && bossJob()) return inp; // the team's boss before a fight of its own
   // fight
   let foe = null, best = 1e9;
   foes.forEach(function (m) { const d = dist(m, u), sc = d + (m.hp / m.mhp) * 260 - (m.lvl - u.lvl) * -30; if (d < 520 && sc < best) { best = sc; foe = m; } });
   const myPow = hpF * u.mhp * (1 + u.lvl * 0.1), allies = S.mons.filter(function (m) { return m.team === u.team && !m.dead && m !== u && dist(m, u) < 600; }).length;
   if (foe) {
     const theirPow = foe.hp * (1 + foe.lvl * 0.1) * Math.max(1, foes.length * 0.8);
-    const foeUnderTower = tower && dist(foe, tower) < towerRange(tower) && !tower.dead;
+    const foeUnderTower = !!towerAt(foe.x, foe.y, 0);
     if (myPow * D.engage * (1 + allies * 0.4) > theirPow * 0.85 && (!foeUnderTower || foe.hp / foe.mhp < 0.25)) return fight(S, u, foe, inp, go);
     if (dist(foe, u) < 260 && foe.hp / foe.mhp > hpF + 0.2) { go(u.x - P.tx * dir * 300, u.y - P.ty * dir * 300); fightMoves(S, u, foe, inp); return inp; } // back off down its lane, but keep swinging
   }
   // the team's call (the Rift): a boss to take together, or an enemy to gank
-  if (C && C.k === 'boss') { const b = bossUnit(S, C.camp);
-    if (b) { const near = S.mons.filter(function (m) { return m.team === u.team && !m.dead && dist(m, b) < 650; }).length;
-      if (near < 2 && b.hp > b.mhp * 0.5 && !b.tgt) { go(b.x - (b.x - u.x) / (dist(u, b) || 1) * 420, b.y - (b.y - u.y) / (dist(u, b) || 1) * 420, 30); return inp; } // wait at the den for a teammate
-      go(b.x, b.y, u.range * 0.7); inp.basic = true; inp.target = b.id; fightMoves(S, u, b, inp); return inp; } }
+  if (C && C.k === 'boss' && bossJob()) return inp;
+  if (C && C.k === 'go') { if (Math.hypot(C.x - u.x, C.y - u.y) > 160) go(C.x, C.y, 120); lanePoke(S, u, inp); return inp; } // "on my way": come and stand there
   if (C && C.k === 'gank') { const t = byId(S, C.id); if (t && !t.dead && !hidden(S, u.team, t)) return fight(S, u, t, inp, go); }
   // Pay Day's coins nearby that it can reach first
   if (S.loot && S.loot.length) { let lp = null, ld = 650; S.loot.forEach(function (o) { const d = Math.hypot(o.x - u.x, o.y - u.y); if (d < ld) { ld = d; lp = o; } });
@@ -1287,11 +1324,12 @@ function nearOrb(S, u, r) { let b = null, bd = r; if (u.energy >= EN_MAX) return
 // Running home with enemies close: leap, dash or burrow towards home, or shield, speed up or heal.
 function escape(S, u, inp, near, home) {
   if (!near.some(function (m) { return dist(m, u) < 380; })) return;
-  const dx = home.x - u.x, dy = home.y - u.y, d = Math.hypot(dx, dy) || 1;
+  if (inp.cast >= 0) return;
+  const d = Math.hypot(home.x - u.x, home.y - u.y) || 1, wl = Math.hypot(inp.mx, inp.my), dx = MAP.walls && wl ? inp.mx / wl : (home.x - u.x) / d, dy = MAP.walls && wl ? inp.my / wl : (home.y - u.y) / d; // the way it is walking home, around the thickets
   for (let s = 0; s < 2; s++) {
     const mv = u.mv[s]; if (!mv || u.cds[s] > 0) continue; const k = mv.k;
-    if (k === 'leap' || k === 'air' || k === 'burrow') { inp.cast = s; inp.aim = { x: dx / d, y: dy / d, d: Math.min(mv.q.reach, d) }; return; }
-    if (k === 'dash') { inp.cast = s; inp.aim = { x: dx / d, y: dy / d }; return; }
+    if (k === 'leap' || k === 'air' || k === 'burrow') { inp.cast = s; inp.aim = { x: dx, y: dy, d: Math.min(mv.q.reach, d) }; return; }
+    if (k === 'dash') { inp.cast = s; inp.aim = { x: dx, y: dy }; return; }
     if (k === 'guard' || k === 'haste' || (k === 'heal' && u.hp < u.mhp * 0.7)) { inp.cast = s; return; }
   }
 }
@@ -1309,6 +1347,11 @@ function dodge(S, u, A, foes, inp) {
       const sg = side >= 0 ? 1 : -1; px = C.ay * sg; py = -C.ax * sg; }
     inp.mx = px; inp.my = py; A.think = C.t + 4; return true;
   }
+  for (let i = 0; i < S.zones.length; i++) { // a barrage or eruption about to land on it: step out of the circle
+    const z = S.zones[i]; if (z.team === u.team || z.t < 4) continue; const dx = u.x - z.x, dy = u.y - z.y, d = Math.hypot(dx, dy); if (d > z.r + u.r + 8) continue;
+    const seen = z.dg || (z.dg = {}); if (seen[u.id]) continue; seen[u.id] = 1; if (rnd() >= A.D.dodge) continue;
+    inp.mx = d ? dx / d : 1; inp.my = d ? dy / d : 0; A.think = Math.min(z.t, 20) + 2; return true;
+  }
   return false;
 }
 function fight(S, u, foe, inp, go) {
@@ -1318,16 +1361,23 @@ function fight(S, u, foe, inp, go) {
   return inp;
 }
 function fightMoves(S, u, foe, inp) {
-  const d = dist(u, foe);
+  if (inp.cast >= 0) return;
+  const d = dist(u, foe), at = function (s) { inp.cast = s; const l = d || 1; inp.aim = { x: (foe.x - u.x) / l, y: (foe.y - u.y) / l, d: d, id: foe.id }; }; // at the one it is fighting, not whatever is nearest
   if (u.ultOn && u.ult >= 100 && rnd() < u.ai.D.ult) { const q = u.ultMv.q, worth = foe.k === 'mon' || foe.boss; // never on minions or small camps
-    if (worth && (q.range > 5000 ? u.hp < u.mhp * 0.5 || foe.hp < foe.mhp * 0.6 : d < q.range && (foe.hp / foe.mhp < 0.7 || foe.boss))) { inp.cast = 2; return; } }
-  for (let s = 0; s < 2; s++) { const mv = u.mv[s]; if (!mv || u.cds[s] > 0) continue; const r = moveRange(mv); if (r > 5000 ? (mv.k === 'heal' ? u.hp < u.mhp * 0.7 : true) : d < r) { inp.cast = s; return; } }
+    if (worth && (q.range > 5000 ? u.hp < u.mhp * 0.5 || foe.hp < foe.mhp * 0.6 : d < q.range && (foe.hp / foe.mhp < 0.7 || foe.boss))) { at(2); return; } }
+  for (let s = 0; s < 2; s++) { const mv = u.mv[s]; if (!mv || u.cds[s] > 0) continue; const r = moveRange(mv); if (r > 5000 ? (mv.k === 'heal' ? u.hp < u.mhp * 0.7 : true) : d < r) { if (r > 5000) inp.cast = s; else at(s); return; } }
+}
+// A Supporter's heal for a teammate below 60% close by, and a team-heal ultimate when two or more are low.
+function supportCast(S, u, inp) {
+  const low = function (r, k) { return S.mons.filter(function (m) { return m.team === u.team && !m.dead && m.hp < m.mhp * k && Math.hypot(m.x - u.x, m.y - u.y) < r; }); };
+  for (let s = 0; s < 2; s++) { const mv = u.mv[s]; if (mv && mv.k === 'heal' && u.cds[s] <= 0 && low(240, 0.6).some(function (m) { return m !== u; })) { inp.cast = s; return; } }
+  if (u.ultOn && u.ult >= 100 && u.ultMv && u.ultMv.k === 'rally' && low(u.ultMv.q.ally, 0.5).length >= 2) inp.cast = 2;
 }
 function lanePoke(S, u, inp) {
   // last-hit low minions, otherwise hit whatever is closest; use a move on a crowd now and then
   let low = null, near = 0;
   for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.team === u.team || w.k !== 'min') continue; const d = dist(u, w); if (d < u.range + 60) { near++; if (!low || w.hp < low.hp) low = w; } }
-  if (low) { inp.basic = true; inp.target = low.id; if (near >= 3 && !u.scoring && rnd() < 0.2) { for (let s = 0; s < 2; s++) { const mv = u.mv[s]; if (mv && u.cds[s] <= 0 && moveRange(mv) < 5000 && mv.p > 0) { inp.cast = s; break; } } } }
+  if (low) { inp.basic = true; inp.target = low.id; if (near >= 3 && !u.scoring && inp.cast < 0 && rnd() < 0.2) { for (let s = 0; s < 2; s++) { const mv = u.mv[s]; if (mv && u.cds[s] <= 0 && moveRange(mv) < 5000 && mv.p > 0) { inp.cast = s; break; } } } }
   else { const f = frontOf(S, 1 - u.team, u.ai ? u.ai.ln : undefined); if (f && exposed(S, f) && dist(u, f) < u.range + f.r + 10) { inp.basic = true; inp.target = f.id; } }
 }
 // When your own minions are under the enemy tower and it is shooting them, walk in and hit the tower.
