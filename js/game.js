@@ -41,10 +41,10 @@ function rift(S) { return S.rules === 'rift'; }
 // ----- classes -----
 const CLS = {
   'Attacker': { hp: 0.88, def: 0.9, spd: 1, range: 250, bint: 1, heal: 1, c: '#f0603c', d: 'Long-range damage. Fragile up close.' },
-  'Defender': { hp: 1.3, def: 1.22, spd: 0.94, range: 72, bint: 1.08, heal: 1, c: '#58b848', d: 'Very sturdy. Holds the lane and protects allies.' },
-  'Speedster': { hp: 0.95, def: 0.94, spd: 1.12, range: 72, bint: 0.86, heal: 1, c: '#4a8cf0', d: 'Fast and slippery. Picks off weakened foes.' },
+  'Defender': { hp: 1.18, def: 1.12, spd: 0.94, range: 72, bint: 1.08, heal: 1, c: '#58b848', d: 'Very sturdy. Holds the lane and protects allies.' },
+  'Speedster': { hp: 1.08, def: 1.02, spd: 1.12, range: 72, bint: 0.86, heal: 1, c: '#4a8cf0', d: 'Fast and slippery. Picks off weakened foes.' },
   'All-Rounder': { hp: 1.1, def: 1.06, spd: 1.02, range: 72, bint: 1, heal: 1, c: '#a044a8', d: 'Close-range fighter that can take and deal damage.' },
-  'Supporter': { hp: 1.02, def: 1.06, spd: 1, range: 230, bint: 1.05, heal: 1.35, c: '#e8b818', d: 'Heals, shields and slows to keep the team alive.' }
+  'Supporter': { hp: 1.02, def: 1.06, spd: 1, range: 230, bint: 1.05, heal: 1.2, c: '#e8b818', d: 'Heals, shields and slows to keep the team alive.' }
 };
 const SUP_K = { heal: 1, guard: 1, haste: 1, hex: 1, power: 1 }, RANGED_K = { shot: 1, multi: 1, beam: 1, cone: 1, nova: 1 };
 // A Pokémon's class comes from the final form of its chosen line: its stats and the kind of moves it has.
@@ -62,7 +62,9 @@ function classOf(path) {
 // Pickable: every Pokémon with no pre-evolution in the game, except legendary and mythical ones (saved for map objectives).
 const BASES = MONS.filter(function (m) { return !PRE[m.dex] && !LEG.has(m.dex); });
 // Every way a line can go, as [[dex, level it is reached], ...]; Eevee has eight.
-function linePaths(base) { const out = []; (function walk(d, acc) { const nx = EVO[d]; if (!nx) out.push(acc); else nx.forEach(function (e) { walk(e[0], acc.concat([[e[0], e[1]]])); }); })(base, [[base, 1]]); return out; }
+// Evolution levels, capped at 9 so every line is in its final form by the time its Ultimate unlocks.
+const EVO_MAX = 9;
+function linePaths(base) { const out = []; (function walk(d, acc) { const nx = EVO[d]; if (!nx) out.push(acc); else nx.forEach(function (e) { walk(e[0], acc.concat([[e[0], Math.min(EVO_MAX, e[1])]])); }); })(base, [[base, 1]]); return out; }
 
 // ----- moves -----
 // How each kind of move plays here. Cooldowns are in ticks; ranges are what the auto-aim and the CPU use.
@@ -72,7 +74,7 @@ function mp(m) {
     case 'melee': return { wind: 8, cd: (p <= 60 ? 4 : p <= 85 ? 5.5 : 7) * s, range: 78, arc: 1.1 };
     case 'flurry': return { wind: 7, cd: 7 * s, hits: 3, gap: 9, range: 74, arc: 1.2 };
     case 'dash': return { wind: 12, cd: (p < 90 ? 6 : p < 120 ? 7.5 : 9) * s, t: 14, spd: 10.5, range: 150 };
-    case 'shot': return { wind: 8, cd: (p <= 60 ? 4 : p <= 90 ? 6 : 8) * s, spd: 8.5, r: 10, life: 58, range: 470 };
+    case 'shot': return { wind: 8, cd: (p <= 60 ? 4 : p <= 90 ? 6 : 8) * s, spd: 10.5, r: 14, life: 47, range: 470 };
     case 'multi': return { wind: 8, cd: 6.5 * s, spd: 8, r: 8, life: 54, count: 3, range: 420 };
     case 'beam': return { wind: 20, cd: (p <= 95 ? 8 : 10) * s, dur: 25, len: 400, w: 14, every: 5, range: 390 };
     case 'cone': return { wind: 14, cd: (p >= 120 ? 11 : 8) * s, range: 190, half: 0.55 };
@@ -91,7 +93,7 @@ MOVES.forEach(function (m) { m.q = mp(m); });
 // Ultimates: each line's final form's biggest move at full scale. Some famous moves fall from the sky or race along the ground.
 const USTYLE = { 'Thunder': 'rain', 'Draco Meteor': 'rain', 'Origin Pulse': 'rain', 'Rock Slide': 'rain', 'Ancient Power': 'rain', 'Meteor Beam': 'rain', 'Make It Rain': 'rain', 'Wildbolt Storm': 'rain', 'Doom Desire': 'rain', 'Future Sight': 'rain', 'Icicle Crash': 'rain', 'Star Assault': 'rain', 'Diamond Storm': 'rain', 'Rock Wrecker': 'rain', 'Seed Flare': 'rain', 'Judgment': 'rain', 'Thunderbolt': 'rain', 'Hurricane': 'rain', 'Power Gem': 'rain', 'Blizzard': 'rain',
   'Blast Burn': 'erupt', 'Frenzy Plant': 'erupt', 'Eruption': 'erupt', 'Earth Power': 'erupt', 'Precipice Blades': 'erupt', 'Stone Edge': 'erupt', 'Magma Storm': 'erupt', 'Power Whip': 'erupt', 'Solar Beam': 'beam', 'Leaf Storm': 'erupt', 'Overheat': 'erupt', 'Fire Blast': 'erupt', 'Sludge Wave': 'erupt', 'Water Spout': 'erupt', 'Surf': 'erupt', 'Muddy Water': 'erupt', 'Inferno': 'erupt', 'Earthquake': 'nova', 'Petal Blizzard': 'nova', 'Explosion': 'nova' };
-const UQ = { rain: { wind: 40, n: 6, r: 85, frac: 0.45, range: 420 }, erupt: { wind: 40, n: 7, r: 70, frac: 0.6, range: 450 }, beam: { wind: 40, dur: 40, len: 560, w: 26, every: 5, range: 540 }, nova: { wind: 40, r: 210, range: 190 }, cone: { wind: 40, range: 290, half: 0.7 }, shot: { wind: 40, spd: 9, r: 22, life: 70, range: 560 }, dash: { wind: 40, t: 22, spd: 13, range: 280 }, flurry: { wind: 40, hits: 5, gap: 7, range: 96, arc: 1.4 }, air: { wind: 30, T: 64, r: 165, reach: 380, range: 370 }, leap: { wind: 30, T: 28, r: 150, reach: 360, range: 350 }, burrow: { wind: 30, T: 56, r: 160, reach: 360, range: 350 }, rally: { wind: 30, r: 170, ally: 440, range: 9999 } };
+const UQ = { rain: { wind: 40, n: 6, r: 85, frac: 0.45, range: 420 }, erupt: { wind: 40, n: 7, r: 70, frac: 0.6, range: 450 }, beam: { wind: 40, dur: 40, len: 560, w: 26, every: 5, range: 540 }, nova: { wind: 40, r: 210, range: 190 }, cone: { wind: 40, range: 290, half: 0.7 }, shot: { wind: 40, spd: 12, r: 34, life: 53, range: 560 }, dash: { wind: 40, t: 22, spd: 13, range: 280 }, flurry: { wind: 40, hits: 5, gap: 7, range: 96, arc: 1.4 }, air: { wind: 30, T: 64, r: 165, reach: 380, range: 370 }, leap: { wind: 30, T: 28, r: 150, reach: 360, range: 350 }, burrow: { wind: 30, T: 56, r: 160, reach: 360, range: 350 }, rally: { wind: 30, r: 170, ally: 440, range: 9999 } };
 function ultOf(m, pool, force) {
   // the line's strongest move of its own type, so Lycanroc's ultimate is a rock move rather than Giga Impact.
   // force: a healing move, which a Supporter line turns into a team heal instead
@@ -223,7 +225,7 @@ const DIFF = {
 function mkMon(S, team, pick, ctl) {
   const paths = linePaths(pick.base), path = paths[clamp(pick.path || 0, 0, paths.length - 1)], fin = BYDEX[path[path.length - 1][0]], cls = classOf(path);
   const u = mkUnit({ k: 'mon', team: team, r: 18, ctl: ctl, path: path, pi: 0, M: BYDEX[path[0][0]], lvl: 1, xp: 0, cls: cls, CL: CLS[cls],
-    n: clamp(Math.pow(500 / fin.bst, 0.85), 0.8, 1.4), single: path.length === 1, kit: null, mv: [null, null], up: [0, 0], pend: [], ultOn: false, ultMv: null, ult: 0,
+    n: clamp(Math.pow(500 / fin.bst, 0.85), 0.8, 1.8), single: path.length === 1, kit: null, mv: [null, null], up: [0, 0], pend: [], ultOn: false, ultMv: null, ult: 0,
     cds: [0, 0, 0], basicCd: 0, basicN: 0, energy: 0, scoring: null, recall: null, cast: null, dash: null, beam: null, flurry: null, air: null,
     haste: 0, power: 0, respawn: 0, coin: 0, earned: 0, items: [], kos: 0, deaths: 0, assists: 0, dealt: 0, taken: 0, scored: 0, log: [], ko: null, hitBy: {}, mhit: -9999, inp: null, ai: null });
   u.kit = makeKit(path); u.ultMv = u.kit.ult; u.mv[0] = mvObj(u.kit.a);
@@ -318,6 +320,7 @@ function hurt(S, src, tgt, o) {
   if (tgt.dead || !targetable(tgt)) return 0;
   const isS = isStruct(tgt);
   if (isS && !exposed(S, tgt)) return 0;
+  tgt.hg = 0; if (src) src.hg = 0; // a hit ends the speed from base
   if (src && src.k === 'mon' && o.kind !== 'burn') src.seenT = S.t + 60; // attacking shows you for a second, even from tall grass
   if (S.fog && src && src.k === 'mon' && (tgt.team === 0 || tgt.team === 1) && tgt.team !== src.team) { const r = src.rev || (src.rev = [0, 0]); r[tgt.team] = S.t + VISION.rev; if (src.vis) src.vis[tgt.team] = 1; } // and, out of the fog, to those you hit
   let dmg;
@@ -385,9 +388,18 @@ function heal(S, u, n) { if (u.dead) return; const a = Math.min(u.mhp - u.hp, n)
 
 // ----- experience, levels and evolution -----
 // XP is scaled to the match's length, and a little more of it comes early. Past level 15 it charges the Ultimate instead.
+// Pace: staying away from base costs less. Base heals 0.4% of max HP a tick (full in about 4 s), and for 8 s after
+// respawning or recalling you move 50% faster until you hit or are hit (League's homeguard).
+const BASE_HEAL = 0.004, HOMEGUARD = { t: 8 * 60, k: 1.5 };
+// Catch-up XP: 10% more per level you are below the enemy team's average beyond the first, up to 20% more. (15% from
+// the first level brought the Ultimate at a third of the match instead of 40%.)
+function xpCatchUp(S, u) { if (!S.mons || u.team > 1) return 1; let s = 0, n = 0; for (let i = 0; i < S.mons.length; i++) { const m = S.mons[i]; if (m.team !== u.team) { s += m.lvl; n++; } } const lag = n ? s / n - u.lvl - 1 : 0; return lag > 0 ? Math.min(1.2, 1 + 0.1 * lag) : 1; }
+// A team's coin lead over the other (what its Pokémon have earned), for the Rift's respawn timer.
+function coinLead(S, team) { let d = 0; for (let i = 0; i < S.mons.length; i++) { const m = S.mons[i]; d += (m.team === team ? 1 : -1) * (m.earned || 0); } return d; }
 function gainXp(S, u, n) {
   n *= S.xpK * (1.2 - 0.4 * Math.min(1, S.t / S.end));
   n *= 1 + itemB(u, 'egg');
+  n *= xpCatchUp(S, u);
   if (u.lvl >= MAXLV) { if (u.ultOn && u.ult < 100) u.ult = Math.min(100, u.ult + n * 0.03); return; }
   u.xp += n; while (u.lvl < MAXLV && u.xp >= XP_AT[u.lvl + 1]) levelUp(S, u);
 }
@@ -544,7 +556,7 @@ function kill(S, u, src) {
   const team = by ? by.team : src ? src.team : u.k === 'mon' ? 1 - u.team : 2;
   if (u.k === 'mon') {
     // Back sooner in a short match and when your team is behind, later when it leads (by up to 15%).
-    const lead = rift(S) ? 0 : S.score[u.team] - S.score[1 - u.team], shut = shutdown(S, u), bty = koBounty(S, u);
+    const lead = rift(S) ? coinLead(S, u.team) / 100 : S.score[u.team] - S.score[1 - u.team], shut = shutdown(S, u), bty = koBounty(S, u);
     u.deaths++; u.respawn = Math.round((4 + 0.9 * u.lvl) * 60 * S.respK * (1 + clamp(lead / 200, -0.15, 0.15)) * (u.ai ? u.ai.D.resp : 1));
     const drop = u.energy; u.energy = 0; dropOrbs(S, u.x, u.y, Math.ceil(drop / 2)); // half falls as orbs, the rest is lost
     u.ko = { t: S.t, by: by ? by.id : 0, n: by ? by.M.name : !src ? 'Enemy base' : isStruct(src) ? 'Tower' : src.k === 'min' ? 'Minions' : 'Wild', lost: drop, wait: u.respawn };
@@ -695,7 +707,7 @@ function fire(S, u, C) {
   } else if (k === 'dash') { u.dash = { mv: mv, t: q.t, dx: ax * q.spd, dy: ay * q.spd, hit: {} }; ev(S, { t: 'snd', n: 'dash', ty: mv.t, mn: mv.n, x: u.x, y: u.y }); }
   else if (k === 'shot' || k === 'multi' || k === 'hex') {
     const n = k === 'multi' ? q.count : 1;
-    for (let i = 0; i < n; i++) { const a = Math.atan2(ay, ax) + (n > 1 ? (i - (n - 1) / 2) * 0.17 : 0); S.pid = (S.pid | 0) + 1; S.proj.push({ id: S.pid, x: u.x + Math.cos(a) * 20, y: u.y - 14 + Math.sin(a) * 20, vx: Math.cos(a) * q.spd, vy: Math.sin(a) * q.spd, r: q.r, life: q.life, src: u, team: u.team, mv: mv, hex: k === 'hex', small: k === 'multi', home: mv.hm ? C.tid || 0 : 0, frac: k === 'multi' ? 0.45 : 1 }); }
+    for (let i = 0; i < n; i++) { const a = Math.atan2(ay, ax) + (n > 1 ? (i - (n - 1) / 2) * 0.17 : 0); S.pid = (S.pid | 0) + 1; S.proj.push({ id: S.pid, x: u.x + Math.cos(a) * 20, y: u.y - 14 + Math.sin(a) * 20, vx: Math.cos(a) * q.spd, vy: Math.sin(a) * q.spd, r: q.r, life: q.life, src: u, team: u.team, mv: mv, hex: k === 'hex', small: k === 'multi', home: mv.hm ? C.tid || 0 : 0, frac: k === 'multi' ? 0.6 : 1 }); }
     ev(S, { t: 'shot', id: u.id, pid: S.pid - (n - 1 >> 1), spd: q.spd }); // the middle shot, for the move's animation
     ev(S, { t: 'snd', n: k === 'multi' ? 'pew' : 'shot', ty: mv.t, mn: mv.n, x: u.x, y: u.y });
   } else if (k === 'beam') { u.beam = { mv: mv, t: q.dur, ax: ax, ay: ay, len: q.len, w: q.w, every: q.every, hit: {} }; ev(S, { t: 'snd', n: 'beam', ty: mv.t, mn: mv.n, x: u.x, y: u.y }); }
@@ -716,7 +728,7 @@ function fire(S, u, C) {
     }
   } else if (k === 'rally') {
     const al = nearAllies(S, u.team, u.x, u.y, q.ally);
-    const sb = 1 + itemB(u, 'soothe'); al.forEach(function (m) { heal(S, m, m.mhp * 0.3 * u.CL.heal * sb); m.shield = Math.max(m.shield, m.mhp * 0.15 * sb); m.shieldT = 240; m.haste = Math.max(m.haste, 180); });
+    const sb = 1 + itemB(u, 'soothe'); al.forEach(function (m) { heal(S, m, m.mhp * 0.2 * u.CL.heal * sb); m.shield = Math.max(m.shield, m.mhp * 0.1 * sb); m.shieldT = 240; m.haste = Math.max(m.haste, 180); });
     enemiesIn(S, u, u.x, u.y, q.r).forEach(function (w) { hurt(S, u, w, hitOpts(u, mv)); });
     ev(S, { t: 'nova', x: u.x, y: u.y, r: q.r, ty: mv.t, ult: true, mn: mv.n }); ev(S, { t: 'rally', x: u.x, y: u.y, r: q.ally }); ev(S, { t: 'snd', n: 'heal', ty: mv.t, mn: mv.n, x: u.x, y: u.y });
   } else if (k === 'heal') {
@@ -733,7 +745,7 @@ function swing(S, u, mv, ax, ay, range, half, frac) {
 }
 // The least u's next basic attack can do to t, for the HUD to mark a minion it would finish: the same sum as hurt() with the
 // lowest roll. A ranged attack's shot always uses Sp. Atk.
-function basicMin(u, t) { const sp = u.range > 100 || u.spa > u.atk, pow = (30 + 2.6 * (u.lvl - 1)) * ((u.basicN + 1) % 3 === 0 ? 1.7 : 1), A = (sp ? u.spa : u.atk) * (u.power > 0 ? 1.25 : 1); return Math.max(1, Math.round(pow * 0.7 * A / (sp ? t.sdf : t.def) * 0.92)); }
+function basicMin(u, t) { const sp = u.spa > u.atk, pow = (30 + 2.6 * (u.lvl - 1)) * ((u.basicN + 1) % 3 === 0 ? 1.7 : 1), A = (sp ? u.spa : u.atk) * (u.power > 0 ? 1.25 : 1); return Math.max(1, Math.round(pow * 0.7 * A / (sp ? t.sdf : t.def) * 0.92)); }
 // Basic attacks: every third one is boosted. Melee classes strike, the others fire a shot that cannot miss.
 // only: 'mon' attacks nothing but Pokémon; 'pick' attacks nothing but the chosen target.
 function basicAttack(S, u, prefer, only) {
@@ -744,7 +756,7 @@ function basicAttack(S, u, prefer, only) {
   u.basicN++; const boost = u.basicN % 3 === 0, pow = (30 + 2.6 * (u.lvl - 1)) * (boost ? 1.7 : 1), sp = u.spa > u.atk;
   const d = dist(u, t) || 1; u.fx = (t.x - u.x) / d; u.fy = (t.y - u.y) / d; u.ax = u.fx; u.ay = u.fy; u.basicCd = u.bint; u.sn++; u.sk = u.range > 100 ? 'shot' : 'melee';
   u.recall = null;
-  if (u.range > 100) S.proj.push({ x: u.x + u.fx * 18, y: u.y - 14, vx: u.fx * 10, vy: u.fy * 10, r: boost ? 7 : 5, life: 80, src: u, team: u.team, basic: true, home: t.id, pow: pow, boost: boost, ty: u.ty[0] });
+  if (u.range > 100) S.proj.push({ x: u.x + u.fx * 18, y: u.y - 14, vx: u.fx * 10, vy: u.fy * 10, r: boost ? 7 : 5, life: 80, src: u, team: u.team, basic: true, home: t.id, pow: pow, boost: boost, ty: u.ty[0], sp: sp });
   else { hurt(S, u, t, { t: -1, sp: sp, pow: pow, kind: 'basic' }); ev(S, { t: 'burst', ty: boost ? u.ty[0] : 0, x: t.x, y: t.y, n: boost ? 8 : 3 }); ev(S, { t: 'snd', n: boost ? 'hit' : 'swing', ty: boost ? u.ty[0] : -1, x: u.x, y: u.y }); }
   return true;
 }
@@ -872,7 +884,7 @@ function stepMon(S, u, inp) {
   if (canShop(u)) { if (inp.buy) buyItem(S, u, inp.buy); if (inp.sell >= 0) sellItem(S, u, inp.sell); if (u.ai && S.t % 30 === 0) cpuShop(S, u); }
   for (let s = 0; s < 3; s++) if (u.cds[s] > 0) u.cds[s]--; // cooldowns keep running while knocked out, as in Unite and LoL
   if (u.smiteCd > 0) u.smiteCd--;
-  if (u.dead) { if (S.t % 60 === 0 && u.lvl < MAXLV) gainXp(S, u, 1); if (--u.respawn <= 0) { u.dead = false; u.hp = u.mhp; u.st = null; u.shield = 0; place(u, MAP.bases[u.team]); ev(S, { t: 'spawn', id: u.id }); } return; }
+  if (u.dead) { if (S.t % 60 === 0 && u.lvl < MAXLV) gainXp(S, u, 1); if (--u.respawn <= 0) { u.dead = false; u.hp = u.mhp; u.st = null; u.shield = 0; place(u, MAP.bases[u.team]); u.hg = S.t + HOMEGUARD.t; ev(S, { t: 'spawn', id: u.id }); } return; }
   if (S.shrines && S.shrines.length) for (let i = 0; i < S.shrines.length; i++) { const h = S.shrines[i]; if (h.team === u.team && S.t < h.until && Math.hypot(u.x - h.x, u.y - h.y) < SHRINE.r) u.haste = Math.max(u.haste || 0, 30); } // a crab's shrine
   if (u.bb > S.t && S.t % RIFT.camp.cdEvery === 0) for (let s = 0; s < 2; s++) if (u.cds[s] > 0) u.cds[s]--; // the blue buff
   if (u.basicCd > 0) u.basicCd--;
@@ -880,7 +892,7 @@ function stepMon(S, u, inp) {
   if (u.ultOn && u.ult < 100 && S.t % 6 === 0) u.ult = Math.min(100, u.ult + 0.12);
   if (inp.pick && u.pend.indexOf(inp.pick[0]) >= 0) pickUpgrade(S, u, inp.pick[0], inp.pick[1]);
   // the base heals your team and drives the other team out
-  if (inBase(u, u.team)) { if (u.hp < u.mhp) u.hp = Math.min(u.mhp, u.hp + u.mhp * 0.0016); }
+  if (inBase(u, u.team)) { if (u.hp < u.mhp) u.hp = Math.min(u.mhp, u.hp + u.mhp * BASE_HEAL); }
   else if (inBase(u, 1 - u.team) && S.t % 10 === 0) { u.hp -= u.mhp * 0.03; u.lastHurt = S.t; hitLog(S, u, 0, 'Enemy base', '', u.mhp * 0.03); if (u.hp <= 0) kill(S, u, null); if (u.dead) return; }
   if (S.t - u.lastHurt > 300 && u.hp < u.mhp) u.hp = Math.min(u.mhp, u.hp + u.mhp * 0.00018);
   if (S.t % 60 === 0 && u.hp < u.mhp) { const lf = itemB(u, 'left'); if (lf) u.hp = Math.min(u.mhp, u.hp + u.mhp * lf); } // Leftovers
@@ -901,12 +913,12 @@ function stepMon(S, u, inp) {
   const mx = inp.mx, my = inp.my, ml = Math.hypot(mx, my);
   u.moving = ml > 0.08;
   if (u.moving) { // a half-pushed stick walks at half speed
-    const sp = u.spd * (u.haste > 0 ? 1.3 : 1) * (u.st && u.st.k === 1 ? 0.6 : 1) * (u.rbT > S.t ? RIFT.camp.slow : 1) * (u.smSlow > S.t ? SMITE.slowK : 1) * (inBase(u, u.team) ? 1.4 : 1) * Math.min(1, ml);
+    const sp = u.spd * (u.haste > 0 ? 1.3 : 1) * (u.st && u.st.k === 1 ? 0.6 : 1) * (u.rbT > S.t ? RIFT.camp.slow : 1) * (u.smSlow > S.t ? SMITE.slowK : 1) * Math.max(inBase(u, u.team) ? 1.4 : 1, u.hg > S.t ? HOMEGUARD.k : 1) * Math.min(1, ml);
     u.fx = mx / ml; u.fy = my / ml; moveUnit(S, u, u.fx * sp, u.fy * sp); u.recall = null;
   }
   // recall: three seconds standing still, then home
   if (inp.recall && !u.recall && !u.moving && !inBase(u, u.team)) { u.recall = { t: 0 }; u.scoring = null; ev(S, { t: 'snd', n: 'swap', x: u.x, y: u.y }); }
-  if (u.recall) { if (u.moving) u.recall = null; else if (++u.recall.t >= 180) { u.recall = null; place(u, MAP.bases[u.team]); ev(S, { t: 'recalled', id: u.id }); } }
+  if (u.recall) { if (u.moving) u.recall = null; else if (++u.recall.t >= 180) { u.recall = null; place(u, MAP.bases[u.team]); u.hg = S.t + HOMEGUARD.t; ev(S, { t: 'recalled', id: u.id }); } }
   // basic attack
   if (inp.basic) basicAttack(S, u, inp.target ? byId(S, inp.target) : null, inp.only);
   // scoring: stand in the enemy's front goal ring with energy
@@ -1099,10 +1111,10 @@ function stepProj(S) {
     else for (let j = 0; j < S.units.length; j++) { const w = S.units[j]; if (w.dead || w.team === p.team || isStruct(w) || !targetable(w)) continue; if (Math.hypot(w.x - p.x, w.y - 14 - p.y) < w.r + p.r) { hit = w; break; } }
     if (hit) {
       if (p.tower) hurt(S, p.src, hit, { flat: p.flat, kind: 'tower' });
-      else if (p.basic) hurt(S, p.src, hit, { t: -1, sp: true, pow: p.pow, kind: p.minion ? 'minion' : 'basic' });
+      else if (p.basic) hurt(S, p.src, hit, { t: -1, sp: p.sp !== false, pow: p.pow, kind: p.minion ? 'minion' : 'basic' });
       else { const o = hitOpts(p.src, p.mv, p.frac); if (p.hex) { o.pow = 24; o.kind = 'hex'; if (!o.ail) { hit.st || applyStatus(S, hit, 1); } } hurt(S, p.src, hit, o); }
       ev(S, { t: 'impact', x: p.x, y: p.y, ty: p.mv ? p.mv.t : p.ty, vx: p.vx, vy: p.vy, big: !p.basic && !p.small, mn: p.mv ? p.mv.n : '', small: p.basic && !p.boost, tw: p.tower ? p.team + 1 : 0, pid: p.id });
-      if (!p.basic && p.mv && p.mv.ult && p.mv.k === 'shot') { enemiesIn(S, p.src, p.x, p.y, 90).forEach(function (w) { if (w !== hit) hurt(S, p.src, w, hitOpts(p.src, p.mv, 0.5)); }); }
+      if (!p.basic && p.mv && p.mv.ult && p.mv.k === 'shot') { enemiesIn(S, p.src, p.x, p.y, 90).forEach(function (w) { if (w !== hit) hurt(S, p.src, w, hitOpts(p.src, p.mv, 0.8)); }); }
       S.proj.splice(i, 1); continue;
     }
     if (--p.life <= 0) { if (!p.basic) ev(S, { t: 'impact', x: p.x, y: p.y, ty: p.mv.t, vx: p.vx, vy: p.vy, big: false, mn: p.mv.n, miss: true, pid: p.id }); S.proj.splice(i, 1); }

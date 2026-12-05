@@ -985,7 +985,7 @@ function drawUnit(u, t) {
   if (u.shield > 0) { gA.globalAlpha = 0.22; gA.fillStyle = '#bfe6fa'; pxOval(gA, x, y - 16, 14, 15); gA.globalAlpha = 0.9; gA.fillStyle = (t >> 2) % 2 ? '#ffffff' : '#8fd0ff'; pxRing(gA, x, y - 16, 14, 15); gA.globalAlpha = 1; }
   if (!paused) {
     if (u.st) { const k = u.st.k; if (k === 4 && t % 4 === 0) emit('fire', x, y, 8, 1, { spd: 0.3, up: 0.9, life: 16, s: 4, jx: 20, jz: 20 }); else if (k === 5 && t % 8 === 0) emit('magic', x, y, 14, 1, { spd: 0.2, up: 0.5, life: 22, s: 4, jx: 20, jz: 16, ty: T_POISON }); else if (k === 1 && t % 5 === 0) emit('elec', x, y, 6, 1, { spd: 0.5, life: 6, s: 3, jx: 26, jz: 28 }); else if (k === 3 && t % 6 === 0) emit('ice', x, y, 20, 1, { spd: 0.6, up: 0.5, life: 16, s: 3, jx: 22 }); }
-    if (u.haste > 0 && u.moving && t % 2 === 0) emit('wind', x - u.fx * 14, y, 4 + Math.random() * 26, 1, { dir: Math.atan2(-u.fy, -u.fx), arc: 0.2, spd: 3, life: 9 });
+    if ((u.haste > 0 || u.hg > S.t) && u.moving && t % 2 === 0) emit('wind', x - u.fx * 14, y, 4 + Math.random() * 26, 1, { dir: Math.atan2(-u.fy, -u.fx), arc: 0.2, spd: 3, life: 9 });
     if (u.dash) { const dt2 = u.dash.mv.t; for (let q = 0; q < 3; q++) trail(PKIND[TSTY[dt2]], dt2, x + (Math.random() - 0.5) * 22, y, 6 + Math.random() * 26, u.dash.dx * 4, u.dash.dy * 4); }
     else if (u.moving && u.k === 'mon' && t % 10 === 0 && u.M.lo !== 'f' && u.M.lo !== 'h') emit('dust', x - u.fx * 6, y + 4, 0, 1, { spd: 0.3, up: 0.15, life: 14, s: 3 });
     if (u === H && !u.dead) { if (look.style) styleFx(look.style, x, y, t); if (look.trail && (u.moving || u.recall) && t % 2 === 0) trailFx(look.trail, x - u.fx * 10, y, 2, u.recall ? 2 : 1, t); }
@@ -1508,6 +1508,7 @@ function drawBuffs(H) {
   if (H.st) b.push([STAT[H.st.k].n, STAT[H.st.k].c, H.st.t]);
   if (H.shield > 0 && H.shieldT > 0) b.push(['Shield', '#e8f2ff', H.shieldT]);
   if (H.haste > 0) b.push(['Speed', '#7ce0a0', H.haste]);
+  else if (H.hg > S.t && !H.dead) b.push(['Speed', '#7ce0a0', H.hg - S.t]); // out of base after a respawn or recall
   if (H.power > 0) b.push(['Power', '#ffb070', H.power]);
   if (H.ccImm > 0) b.push(['Stun-proof', '#c8c0ff', H.ccImm]);
   if (S.buff[H.team] > S.t) { const bc = MAP.camps.filter(function (c) { return c.sz === 'boss' && c.boss !== 'dragon'; })[0]; b.push([BYDEX[bc.dex].name + ' buff', '#ffd23f', S.buff[H.team] - S.t]); }

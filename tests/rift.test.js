@@ -426,7 +426,7 @@ test('minions keep to their lane on the Rift: a Pokémon far off it is not chase
   const mn = S.units.find(function (u) { return u.k === 'min' && !u.dead && u.team === 0; }), L = S.map.lanes[mn.ln], ld = G.get('laneDist');
   const foe = team(S, 1)[0], P = G.get('laneProject')(L, mn.x, mn.y); mn.x = P.px; mn.y = P.py; foe.x = P.px + P.nx * 240; foe.y = P.py + P.ny * 240; foe.dead = false; foe.hp = foe.mhp;
   assert.ok(ld(L, foe.x, foe.y) > G.get('MIN_LEASH'));
-  S.units.forEach(function (u) { if (u.k === 'min' && u !== mn) u.dead = true; }); mn.tgt = 0; S.t = S.t - (S.t % 8) + (mn.id % 8);
+  S.units.forEach(function (u) { if ((u.k === 'min' && u !== mn) || (u.k === 'mon' && u.team === 1 && u !== foe)) u.dead = true; }); mn.tgt = 0; S.t = S.t - (S.t % 8) + (mn.id % 8); // nothing else to take
   G.get('stepMinion')(S, mn); assert.ok(mn.tgt !== foe.id, 'not taken as a target');
   foe.x = P.px + P.nx * 290; foe.y = P.py + P.ny * 290; mn.x = P.px; mn.y = P.py; mn.tgt = foe.id; mn.tgtT = S.t + 600; G.get('stepMinion')(S, mn); assert.strictEqual(mn.tgt, 0, 'dropped when it is already the target');
 });

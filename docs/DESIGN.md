@@ -52,7 +52,7 @@ Full game: three lanes (top, middle, bottom) each with an outer and inner tower,
   - Power Herb, move cooldowns 6/11/16% shorter (not the Ultimate); Soothe Bell, heals and shields you give +10/18/26%; Eject Button, falling below 30% HP gives 1.5/2/2.5 s of speed (every 40 s at most).
   - The shop has tabs: For you (what a CPU of your class would buy, and what you hold), Attack, Defense and Other; the build's items are marked Suggested in the other tabs.
   - Items count in fights with Pokémon, minions and wild Pokémon. Towers take and deal damage as if there were none.
-- **CPU Pokémon** buy at base or while knocked out, by class: their damage item (Muscle Band or Wise Glasses, whichever stat is higher) first, then the rest, one of each, then upgrades in the same order. Defenders take Power Weight, Rocky Helmet (the Assault Vest on the Rift, where ranged attacks use Sp. Atk) and Leftovers; Supporters Power Weight, Soothe Bell and Leftovers; Speedsters their damage item, Float Stone and Scope Lens; Attackers their damage item, Scope Lens and Float Stone; All-Rounders their damage item, Power Weight and Shell Bell.
+- **CPU Pokémon** buy at base or while knocked out, by class: their damage item (Muscle Band or Wise Glasses, whichever stat is higher) first, then the rest, one of each, then upgrades in the same order. Defenders take Power Weight, Rocky Helmet (the Assault Vest on the Rift) and Leftovers; Supporters Power Weight, Soothe Bell and Leftovers; Speedsters their damage item, Float Stone and Scope Lens; Attackers their damage item, Scope Lens and Float Stone; All-Rounders their damage item, Power Weight and Shell Bell.
 - **Balance:** in 160 CPU matches of 3 v 3 and 10 minutes, a Pokémon earns about 2,500 ₽ (1,400 to 4,600), enough for three items at tier 2. Before catch-up, with towers counting items and stronger healing items, a core fell in 19% of matches against 11% without items. Now it falls in about 16%, and the average points gap matches the game without items.
 - **Where to score:** while you carry energy and the ring you can score at is off screen, an arrow on the screen's edge points to it with your ◆. Near it, "SCORE ◆n HERE" floats over the tower. The first time you carry energy, a tip explains it.
 
@@ -64,8 +64,8 @@ In CPU test matches before these rules, the team that took the first tower won 7
 - **Goal bounty:** a team 20 or more points behind has a bounty on the enemy's front tower: its next score there adds 15% of the gap as bonus points (5 to 25). Once claimed, the next bounty comes 40 s later. "BOUNTY +n" floats over the tower.
 - **Boss bounty and buff:** a team 20 or more points behind gets 10% of the gap (up to 15) in extra energy each for defeating the boss, and a team behind on levels gets 25% more boss XP per level behind (up to double). Whoever defeats it gets 45 s of scoring that is twice as fast and cannot be interrupted, which lasts through KOs.
 - **Breaches end:** a fallen structure's big minions join only the next three waves, then one fewer for good, so one fallen tower doesn't push the lane for the rest of the match. Big minions give the defenders 5 ◆.
-- **Respawn:** up to 15% shorter for the team that is behind on points, 15% longer for the team ahead.
-- **Experience:** knocking out a Pokémon two or more levels above you gives 20% more XP per level past the first (up to 80% more), one below you less (down to 40%).
+- **Respawn:** up to 15% shorter for the team that is behind on points, 15% longer for the team ahead. On the Rift it follows coins earned instead: the full 15% at a 3000-coin lead.
+- **Experience:** knocking out a Pokémon two or more levels above you gives 20% more XP per level past the first (up to 80% more), one below you less (down to 40%). A Pokémon more than a level below the enemy team's average gets 10% more XP from everything per level behind beyond the first (up to 20% more).
 
 After them, in the same CPU matches, the half-time leader wins about 70% of the time in every mode (65–84% across runs), close to how often a LoL team that leads at 20 minutes goes on to win, and the final stretch changes the result in up to a quarter of matches. The team taking the first tower still usually wins, since a tower falls to points: it is the team that has scored most.
 - A score also gives the scorer XP (10 + 2 per point) and, once unlocked, Ultimate charge (4 + 0.4 per point).
@@ -78,7 +78,8 @@ After them, in the same CPU matches, the half-time leader wins about 70% of the 
   - Red minions: Rattata, Slugma, Raticate (big).
 - **Towers** shoot the nearest target, minions first. They switch to an enemy Pokémon that hits one of their team's Pokémon while in range. Tower shots get stronger over the match.
 - **Recall:** stand still for 3 seconds to return to base.
-- **Respawn:** 4 s + 0.9 s per level, times 0.85 in a 5-minute match, 1 in 10 minutes and 1.15 in 15; up to 15% shorter for the team behind on points and longer for the team ahead; 25% longer for Easy CPU opponents. Move cooldowns keep counting down while knocked out.
+- **Back to the fight:** your base heals 0.4% of max HP a tick (full in about 4 s). For 8 s after respawning or recalling you move 50% faster (like League's homeguard), until you hit something or are hit; a Speed badge and a wind trail show it.
+- **Respawn:** 4 s + 0.9 s per level, times 0.85 in a 5-minute match, 1 in 10 minutes and 1.15 in 15; up to 15% shorter for the team behind on points (on the Rift, on coins) and longer for the team ahead; 25% longer for Easy CPU opponents. Move cooldowns keep counting down while knocked out.
 - **KO credit:** a Pokémon finished off by a tower, minions or the enemy base counts as a KO for the last enemy Pokémon that hit it in the 10 s before, who also gets the energy and XP. Other enemy Pokémon that hit it in those 10 s get assists.
 
 ## Wild Pokémon (the jungle)
@@ -104,12 +105,12 @@ Full game: legendary Pokémon as timed objectives (for example a mid-game legend
 - **Pace:** all XP is multiplied by 1.3 × (10 ÷ match minutes)^1.05 (2.7 in a 5-minute match, 1.3 in 10, 0.85 in 15), and by 1.2 at the start falling to 0.8 at the end. So the Ultimate (level 9) comes at about 40% of any match and level 15 at about 85% (37–43% and 80–93% in CPU test matches). Past level 15, XP charges the Ultimate instead.
 - **Evolution:** at the levels shown on each line's page. They come from the real evolution levels, scaled to the match:
   - second stage: level 3 to 7;
-  - third stage: level 8 to 11;
+  - third stage: level 8 or 9, so every line is in its final form by the time its Ultimate unlocks at 9;
   - lines that evolve without a level (stones, trade, friendship) get level 5 and 9.
   - When a line can branch (Eevee, Oddish, Poliwag, Slowpoke, Ralts and others), you choose the branch before the match.
   - Every line evolves as far as it really does. Pokémon Arena's data only has Pokémon the Sprite Collab had sprites for, which cut lines like Pansear, Pidove, Rolycoly and Gimmighoul short; the 32 Pokémon it lacks are added from PokéAPI (types, stats and four moves picked from what they really learn), giving 995 Pokémon, 436 lines to pick and 329 that evolve. An evolution with no sprites of its own (Simisear, Carkol, Coalossal and 12 more) is drawn as its previous stage, 1.2 times bigger per stage, and Pyroar, Falinks and a few others use a form's sprites.
 - **Single-stage Pokémon** start at 85% strength and reach full strength by level 9.
-- **Stats** come from the Pokémon's real base stats, scaled so lines of different total strength stay playable (a weak line gets up to +40%, a very strong one down to −20%), and grow 7.5% per level.
+- **Stats** come from the Pokémon's real base stats, scaled so lines of different total strength stay playable (a weak line gets up to +80%, a very strong one down to −20%), and grow 7.5% per level.
 
 ## Moves (the kit)
 
@@ -129,7 +130,8 @@ Each Pokémon has a basic attack, two moves and an Ultimate.
   - You start with the two weakest.
   - The upgrade choices are the four strongest, paired so each pair has one strong and one stronger option.
 - The **Ultimate** is the line's strongest move of its own type, turned into a big area attack (barrage, eruption, beam, blast, spray, charge, combo, fly, leap, burrow).
-  - A Supporter line that learns a healing move (16 of the 102 Supporter lines, for example Slowpoke and Illumise) gets a team heal instead: it heals and shields nearby allies, speeds them up, and hits enemies close by.
+  - A Supporter line that learns a healing move (16 of the 102 Supporter lines, for example Slowpoke and Illumise) gets a team heal instead: it heals nearby allies 20% of max HP, shields them 10%, speeds them up, and hits enemies close by.
+  - The blast is a big, fast shot (radius 34) that splashes 80% of its damage on enemies near the one it hits.
   - It charges from damage dealt and needs a full gauge.
 - A move upgrade picked after level 11 or 13 keeps its +.
 - A move interrupted by sleep or freeze during its wind-up is refunded: its cooldown (or the Ultimate's gauge) comes back.
@@ -156,7 +158,19 @@ A line's class comes from its final form's stats and moves:
 | All-Rounder | Strong up close and hard to put down |
 | Supporter | Heals, shields and slows to keep the team alive |
 
-Classes change HP, defense, speed, basic-attack range and healing.
+Classes change HP, defense, speed, basic-attack range and healing:
+
+| Class | HP | Defenses | Speed | Basic range | Heals and shields |
+|---|---|---|---|---|---|
+| Attacker | ×0.88 | ×0.9 | ×1 | 250 | ×1 |
+| Defender | ×1.18 | ×1.12 | ×0.94 | melee | ×1 |
+| Speedster | ×1.08 | ×1.02 | ×1.12 | melee | ×1 |
+| All-Rounder | ×1.1 | ×1.06 | ×1.02 | melee | ×1 |
+| Supporter | ×1.02 | ×1.06 | ×1 | 230 | ×1.2 |
+
+In v35's CPU test matches Defenders won 60% of Skirmish matches and Speedsters 33% (75% and 30% of level-9 duels), so v36 took Defenders down and Speedsters up (they were ×1.3/×1.22 and ×0.95/×0.94), and cut the Supporter's healing from ×1.35. In 272 Skirmish and 39 Rift CPU matches after it, every class wins 43–57% on Skirmish and 44–53% on the Rift. Speedsters are still the lowest and the team heal Ultimate the highest (69%): the next balance pass starts there.
+
+A basic attack, melee or ranged, uses whichever of Attack and Sp. Atk is higher, against the matching defense. (Ranged ones used Sp. Atk until v36, which left 84 physical ranged lines weak.)
 
 ## CPU Pokémon
 

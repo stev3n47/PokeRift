@@ -83,3 +83,32 @@ test('items: Focus Sash, Eject Button, Covert Cloak, Soothe Bell, and the Lucky 
   const sell = G.get('sellItem'); c.items = [{ k: 'egg', l: 2 }]; c.lvl = G.get('MAXLV'); c.dead = true; const k0 = c.coin; sell(S, c, 0); assert.strictEqual(c.coin - k0, 600, 'in full at the top level');
   c.items = [{ k: 'egg', l: 2 }]; c.lvl = 5; const k1 = c.coin; sell(S, c, 0); assert.strictEqual(c.coin - k1, 300, 'half before it');
 });
+
+test('balance: ranged basic attacks use Attack when it is the higher stat, and every line is in its final form by level 9', function () {
+  const G = load(), CLS = G.get('CLS');
+  const base = G.BASES.find(function (b) { const p = G.linePaths(b.dex)[0], st = G.BYDEX[b.dex].st; return CLS[G.classOf(p)].range > 100 && st[1] > st[3] + 25; });
+  const S = G.newMatch({ blue: [{ base: base.dex }], red: [{ base: 1 }], human: -1, minutes: 5, seed: 3 }), a = S.mons[0], b = S.mons[1];
+  S.intro = 0; assert.ok(a.atk > a.spa && a.range > 100, base.name + ' is a ranged physical attacker');
+  b.x = a.x + 120; b.y = a.y; b.sdf = 1e6; const h = b.hp;
+  assert.ok(G.get('basicAttack')(S, a, b, 'pick'));
+  for (let i = 0; i < 40 && b.hp === h; i++) G.get('stepProj')(S);
+  assert.ok(h - b.hp > 5, 'it hits with Attack against Defense (Sp. Def does not matter)');
+  G.BASES.forEach(function (bs) { G.linePaths(bs.dex).forEach(function (p) { p.forEach(function (e) { assert.ok(e[1] <= 9, bs.name + ' evolves by level 9'); }); }); });
+  assert.strictEqual(JSON.stringify(G.linePaths(147)[0]), '[[147,1],[148,7],[149,9]]');
+});
+
+test('pace: out of base fast after a respawn until a hit, the base heals quickly, catch-up XP, and Rift respawns follow the coin lead', function () {
+  const G = load(), S = G.newMatch({ blue: [{ base: 4 }], red: [{ base: 1 }], human: 0, minutes: 10, seed: 3 }), a = S.mons[0], b = S.mons[1], idle = G.get('idleInp');
+  S.intro = 0; S.nextWave = 1e9; b.x = S.map.bases[1].x; b.y = S.map.bases[1].y;
+  a.dead = true; a.hp = 0; a.respawn = 1; G.step(S, {}); assert.ok(!a.dead && a.hg > S.t, 'respawned with the speed');
+  const walk = function () { a.x = S.map.bases[0].x + 1100; a.y = S.map.bases[0].y; const x0 = a.x; G.step(S, { human: Object.assign(idle(), { mx: 1 }) }); return (a.x - x0) / a.spd; };
+  assert.ok(Math.abs(walk() - 1.5) < 0.02, '50% faster');
+  G.get('hurt')(S, b, a, { flat: 1, kind: 'move' }); assert.ok(Math.abs(walk() - 1) < 0.02, 'a hit ends it');
+  a.x = S.map.bases[0].x; a.y = S.map.bases[0].y; a.hp = 1; for (let i = 0; i < 60; i++) G.step(S, {});
+  assert.ok(a.hp / a.mhp > 0.2 && a.hp / a.mhp < 0.3, 'about a quarter of max HP a second at base');
+  const up = G.get('xpCatchUp'); assert.strictEqual(up(S, a), 1); b.lvl = 2; assert.strictEqual(up(S, a), 1, 'one level behind: nothing'); b.lvl = 3; assert.ok(Math.abs(up(S, a) - 1.1) < 1e-9); b.lvl = 6; assert.strictEqual(up(S, a), 1.2); assert.strictEqual(up(S, b), 1, 'none for the team ahead');
+  // the Rift: 15% sooner back for the team 3000 coins behind, 15% later for the team ahead
+  const R = G.newMatch({ blue: [{ base: 4 }], red: [{ base: 1 }], human: -1, minutes: 15, seed: 3, map: 'rift' }), u = R.mons[0], kill = G.get('kill');
+  const wait = function (lead) { R.mons[1].earned = 5000; u.earned = 5000 + lead; u.dead = false; u.hp = u.mhp; kill(R, u, null); return u.respawn; };
+  const even = wait(0); assert.ok(Math.abs(wait(3000) / even - 1.15) < 0.01); assert.ok(Math.abs(wait(-3000) / even - 0.85) < 0.01);
+});
