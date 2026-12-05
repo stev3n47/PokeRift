@@ -331,3 +331,79 @@ test('fog: none on Skirmish, and off when a match asks', function () {
   assert.ok(!Sk.fog);
   assert.ok(!rift(1, { fog: false }).S.fog);
 });
+
+// ----- the legendary and map events -----
+const runTo = function (G, S, t) { while (S.t < t) { G.step(S, {}); S.ev.length = 0; } };
+test('legendary: Rayquaza comes to Snorlax\'s den two thirds of the way through, after a warning, and Snorlax leaves for good', function () {
+  const { G, S } = rift(5, { fog: false, events: false }), L = G.get('LEGENDARY');
+  assert.strictEqual(S.legendAt, 10 * 3600, 'minute 10 of 15');
+  const sn = S.camps.find(function (c) { return c.c.boss === 'snorlax'; }), lc = S.camps.find(function (c) { return c.c.boss === 'legend'; });
+  assert.strictEqual(lc.c.x, sn.c.x); assert.strictEqual(lc.c.y, sn.c.y);
+  S.t = S.legendAt - L.warn - 1; sn.alive = 0; sn.at = S.t + 2; // Snorlax comes back just before
+  const banners = []; while (S.t < S.legendAt + 1) { G.step(S, {}); S.ev.forEach(function (e) { if (e.t === 'banner') banners.push(e.s); }); S.ev.length = 0; }
+  assert.ok(banners.some(function (b) { return /Rayquaza descends .* in one minute/.test(b); }), 'warned');
+  assert.ok(banners.indexOf('Snorlax wandered off') >= 0); assert.ok(sn.gone && sn.at > 1e11, 'Snorlax never returns');
+  const ray = S.units.filter(function (u) { return u.k === 'wild' && !u.dead && u.camp === lc.i; });
+  assert.strictEqual(ray.length, 1); assert.strictEqual(ray[0].M.dex, L.dex); assert.ok(ray[0].boss);
+  assert.ok(!S.units.some(function (u) { return u.k === 'wild' && !u.dead && u.camp === sn.i; }), 'Snorlax is gone from the den');
+});
+
+test('legendary: its blessing strengthens the team\'s minions and its Pokémon against structures, and the CPU goes for it first', function () {
+  const { G, S } = rift(5, { fog: false, events: false }), L = G.get('LEGENDARY'), hurt = G.get('hurt');
+  const lc = S.camps.find(function (c) { return c.c.boss === 'legend'; }); lc.at = S.t; G.get('camps')(S);
+  const ray = S.units.find(function (u) { return u.k === 'wild' && !u.dead && u.camp === lc.i; }), a = team(S, 0)[0];
+  // the CPU's call: Rayquaza before Snorlax
+  S.t = 9 * 3600; S.mons.forEach(function (m) { const b = S.map.bases[m.team]; m.x = b.x; m.y = b.y; m.hp = m.mhp; });
+  const sn = S.camps.find(function (c) { return c.c.boss === 'snorlax'; }); sn.alive = 1; G.get('teamCalls')(S);
+  assert.strictEqual(S.plan[0].k, 'boss'); assert.strictEqual(S.plan[0].camp, lc.i, 'Rayquaza first');
+  // damage before and after
+  const min0 = S.units.find(function (u) { return u.k === 'min' && u.team === 0; }) || (G.step(S, {}), null);
+  const tw = S.structs.find(function (s) { return s.team === 1 && s.k === 'tow' && s.o === 0; }), pw = { t: -1, pow: 50, kind: 'basic' };
+  const dmg = function (src, tgt) { const h = tgt.hp; tgt.shield = 0; hurt(S, src, tgt, Object.assign({}, pw)); const d = h - tgt.hp; tgt.hp = h; return d; };
+  const before = dmg(a, tw); ray.hp = 0; G.get('kill')(S, ray, a);
+  assert.strictEqual(S.legend[0], S.t + L.t); assert.ok(!(S.legend[1] > S.t));
+  const after = dmg(a, tw); assert.ok(after > before * 1.3, 'structures: ' + before + ' then ' + after);
+  assert.ok(lc.at === S.t + G.get('RIFT').boss.legend.again, 'it comes back later');
+});
+
+test('events: one every two and a half minutes from minute 3, warned, never the same twice running; each does what it says', function () {
+  const { G, S } = rift(5, { fog: false, legend: false }), E = G.get('EVENTS'), hurt = G.get('hurt');
+  assert.strictEqual(S.evNext, E.first);
+  const seen = []; let warned = 0;
+  while (S.t < 14 * 3600) { G.step(S, {}); S.ev.forEach(function (e) { if (e.t === 'weather' && e.k) seen.push([e.k, S.t]); if (e.t === 'banner' && Object.keys(E.kinds).some(function (k) { return E.kinds[k].soon === e.s; })) warned++; }); S.ev.length = 0; if (S.over) break; }
+  assert.ok(seen.length >= 4, seen.length + ' events');
+  seen.forEach(function (x, i) { assert.strictEqual(x[1], E.first + i * E.every, 'on time'); if (i) assert.notStrictEqual(x[0], seen[i - 1][0], 'not twice running'); });
+  assert.strictEqual(warned, seen.length, 'each one warned');
+  // rain and sun: Fire and Water
+  const a = team(S, 0)[0], b = team(S, 1)[0]; b.x = a.x + 40; b.y = a.y;
+  const dmg = function (ty) { const h = b.hp; b.shield = 0; hurt(S, a, b, { t: ty, pow: 60, kind: 'move', sp: true }); const d = h - b.hp; b.hp = h; return d; };
+  S.event = null; const fire0 = dmg(9), water0 = dmg(10);
+  S.event = { k: 'rain', at: S.t, until: S.t + 600, on: true }; assert.ok(dmg(10) > water0 * 1.2 && dmg(9) < fire0 * 0.8, 'rain');
+  S.event.k = 'sun'; assert.ok(dmg(9) > fire0 * 1.2 && dmg(10) < water0 * 0.8, 'sun');
+});
+
+test('events: a sandstorm wears down all but Rock, Ground and Steel, never below 30%; fog shortens sight; Pay Day coins go to whoever gets there', function () {
+  const { G, S } = rift(5, { legend: false }), E = G.get('EVENTS');
+  S.evNext = S.t + E.warn + 1; S.evLast = '';
+  // force a sandstorm next
+  G.step(S, {}); S.event.k = 'sand'; runTo(G, S, S.event.at + 1);
+  const rock = S.mons.find(function (m) { return m.ty.some(function (t) { return t === 4 || t === 5 || t === 8; }); }), soft = S.mons.find(function (m) { return !m.ty.some(function (t) { return t === 4 || t === 5 || t === 8; }); });
+  S.mons.forEach(function (m) { m.hp = m.mhp * 0.31; m.x = S.map.bases[m.team].x; m.y = S.map.bases[m.team].y; });
+  for (let i = 0; i < 600; i++) { S.t++; G.get('mapEvents')(S); }
+  assert.ok(Math.abs(soft.hp - soft.mhp * E.sandMin) < 1, 'worn down to 30% and no further');
+  if (rock) assert.ok(Math.abs(rock.hp - rock.mhp * 0.31) < 1, 'Rock, Ground and Steel are spared');
+  assert.strictEqual(S.sight, E.kinds.sand.sight);
+  S.event.k = 'fog'; S.event.on = false; G.get('mapEvents')(S); assert.strictEqual(S.sight, E.kinds.fog.sight);
+  const V = G.get('VISION'), src = G.get('visionSources')(S, 0, []), radii = src.filter(function (v, i) { return i % 3 === 2; });
+  assert.ok(radii.some(function (r) { return Math.abs(r - V.mon * E.kinds.fog.sight) < 1e-6; }) && radii.indexOf(V.mon) < 0, 'a Pokémon sees about half as far'); assert.ok(radii.indexOf(V.tow) >= 0, 'towers see as before');
+  S.event.until = S.t; G.get('mapEvents')(S); assert.strictEqual(S.sight, 1, 'sight comes back');
+  // Pay Day
+  G.get('payDay')(S); assert.strictEqual(S.loot.length, E.piles);
+  const a = soft, o = S.loot[0], c0 = a.coin; a.x = o.x + 10; a.y = o.y; G.get('stepLoot')(S);
+  assert.strictEqual(S.loot.length, E.piles - 1); assert.ok(a.coin > c0, 'paid');
+});
+
+test('legendary and events: none on Skirmish', function () {
+  const G = load(), pk = picker(1), Sk = G.newMatch({ blue: [pk(G)], red: [pk(G)], human: -1, minutes: 15, seed: 3 });
+  assert.ok(!Sk.legendAt && !Sk.evNext);
+});

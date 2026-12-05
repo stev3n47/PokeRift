@@ -225,7 +225,7 @@ In CPU test matches (3 v 3, 10 minutes), Normal beats Easy about 80% of the time
    The plan, in its own phases: [THREE-LANES.md](THREE-LANES.md).
 3. **Pick screen:** pick order with the CPU team, bans, and a class balance check.
 4. **Styles and held items:** unlocks, a loadout screen, and saved progress.
-5. **Legendary objectives** and map events.
+5. **Legendary objectives** and map events (started: Rayquaza and five map events on the Rift, see [THREE-LANES.md](THREE-LANES.md)).
 6. **Online play.** The rules engine (`js/game.js`) is DOM-free and deterministic given a seed, so lockstep multiplayer and replays are possible. An authoritative server is the safer option against cheating.
 
 ## iOS app (later)

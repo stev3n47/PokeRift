@@ -35,7 +35,7 @@ const WAVE_EVERY = 25 * 60, FIRST_WAVE = 12 * 60;
 const RIFT = { towMin: 0.42, inhibBack: 3 * 3600, inhibHp: 0.5, heat: 0.25, heatMax: 4, bigEvery: 3, firstWave: 15 * 60, buffT: 90 * 60, dragonK: 0.05, dragonMax: 4,
   camp: { t: 90 * 60, keep: 30 * 60, cdEvery: 3, burnT: 3 * 60, burn: 3, burnLv: 1.1, slow: 0.82 },
   coin: { ko: 80, assist: 35, minion: 8, big: 18, super: 25, tower: 60, inhib: 40, boss: 120, dragon: 70 },
-  boss: { snorlax: { first: 8 * 3600, again: 4 * 3600 }, dragon: { first: 2 * 3600, again: 3 * 3600 } } };
+  boss: { snorlax: { first: 8 * 3600, again: 4 * 3600 }, dragon: { first: 2 * 3600, again: 3 * 3600 }, legend: { first: 0, again: 5 * 3600 } } };
 function rift(S) { return S.rules === 'rift'; }
 
 // ----- classes -----
@@ -256,6 +256,10 @@ function newMatch(opts) {
   });
   if (MAP.rules === 'rift') assignRoles(S, opts.role);
   MAP.camps.forEach(function (c, i) { const B = c.boss && MAP.rules === 'rift' ? RIFT.boss[c.boss] : MAP.rules === 'rift' ? RWILD[c.buff ? 'buff' : c.sz] || WILD[c.sz] : WILD[c.sz]; S.camps.push({ c: c, i: i, at: B.first, alive: 0 }); });
+  if (MAP.rules === 'rift') { // the legendary and the map events
+    const den = MAP.camps.find(function (c) { return c.boss === 'snorlax'; });
+    if (den && opts.legend !== false) { S.legendAt = Math.round(S.end * LEGENDARY.at / 600) * 600; S.legend = [0, 0]; S.camps.push({ c: { dex: LEGENDARY.dex, n: 1, x: den.x, y: den.y, sz: 'boss', mid: true, boss: 'legend' }, i: S.camps.length, at: S.legendAt, alive: 0 }); }
+    S.loot = []; S.sight = 1; if (opts.events !== false) S.evNext = EVENTS.first; }
   if (MAP.rules === 'rift' && opts.fog !== false) { S.fog = true; updateVision(S); } // fog of war
   return S;
 }
@@ -318,7 +322,11 @@ function hurt(S, src, tgt, o) {
       if (src.k === 'mon') dmg *= (1 + RIFT.dragonK * S.stacks[src.team]) * (S.buff[src.team] > S.t ? 1.15 : 1);
       else if (src.k === 'min' && isS && S.buff[src.team] > S.t) dmg *= 1.5;
       if (tgt.k === 'min' && S.buff[tgt.team] > S.t) dmg *= 0.7;
+      if (S.legend) { // Rayquaza's blessing
+        if (S.legend[src.team] > S.t) { if (src.k === 'min') dmg *= LEGENDARY.minDmg; else if (src.k === 'mon' && isS) dmg *= LEGENDARY.structK; }
+        if (tgt.k === 'min' && S.legend[tgt.team] > S.t) dmg *= LEGENDARY.minTaken; }
     }
+    if (S.event && S.event.on && (o.t === T_WATER || o.t === T_FIRE)) { const w = S.event.k; if (w === 'rain' || w === 'sun') dmg *= 1 + ((o.t === T_WATER) === (w === 'rain') ? EVENTS.typeK : -EVENTS.typeK); } // the weather
     if (rift(S)) { if (src.pet && tgt.k === 'wild') dmg *= PET.dmg[petStage(src)]; else if (tgt.pet && src.k === 'wild') dmg *= PET.taken[petStage(tgt)]; } // the jungler's companion
     if (o.eff !== undefined) o.eff = eff;
   }
@@ -418,7 +426,56 @@ const RWILD = {
   buff: { hp: 2000, hpm: 200, atk: 66, atkm: 6, def: 85, defm: 8, xp: 160, coin: 65, first: 1800, again: 3 * 3600, r: 24 },
   crab: { hp: 1500, hpm: 130, atk: 0, atkm: 0, def: 90, defm: 8, xp: 110, coin: 55, first: 90 * 60, again: 150 * 60, r: 20 }
 };
-function wildOf(S, c) { return (rift(S) && !c.boss && RWILD[c.buff ? 'buff' : c.sz]) || WILD[c.sz]; }
+function wildOf(S, c) { return c.boss === 'legend' ? LEGENDARY : (rift(S) && !c.boss && RWILD[c.buff ? 'buff' : c.sz]) || WILD[c.sz]; }
+// The legendary (the Rift): Rayquaza comes down at Snorlax's den two thirds of the way through a match, after a minute's
+// warning, and Snorlax leaves for good. Its blessing lasts t for the team that takes it: its minions hit minDmg times as
+// hard and take minTaken of the damage, and its Pokémon hit structures structK times as hard, so it can end the match.
+const LEGENDARY = { dex: 384, at: 2 / 3, warn: 60 * 60, t: 150 * 60, minDmg: 1.6, minTaken: 0.6, structK: 1.4,
+  hp: 8000, hpm: 420, atk: 95, atkm: 6, def: 110, defm: 8, xp: 420, coin: 160, r: 34 };
+function legendTick(S) {
+  if (!S.legendAt) return;
+  if (!S.legendWarn && S.t >= S.legendAt - LEGENDARY.warn) { S.legendWarn = true; ev(S, { t: 'banner', s: 'Rayquaza descends on Snorlax\'s den in one minute', c: '#7cffb0' }); }
+  if (!S.legendCame && S.t >= S.legendAt) { S.legendCame = true; // Snorlax leaves; Rayquaza's camp spawns this tick
+    const sn = S.camps.find(function (c) { return c.c.boss === 'snorlax'; }); if (!sn) return; const was = sn.alive > 0;
+    S.units.forEach(function (u) { if (u.k === 'wild' && !u.dead && u.camp === sn.i) { u.dead = true; ev(S, { t: 'die', id: u.id, x: u.x, y: u.y, big: true }); } });
+    sn.alive = 0; sn.at = 1e12; sn.gone = true; if (was) ev(S, { t: 'banner', s: 'Snorlax wandered off', c: '#ffd23f' }); }
+}
+// Map events (the Rift): from minute 3, every two and a half minutes, a spell of weather or a Pay Day, announced ten seconds
+// before. Rain: Water moves typeK stronger and Fire moves weaker; sun: the reverse; sandstorm: Pokémon that aren't Rock,
+// Ground or Steel lose sand of their health a second (not below sandMin), and sight shrinks; fog: sight shrinks more;
+// Pay Day: piles of coins along the river for whoever walks over them first.
+const EVENTS = { first: 3 * 3600, every: 150 * 60, warn: 10 * 60, typeK: 0.3, sand: 0.006, sandMin: 0.3, pile: 30, piles: 10, pickR: 46,
+  kinds: {
+    rain: { n: 'Rain', t: 60 * 60, soon: 'Rain is coming', go: 'Rain: Water moves hit 30% harder and Fire moves 30% softer for a minute', c: '#8fc8ff' },
+    sun: { n: 'Harsh sunlight', t: 60 * 60, soon: 'The sunlight is getting harsh', go: 'Harsh sunlight: Fire moves hit 30% harder and Water moves 30% softer for a minute', c: '#ffc04a' },
+    sand: { n: 'Sandstorm', t: 60 * 60, sight: 0.8, soon: 'A sandstorm is brewing', go: 'Sandstorm: Pokémon that aren\'t Rock, Ground or Steel slowly lose health, and sight is shorter, for a minute', c: '#e0b070' },
+    fog: { n: 'Thick fog', t: 60 * 60, sight: 0.55, soon: 'Fog is rolling in', go: 'Thick fog: everyone sees about half as far for a minute', c: '#d8e0ea' },
+    payday: { n: 'Pay Day', t: 45 * 60, soon: 'Pay Day is coming', go: 'Pay Day! Piles of coins along the river, for whoever gets there first', c: '#ffd23f' } } };
+function weather(S) { return S.event && S.event.on ? S.event.k : ''; }
+function mapEvents(S) {
+  if (!S.evNext) return;
+  let E = S.event;
+  if (E && S.t >= E.until) { S.event = E = null; S.sight = 1; S.loot.length = 0; ev(S, { t: 'weather', k: '' }); }
+  if (!E && S.t >= S.evNext - EVENTS.warn && S.evNext + 30 * 60 < S.end) {
+    const ks = Object.keys(EVENTS.kinds).filter(function (k) { return k !== S.evLast; }), k = ks[(rnd() * ks.length) | 0], K = EVENTS.kinds[k];
+    S.event = E = { k: k, at: S.evNext, until: S.evNext + K.t, on: false }; S.evLast = k; S.evNext += EVENTS.every;
+    ev(S, { t: 'banner', s: K.soon, c: K.c }); }
+  if (E && !E.on && S.t >= E.at) { const K = EVENTS.kinds[E.k]; E.on = true; S.sight = K.sight || 1; ev(S, { t: 'banner', s: K.go, c: K.c }); ev(S, { t: 'weather', k: E.k }); if (E.k === 'payday') payDay(S); }
+  if (E && E.on && E.k === 'sand' && S.t % 60 === 0) S.mons.forEach(function (m) { // a sandstorm wears down all but Rock, Ground and Steel
+    if (m.dead || m.ty.some(function (t) { return t === 4 || t === 5 || t === T_STEEL; })) return; if (m.hp > m.mhp * EVENTS.sandMin) { m.hp = Math.max(m.mhp * EVENTS.sandMin, m.hp - m.mhp * EVENTS.sand); } });
+  if (S.loot.length) stepLoot(S);
+}
+function payDay(S) { // piles spread along the river, between the bases' corners
+  S.loot.length = 0;
+  for (let i = 0; i < EVENTS.piles; i++) { const f = 0.14 + 0.72 * i / (EVENTS.piles - 1), j = (rnd() - 0.5) * 140, x = MAP.W * f + j * Math.SQRT1_2, y = MAP.H * f - j * Math.SQRT1_2;
+    S.loot.push({ id: i + 1, x: x, y: y, n: EVENTS.pile }); }
+}
+function stepLoot(S) {
+  for (let i = S.loot.length - 1; i >= 0; i--) { const o = S.loot[i]; let best = null, bd = EVENTS.pickR;
+    for (let j = 0; j < S.mons.length; j++) { const m = S.mons[j]; if (m.dead || m.air) continue; const d = Math.hypot(m.x - o.x, m.y - o.y); if (d < bd) { bd = d; best = m; } }
+    if (!best) continue;
+    gainCoin(S, best, o.n, true); ev(S, { t: 'loot', id: best.id, x: o.x, y: o.y }); S.loot.splice(i, 1); }
+}
 // The jungler's tools on the Rift. Smite: big damage to a wild Pokémon or minion in reach (and, with a grown companion, to an
 // enemy Pokémon, slowing it), on a cooldown; it heals a little when it hits a wild one. The companion grows with each wild
 // Pokémon its jungler defeats (a buff counts 2, a crab 3): it helps against wild Pokémon from the start, more at each stage.
@@ -535,8 +592,8 @@ const VS = [[], []];
 function visionSources(S, team, out) { // flat [x, y, r, ...]
   out.length = 0;
   for (let i = 0; i < S.units.length; i++) { const u = S.units[i]; if (u.dead || u.team !== team) continue;
-    const r = u.k === 'mon' ? VISION.mon : u.k === 'min' ? VISION.min : u.k === 'core' ? VISION.core : isStruct(u) ? VISION.tow : 0; if (r) out.push(u.x, u.y, r); }
-  for (let i = 0; i < S.shrines.length; i++) { const h = S.shrines[i]; if (h.team === team && S.t < h.until) out.push(h.x, h.y, SHRINE.see); }
+    const r = u.k === 'mon' ? VISION.mon * (S.sight || 1) : u.k === 'min' ? VISION.min * (S.sight || 1) : u.k === 'core' ? VISION.core : isStruct(u) ? VISION.tow : 0; if (r) out.push(u.x, u.y, r); } // weather shortens a unit's sight, not a structure's
+  for (let i = 0; i < S.shrines.length; i++) { const h = S.shrines[i]; if (h.team === team && S.t < h.until) out.push(h.x, h.y, SHRINE.see * (S.sight || 1)); }
   return out;
 }
 function sees(src, x, y) { for (let i = 0; i < src.length; i += 3) { const dx = src[i] - x, dy = src[i + 1] - y, r = src[i + 2]; if (dx * dx + dy * dy < r * r) return true; } return false; }
@@ -667,7 +724,7 @@ function step(S, inputs) {
   if (S.t >= S.end && !S.over) { const a = S.score[0], b = S.score[1]; S.over = rift(S) ? riftTieBreak(S) : { win: a > b ? 0 : b > a ? 1 : -1, why: 'time' }; }
   if (rift(S)) for (let i = 0; i < S.structs.length; i++) { const s = S.structs[i]; if (s.k === 'inhib' && s.dead && S.t >= s.back) { s.dead = false; s.hp = Math.round(s.mhp * RIFT.inhibHp); s.tgt = 0; ev(S, { t: 'rebuilt', id: s.id, team: s.team }); ev(S, { t: 'banner', s: (s.team === 0 ? 'Your ' : 'Enemy ') + structName(S, s) + ' rebuilt', c: s.team === 0 ? '#8fd0ff' : '#ff8a8a' }); } }
   if (S.over) return;
-  waves(S); camps(S);
+  waves(S); if (rift(S)) { legendTick(S); mapEvents(S); } camps(S);
   if (rift(S) && S.t % CALL.every === 0) teamCalls(S);
   // On the Rift each side goes first every other tick, so neither always lands the first hit in an even trade
   // (Skirmish keeps one order: its replays are pinned by the golden master).
@@ -824,9 +881,13 @@ function score(S, u, f) {
 // The Rift's bosses. Snorlax: for 90 s the team deals 15% more damage, and its minions deal half as much again to structures
 // and take 30% less. The dragon: a lasting stack of 5% more damage for the team, up to four.
 function riftBoss(S, u, by, W) {
-  const drg = u.camp !== undefined && S.camps[u.camp].c.boss === 'dragon', xk = Math.min(2, 1 + 0.25 * Math.max(0, levelLag(S, by.team)));
-  if (drg) S.stacks[by.team] = Math.min(RIFT.dragonMax, S.stacks[by.team] + 1); else S.buff[by.team] = S.t + RIFT.buffT;
-  S.mons.forEach(function (m) { if (m.team === by.team) { gainXp(S, m, W.xp * xk); gainCoin(S, m, drg ? RIFT.coin.dragon : RIFT.coin.boss, true); } });
+  const bk = u.camp !== undefined ? S.camps[u.camp].c.boss : '', drg = bk === 'dragon', lg = bk === 'legend', xk = Math.min(2, 1 + 0.25 * Math.max(0, levelLag(S, by.team)));
+  if (lg) S.legend[by.team] = S.t + LEGENDARY.t; else if (drg) S.stacks[by.team] = Math.min(RIFT.dragonMax, S.stacks[by.team] + 1); else S.buff[by.team] = S.t + RIFT.buffT;
+  S.mons.forEach(function (m) { if (m.team === by.team) { gainXp(S, m, W.xp * xk); gainCoin(S, m, lg ? LEGENDARY.coin : drg ? RIFT.coin.dragon : RIFT.coin.boss, true); } });
+  if (lg) { const you = by.team === 0; S.feed.push({ t: S.t, a: by.M.name, at: by.team, b: u.M.name, bt: 2, boss: true });
+    ev(S, { t: 'banner', s: (you ? 'Your team' : 'The red team') + ' defeated Rayquaza!', c: you ? '#8fd0ff' : '#ff8a8a' });
+    ev(S, { t: 'banner', s: (you ? 'Your' : 'Red\'s') + ' minions hit harder and shrug off damage, and ' + (you ? 'your' : 'its') + ' Pokémon break structures faster, for ' + LEGENDARY.t / 60 + ' s', c: you ? '#7cffb0' : '#ff8a8a' });
+    ev(S, { t: 'legend', team: by.team }); return; }
   S.feed.push({ t: S.t, a: by.M.name, at: by.team, b: u.M.name, bt: 2, boss: true });
   const you = by.team === 0, c = you ? '#8fd0ff' : '#ff8a8a';
   ev(S, { t: 'banner', s: (you ? 'Your team' : 'The red team') + ' defeated ' + u.M.name + '!', c: c });
@@ -930,7 +991,8 @@ function camps(S) {
       u.hx = u.x; u.hy = u.y; u.fx = c.x < MAP.W / 2 ? 1 : -1; S.units.push(u);
     }
     if (c.sz === 'crab') ev(S, { t: 'banner', s: 'A river crab appeared', c: '#8fe3ff' });
-    if (c.sz === 'boss') ev(S, { t: 'banner', s: BYDEX[c.dex].name + (rift(S) ? ' appeared in the river' : ' appeared at the top of the river'), c: '#ffd23f' });
+    if (c.boss === 'legend') ev(S, { t: 'banner', s: 'Rayquaza descended on the river! Its blessing helps a team end the match', c: '#7cffb0' });
+    else if (c.sz === 'boss') ev(S, { t: 'banner', s: BYDEX[c.dex].name + (rift(S) ? ' appeared in the river' : ' appeared at the top of the river'), c: '#ffd23f' });
   });
 }
 function stepWild(S, u) {
@@ -1077,10 +1139,10 @@ function teamCalls(S) {
     if (!P) {
       const fit = mine.filter(function (m) { return healthy(m, CALL.bossHp); }).length, need = Math.min(3, mine.length);
       // a boss: Snorlax before Dragonite when both are up
-      const dens = S.camps.filter(function (c) { return c.c.sz === 'boss' && c.alive > 0; }).sort(function (a, b) { return (a.c.boss === 'snorlax' ? 0 : 1) - (b.c.boss === 'snorlax' ? 0 : 1); });
-      for (let i = 0; i < dens.length && !P; i++) { const c = dens[i].c, guard = foes.filter(function (m) { return Math.hypot(m.x - c.x, m.y - c.y) < 900; }).length;
-        if (fit >= need && guard <= Math.max(0, fit - 2)) P = S.plan[team] = { k: 'boss', camp: dens[i].i, x: c.x, y: c.y, until: S.t + CALL.bossFor }; }
-      if (!P && (S.buff[team] > S.t || S.stretch || (foes.length <= up - 2 && S.t >= CALL.pushFrom))) { const ln = pushLane(S, team); if (ln >= 0) P = S.plan[team] = { k: 'push', ln: ln, until: S.t + CALL.pushFor }; }
+      const ord = { legend: 0, snorlax: 1, dragon: 2 }, dens = S.camps.filter(function (c) { return c.c.sz === 'boss' && c.alive > 0; }).sort(function (a, b) { return ord[a.c.boss] - ord[b.c.boss]; }); // Rayquaza, then Snorlax, then Dragonite
+      for (let i = 0; i < dens.length && !P; i++) { const c = dens[i].c, guard = foes.filter(function (m) { return Math.hypot(m.x - c.x, m.y - c.y) < 900; }).length, nd = c.boss === 'legend' ? Math.min(4, mine.length) : need;
+        if (fit >= nd && guard <= Math.max(0, fit - 2)) P = S.plan[team] = { k: 'boss', camp: dens[i].i, x: c.x, y: c.y, until: S.t + CALL.bossFor }; }
+      if (!P && (S.buff[team] > S.t || (S.legend && S.legend[team] > S.t) || S.stretch || (foes.length <= up - 2 && S.t >= CALL.pushFrom))) { const ln = pushLane(S, team); if (ln >= 0) P = S.plan[team] = { k: 'push', ln: ln, until: S.t + CALL.pushFor }; }
     }
     // jobs: the plan first, then defence, then the jungler's ganks
     mine.forEach(function (m) { m.ai.call = null; });
@@ -1165,6 +1227,9 @@ function aiInput(S, u) {
       if (near < 2 && b.hp > b.mhp * 0.5 && !b.tgt) { go(b.x - (b.x - u.x) / (dist(u, b) || 1) * 420, b.y - (b.y - u.y) / (dist(u, b) || 1) * 420, 30); return inp; } // wait at the den for a teammate
       go(b.x, b.y, u.range * 0.7); inp.basic = true; inp.target = b.id; fightMoves(S, u, b, inp); return inp; } }
   if (C && C.k === 'gank') { const t = byId(S, C.id); if (t && !t.dead && !hidden(S, u.team, t)) return fight(S, u, t, inp, go); }
+  // Pay Day's coins nearby that it can reach first
+  if (S.loot && S.loot.length) { let lp = null, ld = 650; S.loot.forEach(function (o) { const d = Math.hypot(o.x - u.x, o.y - u.y); if (d < ld) { ld = d; lp = o; } });
+    if (lp && !foes.some(function (m) { return Math.hypot(m.x - lp.x, m.y - lp.y) < ld - 40; })) { go(lp.x, lp.y, 4); lanePoke(S, u, inp); return inp; } }
   // energy on the ground that it can reach first
   const orb = nearOrb(S, u, 340);
   if (orb && !foes.some(function (m) { return Math.hypot(m.x - orb.x, m.y - orb.y) < dist(u, orb) - 30 && m.hp / m.mhp > hpF * 0.8; })) { go(orb.x, orb.y, 4); lanePoke(S, u, inp); return inp; }

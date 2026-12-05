@@ -716,6 +716,8 @@ function drainEvents() {
       case 'orbs': if (vis) emit('spark', e.x, e.y, 14, 8, { spd: 2.4, up: 2, life: 14, ty: 0 }); break;
       case 'orb': if (e.id === H.id) { sfx('pick'); spr('v_ping', H.x, H.y - 26, 2); } else if (vis && seen(e.x, e.y, 0)) emit('spark', e.x, e.y, 10, 3, { spd: 1.4, up: 1.4, life: 10 }); break;
       case 'buff': sfx(e.team === H.team ? 'evo' : 'bad'); break;
+      case 'legend': sfx(e.team === H.team ? 'evo' : 'bad'); trauma = Math.min(1, trauma + 0.3); break;
+      case 'loot': if (seen(e.x, e.y)) { emit('spark', e.x, e.y, 14, 10, { spd: 2.6, up: 2.4, life: 14, c: '#ffd23f' }); if (e.id === H.id) sfx('pick'); } break;
       case 'campbuff': if (e.id === H.id) sfx('evo'); break;
       case 'smite': if (vis) { spr('sparkle', e.x, e.y + 6, 1.4); emit('spark', e.x, e.y, 30, 18, { spd: 4, up: 4, life: 16, c: '#c8ff7a' }); sfx('boom'); stopT = Math.max(stopT, 2); } break;
       case 'pet': if (e.id === H.id) { sfx('evo'); banner(e.st === 2 ? 'Your companion is fully grown: Smite now hits enemy Pokémon and slows them' : 'Your companion grew: you deal more to wild Pokémon and take less', '#c8ff7a'); } break;
@@ -769,6 +771,7 @@ function drawUnit(u, t) {
   // a shadow as wide as the body, and under a Pokémon a ring in its team's colour (yellow for you)
   const rx = Math.round(clamp((set ? set.h : 20) * 0.21 * px, 6, 30)), ry = Math.max(2, Math.round(rx * 0.4));
   ctx.globalAlpha = z > 0 ? 0.22 : 0.3; ctx.fillStyle = '#000'; pxOval(ctx, x, y + 2, z > 0 ? rx - 2 : rx, z > 0 ? ry - 1 : ry); ctx.globalAlpha = 1;
+  if (S.legend && u.team < 2 && S.legend[u.team] > t && (u.k === 'mon' || u.k === 'min')) { ctx.globalAlpha = 0.5 + 0.3 * Math.sin(t * 0.12); ctx.fillStyle = '#7cffb0'; pxCircle(ctx, x, y + 2, rx * 2 + (u.k === 'min' ? 8 : 22), 1, [4, 4, -t * 0.6]); ctx.globalAlpha = 1; } // Rayquaza's blessing
   if (u.k === 'mon') { ctx.globalAlpha = 0.9; ctx.fillStyle = u === H ? '#ffd23f' : TEAMC[u.team]; pxRing(ctx, x, y + 2, rx + 3, ry + 2); if (u === H) pxRing(ctx, x, y + 2, rx + 4, ry + 3);
     if (S.buff[u.team] > t) { ctx.globalAlpha = 0.45 + 0.35 * Math.sin(t * 0.15); ctx.fillStyle = '#ffd23f'; pxCircle(ctx, x, y + 2, rx * 2 + 16, 1, [6, 6, t * 0.5]); } // the boss's buff
     if (u.bb > t || u.rb > t) { // a buff camp's buff: two orbs circling the feet, blue and red
@@ -1051,7 +1054,7 @@ function drawPing() {
 }
 // Seconds until an empty camp comes back, written where it will appear.
 function drawCampTimers() {
-  for (let i = 0; i < S.camps.length; i++) { const cp = S.camps[i], c = cp.c; if (cp.alive > 0 || cp.at > 1e11 || !seen(c.x, c.y, 40)) continue;
+  for (let i = 0; i < S.camps.length; i++) { const cp = S.camps[i], c = cp.c; if (cp.alive > 0 || cp.at > 1e11 || !seen(c.x, c.y, 40) || (c.sz === 'boss' && !campShown(cp))) continue;
     const n = Math.ceil((cp.at - S.t) / 60); if (n <= 0) continue; const s = n >= 60 ? Math.floor(n / 60) + ':' + ('0' + n % 60).slice(-2) : String(n);
     ctx.globalAlpha = 0.9; ptext(ctx, s, c.x, c.y, c.sz === 'boss' ? '#ffd23f' : '#ffffff', 7, '#101624'); }
   ctx.globalAlpha = 1;
@@ -1075,6 +1078,30 @@ function drawProj(p, t) {
   if (!paused && (p.tower || p.boost)) emit(p.tower ? 'magic' : 'spark', p.x, p.y + 12, 12, 1, { spd: 0.3, up: 0.2, life: 10, s: 3, ty: p.ty || 0 });
 }
 // Energy orbs on the ground: small cyan gems that hop out where they fell, then bob. They blink in their last four seconds.
+// Pay Day's coin piles: three gold coins bobbing a little, with a glow.
+function drawLoot(t) {
+  if (!S.loot) return;
+  for (let i = 0; i < S.loot.length; i++) { const o = S.loot[i]; if (!seen(o.x, o.y, 40)) continue;
+    const X = Math.round(o.x / 2), Y = Math.round((o.y - 6 + Math.sin(t * 0.1 + o.id) * 2) / 2);
+    ctx.globalAlpha = 0.3; ctx.fillStyle = '#000'; pxOval(ctx, o.x, o.y + 2, 18, 4); ctx.globalAlpha = 1;
+    [[-6, 2], [0, 3], [6, 2], [-3, -1], [3, -1], [0, -4]].forEach(function (c) { const cx = X + c[0], cy = Y + c[1]; // a heap of six coins
+      pxBox(ctx, cx - 3, cy - 1, 7, 5, '#5a3c08'); pxBox(ctx, cx - 2, cy, 5, 3, '#e0a020'); pxBox(ctx, cx - 2, cy, 5, 1, '#ffe070'); pxBox(ctx, cx - 1, cy, 1, 1, '#ffffff'); });
+    if ((t + o.id * 13) % 50 < 6) pxBox(ctx, X + 2, Y - 7, 1, 1, '#ffffff'); // a glint
+    light(o.x, o.y - 8, 44, '255,210,63', 0.32); }
+}
+// The weather, over the whole view in screen space, fading in and out: rain streaks, a warm sun, blowing sand, white fog.
+function drawWeather(t, ix, iy) {
+  const k = S.event && S.event.on ? S.event.k : ''; if (!k || k === 'payday') return;
+  const E = S.event, f = clamp(Math.min((S.t - E.at) / 90, (E.until - S.t) / 90), 0, 1), W = wv.width, Hh = wv.height;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (k === 'rain') { ctx.globalAlpha = 0.16 * f; ctx.fillStyle = '#1a2a50'; ctx.fillRect(0, 0, W, Hh); ctx.globalAlpha = 0.6 * f; ctx.fillStyle = '#b8d4ff';
+    for (let i = 0; i < 90; i++) { const x = ((i * 97 + (i * i) % 53) - t * 2) % (W + 30), y = (i * 59 + t * 7) % (Hh + 20) - 10, X = (x < 0 ? x + W + 30 : x) | 0; ctx.fillRect(X, y | 0, 1, 2); ctx.fillRect(X - 1, (y | 0) + 2, 1, 2); } }
+  else if (k === 'sun') { ctx.globalAlpha = 0.11 * f; ctx.fillStyle = '#ffb040'; ctx.fillRect(0, 0, W, Hh); }
+  else if (k === 'sand') { ctx.globalAlpha = 0.22 * f; ctx.fillStyle = '#c89850'; ctx.fillRect(0, 0, W, Hh); ctx.globalAlpha = 0.55 * f; ctx.fillStyle = '#f0d8a0';
+    for (let i = 0; i < 80; i++) { const x = (i * 131 + t * 6) % (W + 20) - 10, y = (i * 47 + (i * i) % 31 + Math.sin(t * 0.05 + i) * 3) % Hh; ctx.fillRect(x | 0, y | 0, 3, 1); } }
+  else if (k === 'fog') { ctx.globalAlpha = 0.3 * f; ctx.fillStyle = '#dde4ee'; ctx.fillRect(0, 0, W, Hh); }
+  ctx.globalAlpha = 1; ctx.setTransform(0.5, 0, 0, 0.5, -ix, -iy);
+}
 function drawOrbs(t) {
   for (let i = 0; i < S.orbs.length; i++) {
     const o = S.orbs[i]; if (!seen(o.x, o.y, 40) || (o.end - S.t < 240 && (t >> 3) % 2)) continue;
@@ -1113,12 +1140,12 @@ function render() {
   list.sort(function (a, b) { return a.y - b.y; });
   for (let i = 0; i < list.length; i++) { const u = list[i]; if (u.dec) drawDecor(u, t); else if (isStruct(u)) drawStruct(u, t); else drawUnit(u, t); }
   for (let i = 0; i < S.zones.length; i++) { const z = S.zones[i]; if (z.team === H.team || !fogged(z.x, z.y)) drawZone(z); }
-  drawOrbs(t);
+  drawOrbs(t); drawLoot(t);
   for (let i = 0; i < S.proj.length; i++) { const p = S.proj[i]; if (seen(p.x, p.y, 60) && !fogged(p.x, p.y)) drawProj(p, t); }
   drawAim();
   drawAmbient(); drawSlashes(); drawMoveAnims(); drawSprites(); drawVfx(); drawParts();
   fxBlit(fxA); fxBlit(fxL, 'lighter', 0.45 + 0.55 * BRT);
-  drawFog(ix, iy);
+  drawFog(ix, iy); drawWeather(t, ix, iy);
   drawBars(list); drawCampTimers(); drawPing(); drawTexts();
   // onto the screen, each art pixel PXN device pixels across
   ctx = sctx; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false;
@@ -1166,6 +1193,7 @@ function drawMini() {
     if (hidden(S, ht, u)) { const L = lastSeen[u.id]; if (S.fog && L && S.t - L.t < 300) { const x = L.x * k, y = L.y * k; g.globalAlpha = 0.45; g.strokeStyle = TEAMC[u.team]; g.lineWidth = 1.5 * dpr; g.beginPath(); g.arc(x, y, 3.5 * dpr, 0, 6.2832); g.stroke(); g.globalAlpha = 1; } continue; } // where an enemy was last seen, for five seconds
     if (u.team !== ht) { const L = lastSeen[u.id] || (lastSeen[u.id] = {}); L.x = u.x; L.y = u.y; L.t = S.t; }
     g.fillStyle = TEAMC[u.team]; g.beginPath(); g.arc(u.x * k, u.y * k, 3.5 * dpr, 0, 6.2832); g.fill(); g.strokeStyle = u === S.human ? '#ffd23f' : '#fff'; g.lineWidth = (u === S.human ? 2 : 1) * dpr; g.stroke(); }
+  if (S.loot) for (let i = 0; i < S.loot.length; i++) { g.fillStyle = '#ffd23f'; g.fillRect(S.loot[i].x * k - 1.5 * dpr, S.loot[i].y * k - 1.5 * dpr, 3 * dpr, 3 * dpr); } // Pay Day's coins
   S.shrines.forEach(function (h) { if (S.t < h.until) { g.strokeStyle = TEAMC[h.team]; g.globalAlpha = 0.8; g.lineWidth = dpr; g.beginPath(); g.arc(h.x * k, h.y * k, SHRINE.r * k, 0, 6.2832); g.stroke(); g.globalAlpha = 1; } }); // crab shrines
   const pg = livePing(); if (pg) { const q = ((S.t - pg.t) % 40) / 40; g.strokeStyle = PINGC[pg.k]; g.lineWidth = 2 * dpr; g.globalAlpha = 1 - q * 0.6; g.beginPath(); g.arc(pg.x * k, pg.y * k, (4 + 10 * (1 - q)) * dpr, 0, 6.2832); g.stroke(); g.globalAlpha = 1; } // your team's ping
   const hw = vw / 2 / zoom, hh = vh / 2 / zoom; g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = dpr; g.strokeRect((camX - hw) * k, (camY - hh) * k, hw * 2 * k, hh * 2 * k);
@@ -1281,6 +1309,7 @@ function drawBuffs(H) {
   if (H.power > 0) b.push(['Power', '#ffb070', H.power]);
   if (H.ccImm > 0) b.push(['Unstoppable', '#c8c0ff', H.ccImm]);
   if (S.buff[H.team] > S.t) { const bc = MAP.camps.filter(function (c) { return c.sz === 'boss' && c.boss !== 'dragon'; })[0]; b.push([BYDEX[bc.dex].name + ' buff', '#ffd23f', S.buff[H.team] - S.t]); }
+  if (S.legend && S.legend[H.team] > S.t) b.push(['Rayquaza', '#7cffb0', S.legend[H.team] - S.t]);
   if (H.bb > S.t) b.push(['Blue buff', '#7cc8ff', H.bb - S.t]);
   if (H.rb > S.t) b.push(['Red buff', '#ff7a5a', H.rb - S.t]);
   if (H.pet) { const st = petStage(H), nx = PET.at[st + 1]; b.push(['Companion ' + ['', '●', '●●'][st] + (nx ? ' ' + H.pet.n + '/' + nx : ' grown'), '#c8ff7a', -1]); } // the jungler's companion and its next stage
@@ -1298,11 +1327,19 @@ function drawPips() {
     p.classList.remove('lanes'); mine.sort(function (a, b) { return b.o - a.o; }).forEach(function (u) { p.appendChild(el('i', u.dead ? 'x' : '')); }); p.title = (t ? 'Red' : 'Blue') + ' structures standing'; });
 }
 // The boss's timer under the score: a countdown while it is away, its name while it is up.
+// A boss's timer is worth showing: not Snorlax once Rayquaza has taken its den (or will before it returns), and Rayquaza
+// only from two minutes before it comes.
+function campShown(cp) { const b = cp.c.boss; if (cp.c.sz !== 'boss' || cp.gone) return false;
+  if (b === 'snorlax' && S.legendAt && cp.alive <= 0 && cp.at >= S.legendAt) return false;
+  if (b === 'legend' && cp.alive <= 0 && cp.at - S.t > LEGENDARY.warn * 2) return false;
+  return true; }
 function drawBoss() {
   const eb = S.buff[1 - S.human.team] > S.t ? Math.ceil((S.buff[1 - S.human.team] - S.t) / 60) : 0;
-  const s = S.camps.filter(function (c) { return c.c.sz === 'boss'; }).map(function (cp) {
+  const me = S.human.team, el2 = S.legend && S.legend[1 - me] > S.t ? Math.ceil((S.legend[1 - me] - S.t) / 60) : 0, E = S.event;
+  const s = S.camps.filter(campShown).map(function (cp) {
     const nm = BYDEX[cp.c.dex].name, n = cp.alive > 0 ? -1 : Math.ceil((cp.at - S.t) / 60);
-    return n < 0 ? nm + ' is up' : n > 90 && S.t < 60 ? '' : nm + ' ' + Math.floor(n / 60) + ':' + ('0' + n % 60).slice(-2); }).filter(Boolean).join(' · ') + (eb ? ' · red buff ' + eb + ' s' : '');
+    return n < 0 ? nm + ' is up' : n > 90 && S.t < 60 ? '' : nm + ' ' + Math.floor(n / 60) + ':' + ('0' + n % 60).slice(-2); }).filter(Boolean).join(' · ') + (eb ? ' · red buff ' + eb + ' s' : '') + (el2 ? ' · red Rayquaza ' + el2 + ' s' : '')
+    + (E ? ' · ' + EVENTS.kinds[E.k].n + (E.on ? ' ' + Math.ceil((E.until - S.t) / 60) + ' s' : ' in ' + Math.ceil((E.at - S.t) / 60) + ' s') : '');
   const up = S.camps.some(function (c) { return c.c.sz === 'boss' && c.alive > 0; });
   if (hc.boss === s) return; hc.boss = s; const b = $('boss'); b.textContent = s; b.classList.toggle('hid', !s); b.classList.toggle('dim', !up);
 }
