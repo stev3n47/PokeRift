@@ -53,7 +53,7 @@ The biggest piece of work. Today every CPU plays the one lane with a little jung
   - takes a boss with the team when it is up and enough allies are near.
 - **Roaming:** a laner whose lane is pushed in, or whose outer tower is down, goes where the team needs it: a fight, a boss or a weak lane.
 - **Team decisions:** a few shared calls each second. Group for a boss, defend a tower under attack, push with the boss buff. This replaces each CPU deciding alone.
-- **Vision (later):** today every Pokémon sees everything. Fog of war and tall grass that hides Pokémon are planned (DESIGN.md, phase 2), but the CPU then has to play fair with what it sees. That is a step of its own after the map works.
+- **Vision:** fog of war and tall grass (phase 4 and 7). The CPU plays fair: it only counts the enemies its team can see.
 
 ## Performance
 
@@ -108,6 +108,12 @@ Each phase ships on its own and leaves the game playable.
    - **River crabs:** two in the river from minute 1:30, back 2:30 after they fall. They wander and never fight back. The team that takes one gets a shrine there for 60 s (`SHRINE`) that speeds teammates within 380 and sees into tall grass within 700.
 
    Check, 6 CPU matches: at minute 5 junglers are level 6 to 10 against laners' 7.4, with about as many coins; 13 to 22 Smites a match (a boss 1 to 4 times, Pokémon 1 to 5); 2 to 6 crabs taken; junglers finish clears before minute 6 at 0.59 to 0.87 of their health on average (lowest 0.11), and none fell to wild Pokémon. Sides, the 48 matches of phase 5 again: the lineup decides 18 of 24 pairs, the side 6 (blue 1, red 5); blue wins 20 and red 28; 19 of 48 end at a nexus. Tests: the `jungle:` tests in `tests/rift.test.js`.
+7. **Fog of war** (`VISION`, `updateVision`, `hidden` in `js/game.js`; `drawFog` in `js/main.js`):
+   - A team sees within 700 of its Pokémon, 450 of its minions, 800 of its towers and inhibitors, 1000 of its nexus, and 700 of a crab shrine it holds. Worked out every 3 ticks. Walls don't block sight; tall grass still hides as before.
+   - Enemy Pokémon, minions and wild Pokémon out of sight are hidden and can't be targeted, by a player or a CPU: `hidden()` is the one check that targeting, team calls and ganks already used. A Pokémon that hits a unit is shown to that unit's team for a second.
+   - On screen: a dark veil outside your team's sight (skipped when one source sees the whole view, which is usual, since a Pokémon sees about a screen's width), and effects, shots and areas from unseen enemies are not drawn. The minimap dims the fog ten times a second and marks where an enemy was last seen for five seconds.
+   - Render cost (Chromium, minute 3 of a 5 v 5): 1.4 ms a frame against 1.0 ms without fog.
+   - Check, the 48 side-swapped matches of phase 5 again: blue 24, red 24; the lineup decides 22 of 24 pairs; 27 of 48 end at a nexus (19 before), the CPU no longer reacting to enemies it can't see. Tests: the `fog:` tests in `tests/rift.test.js`.
 
 ## Questions settled
 

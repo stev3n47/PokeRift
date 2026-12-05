@@ -193,7 +193,7 @@ function cpuPicks(n, taken) {
 }
 function startMatch(again) {
   window.PR_CRIT = 1; // an error before the match is running leaves a blank screen, so index.html shows it whenever it comes
-  audio();
+  audio(); lastSeen = {};
   let teams = again ? lastTeams : null;
   if (!teams || teams.blue.length !== mode().size) { const n = mode().size, taken = new Set([st.pick.base]); teams = { blue: [st.pick].concat(cpuPicks(n - 1, taken)), red: cpuPicks(n, taken) }; }
   lastTeams = teams;
@@ -655,7 +655,27 @@ function frame(now) {
   // effects keep their speed and the phone saves battery.
   drawAcc += dt; if (drawAcc < 1000 / 60 - 3) return; drawAcc = clamp(drawAcc - 1000 / 60, -3, 1000 / 60);
   if (slowT > 0 && !paused) slowT--;
-  drainEvents(); render(); updateHud();
+  fogFrame(); drainEvents(); render(); updateHud();
+}
+
+// ----- fog of war (the Rift) -----
+// What your team sees, gathered once a frame: a dark veil over the rest of the map, cut away around each of your
+// Pokémon, minions, structures and shrines with a soft edge (in art pixels, so it steps like the rest of the art).
+const FOGSRC = [], fogC = document.createElement('canvas'), fogG = fogC.getContext('2d');
+function fogFrame() { if (S && S.fog) visionSources(S, S.human.team, FOGSRC); else FOGSRC.length = 0; }
+function fogged(x, y) { return !!(S && S.fog) && !sees(FOGSRC, x, y); }
+function drawFog(ix, iy) {
+  if (!S.fog) return;
+  const hw = vw / 2 / zoom + 8, hh = vh / 2 / zoom + 8; // nothing to veil when one source sees the whole view (the usual case)
+  for (let i = 0; i < FOGSRC.length; i += 3) { const dx = Math.abs(FOGSRC[i] - camX) + hw, dy = Math.abs(FOGSRC[i + 1] - camY) + hh; if (dx * dx + dy * dy < FOGSRC[i + 2] * FOGSRC[i + 2]) return; }
+  if (fogC.width !== wv.width || fogC.height !== wv.height) { fogC.width = wv.width; fogC.height = wv.height; }
+  const g = fogG; g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, fogC.width, fogC.height);
+  g.fillStyle = 'rgba(6,10,26,0.62)'; g.fillRect(0, 0, fogC.width, fogC.height);
+  g.globalCompositeOperation = 'destination-out'; g.setTransform(0.5, 0, 0, 0.5, -ix, -iy);
+  for (let i = 0; i < FOGSRC.length; i += 3) { const x = FOGSRC[i], y = FOGSRC[i + 1], r = FOGSRC[i + 2]; if (!seen(x, y, r)) continue;
+    const gr = g.createRadialGradient(x, y, r * 0.82, x, y, r); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.fill(); }
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(fogC, 0, 0); ctx.setTransform(0.5, 0, 0, 0.5, -ix, -iy);
 }
 
 // ----- events from the simulation: sound, effects and messages -----
@@ -670,7 +690,7 @@ function healCrosses(e) {
 function drainEvents() {
   sfxN = 0; const H = S.human;
   for (let i = 0; i < S.ev.length; i++) {
-    const e = S.ev[i], vis = e.x === undefined || seen(e.x, e.y);
+    const e = S.ev[i], vis = e.x === undefined || (seen(e.x, e.y) && !fogged(e.x, e.y));
     switch (e.t) {
       case 'snd': if (vis && seen(e.x, e.y, 0)) { if (!msndPlay(e.mn, e.n)) sfx(e.n, e.ty); } break;
       case 'burst': if (vis) { burstParts(e.ty < 0 ? 0 : e.ty, e.x, e.y - 18, e.n); hitSpark(e.ty, e.x, e.y - 18, e.n <= 3); } break;
@@ -678,17 +698,17 @@ function drainEvents() {
       case 'nova': scarEvent(e); if (vis) { novaFx(maHas(e.mn) ? Object.assign({}, e, { lite: true }) : e); if (e.zone && !maHas(e.mn) && (e.ty === T_FIRE || e.ty === T_WATER)) spr(e.ty === T_FIRE ? 'pillar' : 'geyser', e.x, e.y + 6, 2); if (e.ult) trauma = Math.min(1, trauma + 0.35); } break;
       case 'spray': scarEvent(e); if (vis) sprayFx(maHas(e.mn) ? Object.assign({}, e, { lite: true }) : e); break;
       case 'swing': if (vis && !maHas(e.mn) && !slashFx(e)) swingFx(e); break; // a move with its own animation needs no slash
-      case 'cast': if (vis || seen(e.tx, e.ty)) maCast(e); break;
+      case 'cast': if (vis || (!S.fog && seen(e.tx, e.ty))) maCast(e); break; // in the fog, only casts you can see the caster of
       case 'shot': maShot(e); break;
       case 'rally': if (vis) { rallyFx(e); healCrosses(e); } break;
       case 'txt': if (vis && texts.length < 70) { let y = e.y; for (let i = 0; i < texts.length; i++) { const f = texts[i]; if (f.life > 33 && Math.abs(f.x - e.x) < 34 && Math.abs(f.y - y) < 16) y = f.y - 16; } texts.push({ x: e.x, y: y, s: e.s, c: e.c, big: e.big, life: 45 }); } break; // stacked above any number just shown there
       case 'die': if (vis) { emit('dust', e.x, e.y, 2, e.big ? 14 : 6, { spd: 1.6, up: 0.4, life: 20, s: 5 }); emit('spark', e.x, e.y, 14, 5, { spd: 3, up: 2, life: 12 }); } break;
-      case 'lvl': { const u = unitById(e.id); if (u && u.k === 'mon' && seen(u.x, u.y)) { spr('sparkle', u.x, u.y + 8, 0.9); spr('v_lvlup', u.x, u.y - 6, 2); } } if (e.id === H.id) { sfx('lvl'); toast('Level ' + e.lvl + (UNLOCK[e.lvl] === 'b' ? ': move 2 learned' : UNLOCK[e.lvl] === 'ult' ? ': ultimate unlocked' : '')); } break;
-      case 'evo': { const u = unitById(e.id); if (u && seen(u.x, u.y)) { evoFx(u.x, u.y); spr('sparkle', u.x, u.y + 10, 1.4); cry(e.to, 1, 0.45); } scGet(e.to, true); if (e.id === H.id) { sfx('evo'); banner(BYDEX[e.from].name + ' evolved into ' + BYDEX[e.to].name + '!', '#ffffff'); pset($('mep'), e.to); $('mep').dataset.dex = e.to; } break; }
+      case 'lvl': { const u = unitById(e.id); if (u && u.k === 'mon' && seen(u.x, u.y) && !hidden(S, H.team, u)) { spr('sparkle', u.x, u.y + 8, 0.9); spr('v_lvlup', u.x, u.y - 6, 2); } } if (e.id === H.id) { sfx('lvl'); toast('Level ' + e.lvl + (UNLOCK[e.lvl] === 'b' ? ': move 2 learned' : UNLOCK[e.lvl] === 'ult' ? ': ultimate unlocked' : '')); } break;
+      case 'evo': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { evoFx(u.x, u.y); spr('sparkle', u.x, u.y + 10, 1.4); cry(e.to, 1, 0.45); } scGet(e.to, true); if (e.id === H.id) { sfx('evo'); banner(BYDEX[e.from].name + ' evolved into ' + BYDEX[e.to].name + '!', '#ffffff'); pset($('mep'), e.to); $('mep').dataset.dex = e.to; } break; }
       case 'upg': if (e.id === H.id) toast('New move: ' + e.n); break;
       case 'buy': if (e.id === H.id) { sfx('swap'); toast(IBY[e.k].n + (e.l > 1 ? ' raised to tier ' + e.l : ' bought')); const u = unitById(e.id); if (u && !u.dead) spr('v_lvlup', u.x, u.y, 2); } break;
       case 'sell': if (e.id === H.id) { sfx('swap'); toast(IBY[e.k].n + ' sold'); } break;
-      case 'ultgo': { const u = unitById(e.id); if (u && seen(u.x, u.y)) { cry(u.M.dex, 1, 0.5); trauma = Math.min(1, trauma + 0.2); } break; }
+      case 'ultgo': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { cry(u.M.dex, 1, 0.5); trauma = Math.min(1, trauma + 0.2); } break; }
       case 'ko': if (e.first) { const k = unitById(e.by); if (k) banner('First KO! ' + k.M.name, k.team === H.team ? '#8fd0ff' : '#ff8a8a'); }
         if (seen(e.x, e.y)) { sfx('ko'); spr('v_crit', e.x, e.y - 22, 2); emit('spark', e.x, e.y, 14, 16, { spd: 4, up: 3, life: 18 }); stopT = Math.max(stopT, 3); } if (e.id === H.id) trauma = Math.min(1, trauma + 0.5);
         if (e.id === H.id || e.by === H.id) { stopT = Math.max(stopT, 6); slowT = 30; } break; // your KOs and your falls play in slow motion
@@ -697,7 +717,7 @@ function drainEvents() {
       case 'orb': if (e.id === H.id) { sfx('pick'); spr('v_ping', H.x, H.y - 26, 2); } else if (vis && seen(e.x, e.y, 0)) emit('spark', e.x, e.y, 10, 3, { spd: 1.4, up: 1.4, life: 10 }); break;
       case 'buff': sfx(e.team === H.team ? 'evo' : 'bad'); break;
       case 'campbuff': if (e.id === H.id) sfx('evo'); break;
-      case 'smite': if (seen(e.x, e.y)) { spr('sparkle', e.x, e.y + 6, 1.4); emit('spark', e.x, e.y, 30, 18, { spd: 4, up: 4, life: 16, c: '#c8ff7a' }); sfx('boom'); stopT = Math.max(stopT, 2); } break;
+      case 'smite': if (vis) { spr('sparkle', e.x, e.y + 6, 1.4); emit('spark', e.x, e.y, 30, 18, { spd: 4, up: 4, life: 16, c: '#c8ff7a' }); sfx('boom'); stopT = Math.max(stopT, 2); } break;
       case 'pet': if (e.id === H.id) { sfx('evo'); banner(e.st === 2 ? 'Your companion is fully grown: Smite now hits enemy Pokémon and slows them' : 'Your companion grew: you deal more to wild Pokémon and take less', '#c8ff7a'); } break;
       case 'ping': if (e.team === H.team) { sfx('pick'); const u = unitById(e.id); toast((e.id === H.id ? 'You' : u ? u.M.name : 'Ally') + ': ' + e.s); } break;
       case 'score': if (seen(e.x, e.y)) { scoreFx(e.x, e.y, e.team); sfx('score'); const u = unitById(e.id); if (u) spr('coins', u.x, u.y - 24, 1.3); } if (e.id === H.id) banner('Scored ' + e.pts + '!' + (e.bon ? ' Bounty +' + e.bon : ''), '#8fe3ff'); else if (e.bon && e.team !== H.team) banner('Red claimed a bounty: +' + e.bon, '#ff8a8a'); break;
@@ -1092,12 +1112,13 @@ function render() {
   for (let i = 0; i < DECOR.length; i++) if (seen(DECOR[i].x, DECOR[i].y, 160)) list.push(DECOR[i]);
   list.sort(function (a, b) { return a.y - b.y; });
   for (let i = 0; i < list.length; i++) { const u = list[i]; if (u.dec) drawDecor(u, t); else if (isStruct(u)) drawStruct(u, t); else drawUnit(u, t); }
-  for (let i = 0; i < S.zones.length; i++) drawZone(S.zones[i]);
+  for (let i = 0; i < S.zones.length; i++) { const z = S.zones[i]; if (z.team === H.team || !fogged(z.x, z.y)) drawZone(z); }
   drawOrbs(t);
-  for (let i = 0; i < S.proj.length; i++) { const p = S.proj[i]; if (seen(p.x, p.y, 60)) drawProj(p, t); }
+  for (let i = 0; i < S.proj.length; i++) { const p = S.proj[i]; if (seen(p.x, p.y, 60) && !fogged(p.x, p.y)) drawProj(p, t); }
   drawAim();
   drawAmbient(); drawSlashes(); drawMoveAnims(); drawSprites(); drawVfx(); drawParts();
   fxBlit(fxA); fxBlit(fxL, 'lighter', 0.45 + 0.55 * BRT);
+  drawFog(ix, iy);
   drawBars(list); drawCampTimers(); drawPing(); drawTexts();
   // onto the screen, each art pixel PXN device pixels across
   ctx = sctx; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false;
@@ -1107,7 +1128,7 @@ function render() {
   if (S.intro > 0 && !paused) { const c = ptCanvas(S.intro > 50 ? 'READY' : 'GO!', '#ffd23f', 7, '#16203a'), k = Math.max(2, Math.round(44 * dpr / c.height)); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(c, Math.round(cv.width / 2 - c.width * k / 2), Math.round(cv.height * 0.36 - c.height * k / 2), c.width * k, c.height * k); }
   drawMini();
 }
-let miniBg = null;
+let miniBg = null, miniFog = null, lastSeen = {};
 function drawMini() {
   const w = mini.width, h = mini.height, k = w / MAP.W, g = mg;
   g.setTransform(1, 0, 0, 1, 0, 0);
@@ -1127,12 +1148,24 @@ function drawMini() {
     g.fillStyle = '#3f8fd0'; g.fillRect((MAP.RX - 60) * k, 0, 120 * k, h);
   }
   [0, 1].forEach(function (t) { g.fillStyle = TEAMC[t]; g.globalAlpha = 0.5; g.beginPath(); g.arc(MAP.bases[t].x * k, MAP.bases[t].y * k, MAP.baseR * k, 0, 6.2832); g.fill(); g.globalAlpha = 1; });
-  const u0 = S.units;
-  for (let i = 0; i < u0.length; i++) { const u = u0[i]; if (u.dead && !isStruct(u)) continue; const x = u.x * k, y = u.y * k;
+  if (S.fog) { // the fog: dim what your team can't see
+    if (!miniFog || miniFog.width !== w || miniFog.height !== h) { miniFog = document.createElement('canvas'); miniFog.width = w; miniFog.height = h; miniFog.t = -99; }
+    if (Math.abs(S.t - miniFog.t) >= 6) { miniFog.t = S.t; // redrawn ten times a second
+      const q = miniFog.getContext('2d'); q.globalCompositeOperation = 'source-over'; q.clearRect(0, 0, w, h); q.fillStyle = 'rgba(6,10,26,0.5)'; q.fillRect(0, 0, w, h);
+      q.globalCompositeOperation = 'destination-out'; q.fillStyle = '#000'; q.beginPath();
+      for (let i = 0; i < FOGSRC.length; i += 3) { q.moveTo(FOGSRC[i] * k + FOGSRC[i + 2] * k, FOGSRC[i + 1] * k); q.arc(FOGSRC[i] * k, FOGSRC[i + 1] * k, FOGSRC[i + 2] * k, 0, 6.2832); }
+      q.fill(); }
+    g.drawImage(miniFog, 0, 0);
+  }
+  const u0 = S.units, ht = S.human.team;
+  for (let i = 0; i < u0.length; i++) { const u = u0[i]; if ((u.dead && !isStruct(u)) || (S.fog && hidden(S, ht, u))) continue; const x = u.x * k, y = u.y * k;
     if (isStruct(u)) { const s = (u.k === 'core' ? 9 : u.k === 'inhib' ? 5 : MAP.river ? 6 : 7) * dpr; g.fillStyle = u.dead ? '#555' : TEAMC[u.team]; g.fillRect(x - s / 2, y - s / 2, s, s); g.strokeStyle = '#fff'; g.lineWidth = dpr; g.strokeRect(x - s / 2, y - s / 2, s, s); }
     else if (u.k === 'min') { g.fillStyle = TEAMC[u.team]; g.fillRect(x - dpr, y - dpr, 2 * dpr, 2 * dpr); }
     else if (u.k === 'wild') { g.fillStyle = '#ffc83f'; g.beginPath(); g.arc(x, y, (u.boss ? 4 : 2.5) * dpr, 0, 6.2832); g.fill(); } }
-  for (let i = 0; i < S.mons.length; i++) { const u = S.mons[i]; if (u.dead || hidden(S, S.human.team, u)) continue; g.fillStyle = TEAMC[u.team]; g.beginPath(); g.arc(u.x * k, u.y * k, 3.5 * dpr, 0, 6.2832); g.fill(); g.strokeStyle = u === S.human ? '#ffd23f' : '#fff'; g.lineWidth = (u === S.human ? 2 : 1) * dpr; g.stroke(); }
+  for (let i = 0; i < S.mons.length; i++) { const u = S.mons[i]; if (u.dead) { delete lastSeen[u.id]; continue; }
+    if (hidden(S, ht, u)) { const L = lastSeen[u.id]; if (S.fog && L && S.t - L.t < 300) { const x = L.x * k, y = L.y * k; g.globalAlpha = 0.45; g.strokeStyle = TEAMC[u.team]; g.lineWidth = 1.5 * dpr; g.beginPath(); g.arc(x, y, 3.5 * dpr, 0, 6.2832); g.stroke(); g.globalAlpha = 1; } continue; } // where an enemy was last seen, for five seconds
+    if (u.team !== ht) { const L = lastSeen[u.id] || (lastSeen[u.id] = {}); L.x = u.x; L.y = u.y; L.t = S.t; }
+    g.fillStyle = TEAMC[u.team]; g.beginPath(); g.arc(u.x * k, u.y * k, 3.5 * dpr, 0, 6.2832); g.fill(); g.strokeStyle = u === S.human ? '#ffd23f' : '#fff'; g.lineWidth = (u === S.human ? 2 : 1) * dpr; g.stroke(); }
   S.shrines.forEach(function (h) { if (S.t < h.until) { g.strokeStyle = TEAMC[h.team]; g.globalAlpha = 0.8; g.lineWidth = dpr; g.beginPath(); g.arc(h.x * k, h.y * k, SHRINE.r * k, 0, 6.2832); g.stroke(); g.globalAlpha = 1; } }); // crab shrines
   const pg = livePing(); if (pg) { const q = ((S.t - pg.t) % 40) / 40; g.strokeStyle = PINGC[pg.k]; g.lineWidth = 2 * dpr; g.globalAlpha = 1 - q * 0.6; g.beginPath(); g.arc(pg.x * k, pg.y * k, (4 + 10 * (1 - q)) * dpr, 0, 6.2832); g.stroke(); g.globalAlpha = 1; } // your team's ping
   const hw = vw / 2 / zoom, hh = vh / 2 / zoom; g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = dpr; g.strokeRect((camX - hw) * k, (camY - hh) * k, hw * 2 * k, hh * 2 * k);

@@ -90,7 +90,7 @@ test('rift: roles fill the lanes, and your pick takes the role you chose', funct
 // ----- team calls (phase 3) -----
 // A 5 v 5 match with every Pokémon placed by hand, then one round of calls.
 function calls(setup) {
-  const r = rift(5), S = r.S, G = r.G; S.t = 9 * 3600; S.end = 15 * 3600;
+  const r = rift(5, { fog: false }), S = r.S, G = r.G; S.t = 9 * 3600; S.end = 15 * 3600; // the calls themselves; fog: its own tests
   S.mons.forEach(function (m) { const b = S.map.bases[m.team]; m.x = b.x; m.y = b.y; m.hp = m.mhp; });
   setup(S, r); G.get('teamCalls')(S);
   return r;
@@ -142,7 +142,7 @@ test('calls: the jungler ganks a hurt enemy laner near it, but not under its tow
 // ----- tall grass (phase 4) -----
 test('tall grass: a Pokémon in it is hidden from enemies outside it, seen by one inside or right beside it, and shown when it attacks', function () {
   const { G, S } = rift(1), hidden = G.get('hidden'), pick = G.get('pickTarget'), a = S.mons[0], b = S.mons[1], br = S.map.brush[0];
-  const at = function (m, x, y) { m.x = x; m.y = y; m.brush = G.get('brushAt')(S.map, x, y); };
+  const at = function (m, x, y) { m.x = x; m.y = y; m.brush = G.get('brushAt')(S.map, x, y); G.get('updateVision')(S); };
   S.t = 1000; at(b, br.x, br.y); at(a, br.x + br.rx + 200, br.y);
   assert.ok(hidden(S, 0, b), 'hidden from outside'); assert.ok(!hidden(S, 1, b), 'never from its own team');
   assert.strictEqual(pick(S, a, 400, true, true), null, 'cannot be targeted');
@@ -242,7 +242,7 @@ test('jungle: only the jungler smites; it finishes a wild Pokémon, pays, heals,
 
 test('jungle: the companion grows in stages; grown, Smite reaches an enemy Pokémon and slows it', function () {
   const { G, S } = rift(5), P = G.get('PET'), stage = G.get('petStage'), j = jungler(S, 0), foe = S.mons.find(function (m) { return m.team === 1; });
-  S.intro = 0; foe.x = j.x + 200; foe.y = j.y;
+  S.intro = 0; foe.x = j.x + 200; foe.y = j.y; G.get('updateVision')(S);
   assert.strictEqual(stage(j), 0); assert.ok(!G.get('canSmite')(S, j, foe), 'not at first');
   j.pet.n = P.at[1]; assert.strictEqual(stage(j), 1); assert.ok(!G.get('canSmite')(S, j, foe));
   j.pet.n = P.at[2]; assert.strictEqual(stage(j), 2); assert.ok(G.get('canSmite')(S, j, foe));
@@ -263,7 +263,7 @@ test('jungle: a river crab never fights; taking it leaves a shrine that speeds t
   assert.strictEqual(j.pet.n, 3, 'a crab counts three');
   j.x = sh.x; j.y = sh.y; j.haste = 0; G.get('stepMon')(S, j, G.get('idleInp')()); assert.ok(j.haste > 0, 'speeds an ally at the shrine');
   const foe = S.mons.find(function (m) { return m.team === 1; }); foe.x = sh.x + 300; foe.y = sh.y;
-  assert.ok(!G.get('hidden')(S, 0, foe), 'seen near the shrine');
+  G.get('updateVision')(S); assert.ok(!G.get('hidden')(S, 0, foe), 'seen near the shrine');
 });
 
 test('jungle: laners leave the camps to their jungler', function () {
@@ -276,4 +276,58 @@ test('jungle: laners leave the camps to their jungler', function () {
   // a team without a jungler still takes the camps
   S.mons.forEach(function (m) { if (m.team === 0 && m.role === 'jungle') m.role = 'mid'; }); laner.ai.think = 0;
   assert.strictEqual(G.get('aiInput')(S, laner).target, w.id, 'with no jungler the laner farms it');
+});
+
+// ----- fog of war -----
+const farFrom = function (S, t) { let b = null, bd = 0; // the jungle camp farthest from team t's structures
+  S.map.camps.forEach(function (c) { if (c.boss) return; let d = 1e9; S.structs.forEach(function (s) { if (s.team === t) d = Math.min(d, Math.hypot(s.x - c.x, s.y - c.y)); }); if (d > bd) { bd = d; b = { x: c.x, y: c.y }; } });
+  return b; };
+test('fog: an enemy out of sight is hidden and can\'t be targeted; a Pokémon, a minion, a tower or a shrine of yours sees it', function () {
+  const { G, S } = rift(5), hidden = G.get('hidden'), upd = G.get('updateVision'), V = G.get('VISION');
+  assert.ok(S.fog, 'on by default on the Rift');
+  const blue = team(S, 0), foe = team(S, 1)[0], me = blue[0];
+  blue.forEach(function (m) { const b = S.map.bases[0]; m.x = b.x; m.y = b.y; });
+  S.units.forEach(function (u) { if (u.k === 'min') u.dead = true; });
+  const F = farFrom(S, 0); foe.x = F.x; foe.y = F.y; upd(S); // far from blue's structures
+  assert.ok(hidden(S, 0, foe), 'in the fog'); assert.ok(!hidden(S, 1, foe), 'its own team sees it');
+  me.x = foe.x - 150; me.y = foe.y;
+  assert.ok(!G.get('pickTarget')(S, me, 400, true, true) || hidden(S, 0, foe), 'stale until the next look');
+  upd(S); assert.ok(!hidden(S, 0, foe), 'a Pokémon of yours nearby sees it');
+  assert.strictEqual(G.get('pickTarget')(S, me, 400, true, true), foe);
+  me.x = S.map.bases[0].x; me.y = S.map.bases[0].y;
+  const tw = S.structs.find(function (s) { return s.team === 0 && s.k === 'tow' && s.ln === 1 && s.o === 0; });
+  foe.x = tw.x + V.tow - 60; foe.y = tw.y; upd(S); assert.ok(!hidden(S, 0, foe), 'a tower sees around it');
+  foe.x = tw.x + V.tow + 300; upd(S); assert.ok(hidden(S, 0, foe));
+  S.shrines.push({ x: foe.x - 200, y: foe.y, team: 0, until: S.t + 600 }); upd(S); assert.ok(!hidden(S, 0, foe), 'a crab shrine sees too');
+});
+
+test('fog: hitting one of a team\'s units shows you to that team for a second; minions and wild Pokémon hide, structures never', function () {
+  const { G, S } = rift(5), hidden = G.get('hidden'), upd = G.get('updateVision');
+  const blue = team(S, 0), foe = team(S, 1)[0];
+  blue.forEach(function (m) { const b = S.map.bases[0]; m.x = b.x; m.y = b.y; });
+  S.units.forEach(function (u) { if (u.k === 'min') u.dead = true; });
+  const F = farFrom(S, 0); foe.x = F.x; foe.y = F.y; upd(S); assert.ok(hidden(S, 0, foe));
+  G.get('hurt')(S, foe, blue[0], { t: -1, pow: 10, kind: 'basic' });
+  assert.ok(!hidden(S, 0, foe), 'shown at once'); upd(S); assert.ok(!hidden(S, 0, foe));
+  S.t += 61; upd(S); assert.ok(hidden(S, 0, foe), 'hidden again after a second');
+  spawnAll(G, S); upd(S);
+  const far = S.units.filter(function (u) { return u.k === 'wild' && !u.dead; }).find(function (u) { return u.x > S.map.W / 2 && u.y < S.map.H / 2; });
+  assert.ok(far && hidden(S, 0, far), 'a camp on the far side is in the fog');
+  assert.ok(S.structs.every(function (s) { return !hidden(S, 0, s); }), 'structures are always seen');
+});
+
+test('fog: CPUs only count the enemies they can see', function () {
+  const r = rift(5), S = r.S, G = r.G; S.t = 9 * 3600; S.end = 15 * 3600;
+  S.mons.forEach(function (m) { const b = S.map.bases[m.team]; m.x = b.x; m.y = b.y; m.hp = m.mhp; });
+  const c = S.camps.find(function (c) { return c.c.boss === 'snorlax'; }); S.camps.forEach(function (x) { x.alive = x === c ? 1 : 0; });
+  team(S, 1).forEach(function (m) { m.x = c.c.x; m.y = c.c.y; });
+  S.units.forEach(function (u) { if (u.k === 'min') u.dead = true; });
+  G.get('updateVision')(S); G.get('teamCalls')(S);
+  assert.strictEqual(S.plan[0] && S.plan[0].k, 'boss', 'the guard at the den is out of sight, so blue goes for it');
+});
+
+test('fog: none on Skirmish, and off when a match asks', function () {
+  const G = load(), pk = picker(1), Sk = G.newMatch({ blue: [pk(G)], red: [pk(G)], human: -1, minutes: 5, seed: 3 });
+  assert.ok(!Sk.fog);
+  assert.ok(!rift(1, { fog: false }).S.fog);
 });

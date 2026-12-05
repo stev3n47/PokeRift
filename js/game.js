@@ -256,6 +256,7 @@ function newMatch(opts) {
   });
   if (MAP.rules === 'rift') assignRoles(S, opts.role);
   MAP.camps.forEach(function (c, i) { const B = c.boss && MAP.rules === 'rift' ? RIFT.boss[c.boss] : MAP.rules === 'rift' ? RWILD[c.buff ? 'buff' : c.sz] || WILD[c.sz] : WILD[c.sz]; S.camps.push({ c: c, i: i, at: B.first, alive: 0 }); });
+  if (MAP.rules === 'rift' && opts.fog !== false) { S.fog = true; updateVision(S); } // fog of war
   return S;
 }
 // Rift roles: who plays which lane. A side of n Pokémon fills ROLES[n] in order; the player's Pokémon takes the role they
@@ -301,6 +302,7 @@ function hurt(S, src, tgt, o) {
   const isS = isStruct(tgt);
   if (isS && !exposed(S, tgt)) return 0;
   if (src && src.k === 'mon' && o.kind !== 'burn') src.seenT = S.t + 60; // attacking shows you for a second, even from tall grass
+  if (S.fog && src && src.k === 'mon' && (tgt.team === 0 || tgt.team === 1) && tgt.team !== src.team) { const r = src.rev || (src.rev = [0, 0]); r[tgt.team] = S.t + VISION.rev; if (src.vis) src.vis[tgt.team] = 1; } // and, out of the fog, to those you hit
   let dmg;
   if (o.flat) dmg = o.flat;
   else {
@@ -525,9 +527,28 @@ function structName(S, u) {
 }
 function towerRange(s) { return s.k === 'core' ? 330 : s.k === 'inhib' ? 0 : 310; }
 // The nearest enemy in reach. Pokémon first when asked; structures only when nothing else is in reach and they can be damaged.
-// Whether team can't see w: a Pokémon in tall grass, with none of team's Pokémon in the same patch or right beside it,
-// that has not attacked in the last second. Only Pokémon hide. Towers see everything near them.
+// Fog of war (the Rift): a team sees what is near its Pokémon, minions, structures and crab shrines (VISION, radii in map
+// units). Enemy Pokémon, minions and wild Pokémon out of its sight can't be seen or targeted, by players or by CPUs, and a
+// Pokémon that hits one of the team's units is shown to that team for a second. Worked out every few ticks (w.vis).
+const VISION = { mon: 700, min: 450, tow: 800, core: 1000, every: 3, rev: 60 };
+const VS = [[], []];
+function visionSources(S, team, out) { // flat [x, y, r, ...]
+  out.length = 0;
+  for (let i = 0; i < S.units.length; i++) { const u = S.units[i]; if (u.dead || u.team !== team) continue;
+    const r = u.k === 'mon' ? VISION.mon : u.k === 'min' ? VISION.min : u.k === 'core' ? VISION.core : isStruct(u) ? VISION.tow : 0; if (r) out.push(u.x, u.y, r); }
+  for (let i = 0; i < S.shrines.length; i++) { const h = S.shrines[i]; if (h.team === team && S.t < h.until) out.push(h.x, h.y, SHRINE.see); }
+  return out;
+}
+function sees(src, x, y) { for (let i = 0; i < src.length; i += 3) { const dx = src[i] - x, dy = src[i + 1] - y, r = src[i + 2]; if (dx * dx + dy * dy < r * r) return true; } return false; }
+function updateVision(S) {
+  visionSources(S, 0, VS[0]); visionSources(S, 1, VS[1]);
+  for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || isStruct(w)) continue; const v = w.vis || (w.vis = [1, 1]);
+    for (let t = 0; t < 2; t++) v[t] = w.team === t || (w.rev && S.t < w.rev[t]) || sees(VS[t], w.x, w.y) ? 1 : 0; }
+}
+// Whether team can't see w: out of its sight in the fog (the Rift), or a Pokémon in tall grass with none of team's
+// Pokémon in the same patch or right beside it that has not attacked in the last second. Structures are always seen.
 function hidden(S, team, w) {
+  if (S.fog && w.vis && !w.vis[team] && w.team !== team && !isStruct(w)) return true;
   if (!MAP.brush || w.k !== 'mon' || w.team === team || !(w.brush >= 0) || S.t < (w.seenT || 0)) return false;
   for (let i = 0; i < S.shrines.length; i++) { const h = S.shrines[i]; if (h.team === team && S.t < h.until && Math.hypot(w.x - h.x, w.y - h.y) < SHRINE.see) return false; } // a crab's shrine sees into nearby grass
   for (let i = 0; i < S.mons.length; i++) { const m = S.mons[i]; if (m.team === team && !m.dead && (m.brush === w.brush || dist(m, w) < 160)) return false; }
@@ -537,7 +558,7 @@ function pickTarget(S, u, range, monsFirst, noStruct) {
   let best = null, bd = 1e9, bm = null, bmd = 1e9;
   for (let i = 0; i < S.units.length; i++) {
     const w = S.units[i]; if (w.dead || w.team === u.team || !targetable(w)) continue;
-    if (w.k === 'mon' && hidden(S, u.team, w)) continue;
+    if ((w.k === 'mon' || S.fog) && hidden(S, u.team, w)) continue;
     const isS = isStruct(w); if (isS && (noStruct || !exposed(S, w))) continue;
     const d = dist(u, w) - w.r; if (d > range) continue;
     if (w.k === 'mon' && d < bmd) { bm = w; bmd = d; }
@@ -654,6 +675,7 @@ function step(S, inputs) {
   for (let j = 0; j < (rev ? nm : S.mons.length); j++) { const u = S.mons[rev ? nm - 1 - j : j]; stepMon(S, u, u.ctl === 'human' ? inputs.human || idleInp() : aiInput(S, u)); }
   for (let j = 0; j < (rev ? nu : S.units.length); j++) { const u = S.units[rev ? nu - 1 - j : j]; if (u.dead) continue; if (u.k === 'min') stepMinion(S, u); else if (u.k === 'wild') stepWild(S, u); else if (isStruct(u)) stepTower(S, u); tickStatus(S, u); }
   stepProj(S); stepZones(S); stepOrbs(S); separate(S);
+  if (S.fog && S.t % VISION.every === 0) updateVision(S);
   if (S.t % 300 === 0) S.units = S.units.filter(function (u) { return !u.dead || u.k === 'mon' || isStruct(u); });
 }
 // The Rift at the time cap: more structures destroyed, then more KOs, then more coins earned.
@@ -1230,7 +1252,7 @@ function pushTower(S, u, inp, go) {
   const ln = u.ai.lnNow || 0, f = frontOf(S, 1 - u.team, ln); if (!f || !exposed(S, f)) return false;
   const R = towerRange(f), t = f.tgt ? byId(S, f.tgt) : null;
   if (!t || t.k !== 'min' || t.team !== u.team || !hasMinionNear(S, f, R) || dist(u, f) > R + 260) return false;
-  if (S.mons.some(function (m) { return m.team !== u.team && !m.dead && dist(m, f) < R + 60; }) && u.hp < u.mhp * 0.6) return false;
+  if (S.mons.some(function (m) { return m.team !== u.team && !m.dead && dist(m, f) < R + 60 && !hidden(S, u.team, m); }) && u.hp < u.mhp * 0.6) return false;
   const dir = u.team ? -1 : 1, L = MAP.lanes[ln], T = lanePoint(L, f.s !== undefined ? f.s : dir > 0 ? L.len : 0), k = u.range > 100 ? u.range * 0.8 : f.r + 50, sd = u.ai.side * 40; // stand off along the lane, a little to its side
   go(f.x - T.tx * dir * k + T.nx * sd, f.y - T.ty * dir * k + T.ny * sd, 14);
   if (dist(u, f) < u.range + f.r + 10) { inp.basic = true; inp.target = f.id; }
