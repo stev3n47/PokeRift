@@ -584,15 +584,17 @@ function bindAim(i) {
     if (!A.cancel) { A.x = dx / d; A.y = dy / d; const full = clamp(room(A.x, A.y) - 12, AIM_DZ + 20, 90); A.k = clamp((d - AIM_DZ) / (full - AIM_DZ), 0.08, 1); }
     b.classList.toggle('aim', !A.cancel); b.classList.toggle('cancel', A.cancel);
   };
-  b.addEventListener('pointerdown', function (e) { e.preventDefault(); audio(); if (pid !== null) return; pid = e.pointerId; try { b.setPointerCapture(pid); } catch (err) { } if (e.pointerType !== 'mouse') useMouse = false; x0 = e.clientX; y0 = e.clientY; A = null; b.classList.add('dn'); });
+  b.addEventListener('pointerdown', function (e) { e.preventDefault(); audio(); if (pid !== null) finish(false); pid = e.pointerId; try { b.setPointerCapture(pid); } catch (err) { } if (e.pointerType !== 'mouse') useMouse = false; x0 = e.clientX; y0 = e.clientY; A = null; b.classList.add('dn'); }); // a press still open was never let go of: drop it
   b.addEventListener('pointermove', function (e) { if (e.pointerId === pid && e.pointerType !== 'mouse') upd(e); });
-  const end = function (e, ok) {
-    if (e.pointerId !== pid) return; pid = null; b.classList.remove('dn', 'aim', 'cancel');
+  const end = function (e, ok) { if (e.pointerId === pid) finish(ok); };
+  const finish = function (ok) {
+    if (pid === null) return; pid = null; b.classList.remove('dn', 'aim', 'cancel');
     const a = A; A = null; if (aimUI === a) aimUI = null; // another button's aim, if any, shows again when it next moves
     if (!ok || paused || (a && a.cancel)) return;
     if (!a) press(i); else press(i, { x: a.x, y: a.y, d: aimDist(i, a.k) });
   };
-  b.addEventListener('pointerup', function (e) { end(e, true); }); b.addEventListener('pointercancel', function (e) { end(e, false); });
+  b.addEventListener('pointerup', function (e) { end(e, true); }); b.addEventListener('pointercancel', function (e) { end(e, false); }); b.addEventListener('lostpointercapture', function (e) { end(e, true); });
+  presses.push(finish);
 }
 function aimMove(i) { const H = S && S.human; return !H ? null : i === 2 ? (H.ultOn ? H.ultMv : null) : H.mv[i]; }
 // How far a dragged move goes: moves that land on a spot go as far as the drag says, up to their reach; the rest only need a direction.
@@ -618,10 +620,17 @@ function drawAim() {
 }
 function bindBtn(id, fn, up2) {
   const b = $(id); let pid = null;
-  b.addEventListener('pointerdown', function (e) { e.preventDefault(); audio(); if (pid !== null) return; pid = e.pointerId; try { b.setPointerCapture(pid); } catch (err) { } if (e.pointerType !== 'mouse') useMouse = false; b.classList.add('dn'); fn(); });
-  const up = function (e) { if (e.pointerId !== pid) return; pid = null; b.classList.remove('dn'); if (up2) up2(); };
-  b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
+  const finish = function () { if (pid === null) return; pid = null; b.classList.remove('dn'); if (up2) up2(); }, up = function (e) { if (e.pointerId === pid) finish(); };
+  b.addEventListener('pointerdown', function (e) { e.preventDefault(); audio(); if (pid !== null) finish(); pid = e.pointerId; try { b.setPointerCapture(pid); } catch (err) { } if (e.pointerType !== 'mouse') useMouse = false; b.classList.add('dn'); fn(); });
+  b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
+  presses.push(finish);
 }
+// Every button and the stick track the finger pressing them and wait for it to lift. Phones sometimes never say a finger
+// lifted (a touch cut short by the system, two fingers lifted together), which used to leave a button pressed and deaf for
+// the rest of the match. So a new press on a button replaces one it still thinks is held, a lost pointer capture counts as
+// lifting, and shortly after no finger is on the screen, or when the page loses focus, everything still pressed is let go.
+const presses = [];
+function releaseAll(ok) { presses.forEach(function (f) { f(ok); }); }
 function bindInput() {
   for (let i = 0; i < 3; i++) bindAim(i);
   bindBtn('basic', tapAttack, function () { held.basic = false; });
@@ -635,14 +644,18 @@ function bindInput() {
   const mv = function (e) { const dx = e.clientX - scx, dy = e.clientY - scy, d = Math.hypot(dx, dy), m = stick.offsetWidth / 2 - 14, k = d > m ? m / d : 1; knob.style.transform = 'translate(' + dx * k + 'px,' + dy * k + 'px)'; const dz = d < 8 ? 0 : Math.min(1, d / m); held.sx = d ? dx / d * dz : 0; held.sy = d ? dy / d * dz : 0; };
   zone.addEventListener('pointerdown', function (e) {
     if (e.pointerType === 'mouse') return canvasDown(e);
-    e.preventDefault(); audio(); if (sid !== null) return; sid = e.pointerId; try { zone.setPointerCapture(sid); } catch (err) { } useMouse = false;
+    e.preventDefault(); audio(); sid = e.pointerId; try { zone.setPointerCapture(sid); } catch (err) { } useMouse = false; // a new thumb takes the stick over, even if the last one was never seen to lift
     stick.style.transform = ''; const r = stick.getBoundingClientRect(), z = zone.getBoundingClientRect(), h = r.width / 2;
     scx = clamp(e.clientX, Math.max(z.left, 0) + h + 4, Math.min(z.right, window.innerWidth) - h - 4); scy = clamp(e.clientY, z.top + h, Math.min(z.bottom, window.innerHeight) - h - 4);
     stick.classList.add('on'); stick.style.transform = 'translate(' + (scx - (r.left + h)) + 'px,' + (scy - (r.top + h)) + 'px)'; mv(e);
   });
   zone.addEventListener('pointermove', function (e) { if (e.pointerId === sid) mv(e); else if (e.pointerType === 'mouse') canvasMove(e); });
-  const end = function (e) { if (e.pointerId !== sid) return; sid = null; held.sx = held.sy = 0; knob.style.transform = ''; stick.style.transform = ''; stick.classList.remove('on'); };
-  zone.addEventListener('pointerup', end); zone.addEventListener('pointercancel', end);
+  const stickOff = function () { if (sid === null) return; sid = null; held.sx = held.sy = 0; knob.style.transform = ''; stick.style.transform = ''; stick.classList.remove('on'); }, end = function (e) { if (e.pointerId === sid) stickOff(); };
+  zone.addEventListener('pointerup', end); zone.addEventListener('pointercancel', end); zone.addEventListener('lostpointercapture', end); presses.push(stickOff);
+  // a quarter of a second after the last finger left the screen, anything still pressed missed its lift: let it go, without casting
+  let nTouch = 0, healT = 0; const track = function (e) { nTouch = e.touches.length; if (!nTouch) { clearTimeout(healT); healT = setTimeout(function () { if (!nTouch) releaseAll(false); }, 250); } };
+  ['touchstart', 'touchend', 'touchcancel'].forEach(function (t) { document.addEventListener(t, track, true); });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) releaseAll(false); });
   // a touch anywhere shows the touch controls, even where the main pointer is a mouse or trackpad (a laptop with a touch screen)
   window.addEventListener('pointerdown', function (e) { if (e.pointerType === 'touch' && !document.body.classList.contains('touch')) { document.body.classList.add('touch'); if (S) layoutZone(); } }, true);
   const KM = { q: 0, '1': 0, e: 1, '2': 1, r: 2, '3': 2 };
@@ -668,7 +681,7 @@ function bindInput() {
   window.addEventListener('resize', function () { if (S) { resize(); layoutZone(); } });
   $('shopb').addEventListener('click', function () { showShop($('shop').classList.contains('hid')); });
   $('pz').addEventListener('click', togglePause); // on release, so a thumb brushing it on the way past does not pause
-  window.addEventListener('blur', keysUp); // keys let go while the window is away never send keyup; fingers do send pointercancel
+  window.addEventListener('blur', function () { keysUp(); releaseAll(false); }); // keys and fingers let go while the window is away may never say so
   $('resume').addEventListener('click', togglePause); $('quit').addEventListener('click', function () { ffAsk(true); });
   $('ffno').addEventListener('click', function () { ffAsk(false); }); $('ffyes').addEventListener('click', forfeit);
   $('score').addEventListener('pointerdown', function (e) { e.preventDefault(); showBoard($('board').classList.contains('hid')); }); $('board').addEventListener('pointerdown', function (e) { e.preventDefault(); showBoard(false); });
