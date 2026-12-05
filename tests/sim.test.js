@@ -139,3 +139,43 @@ test('battle items: CPUs use theirs on Normal and Hard, and leave them alone on 
     return n; };
   assert.strictEqual(count('easy'), 0); assert.ok(count('normal') > 3); assert.ok(count('hard') > 3);
 });
+
+test('brawl: a head start for everyone, quicker comebacks, and nothing changes outside it', function () {
+  const G = load(), blue = [{ base: 4 }, { base: 1 }, { base: 7 }], red = [{ base: 25 }, { base: 133 }, { base: 92 }];
+  const mk = function (o) { return G.newMatch(Object.assign({ blue: blue, red: red, human: 0, minutes: 6, seed: 5 }, o)); };
+  const S = mk({ brawl: true, mut: 'swift' }), N = mk({});
+  assert.ok(S.brawl && S.mut === 'swift');
+  assert.ok(S.mons.every(function (m) { return m.lvl === G.BRAWL.lvl && m.coin === G.BRAWL.coin && m.hp === m.mhp && m.mv[1]; }), 'level 3, ₽450 and both moves');
+  assert.strictEqual(S.ev.length, 0, 'no level-up fanfare before the match');
+  assert.ok(Math.abs(S.respK - N.respK * G.BRAWL.resp) < 1e-9, 'back 40% sooner');
+  assert.ok(!N.brawl && N.mut === '' && N.mons.every(function (m) { return m.lvl === 1 && m.coin === 0; }));
+  assert.strictEqual(JSON.stringify(N.mk), JSON.stringify({ spd: 1, cd: 1, coin: 1, ult: 1, dmg: 1 }), 'no twist outside a Brawl');
+  assert.strictEqual(mk({ brawl: true, mut: 'nonsense' }).mut, '', 'an unknown twist is none');
+  const RF = mk({ map: 'rift', brawl: true, mut: 'swift' }); assert.ok(!RF.brawl && RF.mk.spd === 1, 'and the Rift has no Brawl');
+});
+
+test('brawl: each twist does what it says', function () {
+  const G = load(), blue = [{ base: 4 }, { base: 1 }, { base: 7 }], red = [{ base: 25 }, { base: 133 }, { base: 92 }];
+  const mk = function (mut) { const S = G.newMatch({ blue: blue, red: red, human: 0, minutes: 6, seed: 5, brawl: !!mut, mut: mut }); S.intro = 0; return S; };
+  // Swift: the same walk goes 20% further
+  const walk = function (S) { const H = S.human; H.x = S.map.W / 2; H.y = S.map.H / 2; H.hg = 0; const x0 = H.x; for (let i = 0; i < 30; i++) G.step(S, { human: Object.assign(G.get('idleInp')(), { mx: 1 }) }); return H.x - x0; };
+  const a = walk(mk('rapid')), b = walk(mk('swift')); // both Brawls, so the same levels
+  assert.ok(a > 20 && Math.abs(b / a - 1.2) < 0.02, 'swift ' + a + ' ' + b);
+  // Payday: twice the coins; Ultimate rush: twice the charge
+  const coin = function (S) { const H = S.human, c = H.coin; G.get('gainCoin')(S, H, 100); return H.coin - c; };
+  assert.strictEqual(coin(mk('payday')), 2 * coin(mk('swift')));
+  const ult = function (S) { const H = S.human; H.ultOn = true; H.ult = 0; G.get('hurt')(S, H, S.mons[3], { flat: 200, kind: 'move' }); return H.ult; };
+  assert.ok(ult(mk('swift')) > 0 && Math.abs(ult(mk('rush')) - 2 * ult(mk('swift'))) < 1e-9);
+  // Glass cannons: Pokémon hit 25% harder
+  const hit = function (S) { const R = S.mons[3]; R.hp = R.mhp; G.get('hurt')(S, S.human, R, { pow: 60, t: -1, kind: 'move' }); return R.mhp - R.hp; };
+  const h0 = hit(mk('swift')), h1 = hit(mk('glass')); assert.ok(Math.abs(h1 / h0 - 1.25) < 0.03, 'glass ' + h0 + ' ' + h1);
+  // Rapid fire: moves recharge 30% sooner
+  assert.strictEqual(mk('rapid').mk.cd, 0.7);
+});
+
+test('brawl: a CPU match plays to the end', function () {
+  const r = play({ map: 'skirmish', size: 3, seed: 21, minutes: 6, brawl: true, mut: 'glass' });
+  assert.deepStrictEqual(r.bad, []);
+  assert.ok(r.S.over && ['time', 'core'].includes(r.S.over.why));
+  assert.ok(r.S.mons.every(function (m) { return m.lvl > 3 && m.items.length > 0; }), 'everyone levels and buys');
+});

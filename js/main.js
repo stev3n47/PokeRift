@@ -9,7 +9,7 @@ try { if (!localStorage.getItem(SAVE)) { st.diff = 'easy'; st.easyStart = true; 
 try { const raw = localStorage.getItem(SAVE); let o = null; try { o = JSON.parse(raw || 'null'); } catch (e) { try { localStorage.setItem(SAVE + '-bad', raw); } catch (e2) { } } if (o && typeof o === 'object') st = Object.assign(st, o); } catch (e) { } // a save that can't be read is kept aside, never just overwritten
 (function () { // a save edited by hand, or from an old or broken version: anything out of range goes back to its default
   const one = function (k, list, d) { if (list.indexOf(st[k]) < 0) st[k] = d; };
-  one('map', ['skirmish', 'rift'], 'skirmish'); one('size', [1, 2, 3], 3); one('rsize', [3, 4, 5], 5); one('mins', [5, 10, 15], 10); one('rmins', [10, 15, 20], 15);
+  one('map', ['skirmish', 'rift', 'brawl'], 'skirmish'); one('size', [1, 2, 3], 3); one('rsize', [3, 4, 5], 5); one('mins', [5, 10, 15], 10); one('rmins', [10, 15, 20], 15);
   if (!DIFF[st.diff]) st.diff = 'normal';
   const r = st.rec && typeof st.rec === 'object' ? st.rec : {}; st.rec = { w: Math.max(0, r.w | 0), l: Math.max(0, r.l | 0), d: Math.max(0, r.d | 0) };
   if (!st.pick || typeof st.pick !== 'object') st.pick = null;
@@ -36,16 +36,22 @@ function segRow(id, items, key, then) {
   items.forEach(function (it) { const b = el('button', st[key] === it[0] ? 'on' : '', it[1]); b.type = 'button'; b.setAttribute('aria-pressed', st[key] === it[0] ? 'true' : 'false'); b.onclick = function () { st[key] = it[0]; if (key === 'diff') delete st.easyStart; save(); if (then) then(); else segRow(id, items, key); drawPick(); }; row.appendChild(b); });
 }
 // The match chosen in the menu. Skirmish (one lane, 1 v 1 to 3 v 3) and the Rift (three lanes, 3 v 3 to 5 v 5, with a
-// role) keep their own size and length, so switching maps does not lose either.
+// role) keep their own size and length, so switching maps does not lose either. Brawl is Skirmish's lane, always 3 v 3 for
+// 6 minutes, with random Pokémon (game.js BRAWL) and the day's twist.
 const ROLE_NAME = { top: 'Top', jungle: 'Jungle', mid: 'Mid', bot: 'Bottom', support: 'Support' };
 function mode() {
+  if (st.map === 'brawl') return { map: 'skirmish', brawl: true, rift: false, size: BRAWL.size, mins: BRAWL.mins, role: null };
   if (st.map !== 'rift') return { map: 'skirmish', rift: false, size: st.size, mins: st.mins, role: null };
   const roles = ROLES[st.rsize] || ROLES[5];
   return { map: 'rift', rift: true, size: st.rsize, mins: st.rmins, role: roles.indexOf(st.role) >= 0 ? st.role : roles[0] };
 }
+// The day's Brawl twist: the same for everyone on the same day, from the local date.
+function todayMut() { const k = Object.keys(MUTATORS), n = Math.round(Date.parse(today() + 'T00:00:00Z') / 864e5) || 0; return k[((n % k.length) + k.length) % k.length]; }
 function matchRows() {
-  const rift = st.map === 'rift';
-  segRow('maprow', [['skirmish', 'Skirmish'], ['rift', 'The Rift']], 'map', matchRows);
+  const rift = st.map === 'rift', brawl = st.map === 'brawl';
+  segRow('maprow', [['skirmish', 'Skirmish'], ['rift', 'The Rift'], ['brawl', 'Brawl']], 'map', matchRows);
+  document.body.classList.toggle('brawl', brawl); $('sizerow').classList.toggle('hid', brawl); $('lenrow').classList.toggle('hid', brawl);
+  if (brawl) { $('rolerow').classList.add('hid'); return; }
   if (rift) { segRow('sizerow', [[3, '3 v 3'], [4, '4 v 4'], [5, '5 v 5']], 'rsize', matchRows); segRow('lenrow', [[10, '10 min'], [15, '15 min'], [20, '20 min']], 'rmins'); st.role = mode().role; segRow('rolerow', (ROLES[st.rsize] || ROLES[5]).map(function (r) { return [r, ROLE_NAME[r]]; }), 'role'); }
   else { segRow('sizerow', [[1, '1 v 1'], [2, '2 v 2'], [3, '3 v 3']], 'size'); segRow('lenrow', [[5, '5 min'], [10, '10 min'], [15, '15 min']], 'mins'); }
   $('rolerow').classList.toggle('hid', !rift);
@@ -65,7 +71,7 @@ function buildMenu() {
   });
   const q = $('q'); q.addEventListener('input', function () { fQ = q.value.trim().toLowerCase(); $('qx').classList.toggle('hid', !fQ); filter(); });
   $('qx').onclick = function () { q.value = ''; fQ = ''; $('qx').classList.add('hid'); filter(); };
-  $('pick').onclick = function () { openDetail(LBYDEX[st.pick.base], st.pick.path); };
+  $('pick').onclick = function () { if (mode().brawl) return; openDetail(LBYDEX[st.pick.base], st.pick.path); };
   $('trn').onclick = openTrainer;
   $('rand').onclick = function () { const pool = LINES.filter(function (L) { return !cards[L.m.dex].classList.contains('hid'); }), from = pool.length ? pool : LINES, L = from[(Math.random() * from.length) | 0], ok = L.paths.map(function (p, i) { return i; }).filter(function (i) { return !fCls || classOf(L.paths[i]) === fCls; }); st.pick = { base: L.m.dex, path: ok.length ? ok[(Math.random() * ok.length) | 0] : (Math.random() * L.paths.length) | 0 }; save(); drawPick(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   $('go').onclick = function () { startMatch(false); };
@@ -121,6 +127,7 @@ function filter() {
   $('count').textContent = n + ' of ' + LINES.length + ' Pokémon lines';
 }
 function drawPick() {
+  if (mode().brawl) { drawBrawl(); return; }
   const L = LBYDEX[st.pick.base], path = L.paths[clamp(st.pick.path, 0, L.paths.length - 1)], cls = classOf(path), box = $('pick');
   box.textContent = ''; box.style.setProperty('--c', CLS[cls].c);
   box.appendChild(pimg(L.m.dex, true));
@@ -141,6 +148,18 @@ function drawTrainer() {
   b.setAttribute('aria-label', 'Trainer level ' + L.lvl + (L.stars ? ' with ' + L.stars + ' stars' : '') + ', ' + titleOf(L.lvl) + ', ' + L.into + ' of ' + L.need + ' XP to the next ' + (L.lvl >= TRAINER.max ? 'star' : 'level') + '. Open your trainer page');
 }
 function today() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+// Brawl's card, where the pick would be: what it is and today's twist.
+function drawBrawl() {
+  const box = $('pick'), MU = MUTATORS[todayMut()]; box.textContent = ''; box.style.setProperty('--c', '#c8a040');
+  box.appendChild(el('div', 'qm', '?'));
+  const t = el('div', 'pt'); t.appendChild(el('b', '', 'Brawl'));
+  const tg = el('span', 'ctag', 'Today: ' + MU.n); tg.style.setProperty('--c', '#ffd23f'); t.appendChild(tg);
+  t.appendChild(el('small', '', MU.d + '. 3 v 3 on the one lane for 6 minutes, with a random Pokémon (one reroll). Everyone starts at level ' + BRAWL.lvl + ' with ₽' + BRAWL.coin + ', and comes back sooner.'));
+  box.appendChild(t);
+  $('gosub').textContent = 'Random Pokémon · Brawl 3 v 3 · ' + st.diff + ' · ' + BRAWL.mins + ' min';
+  drawTrainer();
+  const r = st.rec || {}; $('recs').textContent = (r.w || r.l || r.d) ? 'Record: ' + (r.w || 0) + ' won, ' + (r.l || 0) + ' lost' + (r.d ? ', ' + r.d + ' drawn' : '') : 'Pokémon battles: one-lane Skirmish or the 5 v 5 Rift';
+}
 // The trainer page: level, title and what the next level brings, the first win of the day, bonds and the last matches.
 function openTrainer() {
   const tr = st.tr, L = levelOf(tr.xp), box = $('tbox'); box.textContent = ''; box.appendChild(el('div', 'grab'));
@@ -155,7 +174,7 @@ function openTrainer() {
   box.appendChild(el('h3', '', 'Recent matches'));
   const hist = tr.hist || []; if (!hist.length) box.appendChild(el('p', '', 'Your last 20 matches show here.'));
   hist.forEach(function (h) { const r = el('div', 'hrow'), L2 = LBYDEX[h.b], t = el('div'), res = h.ff ? ['l', 'Forfeit'] : h.r === 1 ? ['w', 'Win'] : h.r === -1 ? ['d', 'Draw'] : ['l', 'Loss'];
-    r.appendChild(L2 ? pimg(L2.m.dex, true) : el('i')); t.appendChild(el('b', res[0], res[1] + (h.m === 'rift' ? ' · Rift' : h.m === 'skirmish' ? ' · Skirmish' : '')));
+    r.appendChild(L2 ? pimg(L2.m.dex, true) : el('i')); t.appendChild(el('b', res[0], res[1] + (h.m === 'rift' ? ' · Rift' : h.m === 'skirmish' ? ' · Skirmish' : h.m === 'brawl' ? ' · Brawl' : '')));
     t.appendChild(el('span', '', (L2 ? L2.m.name : '') + ' · ' + (h.k | 0) + ' / ' + (h.o | 0) + ' / ' + (h.a | 0) + ' · +' + (h.x | 0) + ' XP')); r.appendChild(t); r.appendChild(el('em', 'grd' + (h.g ? ' g' + h.g : ''), h.g || '–')); box.appendChild(r); });
   const acts = el('div', 'acts'), sb = el('button', 'btn', 'Styles and trails'), cx = el('button', 'btn primary', 'Close'); sb.type = cx.type = 'button';
   sb.onclick = function () { openDetail(LBYDEX[st.pick.base], st.pick.path, 'trainer'); }; cx.onclick = function () { closeSheet('trainer'); };
@@ -311,15 +330,17 @@ function cpuPicks(n, taken) {
   }
   return out;
 }
-function startMatch(again) {
+// Brawl's rerolls: one a match, on the VS screen.
+let rolls = 0;
+function startMatch(again, reroll) {
   window.PR_CRIT = 1; // an error before the match is running leaves a blank screen, so index.html shows it whenever it comes
   audio(); lastSeen = {};
-  let teams = again ? lastTeams : null;
-  if (!teams || teams.blue.length !== mode().size) { const n = mode().size, taken = new Set([st.pick.base]); teams = { blue: [st.pick].concat(cpuPicks(n - 1, taken)), red: cpuPicks(n, taken) }; }
-  lastTeams = teams;
   const M = mode();
+  let teams = again && (!M.brawl || reroll) ? lastTeams : null; // a Brawl draws new Pokémon every match
+  if (!teams || teams.blue.length !== M.size) { const n = M.size, taken = new Set(M.brawl ? [] : [st.pick.base]); teams = M.brawl ? { blue: cpuPicks(n, taken), red: cpuPicks(n, taken) } : { blue: [st.pick].concat(cpuPicks(n - 1, taken)), red: cpuPicks(n, taken) }; rolls = M.brawl ? 1 : 0; }
+  lastTeams = teams;
   teams.blue[0] = Object.assign({}, teams.blue[0], { bi: lineOf(st.tr, teams.blue[0].base).bi || '' }); // the battle item chosen for the line
-  S = newMatch({ blue: teams.blue, red: teams.red, human: 0, diff: st.diff, minutes: M.mins, map: M.map, role: M.role, seed: (Math.random() * 2e9) | 0 });
+  S = newMatch({ blue: teams.blue, red: teams.red, human: 0, diff: st.diff, minutes: M.mins, map: M.map, role: M.role, brawl: !!M.brawl, mut: M.brawl ? todayMut() : '', seed: (Math.random() * 2e9) | 0 });
   $('battle').classList.toggle('rift', M.rift); $('battle').classList.toggle('jg', !!S.human.pet); // the jungler's Smite button
   { const B = BITEMS[S.human.bi], b = $('itb'); b.querySelector('.ic').innerHTML = BICON[S.human.bi] || ''; b.setAttribute('aria-label', B.n + '. ' + B.d + (useMouse ? ' (T)' : '')); b.title = B.n + ' (T)'; }
   look = lookOf(st.tr, S.human.path[0][0]);
@@ -341,16 +362,24 @@ function startMatch(again) {
 let vsT = 0;
 function vsScreen() {
   const v = $('vs'), H = S.human, t0 = performance.now(); v.textContent = ''; clearTimeout(vsT);
-  const side = function (team) { const d = el('div', 'side'); S.mons.filter(function (m) { return m.team === team; }).forEach(function (m) { const c = el('div', m === H ? 'me' : ''); c.style.setProperty('--c', TEAMC[team]); c.appendChild(pimg(m.M.dex, true)); const tx = el('div'); tx.appendChild(el('b', '', m.M.name)); tx.appendChild(el('span', '', m === H ? 'You' : CLS[classOf(m.path)] ? classOf(m.path) : '')); c.appendChild(tx); d.appendChild(c); }); return d; };
-  const mid = el('div', 'mid'); mid.appendChild(el('h3', '', 'VS')); const M = mode(); mid.appendChild(el('span', '', (M.rift ? 'The Rift · ' : '') + M.size + ' v ' + M.size + ' · ' + st.diff + ' · ' + M.mins + ' min')); const l = el('span'); l.id = 'vsl'; mid.appendChild(l);
+  const side = function (team) { const d = el('div', 'side'); S.mons.filter(function (m) { return m.team === team; }).forEach(function (m) { const c = el('div', m === H ? 'me' : ''); c.style.setProperty('--c', TEAMC[team]); c.appendChild(pimg(m.M.dex, true)); const tx = el('div'); tx.appendChild(el('b', '', m.M.name)); tx.appendChild(el('span', '', m === H ? 'You' + (S.brawl ? ' · ' + classOf(m.path) : '') : CLS[classOf(m.path)] ? classOf(m.path) : '')); c.appendChild(tx); d.appendChild(c); }); return d; };
+  const mid = el('div', 'mid'); mid.appendChild(el('h3', '', 'VS')); const M = mode(); mid.appendChild(el('span', '', (M.rift ? 'The Rift · ' : S.brawl ? 'Brawl · ' : '') + M.size + ' v ' + M.size + ' · ' + st.diff + ' · ' + M.mins + ' min'));
+  if (S.mut) { const MU = MUTATORS[S.mut]; mid.appendChild(el('span', 'mut', 'Today: ' + MU.n + '. ' + MU.d)); }
+  const l = el('span'); l.id = 'vsl'; mid.appendChild(l);
   v.appendChild(side(0)); v.appendChild(mid); v.appendChild(side(1)); v.classList.remove('hid');
-  const go = function () { clearTimeout(vsT); if (v.classList.contains('hid')) return; v.classList.add('hid'); const seenM = MAP.river ? st.seenRift : st.seen; if (!seenM) coachFill(); $('coach').classList.toggle('hid', !!seenM); paused = !seenM; last = performance.now(); if (vh > vw * 1.15) toast('Turn your phone sideways for a wider view', 200); };
+  if (S.brawl && rolls > 0) { // a different random Pokémon, once
+    const rb = el('button', 'btn rr', 'Reroll ' + H.M.name); rb.type = 'button'; rb.setAttribute('aria-label', 'Reroll: swap ' + H.M.name + ' for another random Pokémon (once a match)');
+    rb.onpointerdown = function (e) { e.stopPropagation(); };
+    rb.onclick = function (e) { e.stopPropagation(); if (rolls <= 0 || v.classList.contains('hid')) return; rolls--; const taken = new Set(lastTeams.blue.concat(lastTeams.red).map(function (p) { return p.base; })); lastTeams.blue[0] = cpuPicks(1, taken)[0]; sfx('swap'); startMatch(true, true); };
+    mid.insertBefore(rb, l); }
+  const go = function () { clearTimeout(vsT); if (v.classList.contains('hid')) return; v.classList.add('hid'); const seenM = MAP.river ? st.seenRift : st.seen; if (!seenM) coachFill(); $('coach').classList.toggle('hid', !!seenM); paused = !seenM; last = performance.now(); if (vh > vw * 1.15) toast('Turn your phone sideways for a wider view', 200); else if (S.brawl && seenM) toast('You start with ₽' + BRAWL.coin + ': buy an item in the shop before you leave base', 300); };
   v.onpointerdown = function (e) { e.preventDefault(); audio(); if (performance.now() - t0 > 700) go(); };
   const tick = function () {
     if (!S || S.human !== H) return;
     const need = S.mons.map(function (m) { return m.M.dex; }).concat(look.style ? [scKey(H.M.dex, look.style)] : []), done = need.filter(function (d) { return SC[d] && SC[d].st !== 0; }).length, el2 = performance.now() - t0;
     $('vsl').textContent = done < need.length ? 'Loading Pokémon ' + done + ' of ' + need.length + '…' : 'Ready';
-    if ((done === need.length && el2 > 1500) || el2 > 8000) go(); else vsT = setTimeout(tick, 120);
+    const wait = S.brawl && rolls > 0 ? 5000 : 1500; // time to decide on the reroll
+    if ((done === need.length && el2 > wait) || el2 > wait + 6500) go(); else vsT = setTimeout(tick, 120);
   };
   tick();
 }
@@ -1732,7 +1761,7 @@ function showOver() {
   if (!st.rec) st.rec = { w: 0, l: 0, d: 0 }; if (draw) st.rec.d = (st.rec.d || 0) + 1; else if (win) st.rec.w = (st.rec.w || 0) + 1; else st.rec.l = (st.rec.l || 0) + 1;
   const easyDone = st.easyStart && (st.rec.w | 0) + (st.rec.l | 0) + (st.rec.d | 0) >= 3; if (easyDone) { delete st.easyStart; st.diff = 'normal'; }
   const ranked = S.mons.slice().sort(function (a, b) { return mvpScore(b) - mvpScore(a); }), grade = gradeOf(ranked.indexOf(H), ranked.length);
-  let A = null; try { A = award(st.tr, H.path[0][0], { mins: S.t / 3600, kos: H.kos, deaths: H.deaths, assists: H.assists, win: draw ? -1 : win ? 1 : 0, ff: S.over.why === 'ff', grade: grade, day: today(), map: MAP.river ? 'rift' : 'skirmish' }); } catch (e) { } save(); drawTrainer(); // the results come up whatever the save holds
+  let A = null; try { A = award(st.tr, H.path[0][0], { mins: S.t / 3600, kos: H.kos, deaths: H.deaths, assists: H.assists, win: draw ? -1 : win ? 1 : 0, ff: S.over.why === 'ff', grade: grade, day: today(), map: MAP.river ? 'rift' : S.brawl ? 'brawl' : 'skirmish' }); } catch (e) { } save(); drawTrainer(); // the results come up whatever the save holds
   const oi = $('oi'); oi.textContent = '';
   oi.appendChild(el('div', '', S.over.why === 'ff' ? 'You forfeited. It counts as a loss.' : S.over.why === 'core' ? (win ? 'You destroyed the red ' + (MAP.river ? 'nexus.' : 'core.') : 'Your ' + (MAP.river ? 'nexus' : 'core') + ' was destroyed.') : MAP.river ? riftOverTxt() : 'Time up. Points: blue ' + S.score[0] + ', red ' + S.score[1] + '.'));
   const g = el('div', 'stats'), rf = !!MAP.river; ['Pokémon', '', 'KO / out / ast', rf ? 'Coins' : 'Scored', 'Damage'].forEach(function (h) { g.appendChild(el('span', 'h', h)); });

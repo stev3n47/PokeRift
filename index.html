@@ -7,8 +7,8 @@
 <meta name="theme-color" content="#0f1424">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="css/style.css?v=159765b5">
-<script id="build">var PR_BUILD = '6f19408b', PR_VERSION = 41, PR_DATE = '2026-12-05', PR_REV = {"ambient.png":"42ce6ec8","arsenal.png":"29f5b76d","banners.png":"3e9ba99c","cainos-props.png":"d765ea11","cainos-stone.png":"77efa962","fx.webp":"7aef6766","orbs.webp":"92b43fcd","serene-village.png":"e204716e","serene-waves.png":"a9fb469b","slashes.webp":"7a7d24f3","totems.png":"e36e8b48","towers.webp":"efbf65b3","vfx.png":"71c7d5d0"};</script>
+<link rel="stylesheet" href="css/style.css?v=c78d61f4">
+<script id="build">var PR_BUILD = '9321e232', PR_VERSION = 42, PR_DATE = '2026-12-05', PR_REV = {"ambient.png":"42ce6ec8","arsenal.png":"29f5b76d","banners.png":"3e9ba99c","cainos-props.png":"d765ea11","cainos-stone.png":"77efa962","fx.webp":"7aef6766","orbs.webp":"92b43fcd","serene-village.png":"e204716e","serene-waves.png":"a9fb469b","slashes.webp":"7a7d24f3","totems.png":"e36e8b48","towers.webp":"efbf65b3","vfx.png":"71c7d5d0"};</script>
 <script>
 // Browsers and GitHub's CDN keep each file for ten minutes, so just after a release a phone can be left with an old page.
 // Every file the page loads carries its own version (tools/stamp.js), so the files always match one another; this checks
@@ -54,11 +54,11 @@
   <div id="rolerow" class="seg wide" aria-label="Your role"></div>
   <div id="diffrow" class="seg wide" aria-label="Difficulty"></div>
   <div id="lenrow" class="seg wide" aria-label="Match length"></div>
-  <div class="lbl">Choose your Pokémon</div>
-  <div id="find"><input id="q" type="search" placeholder="Search name or type" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"><button id="qx" class="hid" type="button" aria-label="Clear search">✕</button></div>
-  <div id="chips" class="scroller"></div>
-  <div id="count"></div>
-  <div id="grid"></div>
+  <div class="lbl pk">Choose your Pokémon</div>
+  <div id="find" class="pk"><input id="q" type="search" placeholder="Search name or type" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"><button id="qx" class="hid" type="button" aria-label="Clear search">✕</button></div>
+  <div id="chips" class="scroller pk"></div>
+  <div id="count" class="pk"></div>
+  <div id="grid" class="pk"></div>
 </div>
 <div id="bar"><button id="rand" type="button">Random</button><button id="go" type="button"><b>Play</b><span id="gosub"></span></button></div>
 <div id="detail" class="sheet hid"><div id="dbox"></div></div>
@@ -76,6 +76,7 @@
 <div id="how" class="sheet hid"><div><div class="grab"></div>
   <h2>How to play</h2>
   <p>There are two maps. <b>Skirmish</b> is one lane, 1 v 1 to 3 v 3, won with points. <b>The Rift</b> is three lanes and a jungle, up to 5 v 5, won by destroying the nexus. The rules for each follow.</p>
+  <p><b>Brawl</b> is a quick match on Skirmish's lane: 3 v 3 for 6 minutes, with a random Pokémon for everyone (you can reroll yours once, on the VS screen). Everyone starts at level 3 with ₽450 to spend before leaving base, and comes back 40% sooner. Each day brings a twist, the same all day: Swift (everyone moves 20% faster), Rapid fire (moves recharge 30% sooner), Payday (coins come in twice as fast), Ultimate rush (Ultimates charge twice as fast) or Glass cannons (Pokémon hit 25% harder).</p>
   <h3>Skirmish</h3>
   <p><b>Win</b> by destroying the enemy core, or by having more points when time runs out, whichever comes first. Each team has an outer tower, an inner tower and a core, and they fall in that order: only the front one can be damaged or scored at.</p>
   <p><b>Points:</b> defeating minions, wild Pokémon and enemy Pokémon gives you energy (◆, up to 50). Stand in the ring around the enemy's front tower to score it. Scoring takes longer the more you carry, a hit from an enemy Pokémon stops it, and every point you score also damages that tower. In the last two minutes, points count double. If you are knocked out, half the energy you carry drops as orbs that anyone can pick up by walking over them, and the rest is lost. Energy you gain past 50 drops as orbs for your teammates.</p>
@@ -134,7 +135,7 @@
 </div>
 <script src="js/data.js?v=713343a3"></script>
 <script src="js/maps.js?v=46a31580"></script>
-<script src="js/game.js?v=a4194509"></script>
+<script src="js/game.js?v=23113dfe"></script>
 <script src="js/progress.js?v=399b0091"></script>
 <script src="js/assets.js?v=27f77002"></script>
 <script src="js/pixel.js?v=c4cebbbd"></script>
@@ -143,6 +144,6 @@
 <script src="js/scars.js?v=e594f4ea"></script>
 <script src="js/moveanims.js?v=663cfd16"></script>
 <script src="js/moveanim.js?v=16733493"></script>
-<script src="js/main.js?v=82a05768"></script>
+<script src="js/main.js?v=fa35ecda"></script>
 </body>
 </html>

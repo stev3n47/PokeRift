@@ -191,7 +191,7 @@ function coinK(S, team) {
   const g = (rift(S) ? 0 : (S.score[1 - team] - S.score[team]) / 150) + (b - a) / (a + b + 1500) * 2; // on the Rift, S.score counts KOs
   return clamp(1 + g, 0.7, 1.6);
 }
-function gainCoin(S, u, n, show) { if (!u.items || n <= 0) return; n = Math.round(n * coinK(S, u.team)); u.coin += n; u.earned += n; if (show && u === S.human) txt(S, u.x - 18, u.y - 70, '+' + n + '₽', '#ffd23f'); }
+function gainCoin(S, u, n, show) { if (!u.items || n <= 0) return; n = Math.round(n * coinK(S, u.team) * S.mk.coin); u.coin += n; u.earned += n; if (show && u === S.human) txt(S, u.x - 18, u.y - 70, '+' + n + '₽', '#ffd23f'); }
 function buyItem(S, u, k) {
   const c = itemCost(u, k); if (!c || !IBY[k] || u.coin < c || !canShop(u)) return false;
   u.coin -= c; let it = null; u.items.forEach(function (x) { if (x.k === k) it = x; });
@@ -233,6 +233,17 @@ const DIFF = {
   normal: { think: 12, err: 0.15, engage: 1, scoreAt: 20, ult: 0.75, dodge: 0.3, dmg: 1, resp: 1 },
   hard: { think: 5, err: 0.03, engage: 1.15, scoreAt: 14, ult: 1, dodge: 0.7, dmg: 1, resp: 1 }
 };
+// Brawl: a quick match on the one lane, 3 v 3 for 6 minutes with random Pokémon. Everyone starts at level 3 with ₽450 to
+// spend before leaving base, and comes back 40% sooner. Each day brings one twist from MUTATORS (main.js picks it by date).
+const BRAWL = { size: 3, mins: 6, lvl: 3, coin: 450, resp: 0.6 };
+const MUTATORS = {
+  swift: { n: 'Swift', d: 'Everyone moves 20% faster', spd: 1.2 },
+  rapid: { n: 'Rapid fire', d: 'Moves recharge 30% sooner', cd: 0.7 },
+  payday: { n: 'Payday', d: 'Coins come in twice as fast', coin: 2 },
+  rush: { n: 'Ultimate rush', d: 'Ultimates charge twice as fast', ult: 2 },
+  glass: { n: 'Glass cannons', d: 'Pokémon hit 25% harder', dmg: 1.25 }
+};
+function mutK(k) { const M = MUTATORS[k] || {}; return { spd: M.spd || 1, cd: M.cd || 1, coin: M.coin || 1, ult: M.ult || 1, dmg: M.dmg || 1 }; }
 function mkMon(S, team, pick, ctl) {
   const paths = linePaths(pick.base), path = paths[clamp(pick.path || 0, 0, paths.length - 1)], fin = BYDEX[path[path.length - 1][0]], cls = classOf(path);
   const u = mkUnit({ k: 'mon', team: team, r: 18, ctl: ctl, path: path, pi: 0, M: BYDEX[path[0][0]], lvl: 1, xp: 0, cls: cls, CL: CLS[cls],
@@ -273,7 +284,8 @@ function newMatch(opts) {
     over: null, wave: 0, nextWave: MAP.rules === 'rift' ? RIFT.firstWave : FIRST_WAVE, camps: [], plan: [null, null], ping: [null, null], shrines: [], stretch: false, intro: 120, human: null, mins: m,
     orbs: [], oid: 0, buff: [0, 0], breach: [0, 0], gb: [0, 0], firstKO: false,
     // Levelling keeps pace with the match: the Ultimate (level 9) comes at about 40% of it and level 15 at about 85%.
-    xpK: 1.3 * Math.pow(10 / m, 1.05), respK: 0.7 + 0.03 * m };
+    xpK: 1.3 * Math.pow(10 / m, 1.05), respK: 0.7 + 0.03 * m, brawl: !!opts.brawl && MAP.rules !== 'rift', mut: '', mk: mutK('') };
+  if (S.brawl && MUTATORS[opts.mut]) { S.mut = opts.mut; S.mk = mutK(opts.mut); }
   [0, 1].forEach(function (team) {
     MAP.structDefs[team].forEach(function (d) { const s = mkUnit({ k: d.k, team: team, x: d.x, y: d.y, ln: d.ln, s: d.s, heat: 0, back: 0, r: d.k === 'core' ? 46 : d.k === 'inhib' ? 30 : 34, hp: d.hp, mhp: d.hp, o: d.o, def: 100, sdf: 100 }); S.structs.push(s); S.units.push(s); });
     (team ? opts.red : opts.blue).forEach(function (p, i) { const u = mkMon(S, team, p, team === 0 && i === opts.human ? 'human' : 'cpu'); S.mons.push(u); S.units.push(u); if (u.ctl === 'human') S.human = u; });
@@ -287,6 +299,10 @@ function newMatch(opts) {
       S.camps.push({ c: { dex: LEGENDARY.dex, n: 1, x: den.x, y: den.y, sz: 'boss', mid: true, boss: 'legend' }, i: S.camps.length, at: S.legendAt, alive: 0 }); }
     S.loot = []; S.sight = 1; if (opts.events !== false) S.evNext = EVENTS.first; }
   if (MAP.rules === 'rift' && opts.fog !== false) { S.fog = true; updateVision(S); } // fog of war
+  if (S.brawl) { // the head start, quietly: no level-up fanfare before the match begins
+    S.respK *= BRAWL.resp;
+    S.mons.forEach(function (u) { while (u.lvl < BRAWL.lvl) { u.xp = XP_AT[u.lvl + 1]; levelUp(S, u); } u.hp = u.mhp; u.coin = BRAWL.coin; });
+    S.ev.length = 0; }
   return S;
 }
 // Rift roles: who plays which lane. A side of n Pokémon fills ROLES[n] in order; the player's Pokémon takes the role they
@@ -345,6 +361,7 @@ function hurt(S, src, tgt, o) {
     if (isS && src.k === 'mon' && src.items.length) dmg /= 1 + itemB(src, o.sp ? 'glasses' : 'band');
     if (isStruct(src) && tgt.k === 'mon' && tgt.items.length) dmg *= (1 + itemB(tgt, o.sp ? 'vest' : 'helmet')) * (1 + itemB(tgt, 'weight'));
     if (src.ai) dmg *= src.ai.D.dmg;
+    if (src.k === 'mon') dmg *= S.mk.dmg;
     if (rift(S) && src.team < 2) { // the bosses' buffs
       if (src.k === 'mon') dmg *= (1 + RIFT.dragonK * S.stacks[src.team]) * (S.buff[src.team] > S.t ? 1.15 : 1);
       else if (src.k === 'min' && isS && S.buff[src.team] > S.t) dmg *= 1.5;
@@ -365,7 +382,7 @@ function hurt(S, src, tgt, o) {
   if (tgt.shield > 0) { const a = Math.min(tgt.shield, dmg); tgt.shield -= a; dmg = Math.round(dmg - a); if (dmg <= 0) { txt(S, tgt.x, tgt.y - 40, 'block', '#bfe6fa'); return 0; } }
   tgt.hp -= dmg; tgt.lastHurt = S.t; tgt.flash = Math.max(tgt.flash, o.kind === 'basic' || o.kind === 'minion' ? 4 : 10);
   if (tgt.k === 'mon') { tgt.taken += dmg; hitLog(S, tgt, src.k === 'mon' ? src.id : 0, src.k === 'mon' ? src.M.name : isStruct(src) ? 'Tower' : src.k === 'min' ? 'Minions' : src.M ? src.M.name : 'Wild', o.kind === 'basic' ? 'Attack' : o.mn || '', dmg); }
-  if (src.k === 'mon') { src.dealt += dmg; if (src.ultOn && src.ult < 100) src.ult = Math.min(100, src.ult + dmg * (tgt.k === 'mon' ? 0.05 : 0.012)); }
+  if (src.k === 'mon') { src.dealt += dmg; if (src.ultOn && src.ult < 100) src.ult = Math.min(100, src.ult + dmg * (tgt.k === 'mon' ? 0.05 : 0.012) * S.mk.ult); }
   if (tgt.k === 'mon' && src.k === 'mon') {
     tgt.hitBy[src.id] = S.t; tgt.mhit = S.t;
     if (tgt.scoring && !(S.buff[tgt.team] > S.t)) tgt.scoring.t = 0; // a hit from a Pokémon breaks a goal attempt, unless the boss's buff protects it
@@ -441,7 +458,7 @@ function gainXp(S, u, n) {
   n *= S.xpK * (1.2 - 0.4 * Math.min(1, S.t / S.end));
   n *= 1 + itemB(u, 'egg');
   n *= xpCatchUp(S, u);
-  if (u.lvl >= MAXLV) { if (u.ultOn && u.ult < 100) u.ult = Math.min(100, u.ult + n * 0.03); return; }
+  if (u.lvl >= MAXLV) { if (u.ultOn && u.ult < 100) u.ult = Math.min(100, u.ult + n * 0.03 * S.mk.ult); return; }
   u.xp += n; while (u.lvl < MAXLV && u.xp >= XP_AT[u.lvl + 1]) levelUp(S, u);
 }
 function gainEn(S, u, n, any) {
@@ -719,7 +736,7 @@ function startCast(S, u, s, aim) {
   u.cast = { s: s, mv: mv, t: q.wind, t0: q.wind, ax: ax, ay: ay, tx: tx, ty: ty, tid: tgt ? tgt.id : 0 }; // tid: what a never-miss shot homes on
   ev(S, { t: 'cast', id: u.id, mn: mv.n, k: mv.k, ax: ax, ay: ay, tx: tx, ty: ty, tg: tgt ? tgt.id : 0, w: q.wind }); // for the move's animation
   u.fx = u.ax = ax; u.fy = u.ay = ay; // ax, ay: which way it faces while the move plays, whichever way it then walks
-  if (s === 2) { u.ult = 0; ev(S, { t: 'ultgo', id: u.id }); } else u.cds[s] = Math.round(q.cd * (mv.plus ? 0.85 : 1) * (1 - itemB(u, 'herb')));
+  if (s === 2) { u.ult = 0; ev(S, { t: 'ultgo', id: u.id }); } else u.cds[s] = Math.round(q.cd * (mv.plus ? 0.85 : 1) * (1 - itemB(u, 'herb')) * S.mk.cd);
   if (mv.p > 0 && itemB(u, 'orb')) u.hp = Math.max(1, u.hp - u.mhp * 0.03); // Life Orb's cost: never a knockout
   u.scoring = null; u.recall = null;
   ev(S, { t: 'snd', n: s === 2 ? 'ult' : 'charge0', ty: mv.t, mn: mv.n, x: u.x, y: u.y });
@@ -930,7 +947,7 @@ function stepMon(S, u, inp) {
   if (u.bb > S.t && S.t % RIFT.camp.cdEvery === 0) for (let s = 0; s < 2; s++) if (u.cds[s] > 0) u.cds[s]--; // the blue buff
   if (u.basicCd > 0) u.basicCd--;
   if (S.t % 40 === 0) gainXp(S, u, 1);
-  if (u.ultOn && u.ult < 100 && S.t % 6 === 0) u.ult = Math.min(100, u.ult + 0.12);
+  if (u.ultOn && u.ult < 100 && S.t % 6 === 0) u.ult = Math.min(100, u.ult + 0.12 * S.mk.ult);
   if (inp.pick && u.pend.indexOf(inp.pick[0]) >= 0) pickUpgrade(S, u, inp.pick[0], inp.pick[1]);
   // the base heals your team and drives the other team out
   if (inBase(u, u.team)) { if (u.hp < u.mhp) u.hp = Math.min(u.mhp, u.hp + u.mhp * BASE_HEAL); }
@@ -955,7 +972,7 @@ function stepMon(S, u, inp) {
   const mx = inp.mx, my = inp.my, ml = Math.hypot(mx, my);
   u.moving = ml > 0.08;
   if (u.moving) { // a half-pushed stick walks at half speed
-    const sp = u.spd * (u.haste > 0 ? 1.3 : 1) * (u.st && u.st.k === 1 ? 0.6 : 1) * (u.rbT > S.t ? RIFT.camp.slow : 1) * (u.smSlow > S.t ? SMITE.slowK : 1) * Math.max(inBase(u, u.team) ? 1.4 : 1, u.hg > S.t ? HOMEGUARD.k : 1) * Math.min(1, ml);
+    const sp = u.spd * (u.haste > 0 ? 1.3 : 1) * (u.st && u.st.k === 1 ? 0.6 : 1) * (u.rbT > S.t ? RIFT.camp.slow : 1) * (u.smSlow > S.t ? SMITE.slowK : 1) * Math.max(inBase(u, u.team) ? 1.4 : 1, u.hg > S.t ? HOMEGUARD.k : 1) * S.mk.spd * Math.min(1, ml);
     u.fx = mx / ml; u.fy = my / ml; moveUnit(S, u, u.fx * sp, u.fy * sp); u.recall = null;
   }
   // recall: three seconds standing still, then home
@@ -976,7 +993,7 @@ function score(S, u, f) {
   S.score[u.team] += pts; u.scored += pts; u.energy = 0; u.scoring = null; gainCoin(S, u, pts * 6, true);
   ev(S, { t: 'score', id: u.id, pts: pts, bon: bon, x: f.x, y: f.y, team: u.team });
   hurt(S, u, f, { flat: en * 40, kind: 'score' });
-  if (u.ultOn) u.ult = Math.min(100, u.ult + 4 + pts * 0.4);
+  if (u.ultOn) u.ult = Math.min(100, u.ult + (4 + pts * 0.4) * S.mk.ult);
   gainXp(S, u, 10 + pts * 2);
 }
 
@@ -1470,4 +1487,4 @@ function frontMinion(S, team, ln) { let f = null, fs = 0; const dir = team ? -1 
 function laneS(L, w) { return w.s !== undefined && w.ln !== undefined && MAP.lanes[w.ln] === L ? w.s : laneProject(L, w.x, w.y).s; }
 function nearestCamp(S, u, max) { let b = null, bd = 1e9; for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.k !== 'wild') continue; if (w.boss && S.mons.filter(function (m) { return m.team === u.team && !m.dead && dist(m, w) < 500; }).length < 2 && u.lvl < 9) continue; const d = dist(u, w); if (d < bd) { bd = d; b = w; } } return b && bd < (max || 1100) ? b : null; }
 
-if (typeof module !== 'undefined') module.exports = { BITEMS: BITEMS, BI_CLS: BI_CLS, useItem: useItem, newMatch: newMatch, step: step, scoreNeed: scoreNeed, goalBounty: goalBounty, BASES: BASES, linePaths: linePaths, classOf: classOf, makeKit: makeKit, BYDEX: BYDEX, MOVES: MOVES, CLS: CLS, XP_AT: XP_AT };
+if (typeof module !== 'undefined') module.exports = { BRAWL: BRAWL, MUTATORS: MUTATORS, BITEMS: BITEMS, BI_CLS: BI_CLS, useItem: useItem, newMatch: newMatch, step: step, scoreNeed: scoreNeed, goalBounty: goalBounty, BASES: BASES, linePaths: linePaths, classOf: classOf, makeKit: makeKit, BYDEX: BYDEX, MOVES: MOVES, CLS: CLS, XP_AT: XP_AT };

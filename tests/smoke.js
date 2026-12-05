@@ -5,7 +5,7 @@ const { load, picker } = require('./load');
 function play(o) {
   const G = load(), pick = picker(o.seed), blue = [], red = [];
   for (let i = 0; i < o.size; i++) { blue.push(pick(G)); red.push(pick(G)); }
-  const S = G.newMatch({ blue: blue, red: red, human: -1, minutes: o.minutes, seed: o.seed, map: o.map, diff: o.diff || 'normal' });
+  const S = G.newMatch({ blue: blue, red: red, human: -1, minutes: o.minutes, seed: o.seed, map: o.map, diff: o.diff || 'normal', brawl: o.brawl, mut: o.mut });
   const bad = [], last = {}, still = {}, M = S.map;
   while (!S.over) {
     G.step(S, {}); S.ev.length = 0;
