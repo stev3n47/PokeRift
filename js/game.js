@@ -647,7 +647,7 @@ function startCast(S, u, s, aim) {
   if (mv.k === 'air' || mv.k === 'leap' || mv.k === 'burrow') { const L = landAt(u, tx, ty, q.reach); tx = L.x; ty = L.y; } // where it will really land: the warning circle and dodging use it
   u.cast = { s: s, mv: mv, t: q.wind, t0: q.wind, ax: ax, ay: ay, tx: tx, ty: ty, tid: tgt ? tgt.id : 0 }; // tid: what a never-miss shot homes on
   ev(S, { t: 'cast', id: u.id, mn: mv.n, k: mv.k, ax: ax, ay: ay, tx: tx, ty: ty, tg: tgt ? tgt.id : 0, w: q.wind }); // for the move's animation
-  u.fx = ax; u.fy = ay;
+  u.fx = u.ax = ax; u.fy = u.ay = ay; // ax, ay: which way it faces while the move plays, whichever way it then walks
   if (s === 2) { u.ult = 0; ev(S, { t: 'ultgo', id: u.id }); } else u.cds[s] = Math.round(q.cd * (mv.plus ? 0.85 : 1));
   u.scoring = null; u.recall = null;
   ev(S, { t: 'snd', n: s === 2 ? 'ult' : 'charge0', ty: mv.t, mn: mv.n, x: u.x, y: u.y });
@@ -723,7 +723,7 @@ function basicAttack(S, u, prefer, only) {
   if (!t && only !== 'pick') { t = pickTarget(S, u, u.range, true, false); if (t && only === 'mon' && t.k !== 'mon') t = null; }
   if (!t) return false;
   u.basicN++; const boost = u.basicN % 3 === 0, pow = (30 + 2.6 * (u.lvl - 1)) * (boost ? 1.7 : 1), sp = u.spa > u.atk;
-  const d = dist(u, t) || 1; u.fx = (t.x - u.x) / d; u.fy = (t.y - u.y) / d; u.basicCd = u.bint; u.sn++; u.sk = u.range > 100 ? 'shot' : 'melee';
+  const d = dist(u, t) || 1; u.fx = (t.x - u.x) / d; u.fy = (t.y - u.y) / d; u.ax = u.fx; u.ay = u.fy; u.basicCd = u.bint; u.sn++; u.sk = u.range > 100 ? 'shot' : 'melee';
   u.recall = null;
   if (u.range > 100) S.proj.push({ x: u.x + u.fx * 18, y: u.y - 14, vx: u.fx * 10, vy: u.fy * 10, r: boost ? 7 : 5, life: 80, src: u, team: u.team, basic: true, home: t.id, pow: pow, boost: boost, ty: u.ty[0] });
   else { hurt(S, u, t, { t: -1, sp: sp, pow: pow, kind: 'basic' }); ev(S, { t: 'burst', ty: boost ? u.ty[0] : 0, x: t.x, y: t.y, n: boost ? 8 : 3 }); ev(S, { t: 'snd', n: boost ? 'hit' : 'swing', ty: boost ? u.ty[0] : -1, x: u.x, y: u.y }); }

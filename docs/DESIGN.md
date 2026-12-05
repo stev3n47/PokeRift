@@ -206,7 +206,8 @@ In CPU test matches (3 v 3, 10 minutes), Normal beats Easy about 80% of the time
 - **Messages:** banners and level-up notes queue instead of replacing each other.
 - **Pause:** the pause menu holds Resume, Forfeit and the sound, screen shake and handedness settings. The phone's Back button closes an open sheet, or pauses and resumes a match, instead of leaving the page. Esc closes sheets on the menu.
 - **Moves pressed together:** a move pressed while another is winding up waits up to half a second, so Q then E fires both.
-- **Frame rate:** units move 60 times a second, so the screen is drawn at most 60 times a second too. On a 90 or 120 Hz screen this keeps effects at the right speed and saves battery.
+- **Frame rate:** units move 60 times a second, so the screen is drawn at most 60 times a second too. On a 90 or 120 Hz screen this keeps effects at the right speed and saves battery. Between two ticks, units and shots are drawn part of the way from where they were to where they are (interpolation, drawing only), so movement looks even whenever a frame is drawn; a jump such as a recall is drawn as a jump.
+- **Animation:** a Pokémon faces one of eight directions, and only turns once the stick is well into the next one (no flicker on a diagonal). An attack or move faces its target while it plays, even while walking. The walk cycle keeps pace with the ground covered and carries on where it was. A knocked-out Pokémon, minion or wild Pokémon flashes white, then sinks and fades over 0.4 s where it fell.
 
 ## Cosmetics and items (later)
 
