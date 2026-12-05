@@ -19,7 +19,8 @@ This document describes the whole game and what the first playable version (phas
 - **Bases:** blue spawns at x 170, red at x 3430, each with a radius of 175. Your base heals you; the enemy base hurts you.
 - **Structures per side, front to back:** outer tower (x 1350, 3000 HP), inner tower (x 860, 3500 HP), core (x 430, 4500 HP). Red's are mirrored.
 - **Order:** only a team's front structure can be damaged or scored at. The rest are shielded until the one in front falls.
-- **River:** crosses the middle at x 1800, with a bridge on the lane.
+- **River:** crosses the middle at x 1800. Its deep water (above the boss's den and below the bridge) can't be crossed: go over the bridge on the lane, or wade the shallow ford between the bridge and the den. The forest along the top and bottom edges is solid too. Both are walls on a 20-unit grid (`skirmishWall` in `js/maps.js`), so CPU Pokémon find their way round them with the Rift's path-finding.
+- **Props:** the fire totems at each gate, the lanterns and the dens' standing stones are solid (`MAP.solid`): Pokémon walk round them.
 - **Jungle:** above and below the lane.
 
 Full game: three lanes (top, middle, bottom) each with an outer and inner tower, a shared core per team, and a larger jungle between the lanes.

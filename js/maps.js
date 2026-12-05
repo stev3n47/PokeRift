@@ -42,14 +42,19 @@ function laneDist(L, x, y) { const p = laneProject(L, x, y); return Math.hypot(x
 // Towers, inhibitors and cores (the nexus).
 function isStruct(u) { return u.k === 'tow' || u.k === 'core' || u.k === 'inhib'; }
 
-// ----- what lies where (for the art: where water is drawn, where leaves may fall). Not used by the simulation. -----
+// ----- what lies where: where water is, where leaves may fall -----
 // The distance from (x, y) to the river's middle line (the Rift's river runs on the diagonal from the top-left corner).
+// The Rift's thickets keep clear of it (wallAt); the rest is for the art.
 function riverDist(M, x, y) { return M.river ? Math.abs(x - y) * Math.SQRT1_2 : Math.abs(x - M.RX); }
 // The nearest lane's distance from (x, y).
 function laneNear(M, x, y) { let d = Infinity; for (let i = 0; i < M.lanes.length; i++) d = Math.min(d, laneDist(M.lanes[i], x, y)); return d; }
-// Open water: in the river, off the bridges and away from the boss dens.
+// Open water: in the river, off the bridges and away from the boss dens. On Skirmish the river is deep (deepAt: nobody
+// can walk in it) except for the ford between the bridge and the boss's den; the Rift's river is shallow all along, so
+// Pokémon wade across it anywhere, as in League of Legends.
+function deepAt(M, x, y) { return !M.river && Math.abs(x - M.RX) < M.deep.w && (y > M.deep.s || y < M.deep.n); }
+function fordAt(M, x, y) { return !M.river && Math.abs(x - M.RX) < M.deep.w && y > M.deep.fn && y < M.deep.fs; }
 function waterAt(M, x, y) {
-  if (!M.river) { return Math.abs(x - M.RX) < 64 && y > 224 && Math.abs(y - M.LY) > 190; } // Skirmish: below the boss's den and off the bridge
+  if (!M.river) return deepAt(M, x, y) || fordAt(M, x, y);
   if (riverDist(M, x, y) > M.riverW / 2 - 6 || laneNear(M, x, y) < M.laneW / 2 + 24) return false;
   return !M.camps.some(function (c) { return c.sz === 'boss' && Math.hypot(c.x - x, c.y - y) < 150; });
 }
@@ -79,8 +84,25 @@ function buildMap(m) {
   m.campDefs.forEach(function (c) { camps.push(c); if (!c.mid) { const p = turn(c.x, c.y); camps.push(Object.assign({}, c, { x: p.x, y: p.y, side: 1 })); } });
   m.camps = camps;
   if (m.brushDefs) { m.brush = []; m.brushDefs.forEach(function (b) { m.brush.push(b); const p = turn(b.x, b.y); m.brush.push({ x: p.x, y: p.y, rx: m.sym === 'diag' ? b.ry : b.rx, ry: m.sym === 'diag' ? b.rx : b.ry }); }); }
+  buildProps(m);
   if (m.wallCell) buildWalls(m);
   return m;
+}
+// The base decorations and the boss dens' standing stones, placed here so the art draws them where the simulation keeps
+// Pokémon out of them (solid: circles nobody walks through; game.js solidPush). dec: 'tot' fire totem, 'ban' banner,
+// 'lan' lantern, 'rune' standing stone.
+function buildProps(m) {
+  const D = m.decor = [], add = function (dec, team, x, y, r) { D.push({ dec: dec, team: team, x: x, y: y, r: r || 0 }); };
+  if (!m.river) { // Skirmish: totems either side of each base's way out along the lane, banners behind, lanterns by each core
+    [0, 1].forEach(function (t) { const sx = m.bases[t].x, dir = t ? -1 : 1; [-1, 1].forEach(function (s) { add('tot', t, sx + dir * 140, m.LY + s * (s < 0 ? 158 : 182), 24); add('ban', t, sx - dir * 66, m.LY + s * (s < 0 ? 150 : 176)); }); });
+    m.structDefs[0].forEach(function (d) { if (d.k !== 'core') return; [d.x, m.W - d.x].forEach(function (x) { add('lan', -1, x, m.LY - 156, 10); add('lan', -1, x, m.LY + 176, 10); }); });
+  } else { // the Rift: totems either side of each base's way out towards the middle, banners behind; lanterns off the nexus's roads
+    [0, 1].forEach(function (t) { const b = m.bases[t], l = Math.hypot(m.W / 2 - b.x, m.H / 2 - b.y), ux = (m.W / 2 - b.x) / l, uy = (m.H / 2 - b.y) / l;
+      [-1, 1].forEach(function (s) { add('tot', t, b.x + ux * 150 - uy * s * 150, b.y + uy * 150 + ux * s * 150, 24); add('ban', t, b.x - ux * 120 - uy * s * 110, b.y - uy * 120 + ux * s * 110); }); });
+    m.structDefs[0].forEach(function (d) { if (d.k !== 'core') return; [[80, 160], [-160, -80]].forEach(function (o) { const p = m.turn(d.x + o[0], d.y + o[1]); add('lan', -1, d.x + o[0], d.y + o[1], 10); add('lan', -1, p.x, p.y, 10); }); });
+  }
+  m.camps.forEach(function (c) { if (c.sz !== 'boss') return; const dx = m.river ? 132 : 140; add('rune', 0, c.x - dx, c.y + 60, 16); add('rune', 1, c.x + dx + 4, c.y + 60, 16); });
+  m.solid = D.filter(function (d) { return d.r > 0; });
 }
 
 // ----- walls: the Rift's jungle (docs/THREE-LANES.md, phase 4) -----
@@ -96,25 +118,37 @@ function vnoise(x, y, s) { const fx = x / s, fy = y / s, ix = Math.floor(fx), iy
 function wallWave(x, y) { return vnoise(x, y, 340) * 0.7 + vnoise(x + 1000, y, 150) * 0.3; }
 function wallAt(m, x, y) {
   if (x < 70 || y < 70 || x > m.W - 70 || y > m.H - 70) return true; // the map's edge
-  if (laneNear(m, x, y) < m.laneW / 2 + 75 || riverDist(m, x, y) < m.riverW / 2 + 75) return false;
+  if (laneNear(m, x, y) < m.laneW / 2 + 75) return false;
+  if (riverDist(m, x, y) < m.riverW / 2 + 75) { const a = (x + y) / 2; if (a > 470 && a < m.W - 470) return false; } // the river, but not out past the side lanes' bridges: those dead-end pockets are forest
   for (let i = 0; i < m.bases.length; i++) if (Math.hypot(m.bases[i].x - x, m.bases[i].y - y) < m.baseR + 220) return false;
   for (let i = 0; i < m.camps.length; i++) if (Math.hypot(m.camps[i].x - x, m.camps[i].y - y) < (m.camps[i].sz === 'boss' ? 330 : 270)) return false;
   if (m.brush) for (let i = 0; i < m.brush.length; i++) { const b = m.brush[i], dx = (x - b.x) / (b.rx + 70), dy = (y - b.y) / (b.ry + 70); if (dx * dx + dy * dy < 1) return false; } // room round the tall grass
   return wallWave(x, y) > m.wallK;
 }
 function buildWalls(m) {
-  const C = m.wallCell, cols = Math.ceil(m.W / C), rows = Math.ceil(m.H / C), g = new Uint8Array(cols * rows);
+  const C = m.wallCell, cols = Math.ceil(m.W / C), rows = Math.ceil(m.H / C), g = new Uint8Array(cols * rows), at = m.cellWall || wallAt;
   for (let cy = 0; cy < rows; cy++) for (let cx = 0; cx < cols; cx++) {
     let x = (cx + 0.5) * C, y = (cy + 0.5) * C; if (m.sym === 'diag' && y < x) { const t = x; x = y; y = t; } // red's half: blue's, reflected
-    g[cy * cols + cx] = wallAt(m, x, y) ? 1 : 0;
+    g[cy * cols + cx] = at(m, x, y) ? 1 : 0;
   }
+  const open = function (x, y) { return x >= 0 && y >= 0 && x < cols && y < rows && !g[y * cols + x]; };
+  // a strip one cell wide between the map's edge and a thicket looks like solid forest: make it so
+  for (let cy = 0; cy < rows; cy++) for (let cx = 0; cx < cols; cx++) { if (!open(cx, cy) || (cx > 1 && cy > 1 && cx < cols - 2 && cy < rows - 2)) continue;
+    if ((!open(cx - 1, cy) && !open(cx + 1, cy)) || (!open(cx, cy - 1) && !open(cx, cy + 1))) g[cy * cols + cx] = 1; }
   // fill what blue's base cannot reach
   const seen = new Uint8Array(cols * rows), q = [], b = Math.floor(m.base.y / C) * cols + Math.floor(m.base.x / C); seen[b] = 1; q.push(b);
   for (let h = 0; h < q.length; h++) { const i = q[h], cx = i % cols, cy = (i / cols) | 0;
     [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) { const nx = cx + d[0], ny = cy + d[1]; if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) return; const j = ny * cols + nx; if (!seen[j] && !g[j]) { seen[j] = 1; q.push(j); } }); }
   for (let i = 0; i < g.length; i++) if (!g[i] && !seen[i]) g[i] = 1;
+  // fill dead ends (an open cell with three sides blocked), again and again, so no one-cell nook leads nowhere
+  for (let more = true; more;) { more = false;
+    for (let cy = 0; cy < rows; cy++) for (let cx = 0; cx < cols; cx++) { if (!open(cx, cy)) continue;
+      if ((open(cx - 1, cy) ? 1 : 0) + (open(cx + 1, cy) ? 1 : 0) + (open(cx, cy - 1) ? 1 : 0) + (open(cx, cy + 1) ? 1 : 0) <= 1) { g[cy * cols + cx] = 1; more = true; } } }
   m.walls = { C: C, cols: cols, rows: rows, g: g };
 }
+// Skirmish's walls: the deep river (all but the bridge, the ford below the boss's den and the den itself) and the forest
+// along the top and bottom edges.
+function skirmishWall(m, x, y) { return y < m.edgeN || y > m.edgeS || deepAt(m, x, y); }
 // ----- tall grass (phase 4): a Pokémon standing in it can't be seen from outside it (game.js hidden) -----
 // The index of the patch of tall grass at (x, y), or -1.
 function brushAt(m, x, y) { const B = m.brush; if (!B) return -1; for (let i = 0; i < B.length; i++) { const b = B[i], dx = (x - b.x) / b.rx, dy = (y - b.y) / b.ry; if (dx * dx + dy * dy < 1) return i; } return -1; }
@@ -131,6 +165,10 @@ const MAPS = {
     id: 'skirmish', name: 'Skirmish', rules: 'skirmish', W: 3600, H: 1000, baseR: 175, zoneR: 150,
     // Skirmish-only shorthands the AI and the art still use: the lane's height, its half-width and the river's x.
     LY: 500, LH: 150, RX: 1800,
+    // Walls in 20-unit cells (skirmishWall): the forest north of edgeN and south of edgeS, and the deep river, w either side
+    // of RX, north of n (above the boss's den) and south of s (below the bridge). Between the den and the bridge is a
+    // ford (fn to fs) anyone can wade across.
+    wallCell: 20, cellWall: skirmishWall, edgeN: 100, edgeS: 890, deep: { w: 60, n: 100, s: 680, fn: 214, fs: 326 },
     base: { x: 170, y: 500 },
     lanes: [{ id: 'mid', pts: [[0, 500], [3600, 500]] }],
     // Structures fall in order: outer tower, inner tower, core. Only the front one can be damaged or scored at.

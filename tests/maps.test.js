@@ -84,3 +84,51 @@ test('rift walls: a Pokémon walking into a thicket stops at its edge, and a pat
   const p = G.get('findPath')(W, cy * W.cols + cx, cy * W.cols + cx + 4 + (W.g[cy * W.cols + cx + 4] ? 6 : 0));
   assert.ok(p === null || p.every(function (c) { return !W.g[c]; }), 'a path only crosses open cells');
 });
+
+// ----- Skirmish's river and edges (terrain audit) -----
+test('skirmish walls: deep water and the edge forest block, the ford, bridge and den do not, and everything is reachable', function () {
+  const G = load(), M = G.get('MAPS').skirmish, W = M.walls, blocked = G.get('blockedAt'), D = M.deep;
+  assert.ok(W && W.g.length === W.cols * W.rows, 'Skirmish has a wall grid');
+  assert.ok(blocked(M, M.RX, (D.s + M.H) / 2), 'the river below the bridge');
+  assert.ok(blocked(M, M.RX, D.n / 2), 'the river above the den');
+  assert.ok(blocked(M, M.W / 3, 40) && blocked(M, M.W / 3, M.H - 40), 'the forest along the top and bottom');
+  assert.ok(!blocked(M, M.RX, (D.fn + D.fs) / 2), 'the ford');
+  assert.ok(!blocked(M, M.RX, M.LY), 'the bridge');
+  const boss = M.camps.find(function (c) { return c.sz === 'boss'; }); assert.ok(!blocked(M, boss.x, boss.y), 'the den');
+  // mirrored left to right, and every place that matters is reached from blue's base
+  for (let y = 0; y < W.rows; y++) for (let x = 0; x < W.cols; x++) assert.strictEqual(W.g[y * W.cols + x], W.g[y * W.cols + W.cols - 1 - x], 'mirrored at ' + x + ',' + y);
+  const seen = new Uint8Array(W.g.length), q = [], at = function (x, y) { return Math.floor(y / W.C) * W.cols + Math.floor(x / W.C); };
+  q.push(at(M.bases[0].x, M.bases[0].y)); seen[q[0]] = 1;
+  for (let h = 0; h < q.length; h++) { const i = q[h], cx = i % W.cols, cy = (i / W.cols) | 0; [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) { const j = (cy + d[1]) * W.cols + cx + d[0]; if (cx + d[0] >= 0 && cx + d[0] < W.cols && cy + d[1] >= 0 && cy + d[1] < W.rows && !W.g[j] && !seen[j]) { seen[j] = 1; q.push(j); } }); }
+  const must = [M.bases[1]].concat(M.camps, M.structDefs[0], M.structDefs[1]);
+  M.lanes.forEach(function (L) { for (let s = 0; s <= L.len; s += 100) { const p = G.get('lanePoint')(L, s, 0); if (p.x >= 30 && p.x <= M.W - 30) must.push(p); } }); // where a Pokémon can stand
+  must.forEach(function (p) { assert.ok(!blocked(M, p.x, p.y), 'open at ' + Math.round(p.x) + ',' + Math.round(p.y)); assert.ok(seen[at(p.x, p.y)], 'reachable: ' + Math.round(p.x) + ',' + Math.round(p.y)); });
+});
+
+test('skirmish: walking off the bridge into the river stops at the bank; the ford can be waded', function () {
+  const G = load(), S = G.newMatch({ blue: [{ base: 1 }], red: [{ base: 4 }], human: -1, minutes: 5, seed: 3 }), M = S.map, moveUnit = G.get('moveUnit');
+  const u = S.mons[0];
+  u.x = M.RX; u.y = M.LY; for (let i = 0; i < 120; i++) moveUnit(S, u, 0, 4); // south, off the bridge
+  assert.ok(u.y + u.r <= M.deep.s + M.walls.C + 0.01, 'stopped at the water: ' + u.y);
+  u.x = M.RX - 140; u.y = (M.deep.fn + M.deep.fs) / 2; for (let i = 0; i < 80; i++) moveUnit(S, u, 4, 0); // east, across the ford
+  assert.ok(u.x > M.RX + 100, 'crossed the ford: ' + u.x);
+});
+
+test('props stand in the way: no Pokémon ends a step inside a totem, lantern or standing stone', function () {
+  ['skirmish', 'rift'].forEach(function (map) {
+    const G = load(), S = G.newMatch({ blue: [{ base: 1 }], red: [{ base: 4 }], human: -1, minutes: 5, seed: 3, map: map }), M = S.map, moveUnit = G.get('moveUnit');
+    assert.ok(M.solid && M.solid.length >= 4, map + ' has solid props');
+    const u = S.mons[0];
+    M.solid.forEach(function (d) { [[1, 0], [0, 1], [-1, 0], [0, -1]].forEach(function (v) { u.x = d.x - v[0] * (d.r + 40); u.y = d.y - v[1] * (d.r + 40); for (let i = 0; i < 40; i++) { moveUnit(S, u, v[0] * 3, v[1] * 3); assert.ok(Math.hypot(u.x - d.x, u.y - d.y) >= d.r + u.r - 0.5, map + ' ' + d.dec + ' at ' + d.x + ',' + d.y); } }); });
+  });
+});
+
+test('crowds never shove a Pokémon into a thicket or off the map', function () {
+  const G = load(), S = G.newMatch({ blue: [{ base: 1 }, { base: 4 }, { base: 7 }], red: [{ base: 1 }, { base: 4 }, { base: 7 }], human: -1, minutes: 5, seed: 5, map: 'rift' }), M = S.map, W = M.walls, blocked = G.get('blockedAt');
+  // pile everyone onto one open cell beside a thicket and let separation push them apart
+  let cx = -1, cy = -1; for (let i = 0; i < W.g.length && cx < 0; i++) { const x = i % W.cols, y = (i / W.cols) | 0; if (x > 4 && y > 4 && x < W.cols - 4 && y < W.rows - 4 && !W.g[i] && W.g[i + 1] && !W.g[i - 1] && !W.g[i - W.cols] && !W.g[i + W.cols]) { cx = x; cy = y; } }
+  assert.ok(cx >= 0);
+  S.mons.forEach(function (u, k) { u.ai = null; u.x = (cx + 0.5) * W.C + (k % 3); u.y = (cy + 0.5) * W.C + k; });
+  for (let i = 0; i < 30; i++) G.step(S, {});
+  S.mons.forEach(function (u) { assert.ok(!blocked(M, u.x, u.y), 'in a thicket at ' + u.x.toFixed(1) + ',' + u.y.toFixed(1)); assert.ok(u.x >= 30 && u.y >= 46 && u.x <= M.W - 30 && u.y <= M.H - 30); });
+});

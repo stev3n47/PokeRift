@@ -322,12 +322,8 @@ function mapArt() { return ART.sv.ok && ART.cp.ok && ART.cs.ok; }
 const DECOR = [];
 // Fire totems either side of each base's way out and team banners behind it. On Skirmish the way out is along the lane;
 // on the Rift it faces the middle of the map.
-function placeDecor() {
-  DECOR.length = 0;
-  if (!MAP.river) { [0, 1].forEach(function (t) { const sx = MAP.bases[t].x, dir = t ? -1 : 1; [-1, 1].forEach(function (s) { DECOR.push({ dec: 'tot', team: t, x: sx + dir * 140, y: MAP.LY + s * (s < 0 ? 158 : 182) }, { dec: 'ban', team: t, x: sx - dir * 66, y: MAP.LY + s * (s < 0 ? 150 : 176) }); }); }); return; }
-  [0, 1].forEach(function (t) { const b = MAP.bases[t], l = Math.hypot(MAP.W / 2 - b.x, MAP.H / 2 - b.y), ux = (MAP.W / 2 - b.x) / l, uy = (MAP.H / 2 - b.y) / l;
-    [-1, 1].forEach(function (s) { DECOR.push({ dec: 'tot', team: t, x: b.x + ux * 150 - uy * s * 150, y: b.y + uy * 150 + ux * s * 150 }, { dec: 'ban', team: t, x: b.x - ux * 120 - uy * s * 110, y: b.y - uy * 120 + ux * s * 110 }); }); });
-}
+// Placed in the map's data (js/maps.js buildProps), where the simulation keeps Pokémon out of the totems.
+function placeDecor() { DECOR.length = 0; MAP.decor.forEach(function (d) { if (d.dec === 'tot' || d.dec === 'ban') DECOR.push({ dec: d.dec, team: d.team, x: d.x, y: d.y }); }); }
 // The map, painted once at half size: one pixel there is two world units, the art's own pixel size.
 function pdisc(g, cx, cy, r) { g.beginPath(); for (let y = -r; y <= r; y++) { const h = Math.floor(Math.sqrt(r * r - y * y)); g.rect(cx - h, cy + y, h * 2 + 1, 1); } g.fill(); } // a disc with pixel edges
 function bakeMap() {
@@ -373,7 +369,7 @@ function bakeTiles() {
   // camps: trampled dirt ringed with rocks; the boss rests in a rocky den at the top of the river, between two old standing stones
   const props = [], push = function (im, r, x, y) { props.push([Math.round(y), im, r, x]); };
   MAP.camps.forEach(function (cp) { const x = cp.x / 2, y = cp.y / 2;
-    if (cp.sz === 'boss') { push(CP, CPR.rune[0], x - 70, y + 30); push(CP, CPR.rune[1], x + 72, y + 30); return; } // its den is drawn over the river, below
+    if (cp.sz === 'boss') return; // its den is drawn over the river, below, and its standing stones with the other props
     const w = cp.sz === 'big' ? 6 : 5, h = 4; dirt(Math.round(x - w * 8), Math.round(y - h * 8), w, h);
     for (let i = 0; i < 4; i++) { const a = i * 1.57 + R(); push(SV, SVR.rocks[ri(4)], x + Math.cos(a) * (w * 8 + 10), y + Math.sin(a) * (h * 8 + 6) + 6); } });
   g.fillStyle = 'rgba(16,64,28,.16)';
@@ -383,9 +379,16 @@ function bakeTiles() {
   const ly0 = LY - 80;
   for (let i = -1, n = Math.ceil(BW / 16) + 1; i < n; i++) { const x = i * 16, k = i & 1; T(7 + k, 3, x, ly0); for (let j = 1; j < 9; j++) T(10, 2, x, ly0 + j * 16); T(7 + k, 1, x, ly0 + 144); }
   for (let i = 0; i < 40; i++) { const x = ri(BW), y = ly0 + 20 + ri(124); if (Math.abs(x - RX) > 60 && !nearBase(x, y, 10)) P(SV, SVR.pebbles[ri(2)], x, y); }
-  // the river: five tiles of water between sandy banks, and a plank bridge where the lane crosses
-  const rx0 = RX - 40;
+  // the river: five tiles of water between sandy banks, deep (nobody can walk in it) but for a ford below the boss's den,
+  // and a plank bridge where the lane crosses
+  const rx0 = RX - 40, D = MAP.deep;
   for (let y = 0; y < BH; y += 16) { T(11, 1, rx0, y); T(12, 1, rx0 + 16, y); T(12, 1, rx0 + 32, y); T(12, 1, rx0 + 48, y); T(13, 1, rx0 + 64, y); }
+  g.fillStyle = 'rgba(16,40,96,.18)'; g.fillRect(rx0 + 8, 0, 64, D.n / 2); g.fillRect(rx0 + 8, D.s / 2, 64, BH - D.s / 2); // the deep water a shade darker
+  { const fy = Math.round(D.fn / 2) - 4, fh = Math.round((D.fs - D.fn) / 2) + 8; // the ford: a sandy bed under a hand's depth of water, stepping stones across
+    g.fillStyle = '#d8c08a'; g.fillRect(rx0 + 6, fy, 68, fh); g.fillStyle = '#c4a86e'; for (let i = 0; i < 40; i++) g.fillRect(rx0 + 8 + ri(64), fy + ri(fh), 2, 1);
+    g.globalAlpha = 0.5; for (let y = fy; y < fy + fh; y += 16) for (let x = rx0 + 16; x < rx0 + 64; x += 16) T(12, 1, x, y); g.globalAlpha = 1;
+    for (let i = 0; i < 6; i++) P(SV, SVR.pebbles[ri(2)], rx0 + 14 + ri(52), fy + 6 + ri(fh - 8));
+    for (let y = fy + 8; y < fy + fh - 4; y += 14) { const sx = RX + ri(9) - 4; g.fillStyle = '#7a7268'; g.fillRect(sx - 6, y, 12, 6); g.fillStyle = '#a49c8c'; g.fillRect(sx - 5, y, 10, 4); g.fillStyle = '#c8c0b0'; g.fillRect(sx - 4, y, 5, 1); } }
   for (let x = rx0 - 8, i = 0; x < rx0 + 88; x += 16, i++) { const col = 13 + i % 2; T(col, 3, x, ly0 - 8); for (let j = 0; j < 9; j++) T(col, 4, x, ly0 + 8 + j * 16); T(col, 5, x, ly0 + 152); }
   try { // the tiles show water between the planks; over the lane's width they become the shadowed boards of a wide deck
     const d = g.getImageData(rx0 - 8, ly0 - 8, 96, 176), px = d.data;
@@ -397,12 +400,17 @@ function bakeTiles() {
   // trees, bushes and stones, drawn back to front: forest along the top and bottom edges, thickets and boulders in the jungle
   const clear = function (x, y) { return Math.abs(x - RX) < 50 || nearBoss(x, y, 10); };
   const tree = function (x, y) { if (clear(x, y)) return; push(SV, R() < 0.1 ? SVR.small : SVR.trees[ri(4)], x, y); };
-  for (let x = -8; x < BW + 16; x += 13 + ri(8)) { tree(x, 30 + ri(8)); tree(x + 7, 46 + ri(8)); if (R() < 0.45) tree(x + 3, 60 + ri(6)); tree(x, BH + 8 - ri(4)); tree(x + 7, BH - 8 - ri(6)); if (R() < 0.45) tree(x + 3, BH - 22 - ri(6)); }
-  for (let k = 0; k < 28; k++) { const top = k % 2 === 0, x = 130 + ri(BW - 260), y = top ? 92 + ri(60) : BH - 50 - ri(60); if (Math.abs(x - RX) < 76 || nearCamp(x, y, 74) || nearBase(x, y, 30)) continue; const n = 3 + ri(4); for (let i = 0; i < n; i++) tree(x + ri(40) - 20, y + ri(22) - 11); if (R() < 0.7) push(SV, SVR.bush, x + ri(40) - 20, y + 18); }
-  for (let i = 0; i < 80; i++) { const top = R() < 0.5, x = 40 + ri(BW - 80), y = top ? LY - 96 - ri(100) : LY + 98 + ri(100); if (Math.abs(x - RX) < 52 || nearCamp(x, y, 56) || nearBase(x, y, 40) || nearBoss(x, y, 6)) continue; const q = R(); push(q < 0.7 ? SV : CP, q < 0.55 ? SVR.bush : q < 0.7 ? SVR.big[ri(2)] : q < 0.94 ? CPR.stones[ri(3)] : CPR.boulder, x, y); }
-  // by each core: a lantern either side of the lane
-  MAP.structDefs[0].forEach(function (d) { if (d.k !== 'core') return; [d.x, MAP.W - d.x].forEach(function (wx) { push(CP, CPR.lantern, wx / 2, ly0 + 2); push(CP, CPR.lantern, wx / 2, ly0 + 168); }); });
+  // the forest stands on the walls along the top and bottom edges (js/maps.js edgeN, edgeS): its front trunks at their line
+  const eN = MAP.edgeN / 2, eS = MAP.edgeS / 2;
+  for (let x = -8; x < BW + 16; x += 13 + ri(8)) { tree(x, eN - 30 + ri(6)); tree(x + 7, eN - 16 + ri(6)); if (R() < 0.6) tree(x + 3, eN - 2 + ri(3)); tree(x, BH + 8 - ri(4)); tree(x + 7, eS + 40 + ri(6)); if (R() < 0.6) tree(x + 3, eS + 26 + ri(4)); }
+  // the jungle: thickets of bushes and flowers, low enough to walk through, and a few small stones
+  for (let k = 0; k < 28; k++) { const top = k % 2 === 0, x = 130 + ri(BW - 260), y = top ? 92 + ri(60) : BH - 50 - ri(60); if (Math.abs(x - RX) < 76 || nearCamp(x, y, 74) || nearBase(x, y, 30)) continue; const n = 3 + ri(4); for (let i = 0; i < n; i++) push(SV, R() < 0.75 ? SVR.bush : SVR.flowers[ri(5)], x + ri(40) - 20, y + ri(22) - 11); }
+  for (let i = 0; i < 80; i++) { const top = R() < 0.5, x = 40 + ri(BW - 80), y = top ? LY - 96 - ri(100) : LY + 98 + ri(100); if (Math.abs(x - RX) < 52 || nearCamp(x, y, 56) || nearBase(x, y, 40) || nearBoss(x, y, 6)) continue; const q = R(); push(SV, q < 0.6 ? SVR.bush : q < 0.85 ? SVR.rocks[ri(2)] : SVR.flowers[ri(5)], x, y); }
+  // lanterns by each core and the boss's standing stones, where the simulation keeps Pokémon out of them (js/maps.js buildProps)
+  MAP.decor.forEach(function (d) { if (d.dec === 'lan') push(CP, CPR.lantern, d.x / 2, d.y / 2); else if (d.dec === 'rune') push(CP, CPR.rune[d.team], d.x / 2, d.y / 2); });
   props.sort(function (a, b) { return a[0] - b[0]; }).forEach(function (p) { P(p[1], p[2], p[3], p[0]); });
+  c.water = []; // the deep water the river animation draws over, in 32-unit cells
+  for (let y = 0; y < MAP.H; y += 32) if (deepAt(MAP, MAP.RX, y + 16)) for (let i = 0; i < 3; i++) c.water.push(MAP.RX - 48 + i * 32, y);
   return c;
 }
 function bakeProc() {
@@ -494,7 +502,10 @@ function bakeRift(art) {
   // the river: sandy banks, then water
   layer(function (mg) { river(mg, MAP.riverW / 2 + 22); }, art ? '#d8c08a' : '#c9b083');
   layer(function (mg) { river(mg, MAP.riverW / 2 + 12); }, '#b89c64', 0.5);
-  layer(function (mg) { river(mg, MAP.riverW / 2); }, tile(12, 1, '#3f8fd0'));
+  layer(function (mg) { river(mg, MAP.riverW / 2); }, tile(12, 1, '#3f8fd0'), art ? 0.62 : 0.8); // shallow: the sandy bed shows through, and anyone can wade across
+  if (art) for (let i = 0; i < 260; i++) { const k = 60 + R() * (BW * 1.414 - 120), o = (R() - 0.5) * (MAP.riverW / 2 - 8), x = Math.round(k * 0.7071 + o * 0.7071), y = Math.round(k * 0.7071 - o * 0.7071); // pebbles on the bed, reeds by the banks
+    if (!waterAt(MAP, x * 2, y * 2)) continue; if (R() < 0.7) { const r = SVR.pebbles[ri(2)]; g.globalAlpha = 0.8; g.drawImage(SV, r[0], r[1], r[2], r[3], x - (r[2] >> 1), y - r[3], r[2], r[3]); g.globalAlpha = 1; }
+    else { g.fillStyle = '#4c8a3a'; g.fillRect(x, y - 4, 1, 4); g.fillRect(x + 2, y - 5, 1, 5); g.fillStyle = '#7cc062'; g.fillRect(x + 2, y - 5, 1, 1); } }
   // the lanes: a dark rim, then the road, with pebbles
   layer(function (mg) { lanes(mg, MAP.laneW / 2 + 8); }, '#7a5c38');
   layer(function (mg) { lanes(mg, MAP.laneW / 2); }, dirtFill);
@@ -504,30 +515,44 @@ function bakeRift(art) {
     [[1, 2, 6], [4, 0, 7], [7, 3, 5], [10, 1, 6]].forEach(function (b) { q.fillStyle = '#1f5524'; q.fillRect(b[0] + 1, b[1] + 2, 1, b[2]); q.fillStyle = '#4c9a44'; q.fillRect(b[0], b[1], 1, b[2]); q.fillStyle = '#7cc062'; q.fillRect(b[0], b[1], 1, 1); });
     const fill = g.createPattern(tg, 'repeat');
     layer(function (mg) { MAP.brush.forEach(function (b) { mg.beginPath(); mg.ellipse(H2(b.x), H2(b.y), H2(b.rx), H2(b.ry), 0, 0, 6.2832); mg.fill(); for (let a = 0; a < 6.28; a += 0.5) { mg.beginPath(); mg.arc(H2(b.x + Math.cos(a) * b.rx), H2(b.y + Math.sin(a) * b.ry), 3 + R() * 4, 0, 6.2832); mg.fill(); } }); }, fill); }
-  // plank bridges where the lanes cross the river, painted a pixel at a time: boards across the road and a rail each side
+  // boardwalks where the lanes cross the river, painted a pixel at a time: boards across the road, their ends shadowed (no
+  // rails: the river is shallow, and anyone may step off into it)
   MAP.lanes.forEach(function (L) {
     for (let i = 0; i < L.segs.length; i++) { const q = L.segs[i], den = q.ux - q.uy; if (Math.abs(den) < 1e-6) continue; const t = (q.ay - q.ax) / den; if (t < 0 || t > q.len) continue; // where x = y on this segment
       const cx = H2(q.ax + q.ux * t), cy = H2(q.ay + q.uy * t), hl = (MAP.riverW / 2 + 30) / 2, hw = (MAP.laneW / 2 + 6) / 2, ext = Math.ceil(hl + hw);
       for (let y = -ext; y <= ext; y++) for (let x = -ext; x <= ext; x++) { const u = x * q.ux + y * q.uy, v = x * q.nx + y * q.ny; if (Math.abs(u) > hl || Math.abs(v) > hw) continue;
-        const rail = Math.abs(v) > hw - 3, k = Math.floor((u + hl) / 5), seam = ((u + hl) % 5) < 1;
-        g.fillStyle = rail ? (Math.abs(v) > hw - 1 ? '#3a2412' : '#5a3a1e') : seam ? '#4a2e16' : k % 2 ? '#a8723e' : '#9a6838'; g.fillRect(Math.round(cx + x), Math.round(cy + y), 1, 1); } } });
+        const end = Math.abs(v) > hw - 1.5, k = Math.floor((u + hl) / 5), seam = ((u + hl) % 5) < 1;
+        g.fillStyle = end ? '#6a4422' : seam ? '#4a2e16' : k % 2 ? '#a8723e' : '#9a6838'; g.fillRect(Math.round(cx + x), Math.round(cy + y), 1, 1); } } });
   // the boss dens: a rocky hollow on the river between two old standing stones
   bosses.forEach(function (b) { const x = Math.round(H2(b.x)), y = Math.round(H2(b.y));
     layer(function (mg) { mg.beginPath(); mg.arc(x, y + 6, 58, 0, 6.2832); mg.fill(); }, tile(10, 2, '#a8946a'));
-    if (art) { g.drawImage(SV, 0, 112, 96, 64, x - 47, y - 38, 96, 64); push(CP, CPR.rune[0], x - 66, y + 30); push(CP, CPR.rune[1], x + 68, y + 30); } });
+    if (art) g.drawImage(SV, 0, 112, 96, 64, x - 47, y - 38, 96, 64); });
   // the buff camps: a ring of glowing stones, blue or red
   MAP.camps.forEach(function (c) { if (!c.buff) return; const x = Math.round(H2(c.x)), y = Math.round(H2(c.y)), col = c.buff === 'blue' ? ['#2a5a9a', '#7cc8ff'] : ['#8a2a1a', '#ff7a5a'];
     for (let i = 0; i < 12; i++) { const a = i * 0.5236, sx = Math.round(x + Math.cos(a) * 34), sy = Math.round(y + 6 + Math.sin(a) * 20); g.fillStyle = '#3a3a3a'; g.fillRect(sx - 3, sy - 2, 6, 5); g.fillStyle = col[0]; g.fillRect(sx - 2, sy - 2, 4, 3); g.fillStyle = col[1]; g.fillRect(sx - 1, sy - 2, 2, 1); } });
   if (art) paintBases(g, CS, CP); else MAP.bases.forEach(function (b, t) { g.fillStyle = t ? '#5a1f2a' : '#1f3a6a'; pdisc(g, Math.round(H2(b.x)), Math.round(H2(b.y)), Math.round(MAP.baseR / 2)); g.fillStyle = TEAMC[t]; pdisc(g, Math.round(H2(b.x)), Math.round(H2(b.y)), 12); });
-  // forest: the thickets (js/maps.js buildWalls), packed with trees whose canopies sit over the blocked cells, then
-  // bushes and stones scattered on the open ground beside them
+  // forest: the thickets (js/maps.js buildWalls). Each blocked cell is first filled with deep shade, its edge darkened and
+  // the open ground below it shadowed; then trees, each only where the whole of it stands on blocked cells (a few art
+  // pixels of leaves may hang over), so where the forest is drawn is where nobody can walk. Where a tall tree would hang
+  // over open ground a smaller one stands, or a bush, or a boulder; bushes alone grow on the open ground beside them.
+  { const W = MAP.walls, C = W.C / 2, op = function (cx, cy) { return cx >= 0 && cy >= 0 && cx < W.cols && cy < W.rows && !W.g[cy * W.cols + cx]; };
+    for (let cy = 0; cy < W.rows; cy++) for (let cx = 0; cx < W.cols; cx++) { if (op(cx, cy)) continue; const x = cx * C, y = cy * C;
+      g.fillStyle = '#1d4a24'; g.fillRect(x, y, C, C); g.fillStyle = '#163a1c';
+      if (op(cx, cy - 1)) g.fillRect(x, y, C, 2); if (op(cx - 1, cy)) g.fillRect(x, y, 2, C); if (op(cx + 1, cy)) g.fillRect(x + C - 2, y, 2, C);
+      if (op(cx, cy + 1)) { g.fillRect(x, y + C - 2, C, 2); g.fillStyle = 'rgba(10,30,12,.28)'; g.fillRect(x, y + C, C, 4); g.fillStyle = 'rgba(10,30,12,.14)'; g.fillRect(x, y + C + 4, C, 3); } } }
+  const solid = function (x0, y0, x1, y1) { const lim = 4; return blockedAt(MAP, (x0 + lim) * 2, (y0 + lim) * 2) && blockedAt(MAP, (x1 - lim) * 2, (y0 + lim) * 2) && blockedAt(MAP, (x0 + lim) * 2, (y1 - 1) * 2) && blockedAt(MAP, (x1 - lim) * 2, (y1 - 1) * 2) && blockedAt(MAP, ((x0 + x1) / 2) * 2, (y1 - 1) * 2); };
   for (let y = 4; y < BH + 20; y += 11) for (let x = (y / 11) % 2 ? 0 : 6; x < BW + 12; x += 13) {
-    const jx = x + ri(7) - 3, jy = y + ri(5) - 2, wall = blockedAt(MAP, jx * 2, jy * 2);
-    if (wall) { if (art) push(SV, R() < 0.1 ? SVR.small : SVR.trees[ri(4)], jx, jy + 14); else { g.fillStyle = '#2b6230'; pdisc(g, jx, jy, 9); g.fillStyle = '#3d8a3f'; pdisc(g, jx - 2, jy - 3, 6); } }
-    else if (art && R() < 0.05 && clearOf(jx, jy, 40) && blockedAt(MAP, jx * 2 + 70, jy * 2) !== blockedAt(MAP, jx * 2 - 70, jy * 2)) { const q = R(); push(q < 0.7 ? SV : CP, q < 0.55 ? SVR.bush : q < 0.7 ? SVR.big[ri(2)] : q < 0.94 ? CPR.stones[ri(3)] : CPR.boulder, jx, jy); }
+    const jx = x + ri(7) - 3, jy = y + ri(5) - 2, wall = blockedAt(MAP, jx * 2, jy * 2), q = R(), tr = SVR.trees[ri(4)];
+    if (wall) { if (!art) { g.fillStyle = '#2b6230'; pdisc(g, jx, jy, 9); g.fillStyle = '#3d8a3f'; pdisc(g, jx - 2, jy - 3, 6); continue; }
+      if (near(MAP.bases, jx, jy, MAP.baseR / 2 + 24)) continue; // nothing over the base's plaza
+      if (q > 0.1 && solid(jx - 16, jy - 26, jx + 16, jy + 14)) push(SV, tr, jx, jy + 14);
+      else if (solid(jx - 13, jy - 20, jx + 13, jy + 8)) push(SV, SVR.small, jx, jy + 8);
+      else if (q < 0.04 && solid(jx - 28, jy - 30, jx + 28, jy + 12)) push(CP, CPR.boulder, jx, jy + 12);
+      else if (solid(jx - 7, jy - 10, jx + 7, jy + 4)) push(SV, SVR.bush, jx, jy + 4); }
+    else if (art && q < 0.05 && clearOf(jx, jy, 40) && blockedAt(MAP, jx * 2 + 70, jy * 2) !== blockedAt(MAP, jx * 2 - 70, jy * 2)) push(SV, SVR.bush, jx, jy);
   }
-  // a lantern either side of each nexus
-  if (art) MAP.structDefs.forEach(function (D) { D.forEach(function (d) { if (d.k !== 'core') return; const x = H2(d.x), y = H2(d.y); push(CP, CPR.lantern, x - 40, y + 30); push(CP, CPR.lantern, x + 40, y - 20); }); });
+  // the lanterns by each nexus and the dens' standing stones, where the simulation keeps Pokémon out of them (js/maps.js buildProps)
+  if (art) MAP.decor.forEach(function (d) { if (d.dec === 'lan') push(CP, CPR.lantern, H2(d.x), H2(d.y)); else if (d.dec === 'rune') push(CP, CPR.rune[d.team], H2(d.x), H2(d.y)); });
   props.sort(function (a, b) { return a[0] - b[0]; }).forEach(function (p) { const r = p[2]; g.drawImage(p[1], r[0], r[1], r[2], r[3], Math.round(p[3] - r[2] / 2), Math.round(p[0] - r[3]), r[2], r[3]); });
   // open water the river animation may draw over (js/main.js drawRiver), in 32-unit cells
   c.water = [];
@@ -560,13 +585,14 @@ function playerInput() {
   if (held.basicT > 0 && H.basicN !== held.basicN) held.basicT = 0; // a tapped attack waits for the next swing, then stops
   const inp = { mx: mx, my: my, basic: held.basic || held.basicT > 0 || held.lh || held.tw, cast: Q.length && !held.pick ? Q[0].s : -1, aim: null, recall: held.recT > 0, pick: held.pick, target: 0, only: '', buy: held.buy, sell: held.sell, ping: held.ping }; held.buy = ''; held.sell = -1; held.ping = null;
   if (held.smite) { held.smite = 0; const t = H.pet ? smiteTarget(S, H, false) : null; if (t) inp.smite = t.id; else if (H.pet && !(H.smiteCd > 0)) toast('Nothing in reach to Smite'); } // the best target in reach (game.js smiteTarget)
-  if (inp.basic) { const T = attackTarget(H); inp.only = T.only; if (T.t) { inp.target = T.t.id; const d = dist(H, T.t) - T.t.r; if (T.walk && d > H.range && !mx && !my) { inp.mx = (T.t.x - H.x) / (d + T.t.r); inp.my = (T.t.y - H.y) / (d + T.t.r); } } } // walk into reach
+  if (inp.basic) { const T = attackTarget(H); inp.only = T.only; if (T.t) { inp.target = T.t.id; const d = dist(H, T.t) - T.t.r; if (T.walk && d > H.range && !mx && !my) { let gx = T.t.x, gy = T.t.y; if (MAP.walls) { WK.x = H.x; WK.y = H.y; WK.r = H.r; const p = route(S, WK, gx, gy); gx = p.x; gy = p.y; } const l = Math.hypot(gx - H.x, gy - H.y) || 1; inp.mx = (gx - H.x) / l; inp.my = (gy - H.y) / l; } } } // walk into reach, around thickets and deep water
   if (held.basicT > 0) held.basicT--; if (held.recT > 0) held.recT--;
   held.pick = null;
   if (inp.cast >= 0 && Q[0].aim) inp.aim = Q[0].aim; // dragged on its button
   else if (useMouse && mouseAim && inp.cast >= 0) { const wx = (mouseAim.x - vw / 2) / zoom + camX, wy = (mouseAim.y - vh / 2) / zoom + camY, dx = wx - H.x, dy = wy - (H.y - 14), d = Math.hypot(dx, dy); if (d > 6) inp.aim = { x: dx / d, y: dy / d, d: d }; }
   return inp;
 }
+const WK = { x: 0, y: 0, r: 0, way: null }; // where the walk to a target last found its path (game.js route)
 function press(s, aim) { const Q = held.casts, o = Q.find(function (x) { return x.s === s; }); if (o) { if (aim) o.aim = aim; return; } if (Q.length >= 2) Q.pop(); Q.push({ s: s, t: 30, aim: aim }); if (Q.length > 1) Q[1].t = 60; }
 // Move buttons: a tap casts on release, aimed at the nearest enemy. Dragging aims instead, from wherever the thumb went down:
 // past AIM_DZ pixels an arrow or circle on the map shows where the move will go, and letting go casts it there. How far you
@@ -895,8 +921,11 @@ function drawUnit(u, t) {
     const mo = maOff[u.id]; if (mo) { lx += mo.x; ly += mo.y - mo.h; } // moved by its move's animation
     const hz = u.M.lo === 'f' ? 6 + Math.sin(t * 0.12 + u.id) * 2 : u.M.lo === 'h' ? 4 + Math.sin(t * 0.07 + u.id) * 2.5 : 0;
     ctx.save(); if (u.dead) ctx.globalAlpha = 0.4; if (u.recall) ctx.globalAlpha = 0.75 + 0.25 * Math.sin(t * 0.3); if (mo) ctx.globalAlpha *= mo.a; if (u.k === 'mon' && u.brush >= 0) ctx.globalAlpha *= 0.6; // in tall grass: see-through
+    const wade = !z && !hz && wading(u.x, u.y); if (wade) { ctx.beginPath(); ctx.rect(x - 400, y - 800, 800, 800 - 4); ctx.clip(); } // wading: the water hides its feet
     scDraw(ctx, set, u.an, u.an === 'Walk' ? time * clamp(u.spd / 2.3, 0.9, 1.5) : time, u.row, x + lx, y + 2 - z + ly - hz, px, wash);
     ctx.restore();
+    if (wade) { const k = (t + u.id * 7) % 40 / 40; ctx.fillStyle = '#e8f6ff'; ctx.globalAlpha = 0.55; pxRing(ctx, x, y - 2, rx + 2, Math.max(2, ry)); ctx.globalAlpha = 0.5 * (1 - k); pxRing(ctx, x, y - 2, Math.round(rx + 4 + k * 14), Math.round(ry + 2 + k * 5)); ctx.globalAlpha = 1;
+      if (u.moving && !paused && t % 12 === 0) emit('water', x, y - 2, 4, 2, { spd: 1.2, up: 1.6, life: 16, s: 3, c: '#e8f6ff' }); }
     u.top = y - z - hz - set.h * px - 6;
   } else { ctx.fillStyle = u.flash > 7 ? '#fff' : TCOL[u.ty[0] || 0]; pxOval(ctx, x, y - 14 - z, 7, 7); u.top = y - z - 34; }
   if (u.shield > 0) { gA.globalAlpha = 0.22; gA.fillStyle = '#bfe6fa'; pxOval(gA, x, y - 16, 14, 15); gA.globalAlpha = 0.9; gA.fillStyle = (t >> 2) % 2 ? '#ffffff' : '#8fd0ff'; pxRing(gA, x, y - 16, 14, 15); gA.globalAlpha = 1; }
@@ -987,20 +1016,15 @@ function drawDecor(d, t) {
   else if (ART.ban.ok) { const f = Math.floor(t / 8 + d.y) % 6; ctx.drawImage(ART.ban, f * 32, d.team * 64, 32, 64, x - 32, y - 128, 64, 128); }
 }
 // The river's open water moves: its three middle columns are redrawn with the animated water tile (not under the bridge or the boss's den).
+// Waves over the open water the map's painter listed: Skirmish's deep river, and lightly over the Rift's shallow one.
 function drawRiver(t) {
-  if (!ART.wv.ok) return;
-  if (bg.water) { // the Rift: the cells of open water its painter listed
-    const f = Math.floor(t / 9) % 14, W = bg.water, hw = vw / 2 / zoom + 32, hh = vh / 2 / zoom + 32; ctx.globalAlpha = 0.45;
-    for (let i = 0; i < W.length; i += 2) if (Math.abs(W[i] + 16 - camX) < hw && Math.abs(W[i + 1] + 16 - camY) < hh) ctx.drawImage(ART.wv, f * 16, 0, 16, 16, W[i], W[i + 1], 32, 32);
-    ctx.globalAlpha = 1; return;
-  }
-  const f = Math.floor(t / 9) % 14, y0 = Math.max(0, Math.floor((camY - vh / 2 / zoom) / 32) * 32), y1 = Math.min(MAP.H, camY + vh / 2 / zoom + 32), x0 = MAP.RX - 48;
-  if (Math.abs(x0 - camX) > vw / 2 / zoom + 96) return;
-  ctx.globalAlpha = 0.45;
-  for (let y = y0; y < y1; y += 32) { if (Math.abs(y + 16 - MAP.LY) < 196 || y < RIVER_DEN) continue; for (let i = 0; i < 3; i++) ctx.drawImage(ART.wv, f * 16, 0, 16, 16, x0 + i * 32, y, 32, 32); }
+  if (!ART.wv.ok || !bg.water) return;
+  const f = Math.floor(t / 9) % 14, W = bg.water, hw = vw / 2 / zoom + 32, hh = vh / 2 / zoom + 32; ctx.globalAlpha = MAP.river ? 0.2 : 0.45;
+  for (let i = 0; i < W.length; i += 2) if (Math.abs(W[i] + 16 - camX) < hw && Math.abs(W[i + 1] + 16 - camY) < hh) ctx.drawImage(ART.wv, f * 16, 0, 16, 16, W[i], W[i + 1], 32, 32);
   ctx.globalAlpha = 1;
 }
-const RIVER_DEN = 224; // below the boss's den
+// Whether a unit at (x, y) is wading: in the Rift's shallow river or across Skirmish's ford.
+function wading(x, y) { return MAP.river ? riverDist(MAP, x, y) < MAP.riverW / 2 - 6 && waterAt(MAP, x, y) : fordAt(MAP, x, y); }
 // Ambient life: gusts of wind and leaves drifting down in the jungle. Cosmetic only, so it uses Math.random and never touches the match.
 const AMB = [], AMBF = { wind: { y: 0, w: 64, n: 14, fps: 9, al: 0.6 }, leaf: { y: 32, w: 48, n: 14, fps: 7, al: 0.9 } };
 function drawAmbient() {
@@ -1208,6 +1232,17 @@ function drawOrbs(t) {
   }
 }
 function drawZone(z) { const k = 1 - z.t / z.t0, foe = z.team !== 0; reticle(z.x, z.y, z.r, k, foe, TCOL[z.mv.t]); if (z.k === 'rain' && k > 0.4) { const h = (1 - k) * 260; gL.fillStyle = TLT[z.mv.t]; disc(gL, z.x, z.y - h, 8); gA.fillStyle = TCOL[z.mv.t]; disc(gA, z.x, z.y - h, 11); } }
+const CAM_MG = 90;
+// The forest past the map's edges: a tile of treetops repeated in world space, one tile pixel to an art pixel.
+let edgePat = null;
+function edgeFill() {
+  if (edgePat) return edgePat;
+  const c = document.createElement('canvas'); c.width = c.height = 48; const g = c.getContext('2d'); g.fillStyle = '#1d4a24'; g.fillRect(0, 0, 48, 48);
+  const T = [[8, 10, 9], [30, 6, 8], [20, 28, 10], [42, 30, 7], [6, 40, 7], [36, 44, 6]], blob = function (x, y, r, col) { g.fillStyle = col; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let dy = -Math.floor(r); dy <= r; dy++) { const w = Math.floor(Math.sqrt(r * r - dy * dy)); g.fillRect(Math.round(x + i * 48) - w, Math.round(y + j * 48) + dy, w * 2 + 1, 1); } }; // round, wrapping at the tile's sides
+  T.forEach(function (q) { blob(q[0] + 1, q[1] + 2, q[2], '#163a1c'); }); T.forEach(function (q) { blob(q[0], q[1], q[2] - 1, '#24572b'); blob(q[0] - 2, q[1] - 2, q[2] * 0.45, '#2d6a33'); });
+  edgePat = ctx.createPattern(c, 'repeat'); if (edgePat.setTransform) edgePat.setTransform(new DOMMatrix([2, 0, 0, 2, 0, 0]));
+  return edgePat;
+}
 function render() {
   const H = S.human, t = S.t;
   if (!H.dead) { // the camera runs a little ahead of where you walk, so you see what you walk into
@@ -1216,12 +1251,14 @@ function render() {
   }
   if (H.dead || H.air) tgtMark = null; else { const T = attackTarget(H); tgtMark = T.t || (T.only === 'pick' ? null : pickTarget(S, H, H.range, true, false)); } // what your attack would hit
   const hw = vw / 2 / zoom, hh = vh / 2 / zoom;
-  camX = MAP.W > hw * 2 ? clamp(camX, hw, MAP.W - hw) : MAP.W / 2; camY = MAP.H > hh * 2 ? clamp(camY, hh, MAP.H - hh) : MAP.H / 2;
+  // the view may run a little past the map's edges, painted as forest, so the controls never cover ground you can stand on
+  camX = MAP.W + CAM_MG * 2 > hw * 2 ? clamp(camX, hw - CAM_MG, MAP.W - hw + CAM_MG) : MAP.W / 2; camY = MAP.H + CAM_MG * 2 > hh * 2 ? clamp(camY, hh - CAM_MG, MAP.H - hh + CAM_MG) : MAP.H / 2;
   const sh = st.shake && !paused ? trauma * trauma * 14 : 0, ox = (Math.random() - 0.5) * sh, oy = (Math.random() - 0.5) * sh;
   // the view's top-left corner in art pixels: its whole part places the world on the small canvas, the rest places that canvas on screen
   const ax = (camX + ox) / 2 - cv.width / PXN / 2, ay = (camY + oy) / 2 - cv.height / PXN / 2, ix = Math.floor(ax), iy = Math.floor(ay);
   ctx = wg; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = '#21451f'; ctx.fillRect(0, 0, wv.width, wv.height);
   ctx.setTransform(0.5, 0, 0, 0.5, -ix, -iy);
+  if (ix < 0 || iy < 0 || (ix + wv.width) * 2 > MAP.W || (iy + wv.height) * 2 > MAP.H) { ctx.fillStyle = edgeFill(); ctx.fillRect(ix * 2, iy * 2, wv.width * 2, wv.height * 2); } // past the edge
   { // only the part of the painted map in view: copying all of it costs a phone a millisecond or more a frame
     const kb = bg.width / MAP.W, x0 = Math.max(0, ix * 2 - 4), y0 = Math.max(0, iy * 2 - 4), x1 = Math.min(MAP.W, (ix + wv.width) * 2 + 4), y1 = Math.min(MAP.H, (iy + wv.height) * 2 + 4);
     if (x1 > x0 && y1 > y0) ctx.drawImage(bg, x0 * kb, y0 * kb, (x1 - x0) * kb, (y1 - y0) * kb, x0, y0, x1 - x0, y1 - y0); }
@@ -1257,16 +1294,16 @@ function drawMini() {
     if (!miniBg || miniBg.width !== w || miniBg.height !== h || miniBg.map !== MAP.id) {
       miniBg = document.createElement('canvas'); miniBg.width = w; miniBg.height = h; miniBg.map = MAP.id; const q = miniBg.getContext('2d');
       q.fillStyle = '#2f6a2c'; q.fillRect(0, 0, w, h); q.lineCap = q.lineJoin = 'round';
-      if (MAP.walls) { const W = MAP.walls; q.fillStyle = '#1c4220'; for (let i = 0; i < W.g.length; i++) if (W.g[i]) q.fillRect(Math.floor((i % W.cols) * W.C * k), Math.floor(((i / W.cols) | 0) * W.C * k), Math.ceil(W.C * k) + 1, Math.ceil(W.C * k) + 1); } // the thickets
+      if (MAP.walls) { const W = MAP.walls; q.fillStyle = '#1c4220'; for (let i = 0; i < W.g.length; i++) if (W.g[i]) { const x0 = Math.floor((i % W.cols) * W.C * k), y0 = Math.floor(((i / W.cols) | 0) * W.C * k); q.fillRect(x0, y0, Math.ceil(((i % W.cols) + 1) * W.C * k) - x0, Math.ceil((((i / W.cols) | 0) + 1) * W.C * k) - y0); } } // the thickets
       q.strokeStyle = '#3f8fd0'; q.lineWidth = MAP.riverW * k; q.beginPath(); q.moveTo(0, 0); q.lineTo(w, h); q.stroke();
       q.strokeStyle = '#b8a070'; q.lineWidth = Math.max(2 * dpr, MAP.laneW * k * 0.8); MAP.lanes.forEach(function (L) { q.beginPath(); L.pts.forEach(function (p) { q.lineTo(p[0] * k, p[1] * k); }); q.stroke(); });
       MAP.camps.forEach(function (c) { q.fillStyle = c.sz === 'boss' ? '#6a5a3a' : c.buff === 'blue' ? '#3a6aa8' : c.buff === 'red' ? '#a8483a' : '#4a7a3a'; q.beginPath(); q.arc(c.x * k, c.y * k, (c.sz === 'boss' ? 70 : 50) * k, 0, 6.2832); q.fill(); });
     }
     g.drawImage(miniBg, 0, 0);
   } else {
-    g.fillStyle = '#3f7d38'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#3f7d38'; g.fillRect(0, 0, w, h); g.fillStyle = '#1c4220'; g.fillRect(0, 0, w, MAP.edgeN * k); g.fillRect(0, MAP.edgeS * k, w, h - MAP.edgeS * k); // the forest along the edges
+    g.fillStyle = '#3f8fd0'; g.fillRect((MAP.RX - 60) * k, 0, 120 * k, h); // the river, under the lane's bridge
     g.fillStyle = '#b8a070'; g.fillRect(0, (MAP.LY - MAP.LH) * k, w, MAP.LH * 2 * k);
-    g.fillStyle = '#3f8fd0'; g.fillRect((MAP.RX - 60) * k, 0, 120 * k, h);
   }
   [0, 1].forEach(function (t) { g.fillStyle = TEAMC[t]; g.globalAlpha = 0.5; g.beginPath(); g.arc(MAP.bases[t].x * k, MAP.bases[t].y * k, MAP.baseR * k, 0, 6.2832); g.fill(); g.globalAlpha = 1; });
   if (S.fog) { // the fog: dim what your team can't see

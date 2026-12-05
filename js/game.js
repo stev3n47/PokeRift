@@ -379,7 +379,7 @@ function gainEn(S, u, n, any) {
 // Energy on the ground, in orbs of up to 5. Any Pokémon with room picks one up by walking over it; they fade after 20 s.
 function dropOrbs(S, x, y, n) {
   if (n <= 0) return;
-  while (n > 0) { const v = Math.min(ORB.size, n), a = rnd() * 6.283, r = 12 + rnd() * 34; n -= v; S.orbs.push({ id: ++S.oid, x: clamp(x + Math.cos(a) * r, 40, MAP.W - 40), y: clamp(y + Math.sin(a) * r * 0.7, 56, MAP.H - 40), n: v, t: S.t, end: S.t + ORB.life }); }
+  while (n > 0) { const v = Math.min(ORB.size, n), a = rnd() * 6.283, r = 12 + rnd() * 34; n -= v; const at = { x: clamp(x + Math.cos(a) * r, 40, MAP.W - 40), y: clamp(y + Math.sin(a) * r * 0.7, 56, MAP.H - 40), r: 12 }; if (MAP.walls) wallPush(MAP.walls, at); S.orbs.push({ id: ++S.oid, x: at.x, y: at.y, n: v, t: S.t, end: S.t + ORB.life }); }
   ev(S, { t: 'orbs', x: x, y: y });
 }
 function stepOrbs(S) {
@@ -672,7 +672,8 @@ function fire(S, u, C) {
     ev(S, { t: 'nova', x: u.x, y: u.y, r: q.r, ty: mv.t, ult: !!mv.ult, mn: mv.n }); ev(S, { t: 'snd', n: 'boom', ty: mv.t, mn: mv.n, x: u.x, y: u.y });
   } else if (k === 'air' || k === 'leap' || k === 'burrow') {
     let tx = C.tx, ty = C.ty; const d = Math.hypot(tx - u.x, ty - u.y); if (d > q.reach) { tx = u.x + (tx - u.x) / d * q.reach; ty = u.y + (ty - u.y) / d * q.reach; }
-    u.air = { mv: mv, k: k, t: 0, T: q.T, sx: u.x, sy: u.y, tx: clamp(tx, 40, MAP.W - 40), ty: clamp(ty, 50, MAP.H - 40), r: q.r };
+    const land = { x: clamp(tx, 40, MAP.W - 40), y: clamp(ty, 50, MAP.H - 40), r: u.r, air: null }; solidPush(land); if (MAP.walls) wallPush(MAP.walls, land); // it lands where it can stand
+    u.air = { mv: mv, k: k, t: 0, T: q.T, sx: u.x, sy: u.y, tx: land.x, ty: land.y, r: q.r };
     ev(S, { t: 'snd', n: k === 'burrow' ? 'dig' : 'dash', ty: mv.t, mn: mv.n, x: u.x, y: u.y });
   } else if (k === 'rain' || k === 'erupt') {
     for (let i = 0; i < q.n; i++) {
@@ -750,28 +751,42 @@ function tickStatus(S, u) {
     if (u.hp <= 0) { u.hp = 1; } if (--s.t <= 0) { if (s.k === 2 || s.k === 3) u.ccImm = 120; u.st = null; } }
   if (u.rbT > S.t && S.t % 30 === 0) { const s = byId(S, u.rbBy); if (s) hurt(S, s, u, { flat: Math.round(RIFT.camp.burn + RIFT.camp.burnLv * s.lvl), kind: 'burn', mn: 'Red buff' }); } // the red buff's burn, twice a second
 }
-function moveUnit(S, u, dx, dy) {
-  u.x += dx; u.y += dy;
+function moveUnit(S, u, dx, dy) { u.x += dx; u.y += dy; settle(S, u); }
+// Puts a unit where it may stand: out of structures, solid props and walls (unless it is in the air), and on the map.
+function settle(S, u) {
   for (let i = 0; i < S.structs.length; i++) { const s = S.structs[i]; if (s.dead) continue; const ex = u.x - s.x, ey = u.y - s.y, m = s.r + u.r; if (ex > m || ex < -m || ey > m || ey < -m) continue; const d = Math.hypot(ex, ey); if (d < m) { if (d < 0.01) { u.y += m; } else { u.x = s.x + ex / d * m; u.y = s.y + ey / d * m; } } }
-  if (MAP.walls && !u.air) wallPush(MAP.walls, u);
+  if (!u.air) { solidPush(u); if (MAP.walls) wallPush(MAP.walls, u); }
   u.x = clamp(u.x, 30, MAP.W - 30); u.y = clamp(u.y, 46, MAP.H - 30);
 }
-// Keeps a unit out of the thickets (js/maps.js buildWalls): a unit whose middle is inside one goes to the nearest open
-// cell; otherwise it slides along the cells it overlaps, pushed out of each square by the overlap.
+// Keeps a unit out of the solid props: fire totems, lanterns, the dens' standing stones (js/maps.js buildProps).
+function solidPush(u) {
+  const P = MAP.solid; if (!P) return;
+  for (let i = 0; i < P.length; i++) { const s = P[i], ex = u.x - s.x, ey = u.y - s.y, m = s.r + u.r; if (ex > m || ex < -m || ey > m || ey < -m) continue; const d = Math.hypot(ex, ey); if (d < m) { if (d < 0.01) u.y += m; else { u.x = s.x + ex / d * m; u.y = s.y + ey / d * m; } } }
+}
+// Keeps a unit out of the walls (js/maps.js buildWalls). A unit whose middle is inside one steps out through the nearest
+// side of its cell that is open, or failing that goes to the nearest open cell. Otherwise it slides along the cells it
+// overlaps: pushed out of the deepest overlap first, up to four times, so sliding is as quick whichever way it goes.
 function wallPush(W, u) {
-  const C = W.C, g = W.g, cols = W.cols, rows = W.rows;
+  const C = W.C, g = W.g, cols = W.cols, rows = W.rows, open = function (x, y) { return x >= 0 && y >= 0 && x < cols && y < rows && !g[y * cols + x]; };
   let cx = Math.floor(u.x / C), cy = Math.floor(u.y / C);
-  if (cx < 0 || cy < 0 || cx >= cols || cy >= rows || g[cy * cols + cx]) { // inside: the nearest open cell, ring by ring
+  if (!open(cx, cy)) { // inside
+    const fx = u.x - cx * C, fy = u.y - cy * C, sides = [[fx, -1, 0], [C - fx, 1, 0], [fy, 0, -1], [C - fy, 0, 1]].sort(function (a, b) { return a[0] - b[0]; });
+    for (let i = 0; i < 4; i++) { const sd = sides[i]; if (sd[0] > C / 2 || !open(cx + sd[1], cy + sd[2])) continue; if (sd[1]) u.x = (cx + (sd[1] > 0 ? 1 : 0)) * C + sd[1] * (u.r + 0.5); else u.y = (cy + (sd[2] > 0 ? 1 : 0)) * C + sd[2] * (u.r + 0.5); slide(); return; }
     cx = clamp(cx, 0, cols - 1); cy = clamp(cy, 0, rows - 1);
     for (let r = 1; r < 12; r++) { let best = -1, bd = 1e9;
-      for (let y = cy - r; y <= cy + r; y++) for (let x = cx - r; x <= cx + r; x++) { if (x < 0 || y < 0 || x >= cols || y >= rows || g[y * cols + x]) continue; const d = Math.hypot((x + 0.5) * C - u.x, (y + 0.5) * C - u.y); if (d < bd) { bd = d; best = y * cols + x; } }
+      for (let y = cy - r; y <= cy + r; y++) for (let x = cx - r; x <= cx + r; x++) { if (!open(x, y)) continue; const d = Math.hypot((x + 0.5) * C - u.x, (y + 0.5) * C - u.y); if (d < bd) { bd = d; best = y * cols + x; } }
       if (best >= 0) { u.x = (best % cols + 0.5) * C; u.y = ((best / cols) | 0) * C + C / 2; break; } }
     return;
   }
-  for (let k = 0; k < 2; k++) for (let y = Math.floor((u.y - u.r) / C); y <= Math.floor((u.y + u.r) / C); y++) for (let x = Math.floor((u.x - u.r) / C); x <= Math.floor((u.x + u.r) / C); x++) {
-    if (x >= 0 && y >= 0 && x < cols && y < rows && !g[y * cols + x]) continue;
-    const px = clamp(u.x, x * C, x * C + C), py = clamp(u.y, y * C, y * C + C), dx = u.x - px, dy = u.y - py, d = Math.hypot(dx, dy);
-    if (d < u.r && d > 0.001) { u.x = px + dx / d * u.r; u.y = py + dy / d * u.r; }
+  slide();
+  function slide() {
+    for (let k = 0; k < 4; k++) { let bd = u.r, bx = 0, by = 0;
+      for (let y = Math.floor((u.y - u.r) / C); y <= Math.floor((u.y + u.r) / C); y++) for (let x = Math.floor((u.x - u.r) / C); x <= Math.floor((u.x + u.r) / C); x++) {
+        if (open(x, y)) continue;
+        const px = clamp(u.x, x * C, x * C + C), py = clamp(u.y, y * C, y * C + C), d = Math.hypot(u.x - px, u.y - py);
+        if (d < bd && d > 0.001) { bd = d; bx = px; by = py; } }
+      if (bd >= u.r) return;
+      u.x = bx + (u.x - bx) / bd * u.r; u.y = by + (u.y - by) / bd * u.r; }
   }
 }
 // ----- paths through the jungle -----
@@ -1008,7 +1023,7 @@ function stepWild(S, u) {
   const home = Math.hypot(u.x - u.hx, u.y - u.hy);
   if (t && (t.dead || !targetable(t) || S.t > u.tgtT || Math.hypot(t.x - u.hx, t.y - u.hy) > 420)) { t = null; u.tgt = 0; }
   if (!t) { // walk home, then recover: nothing on the way back, and only once nobody has hurt it for a second and a half
-    if (home > 4) { const l = home; moveUnit(S, u, (u.hx - u.x) / l * Math.min(3.5, l), (u.hy - u.y) / l * Math.min(3.5, l)); u.moving = true; }
+    if (home > 4) { const l = home; u.fx = (u.hx - u.x) / l; u.fy = (u.hy - u.y) / l; moveUnit(S, u, u.fx * Math.min(3.5, l), u.fy * Math.min(3.5, l)); u.moving = true; }
     else { u.moving = false; if (u.hp < u.mhp && S.t - u.lastHurt > 90) u.hp = Math.min(u.mhp, u.hp + u.mhp / 360); } // full again in six seconds
     return;
   }
@@ -1080,7 +1095,8 @@ function separate(S) {
     if (k > 1) { const sub = cand.subarray(0, k); sub.sort(); }
     for (let q = 0; q < k; q++) { const b = U[cand[q]]; if (am !== (b.k === 'mon')) continue;
       const dx = b.x - a.x, dy = b.y - a.y, m = (a.r + b.r) * 0.8; if (Math.abs(dx) > m || Math.abs(dy) > m) continue; const d = Math.hypot(dx, dy); if (d >= m || d < 0.01) continue;
-      const push = (m - d) * 0.25, ux = dx / d, uy = dy / d; a.x -= ux * push; a.y -= uy * push; b.x += ux * push; b.y += uy * push; } }
+      const push = (m - d) * 0.25, ux = dx / d, uy = dy / d; a.x -= ux * push; a.y -= uy * push; b.x += ux * push; b.y += uy * push; a.sep = b.sep = S.t; } }
+  for (let i = 0; i < n; i++) { const a = U[i]; if (a.sep === S.t && cellOf[i] >= 0) settle(S, a); } // nobody is pushed into a wall, a prop or off the map
 }
 
 // ===== CPU players =====
