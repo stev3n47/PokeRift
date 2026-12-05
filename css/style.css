@@ -269,6 +269,21 @@ h1{margin:0;font-size:24px;font-weight:800;letter-spacing:-0.02em}
 .group.dark>button+button::before{background:rgba(255,255,255,.12)}.group.dark .swk{background:rgba(255,255,255,.22)}.group.dark .sw[aria-checked=true] .swk{background:#34c759}
 /* ---- motion: quick and eased out, so screens arrive at once and settle ---- */
 @keyframes fadein{from{opacity:0}}
+/* big moments: the HUD steps aside at the end, the clock in the final minute, the Ultimate cut-in, the podium */
+#battle.ending>:not(#cv):not(#banner):not(#score):not(#over){opacity:0;pointer-events:none;transition:opacity .5s}
+#clock.fin{color:#ffd23f;animation:fin 1s ease-in-out infinite}@keyframes fin{50%{transform:scale(1.18)}}
+#cutin{position:absolute;left:0;top:38%;z-index:6;display:flex;align-items:center;gap:10px;padding:6px 34px 6px 14px;background:linear-gradient(90deg,rgba(24,52,120,.94),rgba(24,52,120,.7) 70%,transparent);color:#fff;pointer-events:none;opacity:0}
+#cutin.r{left:auto;right:0;flex-direction:row-reverse;text-align:right;padding:6px 14px 6px 34px;background:linear-gradient(270deg,rgba(130,28,40,.94),rgba(130,28,40,.7) 70%,transparent)}
+#cutin img{width:52px;height:52px;image-rendering:pixelated}#cutin small{display:block;font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;opacity:.75}#cutin b{font-size:19px;font-weight:800}
+#cutin.go{animation:cut .7s cubic-bezier(.2,.9,.3,1) both}#cutin.r.go{animation-name:cutr}
+@keyframes cut{0%{opacity:1;transform:translateX(-105%)}16%{transform:translateX(0)}78%{opacity:1;transform:translateX(0)}100%{opacity:0;transform:translateX(-24%)}}
+@keyframes cutr{0%{opacity:1;transform:translateX(105%)}16%{transform:translateX(0)}78%{opacity:1;transform:translateX(0)}100%{opacity:0;transform:translateX(24%)}}
+@keyframes cutf{0%,100%{opacity:0}15%,80%{opacity:1}}
+#over .podium{display:flex;gap:8px;justify-content:center;margin:2px 0 10px}
+#over .pc{flex:0 1 118px;min-width:0;display:flex;flex-direction:column;align-items:center;gap:1px;padding:8px 6px;border-radius:12px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1)}
+#over .pc img{width:52px;height:52px;image-rendering:pixelated}#over .pc small{font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;opacity:.7}
+#over .pc b{font-size:14px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#over .pc span{font-size:12px;opacity:.85;font-variant-numeric:tabular-nums}
+#over .pc.b b{color:#9ad0ff}#over .pc.r b{color:#ff9a9a}#over .pc.mvp{border-color:#ffd23f;background:rgba(255,210,63,.1)}#over .pc.mvp small{color:#ffd23f;opacity:1}
 @keyframes popin{from{opacity:0;transform:scale(.96)}}
 @keyframes toastin{from{opacity:0;transform:translate(-50%,6px)}}
 #paused:not(.hid),#over:not(.hid),#coach:not(.hid){animation:fadein .18s var(--out)}
@@ -277,7 +292,7 @@ h1{margin:0;font-size:24px;font-weight:800;letter-spacing:-0.02em}
 #toast:not(.hid){animation:toastin .2s var(--out)}
 button:focus-visible,#q:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 @media (hover:hover){.card:hover{background:#212a46}.seg button:not(.on):hover{color:var(--txt)}.chip:not(.on):hover{background:var(--panel2)}.group>button:hover{background:rgba(22,32,58,.04)}.group.dark>button:hover{background:rgba(255,255,255,.06)}}
-@media (prefers-reduced-motion:reduce){.sheet,.sheet>div{transition-duration:.01ms!important}#paused,#over,#coach,#upg,#toast,#paused>*,#over>*,#coach>div{animation:none!important}.cb,#stick,#knob,.swk,.swk::after,#pz{transition:none!important}}
+@media (prefers-reduced-motion:reduce){#cutin.go,#cutin.r.go{animation-name:cutf}#clock.fin{animation:none}.sheet,.sheet>div{transition-duration:.01ms!important}#paused,#over,#coach,#upg,#toast,#paused>*,#over>*,#coach>div{animation:none!important}.cb,#stick,#knob,.swk,.swk::after,#pz{transition:none!important}}
 /* an error that stops the game, shown on screen since a phone has no console (index.html) */
 #oops{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top));transform:translateX(-50%);z-index:99;width:min(92vw,420px);padding:14px 16px;border-radius:16px;background:rgba(10,14,30,.94);border:1px solid rgba(255,255,255,.15);color:#fff;display:flex;flex-direction:column;gap:8px;font-size:14px;box-shadow:0 8px 30px rgba(0,0,0,.5)}
 #oops span{opacity:.8;font-size:12px;word-break:break-word}

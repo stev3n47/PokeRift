@@ -282,6 +282,7 @@ function startMatch(again) {
   $('battle').classList.toggle('lefty', !!st.left);
   resize(); placeDecor(); bakeMap(); buildHud(); layoutZone();
   camX = S.human.x; camY = S.human.y; trauma = 0; parts = []; vfx = []; texts = []; dying = []; clearScars(); wasDead = false;
+  endT = 0; endAt = null; crestNow = crestNext = null; multi = {}; cdLast = -1; $('battle').classList.remove('ending'); if ($('cutin')) $('cutin').className = '';
   Object.assign(held, { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, basicN: 0, casts: [], recT: 0, pick: null, lh: false, tw: false, mon: false, focus: 0, buy: '', sell: -1, ping: null, smite: 0 }); aimUI = null; showShop(false); shopArm = -1;
   paused = true; $('coach').classList.add('hid'); vsScreen();
   last = performance.now(); acc = 0; drawAcc = 1e3; cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
@@ -852,8 +853,9 @@ function drainEvents() {
       case 'upg': if (e.id === H.id) toast('New move: ' + e.n); break;
       case 'buy': if (e.id === H.id) { sfx('swap'); toast(IBY[e.k].n + (e.l > 1 ? ' raised to tier ' + e.l : ' bought')); const u = unitById(e.id); if (u && !u.dead) spr('v_lvlup', u.x, u.y, 2); } break;
       case 'sell': if (e.id === H.id) { sfx('swap'); toast(IBY[e.k].n + ' sold'); } break;
-      case 'ultgo': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { cry(u.M.dex, 1, 0.5); trauma = Math.min(1, trauma + 0.2); } break; }
+      case 'ultgo': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { cry(u.M.dex, 1, 0.5); trauma = Math.min(1, trauma + 0.2); if (u.ultMv) cutin(u); } break; }
       case 'ko': dieFx(e); if (e.first) { const k = unitById(e.by); if (k) banner('First KO! ' + k.M.name, k.team === H.team ? '#8fd0ff' : '#ff8a8a'); }
+        koCall(e);
         if (seen(e.x, e.y)) { sfx('ko'); spr('v_crit', e.x, e.y - 22, 2); emit('spark', e.x, e.y, 14, 16, { spd: 4, up: 3, life: 18 }); stopT = Math.max(stopT, 3); } if (e.id === H.id) trauma = Math.min(1, trauma + 0.5);
         if (e.id === H.id || e.by === H.id) { stopT = Math.max(stopT, 6); slowT = 30; } break; // your KOs and your falls play in slow motion
       case 'jolt': stopT = Math.max(stopT, e.n); break;
@@ -867,12 +869,25 @@ function drainEvents() {
       case 'pet': if (e.id === H.id) { sfx('evo'); banner(e.st === 2 ? 'Your companion is fully grown: Smite now hits enemy Pokémon and slows them' : 'Your companion grew: you deal more to wild Pokémon and take less', '#c8ff7a'); } break;
       case 'ping': if (e.team === H.team) { sfx('pick'); const u = unitById(e.id); toast((e.id === H.id ? 'You' : u ? u.M.name : 'Ally') + ': ' + e.s); } break;
       case 'score': if (seen(e.x, e.y)) { scoreFx(e.x, e.y, e.team); sfx('score'); const u = unitById(e.id); if (u) spr('coins', u.x, u.y - 24, 1.3); } if (e.id === H.id) banner('Scored ' + e.pts + '!' + (e.bon ? ' Bounty +' + e.bon : ''), '#8fe3ff'); else if (e.bon && e.team !== H.team) banner('Red claimed a bounty: +' + e.bon, '#ff8a8a'); break;
-      case 'struct': scarEvent(e); if (seen(e.x, e.y)) { spr('boom', e.x, e.y + 14, e.k === 'core' ? 2.2 : 1.7); for (let i = 0; i < 3; i++) emit('debris', e.x, e.y + 4, 40, 9, { spd: 3.4, up: 5, life: 42, s: 4.5, jx: 60, c: OBC[i] }); spr('v_rocks', e.x, e.y - 30, 4); novaFx({ x: e.x, y: e.y, r: e.k === 'core' ? 260 : 190, ty: e.team ? 9 : 10, ult: true }); trauma = 1; stopT = Math.max(stopT, 6); slowT = 24; } sfx('fall'); break;
+      case 'struct': scarEvent(e); if (seen(e.x, e.y) || e.k === 'core') { spr('boom', e.x, e.y + 14, e.k === 'core' ? 2.2 : 1.7); for (let i = 0; i < 3; i++) emit('debris', e.x, e.y + 4, 40, 9, { spd: 3.4, up: 5, life: 42, s: 4.5, jx: 60, c: OBC[i] }); spr('v_rocks', e.x, e.y - 30, 4); novaFx({ x: e.x, y: e.y, r: e.k === 'core' ? 260 : 190, ty: e.team ? 9 : 10, ult: true }); trauma = 1; stopT = Math.max(stopT, 6); slowT = 24; } sfx('fall'); break;
       case 'banner': banner(e.s, e.c); break;
       case 'recalled': case 'spawn': { const u = unitById(e.id); if (u && seen(u.x, u.y)) { spr('dust', u.x, u.y + 10, 0.7); spr('v_tele', u.x, u.y - 18, 2); } if (u === H) { if (look.trail) trailFx(look.trail, u.x, u.y, 16, 3, S.t); if (look.style === 'shiny') spr('sparkle', u.x, u.y - 10, 1.2); } } if (e.t === 'recalled' && e.id === H.id) { camX = H.x; camY = H.y; } break;
     }
   }
   S.ev.length = 0;
+}
+// KO streaks: a Pokémon's KOs less than 10 s apart make a Double, Triple, Quadra or Penta KO; the last Pokémon of a
+// team of three or more going down is an Ace (a team wipe, for the team it happens to).
+function koCall(e) {
+  const H = S.human, k = e.by && unitById(e.by), v = unitById(e.id);
+  if (k && k.k === 'mon') {
+    let m = multi[k.id]; if (!m || S.t - m.t > 600) m = multi[k.id] = { n: 0, t: 0 }; m.n++; m.t = S.t;
+    const nm = ['', '', 'Double KO', 'Triple KO', 'Quadra KO', 'Penta KO'][Math.min(5, m.n)], c = k.team === H.team ? '#8fd0ff' : '#ff8a8a';
+    if (m.n >= 4) { crest(nm.toUpperCase() + '!', c, 100, 2, 0, 0, 0, 'multi'); sfx(k.team === H.team ? 'win' : 'bad'); } else if (nm) banner((k === H ? 'You' : k.M.name) + ': ' + nm + '!', c);
+  }
+  if (v && v.k === 'mon' && S.mons.filter(function (m) { return m.team === v.team; }).length >= 3 && S.mons.every(function (m) { return m.team !== v.team || m.dead; })) {
+    crest(v.team === H.team ? 'WIPED OUT' : 'ACE!', v.team === H.team ? '#ff8a8a' : '#8fd0ff', 100, 2, 20, 0, 0, 'ace'); sfx(v.team === H.team ? 'bad' : 'win');
+  }
 }
 // Banners and toasts queue rather than overwrite each other: a waiting message cuts the one on screen short, never before it has been read.
 function msgQ(id, long, short, anim) {
@@ -1297,9 +1312,36 @@ function edgeFill() {
   edgePat = ctx.createPattern(c, 'repeat'); if (edgePat.setTransform) edgePat.setTransform(new DOMMatrix([2, 0, 0, 2, 0, 0]));
   return edgePat;
 }
+// Big moments: the end of a match, crests (multi-KOs, aces, the countdown) and the Ultimate cut-in.
+let endT = 0, endAt = null, crestNow = null, crestNext = null, multi = {}, cdLast = -1;
+// A crest is big pixel text in the middle of the screen. One at a time: a new one replaces the one up when it matters
+// more (the end of the match 3, a Quadra, Penta or Ace 2, the countdown 1), waits its turn when it matters as much (a
+// Penta that is also an Ace shows both), and is dropped when it matters less. One of the same kind (k) takes over:
+// a Quadra becomes a Penta.
+function crest(s, c, life, pri, delay, h, y, k) {
+  const C = { s: s, c: c, life: life, pri: pri, f: -(delay || 0), h: h || 44, y: y || 0.36, k: k || '' }, up = crestNow && crestNow.f <= crestNow.life;
+  if (up && crestNow.pri > pri) return; if (up && crestNow.pri === pri && pri >= 2 && crestNow.k !== C.k) { if (!crestNext || crestNext.k === C.k || crestNext.pri <= pri) crestNext = C; return; }
+  const same = up && crestNow.k === C.k; if (same) C.f = Math.max(C.f, 5); // the same kind takes over in place, with a smaller pop
+  if (!same) crestNext = null; crestNow = C;
+}
+function drawCrest() {
+  const C = crestNow; if (!C) return; if (!paused) C.f++; if (C.f > C.life) { crestNow = crestNext; crestNext = null; return; } if (C.f <= 0) return;
+  const c = ptCanvas(C.s, C.c, 7, '#16203a'), k0 = Math.max(2, Math.round(C.h * dpr / c.height)), p = Math.min(1, C.f / 9);
+  const k = Math.max(1, Math.round(k0 * (p < 1 ? 0.5 + 0.62 * p : 1))), out = clamp((C.f - C.life + 14) / 14, 0, 1); // pops in a little past its size, fades out
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1 - out; ctx.drawImage(c, Math.round(cv.width / 2 - c.width * k / 2), Math.round(cv.height * C.y - c.height * k / 2), c.width * k, c.height * k); ctx.globalAlpha = 1; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+// The Ultimate cut-in: a band with the Pokémon and its move, from the left for your team, the right for the other.
+function cutin(u) {
+  let b = $('cutin'); if (!b) { b = el('div'); b.id = 'cutin'; b.setAttribute('aria-hidden', 'true'); $('battle').appendChild(b); }
+  b.textContent = ''; b.className = u.team === S.human.team ? '' : 'r'; b.appendChild(pimg(u.M.dex, true)); const t = el('div'); t.appendChild(el('small', '', u === S.human ? 'Ultimate' : u.M.name)); t.appendChild(el('b', '', u.ultMv.n)); b.appendChild(t);
+  void b.offsetWidth; b.classList.add('go');
+}
 function render() {
   const H = S.human, t = S.t;
-  if (!H.dead) { // the camera runs a little ahead of where you walk, so you see what you walk into
+  if (S.over && endAt) { // the end: the camera goes to the core that fell, and it goes up in a few more blasts
+    camX += (endAt.x - camX) * 0.09; camY += (endAt.y - 10 - camY) * 0.09;
+    if (!paused) { endT++; if (endT === 16 || endT === 32 || endT === 50) { const j = endT % 3 - 1; spr('boom', endAt.x + j * 34, endAt.y + 12 - Math.abs(j) * 16, 1.6); emit('spark', endAt.x, endAt.y, 30, 14, { spd: 4, up: 4, life: 18 }); trauma = Math.min(1, trauma + 0.45); sfx('crumble'); } }
+  } else if (!H.dead) { // the camera runs a little ahead of where you walk, so you see what you walk into
     const w = H.moving && !paused ? 1 : 0; leadX += (H.fx * 40 * w - leadX) * 0.04; leadY += (H.fy * 26 * w - leadY) * 0.04;
     camX += (H.x + leadX - camX) * 0.16; camY += (H.y - 10 + leadY - camY) * 0.16;
   }
@@ -1339,6 +1381,7 @@ function render() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (H.cast && H.cast.mv.ult) { ctx.fillStyle = 'rgba(6,6,24,' + 0.35 * (1 - H.cast.t / H.cast.t0) + ')'; ctx.fillRect(0, 0, vw, vh); }
   if (S.intro > 0 && !paused) { const c = ptCanvas(S.intro > 50 ? 'READY' : 'GO!', '#ffd23f', 7, '#16203a'), k = Math.max(2, Math.round(44 * dpr / c.height)); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(c, Math.round(cv.width / 2 - c.width * k / 2), Math.round(cv.height * 0.36 - c.height * k / 2), c.width * k, c.height * k); }
+  drawCrest();
   drawMini();
 }
 let miniBg = null, miniFog = null, lastSeen = {};
@@ -1404,10 +1447,19 @@ function moveBtn(s) {
   const cd = H.cds[s], full = Math.round(mv.q.cd * (mv.plus ? 0.85 : 1)), fr = cd > 0 ? cd / full : 0, sec = cd > 0 ? Math.ceil(cd / 60) : 0, ck = 'cd' + s, q = sec + ':' + Math.round(fr * 120);
   if (hc[ck] !== q) { hc[ck] = q; b.style.setProperty('--cd', fr.toFixed(3)); b.querySelector('.cdn').textContent = sec ? sec : ''; const was = b.dataset.cd === '1'; b.dataset.cd = sec ? '1' : '0'; if (was && !sec) { b.classList.remove('rdy'); void b.offsetWidth; b.classList.add('rdy'); } }
 }
+// One minute left: who wins if it ends now, and on what.
+function finalTxt() {
+  const H = S.human;
+  if (!MAP.river) { const a = S.score[H.team], b = S.score[1 - H.team]; return 'One minute left: ' + (a === b ? 'level on points, ' + a + ' each' : (a > b ? 'you lead ' : 'red leads ') + Math.max(a, b) + '–' + Math.min(a, b)); }
+  const r = riftTieBreak(S), v = r.by === 'structures' ? S.fell : r.by === 'KOs' ? S.kills : null;
+  return 'One minute left: ' + (r.win < 0 ? 'level on everything' : (r.win === H.team ? 'you lead' : 'red leads') + ' on ' + r.by + (v ? ' ' + Math.max(v[0], v[1]) + '–' + Math.min(v[0], v[1]) : ''));
+}
 function updateHud() {
   const H = S.human;
   setTxt('sb', String(S.score[0])); setTxt('sr', String(S.score[1]));
   const left = Math.max(0, Math.ceil((S.end - S.t) / 60)); setTxt('clock', Math.floor(left / 60) + ':' + ('0' + left % 60).slice(-2));
+  const fin = left <= 60 && left > 0 && !S.over; if (hc.fin !== fin) { hc.fin = fin; $('clock').classList.toggle('fin', fin); if (fin) banner(finalTxt(), '#ffd23f'); }
+  if (fin && left <= 10 && left !== cdLast) { cdLast = left; crest(String(left), left <= 3 ? '#ff8a8a' : '#ffd23f', 52, 1, 0, 30, 0.2); sfx('tick'); }
   if (hc.str !== S.stretch) { hc.str = S.stretch; $('stretch').textContent = MAP.river ? 'PUSH' : '×2'; $('stretch').classList.toggle('hid', !S.stretch); }
   setTxt('men', H.M.name); setTxt('mel', 'Lv ' + H.lvl); setTxt('mee', MAP.river ? '' : '◆ ' + H.energy + (H.energy >= EN_MAX ? ' full' : '')); setTxt('mek', H.kos + ' / ' + H.deaths + ' / ' + H.assists);
   const hpw = Math.round(clamp(H.hp / H.mhp, 0, 1) * 100); if (hc.hp !== hpw) { hc.hp = hpw; $('meh').style.width = hpw + '%'; $('meh').style.background = hpw > 50 ? '#48d868' : hpw > 22 ? '#f0c030' : '#f05040'; }
@@ -1586,6 +1638,9 @@ function drawFeed() {
 }
 function showOver() {
   const H = S.human, w = S.over.win, win = w === 0, draw = w === -1;
+  const core = S.over.why === 'core' ? S.structs.filter(function (s) { return s.k === 'core' && s.dead; })[0] : null;
+  endT = 0; endAt = core ? { x: core.x, y: core.y } : null; $('battle').classList.add('ending'); if ($('cutin')) $('cutin').className = '';
+  if (S.over.why !== 'ff') { crestNow = crestNext = null; crest(draw ? 'DRAW' : win ? 'VICTORY!' : 'DEFEAT', draw ? '#ffffff' : win ? '#ffd23f' : '#ff8a8a', core ? 150 : 110, 3, core ? 36 : 0, 56); setTimeout(function () { sfx(draw ? 'tick' : win ? 'win' : 'lose'); }, core ? 600 : 0); }
   $('dead').classList.add('hid'); $('battle').classList.remove('ko'); $('board').classList.add('hid'); wasDead = false; $('shop').classList.add('hid');
   $('ot').textContent = draw ? 'Draw' : win ? 'Victory!' : 'Defeat'; $('ot').style.color = draw ? '#fff' : win ? '#ffd23f' : '#ff8a8a';
   if (!st.rec) st.rec = { w: 0, l: 0, d: 0 }; if (draw) st.rec.d = (st.rec.d || 0) + 1; else if (win) st.rec.w = (st.rec.w || 0) + 1; else st.rec.l = (st.rec.l || 0) + 1;
@@ -1594,9 +1649,10 @@ function showOver() {
   oi.appendChild(el('div', '', S.over.why === 'ff' ? 'You forfeited. It counts as a loss.' : S.over.why === 'core' ? (win ? 'You destroyed the red ' + (MAP.river ? 'nexus.' : 'core.') : 'Your ' + (MAP.river ? 'nexus' : 'core') + ' was destroyed.') : MAP.river ? riftOverTxt() : 'Time up. Points: blue ' + S.score[0] + ', red ' + S.score[1] + '.'));
   const g = el('div', 'stats'), rf = !!MAP.river; ['Pokémon', '', 'KO / out / ast', rf ? 'Coins' : 'Scored', 'Damage'].forEach(function (h) { g.appendChild(el('span', 'h', h)); });
   S.mons.slice().sort(function (a, b) { return a.team - b.team; }).forEach(function (m) { const c = m === H ? 'me' : m.team ? 'r' : 'b'; g.appendChild(el('span', c, m.M.name)); g.appendChild(el('span', '', 'Lv ' + m.lvl)); g.appendChild(el('span', '', m.kos + ' / ' + m.deaths + ' / ' + m.assists)); g.appendChild(el('span', '', rf ? '₽' + m.earned : String(m.scored))); g.appendChild(el('span', '', (m.dealt / 1000).toFixed(1) + 'k')); });
+  const pod = podium(H, w); if (pod) oi.appendChild(pod);
   oi.appendChild(g);
   // trainer XP: the bar fills from where it was once the screen is up; a level up names what it unlocked
-  const wait = S.over.why === 'ff' ? 200 : 1300;
+  const wait = S.over.why === 'ff' ? 200 : core ? 2600 : 1800;
   if (A) {
   const tr = el('div', 'tr'), up = A.to.lvl > A.from.lvl, bar = el('i'), fill = el('u');
   tr.appendChild(el('b', '', 'Trainer level ' + A.to.lvl)); tr.appendChild(el('span', '', '+' + A.xp + ' XP'));
@@ -1608,6 +1664,19 @@ function showOver() {
   setTimeout(function () { fill.style.width = (A.to.into / A.to.need * 100) + '%'; if (up) sfx('evo'); }, wait + 350);
   }
   setTimeout(function () { if (S && S.over) $('over').classList.remove('hid'); }, wait);
+}
+
+// The podium: the winners' MVP, the other team's best, and you. A Pokémon's score: 3 a KO, 1.5 an assist, −1 a fall,
+// 1 per 1500 damage, and 1 per 8 points scored (on the Rift, per 800 coins).
+function mvpScore(m) { return 3 * m.kos + 1.5 * m.assists - m.deaths + m.dealt / 1500 + (MAP.river ? m.earned / 800 : m.scored / 8); }
+function podium(H, w) {
+  if (S.mons.length < 2) return null;
+  const best = function (t) { return S.mons.filter(function (m) { return m.team === t; }).sort(function (a, b) { return mvpScore(b) - mvpScore(a); })[0]; };
+  const wt = w === 1 ? 1 : 0, A = best(wt), B = best(1 - wt), side = function (t) { return t === H.team ? 'your team' : 'red'; };
+  const cards = [[A, w === -1 ? 'Best on ' + side(A.team) : 'MVP'], [B, 'Best on ' + side(B.team)]]; if (H !== A && H !== B) cards.push([H, 'You']);
+  const d = el('div', 'podium');
+  cards.forEach(function (q, i) { const m = q[0], k = el('div', 'pc ' + (m.team === H.team ? 'b' : 'r') + (i === 0 && w !== -1 ? ' mvp' : '') + (m === H ? ' me' : '')); k.appendChild(pimg(m.M.dex, true)); k.appendChild(el('small', '', q[1])); k.appendChild(el('b', '', m.M.name)); k.appendChild(el('span', '', m.kos + ' / ' + m.deaths + ' / ' + m.assists)); d.appendChild(k); });
+  return d;
 }
 
 buildMenu(); bindInput();
