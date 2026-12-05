@@ -26,6 +26,9 @@ h1{margin:0;font-size:24px;font-weight:800;letter-spacing:-0.02em}
 #pick .pt{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:3px}
 #pick b{font-size:18px}#pick small{font-size:12px;color:#c5cde4;line-height:1.35}
 #pick em{font-style:normal;font-size:11px;color:var(--acc);font-weight:700}
+.bkrow{display:flex;gap:8px;flex-wrap:wrap}.bkrow .btn{flex:1 1 180px}#backup label.btn{cursor:pointer;background:#e3e8f4}
+#bktx{width:100%;box-sizing:border-box;font:12px/1.4 ui-monospace,Menlo,monospace;border:1px solid #c9d1e6;border-radius:12px;padding:10px;color:#16203a;background:#f6f8fc;resize:vertical;min-height:64px}
+#bkmsg{min-height:1.5em;font-weight:600;color:#2a3a66}#bkgo:disabled{opacity:.45}#bkgo.danger{background:var(--red);color:#fff}
 #pick .qm{flex:none;width:64px;height:64px;border-radius:14px;display:grid;place-items:center;font-size:36px;font-weight:900;color:#ffd23f;background:rgba(255,210,63,.12);box-shadow:inset 0 0 0 2px rgba(255,210,63,.35)}
 body.brawl :is(.pk,#find,#chips,#count,#grid,#rand){display:none}body.brawl #pick{cursor:default}
 #vs .mid>span.mut{color:#ffd23f;font-weight:700;text-align:center;max-width:300px}
@@ -132,7 +135,7 @@ body.brawl :is(.pk,#find,#chips,#count,#grid,#rand){display:none}body.brawl #pic
    keeps to the free space between the pause and coin buttons and the move buttons (mirrored, left-handed) */
 @media (orientation:landscape){#toast{left:calc(96px + env(safe-area-inset-left));right:calc(24px + var(--cx) + var(--s) / 2 + env(safe-area-inset-right))}#battle.lefty #toast{right:12px;left:calc(24px + var(--cx) + var(--s) / 2 + env(safe-area-inset-left))}}
 @media (orientation:portrait){#toast{bottom:calc(26px + max(var(--ctop), var(--col)) + env(safe-area-inset-bottom))}}
-@media (orientation:landscape){#battle.upgon #toast{bottom:calc(22px + var(--upgh,140px) + env(safe-area-inset-bottom))}}
+@media (orientation:landscape){#battle.upgon #toast{bottom:calc(22px + var(--upgh,140px) + env(safe-area-inset-bottom))}#battle.rift.lefty.upgon #toast{right:calc(150px + env(safe-area-inset-right))}}
 @media (orientation:portrait){#battle.upgon #toast{bottom:calc(34px + max(var(--ctop), var(--col)) + var(--upgh,140px) + env(safe-area-inset-bottom))}}
 #pz{position:absolute;left:calc(8px + env(safe-area-inset-left));top:calc(80px + env(safe-area-inset-top));width:44px;height:44px;padding:0;display:flex;align-items:center;justify-content:center;gap:4px;z-index:8;transition:transform .14s var(--out)}#pz i{display:block;width:4px;height:14px;border-radius:2px;background:#fff}#pz:active{transform:scale(.92)}
 /* the arrow at the edge of the screen toward the ring where your carried energy scores (updateHud in js/main.js) */
@@ -211,6 +214,11 @@ body.brawl :is(.pk,#find,#chips,#count,#grid,#rand){display:none}body.brawl #pic
 #battle{--col:calc(var(--A) / 2 + 148px + var(--s) / 2);--A:84px;--M:60px;--U:66px;--s:44px;--R:88px;--Ru:92px;--cx:calc(var(--A) / 2 + var(--R) + var(--M) / 2 + 10px + var(--s) / 2);--ctop:calc(var(--A) / 2 + var(--Ru) + var(--U) / 2)}
 @media (max-width:380px){#battle{--A:78px;--M:56px;--U:62px;--R:82px;--Ru:86px}#stick{width:124px!important;height:124px!important}}
 @media (max-height:430px){#battle{--A:76px;--M:54px;--U:58px;--R:80px;--Ru:83px}}
+#battle.big{--A:96px;--M:68px;--U:74px;--R:100px;--Ru:104px;--s:48px}
+@media (orientation:portrait) and (max-width:430px){#battle.big{--A:90px;--M:64px;--U:70px;--R:94px;--Ru:98px;--s:46px}}
+@media (max-width:380px){#battle.big{--A:88px;--M:62px;--U:68px;--R:92px;--Ru:96px;--s:46px}}
+@media (max-height:430px){#battle.big{--A:86px;--M:60px;--U:64px;--R:90px;--Ru:93px;--s:46px}}
+#battle.thin :is(#basic,#m0,#m1,#m2,#lh,#tw,#rec,#itb,#smb,#stick){opacity:.5}#battle.thin :is(#basic,#m0,#m1,#m2,#lh,#tw,#rec,#itb,#smb).dn{opacity:.85}
 #btns{position:absolute;right:calc(14px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));width:0;height:0;z-index:3}
 #battle.lefty #btns{right:auto;left:calc(14px + env(safe-area-inset-left))}
 .cb{position:absolute;width:var(--d);height:var(--d);right:calc(var(--x) - var(--d) / 2);bottom:calc(var(--y) - var(--d) / 2);border-radius:50%;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;overflow:hidden;transition:transform .14s var(--out),filter .14s var(--out)}

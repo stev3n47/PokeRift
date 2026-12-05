@@ -4,7 +4,7 @@
 // current one. At most once a minute, so a tab that was sent back to an old page later still recovers, and nothing can loop.
 if (!window.PR_BUILD && location.protocol !== 'file:') { try { if (Date.now() - (+sessionStorage.getItem('pr-old') || 0) > 60000) { sessionStorage.setItem('pr-old', String(Date.now())); location.replace(location.pathname + '?b=' + Date.now().toString(36)); } } catch (e) { } }
 const SAVE = 'pokerift-v1';
-let st = { pick: null, map: 'skirmish', size: 3, rsize: 5, role: 'mid', diff: 'normal', mins: 10, rmins: 15, snd: true, quiet: false, cries: true, shake: true, left: false, weak: false, seen: false, rec: { w: 0, l: 0, d: 0 }, tr: null };
+let st = { pick: null, map: 'skirmish', size: 3, rsize: 5, role: 'mid', diff: 'normal', mins: 10, rmins: 15, snd: true, quiet: false, cries: true, shake: true, left: false, weak: false, big: false, thin: false, calm: false, seen: false, rec: { w: 0, l: 0, d: 0 }, tr: null };
 try { if (!localStorage.getItem(SAVE)) { st.diff = 'easy'; st.easyStart = true; } } catch (e) { } // a new player starts on Easy
 try { const raw = localStorage.getItem(SAVE); let o = null; try { o = JSON.parse(raw || 'null'); } catch (e) { try { localStorage.setItem(SAVE + '-bad', raw); } catch (e2) { } } if (o && typeof o === 'object') st = Object.assign(st, o); } catch (e) { } // a save that can't be read is kept aside, never just overwritten
 (function () { // a save edited by hand, or from an old or broken version: anything out of range goes back to its default
@@ -77,9 +77,10 @@ function buildMenu() {
   $('go').onclick = function () { startMatch(false); };
   $('gear').onclick = function () { openSheet('settings'); checkVersion(); };
   drawVersion(); $('verb').onclick = function () { if (newerBuild) loadBuild(newerBuild); else checkVersion(); };
-  ['detail', 'settings', 'credits', 'how', 'trainer'].forEach(function (id) { const s = $(id); s.addEventListener('click', function (e) { if (e.target === s) closeSheet(id); }); });
+  ['detail', 'settings', 'credits', 'how', 'trainer', 'backup'].forEach(function (id) { const s = $(id); s.addEventListener('click', function (e) { if (e.target === s) closeSheet(id); }); });
   $('setx').onclick = function () { closeSheet('settings'); }; $('howb').onclick = function () { swapSheet('settings', 'how'); }; $('credb').onclick = function () { swapSheet('settings', 'credits'); };
   $('tipsb').onclick = function () { st.seen = false; st.seenRift = false; save(); $('tipsb').textContent = 'Tips will show at your next match'; };
+  $('bakb').onclick = function () { swapSheet('settings', 'backup'); bkReset(); }; buildBackup();
   $('howx').onclick = function () { closeSheet('how'); }; $('credx').onclick = function () { closeSheet('credits'); };
   setPills($('setrow')); setPills($('ppills'));
   filter(); drawPick();
@@ -95,6 +96,47 @@ function drawVersion(status, cls) {
   $('pver').textContent = v ? 'Version ' + v + (window.PR_DATE ? ' · ' + verDate(window.PR_DATE) : '') : '';
   $('verst').textContent = status || ''; $('verst').className = cls || '';
 }
+// ----- backing up and restoring progress -----
+// Everything is saved in this browser only (SAVE in localStorage). A backup is that save as a JSON file or text, marked so a
+// restore can tell it from anything else; restoring replaces the save after a second tap, then reloads.
+function backupText() { return JSON.stringify({ pokerift: 1, saved: new Date().toISOString(), st: st }); }
+// A backup's save, or null: our own format, or a bare save that has the shape of one.
+function readBackup(txt) {
+  let o = null; try { o = JSON.parse(String(txt || '').trim()); } catch (e) { return null; }
+  if (o && typeof o === 'object' && o.pokerift && o.st && typeof o.st === 'object') o = o.st;
+  if (!o || typeof o !== 'object' || Array.isArray(o) || !(o.tr && typeof o.tr === 'object') && !(o.rec && typeof o.rec === 'object')) return null;
+  return o;
+}
+let bkPend = null;
+function bkReset() { bkPend = null; $('bktx').value = ''; $('bkmsg').textContent = ''; $('bkgo').disabled = true; $('bkgo').textContent = 'Restore'; $('bkgo').classList.remove('danger'); }
+function bkCheck(txt) {
+  const o = readBackup(txt), m = $('bkmsg'); bkPend = o; $('bkgo').textContent = 'Restore'; $('bkgo').classList.remove('danger');
+  if (!String(txt || '').trim()) { m.textContent = ''; $('bkgo').disabled = true; return; }
+  if (!o) { m.textContent = 'That is not a PokeRift backup.'; $('bkgo').disabled = true; return; }
+  const tr = trainerOf(JSON.parse(JSON.stringify(o.tr || { xp: startXP(o.rec) }))), r = o.rec || {};
+  m.textContent = 'Backup found: trainer level ' + levelOf(tr.xp).lvl + ', ' + (r.w | 0) + ' won and ' + (r.l | 0) + ' lost. Restoring it replaces your progress on this device.'; $('bkgo').disabled = false;
+}
+function buildBackup() {
+  $('bkdl').onclick = function () {
+    const a = document.createElement('a'), url = URL.createObjectURL(new Blob([backupText()], { type: 'application/json' }));
+    a.href = url; a.download = 'pokerift-backup-' + today() + '.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+    $('bkmsg').textContent = 'Backup downloaded.';
+  };
+  $('bkcp').onclick = function () {
+    const t = backupText(), done = function () { $('bkmsg').textContent = 'Backup copied. Paste it somewhere safe, like a note or an email to yourself.'; };
+    const fall = function () { const x = $('bktx'); x.value = t; x.select(); try { if (document.execCommand('copy')) { done(); return; } } catch (e) { } $('bkmsg').textContent = 'Copy the text in the box below.'; };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, fall); else fall();
+  };
+  $('bkfile').onchange = function () { const f = this.files && this.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = function () { $('bktx').value = String(rd.result || ''); bkCheck(rd.result); }; rd.readAsText(f); this.value = ''; };
+  $('bktx').addEventListener('input', function () { bkCheck(this.value); });
+  $('bkgo').onclick = function () {
+    if (!bkPend) return;
+    if (!this.classList.contains('danger')) { this.classList.add('danger'); this.textContent = 'Tap again to replace your progress'; return; }
+    try { localStorage.setItem(SAVE, JSON.stringify(bkPend)); } catch (e) { $('bkmsg').textContent = 'This browser would not save it.'; return; }
+    location.reload();
+  };
+  $('bkx').onclick = function () { closeSheet('backup'); };
+}
 function checkVersion() {
   newerBuild = '';
   if (location.protocol === 'file:' || !window.PR_BUILD) { drawVersion(''); return; }
@@ -109,14 +151,17 @@ function loadBuild(b) { const q = new URLSearchParams(location.search); q.set('b
 // Sound, shake, handedness and targeting: switches in Settings and in the pause menu, which redraw each other.
 const pills = [];
 function setPills(row) {
-  [['snd', 'Sound'], ['quiet', 'Quieter sound', 'Half the volume'], ['cries', 'Pokémon cries'], ['shake', 'Screen shake'], ['left', 'Left-handed controls', 'Stick on the right, buttons on the left'], ['weak', 'Attack the weakest Pokémon', 'Instead of the nearest one in reach']].forEach(function (d) {
+  [['snd', 'Sound'], ['quiet', 'Quieter sound', 'Half the volume'], ['cries', 'Pokémon cries'], ['shake', 'Screen shake'], ['left', 'Left-handed controls', 'Stick on the right, buttons on the left'], ['weak', 'Attack the weakest Pokémon', 'Instead of the nearest one in reach'],
+    ['big', 'Bigger buttons', 'Larger battle buttons, for big thumbs or a tablet'], ['thin', 'See-through buttons', 'See more of the battle behind them'], ['calm', 'Fewer effects', 'Fewer particles, and no slow motion or Ultimate flashes']].forEach(function (d) {
     const key = d[0], b = el('button', 'sw'); b.type = 'button'; b.setAttribute('role', 'switch');
     const tx = el('span', 'swt'); tx.appendChild(el('b', '', d[1])); if (d[2]) tx.appendChild(el('small', '', d[2])); b.appendChild(tx); b.appendChild(el('i', 'swk'));
     b.draw = function () { b.setAttribute('aria-checked', st[key] ? 'true' : 'false'); };
-    b.onclick = function () { st[key] = !st[key]; save(); pills.forEach(function (x) { x.draw(); }); if (key === 'snd') audio(); if (key === 'quiet' || key === 'cries') mixSet(); if (key === 'left') { $('battle').classList.toggle('lefty', !!st.left); if (S) layoutZone(); } };
+    b.onclick = function () { st[key] = !st[key]; save(); pills.forEach(function (x) { x.draw(); }); if (key === 'snd') audio(); if (key === 'quiet' || key === 'cries') mixSet(); if (key === 'left' || key === 'big' || key === 'thin') { applyLook(); if (S) layoutZone(); } };
     b.draw(); pills.push(b); row.appendChild(b);
   });
 }
+// The settings that change the battle screen's buttons.
+function applyLook() { const b = $('battle'); b.classList.toggle('lefty', !!st.left); b.classList.toggle('big', !!st.big); b.classList.toggle('thin', !!st.thin); }
 function filter() {
   let n = 0;
   LINES.forEach(function (L) {
@@ -187,7 +232,7 @@ function openSheet(id) { const s = $(id); if (!s.classList.contains('open')) his
 function swapSheet(a, b) { hideSheet(a); if (history.state && history.state.sheet === a) history.replaceState({ pr: 1, sheet: b }, ''); const s = $(b); s.classList.remove('hid'); void s.offsetWidth; s.classList.add('open'); }
 function hideSheet(id) { const s = $(id); s.classList.remove('open'); setTimeout(function () { if (!s.classList.contains('open')) s.classList.add('hid'); }, 260); }
 function closeSheet(id) { if (history.state && history.state.sheet === id) history.back(); else hideSheet(id); }
-function openSheets() { return ['how', 'credits', 'settings', 'detail', 'trainer'].filter(function (id) { return $(id).classList.contains('open'); }); }
+function openSheets() { return ['how', 'credits', 'settings', 'detail', 'trainer', 'backup'].filter(function (id) { return $(id).classList.contains('open'); }); }
 window.addEventListener('popstate', function () {
   const o = openSheets(); if (o.length) { o.forEach(hideSheet); return; }
   if (S && S.over) { endMatch(); return; }
@@ -348,7 +393,7 @@ function startMatch(again, reroll) {
   preload(); maReset(); maPreload(S);
   $('menu').classList.add('hid'); $('bar').classList.add('hid'); $('battle').classList.remove('hid'); $('over').classList.add('hid'); $('paused').classList.add('hid'); $('dead').classList.add('hid'); $('board').classList.add('hid'); $('battle').classList.remove('ko');
   if (!history.state || !history.state.match) history.pushState({ pr: 1, match: 1 }, '');
-  $('battle').classList.toggle('lefty', !!st.left);
+  applyLook();
   resize(); placeDecor(); bakeMap(); buildHud(); layoutZone();
   hintAt = hintChk = beatAt = 0;
   camX = S.human.x; camY = S.human.y; trauma = 0; parts = []; vfx = []; texts = []; dying = []; clearScars(); wasDead = false;
@@ -865,7 +910,7 @@ function togglePause() { if (!S || S.over || !$('coach').classList.contains('hid
 function frame(now) {
   raf = requestAnimationFrame(frame); if (!S) return;
   let dt = now - last; last = now; if (dt > 100) dt = 100;
-  if (!paused && !S.over) { acc += slowT > 0 ? dt * 0.35 : dt; let n = 0; while (acc >= 1000 / 60 && n < 4) { acc -= 1000 / 60; n++; snapPrev(); if (stopT > 0) { stopT--; continue; } step(S, { human: playerInput() }); if (S.over) { showOver(); break; } } if (n === 4) acc = 0; }
+  if (!paused && !S.over) { acc += slowT > 0 && !st.calm ? dt * 0.35 : dt; let n = 0; while (acc >= 1000 / 60 && n < 4) { acc -= 1000 / 60; n++; snapPrev(); if (stopT > 0) { stopT--; if (!st.calm) continue; } step(S, { human: playerInput() }); if (S.over) { showOver(); break; } } if (n === 4) acc = 0; }
   if (!paused) trauma = Math.max(0, trauma - dt / 1000 * 1.2);
   // Units move 60 times a second and every effect advances once per drawing, so a 90 or 120 Hz screen draws at 60 too:
   // effects keep their speed and the phone saves battery.
@@ -934,7 +979,7 @@ function drainEvents() {
       case 'upg': if (e.id === H.id) toast('New move: ' + e.n); break;
       case 'buy': if (e.id === H.id) { sfx('swap'); toast(IBY[e.k].n + (e.l > 1 ? ' raised to tier ' + e.l : ' bought')); const u = unitById(e.id); if (u && !u.dead) spr('v_lvlup', u.x, u.y, 2); } break;
       case 'sell': if (e.id === H.id) { sfx('swap'); toast(IBY[e.k].n + ' sold'); } break;
-      case 'ultgo': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { cry(u.M.dex, 1, 0.5); trauma = Math.min(1, trauma + 0.2); if (u.ultMv) cutin(u); } break; }
+      case 'ultgo': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { cry(u.M.dex, 1, 0.5); trauma = Math.min(1, trauma + 0.2); if (u.ultMv && !st.calm) cutin(u); } break; }
       case 'ko': dieFx(e); if (e.first) { const k = unitById(e.by); if (k) banner('First KO! ' + k.M.name, k.team === H.team ? '#8fd0ff' : '#ff8a8a'); }
         koCall(e);
         if (seen(e.x, e.y)) { sfx('ko'); spr('v_crit', e.x, e.y - 22, 2); emit('spark', e.x, e.y, 14, 16, { spd: 4, up: 3, life: 18 }); stopT = Math.max(stopT, 3); } if (e.id === H.id) trauma = Math.min(1, trauma + 0.5);
