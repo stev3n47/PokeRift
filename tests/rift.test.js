@@ -405,9 +405,12 @@ test('events: a sandstorm wears down all but Rock, Ground and Steel, never below
   assert.strictEqual(S.loot.length, E.piles - 1); assert.ok(a.coin > c0, 'paid');
 });
 
-test('legendary and events: none on Skirmish', function () {
+test('legendary and events on Skirmish: no map events and no Rayquaza; its own legendary (v47) unless a match asks', function () {
   const G = load(), pk = picker(1), Sk = G.newMatch({ blue: [pk(G)], red: [pk(G)], human: -1, minutes: 15, seed: 3 });
-  assert.ok(!Sk.legendAt && !Sk.evNext);
+  assert.ok(!Sk.evNext && !Sk.legend, 'no events, no blessing');
+  assert.ok(Sk.legendAt && Sk.camps.some(function (c) { return c.c.boss === 'legend' && c.c.dex === G.LEGEND_SK.dex; }), 'Terrakion');
+  const off = G.newMatch({ blue: [pk(G)], red: [pk(G)], human: -1, minutes: 15, seed: 3, legend: false });
+  assert.ok(!off.legendAt && !off.camps.some(function (c) { return c.c.boss === 'legend'; }));
 });
 
 // ----- v33: the CPU and pathing fixes from the audits -----

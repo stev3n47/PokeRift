@@ -83,6 +83,8 @@ function buildMap(m) {
   const camps = [];
   m.campDefs.forEach(function (c) { camps.push(c); if (!c.mid) { const p = turn(c.x, c.y); camps.push(Object.assign({}, c, { x: p.x, y: p.y, side: 1 })); } });
   m.camps = camps;
+  m.berries = []; (m.berryDefs || []).forEach(function (b) { m.berries.push({ x: b.x, y: b.y }); if (!b.mid) { const p = turn(b.x, b.y); m.berries.push({ x: p.x, y: p.y }); } });
+  m.pads = []; (m.padDefs || []).forEach(function (d) { m.pads.push({ x: d.x, y: d.y, tx: d.tx, ty: d.ty, team: 0 }); const p = turn(d.x, d.y), q = turn(d.tx, d.ty); m.pads.push({ x: p.x, y: p.y, tx: q.x, ty: q.y, team: 1 }); });
   if (m.brushDefs) { m.brush = []; m.brushDefs.forEach(function (b) { m.brush.push(b); const p = turn(b.x, b.y); m.brush.push({ x: p.x, y: p.y, rx: m.sym === 'diag' ? b.ry : b.rx, ry: m.sym === 'diag' ? b.rx : b.ry }); }); }
   buildProps(m);
   if (m.wallCell) buildWalls(m);
@@ -178,7 +180,10 @@ const MAPS = {
       { dex: 659, n: 2, x: 1130, y: 205, sz: 'small' },
       { dex: 272, n: 1, x: 1520, y: 830, sz: 'big' },
       { dex: 143, n: 1, x: 1800, y: 165, sz: 'boss', mid: true }
-    ]
+    ],
+    // Berry bushes (blue's side; red's are turned to match) and the launch pad out of blue's base, with where it lands.
+    berryDefs: [{ x: 950, y: 300 }, { x: 950, y: 700 }],
+    padDefs: [{ x: 320, y: 500, tx: 1180, ty: 500 }]
   }),
   // The Rift (docs/adr/0001-rift-map-and-structures.md): a square map like League of Legends'. Blue's base is at the bottom
   // left and red's at the top right. Mid runs on the diagonal between them; top along the left and top edges; bottom along
@@ -206,6 +211,8 @@ const MAPS = {
       const side = ln !== 1, S = side ? [1900, 1080, 600, 330] : [1260, 860, 500, 300];
       return [{ k: 'tow', lane: ln, s: S[0], hp: 2700, o: 0 }, { k: 'tow', lane: ln, s: S[1], hp: 3000, o: 1 }, { k: 'tow', lane: ln, s: S[2], hp: 3400, o: 2 }, { k: 'inhib', lane: ln, s: S[3], hp: 2400, o: 3 }];
     })).concat([{ k: 'core', x: 470, y: 3130, hp: 4400, o: 4 }]),
+    berryDefs: [{ x: 1300, y: 1300, mid: true }, { x: 2300, y: 2300, mid: true }, { x: 1000, y: 2000 }, { x: 2000, y: 2700 }],
+    padDefs: [{ x: 400, y: 2900, tx: 330, ty: 1300 }, { x: 650, y: 2950, tx: 1300, ty: 2300 }, { x: 780, y: 3230, tx: 2300, ty: 3270 }],
     campDefs: [
       // blue's top jungle (between the top lane and mid) and bottom jungle (between mid and the bottom lane)
       // (rng: shoots from range; the Rift's wild Pokémon are in RWILD, js/game.js)

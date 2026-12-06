@@ -997,6 +997,10 @@ function drainEvents() {
       case 'hook': { tethers.push({ id: e.id, to: e.to, T: e.T, t0: S.t, c: TCOL[e.ty] }); const b = unitById(e.to); if (b && seen(b.x, b.y) && !fogged(b.x, b.y)) { sfx('dash'); emit('dust', b.x, b.y, 2, 6, { spd: 1.4, up: 0.3, life: 16, s: 4 }); } break; }
       case 'blink': if (vis || seen(e.tx, e.ty)) { emit('magic', e.x, e.y, 14, 12, { spd: 1.8, up: 0.8, life: 18, s: 4, jx: 20, ty: e.ty2 }); emit('magic', e.tx, e.ty, 14, 12, { spd: 2.4, up: 1, life: 16, s: 4, jx: 16, ty: e.ty2 }); spr('sparkle', e.tx, e.ty + 8, 1); } break;
       case 'wall': if (vis) { for (let i = 0; i < e.n; i++) { const o = (i - (e.n - 1) / 2) * e.gap; emit('debris', e.x - e.ay * o, e.y + e.ax * o, 4, 3, { spd: 2, up: 3, life: 26, s: 4, jx: 20, c: OBC[i % 3] }); } spr('v_rocks', e.x, e.y - 24, 3); trauma = Math.min(1, trauma + 0.15); } break;
+      case 'berry': if (vis) { spr('v_heal', e.x, e.y - 24, 1.6); emit('magic', e.x, e.y, 16, 10, { spd: 1.4, up: 1, life: 20, s: 4, jx: 20, ty: T_GRASS, c: '#ffd86a' }); } if (e.id === H.id) sfx('heal'); break;
+      case 'pad': if (vis) { emit('wind', e.x, e.y, 2, 10, { spd: 2.4, up: 1.6, life: 16, jx: 20 }); spr('dust', e.x, e.y + 8, 0.8); } if (e.id === H.id) sfx('dash'); break;
+      case 'land': if (vis) emit('dust', e.x, e.y + 2, 2, 8, { spd: 1.6, up: 0.4, life: 20, s: 5 }); break;
+      case 'ram': if (seen(e.x, e.y)) { spr('boom', e.x, e.y + 14, 1.7); spr('v_rocks', e.x, e.y - 30, 3); for (let i = 0; i < 2; i++) emit('debris', e.x, e.y + 4, 30, 9, { spd: 3.2, up: 4.5, life: 36, s: 4.5, jx: 50, c: OBC[i] }); novaFx({ x: e.x, y: e.y, r: 170, ty: 5, ult: true }); trauma = Math.min(1, trauma + 0.6); } sfx(e.team === H.team ? 'good' : 'bad'); break;
       case 'aid': { const a = unitById(e.to); if (a && !a.dead && seen(a.x, a.y)) { spr('v_heal', a.x + (Math.random() - 0.5) * 12, a.y - 34, 1.6); } break; }
       case 'txt': if (vis && texts.length < 70) { let y = e.y; for (let i = 0; i < texts.length; i++) { const f = texts[i]; if (f.life > 33 && Math.abs(f.x - e.x) < 34 && Math.abs(f.y - y) < 16) y = f.y - 16; } texts.push({ x: e.x, y: y, s: e.s, c: e.c, big: e.big, life: 45 }); } break; // stacked above any number just shown there
       case 'die': dieFx(e); if (vis) { emit('dust', e.x, e.y, 2, e.big ? 14 : 6, { spd: 1.6, up: 0.4, life: 20, s: 5 }); emit('spark', e.x, e.y, 14, 5, { spd: 3, up: 2, life: 12 }); } break;
@@ -1079,7 +1083,7 @@ function reticle(x, y, r, k, foe, col) {
 }
 // World units per sprite pixel: a Pokémon is drawn at its own size in the Sprite Collab (one sprite pixel to one art pixel),
 // and the jungle boss at twice that. (An evolution borrowing its previous stage's sprites has them enlarged on loading: assets.js.)
-function unitPx(u) { return u.boss ? 4 : 2; }
+function unitPx(u) { return u.boss || u.ram ? 4 : 2; }
 // Your Pokémon's look (progress.js): its line's style and trail, fixed when the match starts. Styled sprites come from
 // assets.js; here are the extras: a glint on gold, a smouldering aura on shadow, sparkles on crystal, and the trail.
 let look = { style: '', trail: '' };
@@ -1113,12 +1117,13 @@ function drawDying(d, t) { const k = (t - d.t0) / DIE_T; if (k >= 1 || k < 0) re
 function drawUnit(u, t) {
   const A = u.air, x = Math.round(u.x / 2) * 2, y = Math.round(u.y / 2) * 2, foe = u.team !== 0, H = S.human;
   let z = 0, hidden = false;
-  if (A) { const k = A.t / A.T; if (A.k === 'leap') z = 190 * k * (1 - k); else if (A.k === 'air') z = k < 0.25 ? 80 * k / 0.25 : k > 0.8 ? 80 * (1 - k) / 0.2 : 80; else hidden = A.t > 8 && A.t < A.T - 6; reticle(A.tx, A.ty, A.r, k, foe, TCOL[A.mv.t]); }
+  if (A) { const k = A.t / A.T; if (A.k === 'leap') z = 190 * k * (1 - k); else if (A.k === 'pad') z = 320 * k * (1 - k); else if (A.k === 'air') z = k < 0.25 ? 80 * k / 0.25 : k > 0.8 ? 80 * (1 - k) / 0.2 : 80; else hidden = A.t > 8 && A.t < A.T - 6; reticle(A.tx, A.ty, A.r || 34, k, foe, A.mv ? TCOL[A.mv.t] : TEAMC[u.team]); }
   if (hidden) { gA.fillStyle = '#6a5030'; gA.globalAlpha = 0.85; pxOval(gA, x, y + 3, 10 + Math.round(Math.sin(t * 0.5)), 4); gA.globalAlpha = 1; if (!paused) emit('debris', x, y, 2, 1, { spd: 1.6, up: 2.6, life: 20, s: 3, jx: 20, c: '#8a6a44' }); return; }
   const set = u === H && look.style ? scGet(u.M.dex, true, look.style) || scGet(u.M.dex, true) : scGet(u.M.dex, u.k === 'mon'), px = unitPx(u), time = animOf(u, t);
   // a shadow as wide as the body, and under a Pokémon a ring in its team's colour (yellow for you)
   const rx = Math.round(clamp((set ? set.h : 20) * 0.21 * px, 6, 30)), ry = Math.max(2, Math.round(rx * 0.4));
   ctx.globalAlpha = z > 0 ? 0.22 : 0.3; ctx.fillStyle = '#000'; pxOval(ctx, x, y + 2, z > 0 ? rx - 2 : rx, z > 0 ? ry - 1 : ry); ctx.globalAlpha = 1;
+  if (u.ram) { ctx.globalAlpha = 0.55 + 0.3 * Math.sin(t * 0.2); ctx.fillStyle = '#7cffb0'; pxCircle(ctx, x, y + 2, rx * 2 + 16, 1, [4, 4, -t * 0.8]); ctx.globalAlpha = 1; } // Terrakion, charging for a team
   if (S.legend && u.team < 2 && S.legend[u.team] > t && (u.k === 'mon' || u.k === 'min')) { ctx.globalAlpha = 0.5 + 0.3 * Math.sin(t * 0.12); ctx.fillStyle = '#7cffb0'; pxCircle(ctx, x, y + 2, rx * 2 + (u.k === 'min' ? 8 : 22), 1, [4, 4, -t * 0.6]); ctx.globalAlpha = 1; } // Rayquaza's blessing
   if (u.k === 'mon') { ctx.globalAlpha = 0.9; ctx.fillStyle = u === H ? '#ffd23f' : TEAMC[u.team]; pxRing(ctx, x, y + 2, rx + 3, ry + 2); if (u === H) pxRing(ctx, x, y + 2, rx + 4, ry + 3);
     if (S.buff[u.team] > t) { ctx.globalAlpha = 0.45 + 0.35 * Math.sin(t * 0.15); ctx.fillStyle = '#ffd23f'; pxCircle(ctx, x, y + 2, rx * 2 + 16, 1, [6, 6, t * 0.5]); } // the boss's buff
@@ -1172,6 +1177,7 @@ function drawUnit(u, t) {
     if (u.dash && u.dash.mv) { const dt2 = u.dash.mv.t; for (let q = 0; q < 3; q++) trail(PKIND[TSTY[dt2]], dt2, x + (Math.random() - 0.5) * 22, y, 6 + Math.random() * 26, u.dash.dx * 4, u.dash.dy * 4); }
     else if (u.dash) emit('wind', x - u.dash.dx * 2, y, 4 + Math.random() * 24, 2, { dir: Math.atan2(-u.dash.dy, -u.dash.dx), arc: 0.5, spd: 2.5, life: 10 });
     else if (u.moving && u.k === 'mon' && t % 10 === 0 && u.M.lo !== 'f' && u.M.lo !== 'h') emit('dust', x - u.fx * 6, y + 4, 0, 1, { spd: 0.3, up: 0.15, life: 14, s: 3 });
+    if (u.ram && u.moving && t % 2 === 0) emit('dust', x - u.fx * 22, y + 4, 2, 2, { spd: 1.2, up: 0.6, life: 18, s: 5, jx: 20, dir: Math.atan2(-u.fy, -u.fx), arc: 0.6 });
     if (u === H && !u.dead) { if (look.style) styleFx(look.style, x, y, t); if (look.trail && (u.moving || u.recall) && t % 2 === 0) trailFx(look.trail, x - u.fx * 10, y, 2, u.recall ? 2 : 1, t); }
   }
   if (u.beam) { const B = u.beam; drawBeam(x + B.ax * 16, y - 12 + B.ay * 16, x + B.ax * B.len, y - 12 + B.ay * B.len, B.w, B.mv.t, t, maHas(B.mv.n)); }
@@ -1396,6 +1402,25 @@ function drawBars(list) {
   }
 }
 // The river crabs' shrines (game.js SHRINE): a slow ring in the team's colour where the crab fell, while it lasts.
+// Berry bushes: a bush, with three golden berries while one is ripe. Launch pads: a ring in their team's colour with
+// chevrons running the way they throw you; the other team's are dim (only their own team can use them).
+function drawBerries(t) {
+  if (!S.berries) return;
+  for (let i = 0; i < S.berries.length; i++) { const b = S.berries[i]; if (!seen(b.x, b.y, 40)) continue; const x = Math.round(b.x / 2) * 2, y = Math.round(b.y / 2) * 2, ripe = S.t >= b.at && !fogged(b.x, b.y);
+    ctx.globalAlpha = 0.3; ctx.fillStyle = '#000'; pxOval(ctx, x, y + 4, 12, 4); ctx.globalAlpha = 1;
+    if (ART.sv.ok) { const q = SVR.bush; ctx.drawImage(ART.sv, q[0], q[1], q[2], q[3], x - q[2], y - q[3] * 2 + 6, q[2] * 2, q[3] * 2); }
+    else { ctx.fillStyle = '#3a8a3a'; pxOval(ctx, x, y - 8, 12, 10); }
+    if (ripe) { const bob = Math.round(Math.sin(t * 0.08 + i) * 1.5); [[-8, -14], [6, -18], [0, -6]].forEach(function (o) { ctx.fillStyle = '#16203a'; pxOval(ctx, x + o[0], y + o[1] + bob, 3, 3); ctx.fillStyle = '#ffc83a'; pxOval(ctx, x + o[0], y + o[1] + bob, 2, 2); ctx.fillStyle = '#fff6c0'; pxBox(ctx, Math.round((x + o[0]) / 2) - 1, Math.round((y + o[1] + bob) / 2) - 1, 1, 1, '#fff6c0'); });
+      if (!paused) light(x, y - 12, 50, '255,210,90', 0.12 + 0.05 * Math.sin(t * 0.1)); } }
+}
+function drawPads(t) {
+  const P = MAP.pads; if (!P) return;
+  for (let i = 0; i < P.length; i++) { const p = P[i]; if (!seen(p.x, p.y, 60)) continue; const mine = p.team === S.human.team, dx = p.tx - p.x, dy = p.ty - p.y, l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l;
+    ctx.fillStyle = TEAMC[p.team]; ctx.globalAlpha = mine ? 0.28 : 0.12; pxOval(ctx, p.x, p.y, Math.round(PAD.r / 2), Math.round(PAD.r / 2 * 0.55)); ctx.globalAlpha = mine ? 0.9 : 0.35; pxRing(ctx, p.x, p.y, Math.round(PAD.r / 2), Math.round(PAD.r / 2 * 0.55));
+    for (let j = 0; j < 3; j++) { const f = ((t * 0.04 + j / 3) % 1), cx = p.x + ux * (f * 40 - 18), cy = p.y + uy * (f * 22 - 10); ctx.globalAlpha = (mine ? 0.9 : 0.35) * Math.sin(f * 3.14);
+      [1, -1].forEach(function (sg) { pxLine(ctx, cx, cy, cx - ux * 10 + uy * 9 * sg, cy - uy * 6 - ux * 9 * sg * 0.55, 2); }); }
+    ctx.globalAlpha = 1; if (mine && !paused) light(p.x, p.y, 60, TEAMRGB[p.team], 0.18); }
+}
 function drawShrines(t) {
   for (let i = 0; i < S.shrines.length; i++) { const h = S.shrines[i]; if (S.t >= h.until || !seen(h.x, h.y, SHRINE.r)) continue; const fade = Math.min(1, (h.until - S.t) / 300);
     ctx.fillStyle = TEAMC[h.team]; ctx.globalAlpha = (0.25 + 0.15 * Math.sin(t * 0.08)) * fade; pxCircle(ctx, h.x, h.y, SHRINE.r, 2, [8, 6, t * 0.3]);
@@ -1545,7 +1570,7 @@ function render() {
   { // only the part of the painted map in view: copying all of it costs a phone a millisecond or more a frame
     const kb = bg.width / MAP.W, x0 = Math.max(0, ix * 2 - 4), y0 = Math.max(0, iy * 2 - 4), x1 = Math.min(MAP.W, (ix + wv.width) * 2 + 4), y1 = Math.min(MAP.H, (iy + wv.height) * 2 + 4);
     if (x1 > x0 && y1 > y0) ctx.drawImage(bg, x0 * kb, y0 * kb, (x1 - x0) * kb, (y1 - y0) * kb, x0, y0, x1 - x0, y1 - y0); }
-  drawRiver(t); drawScars(t); drawShrines(t);
+  drawRiver(t); drawScars(t); drawShrines(t); drawPads(t); drawBerries(t);
   fxFrame(); if (!paused) tickParts();
   drawLights();
   const list = [];
@@ -1611,6 +1636,8 @@ function drawMini() {
     if (u.team !== ht) { const L = lastSeen[u.id] || (lastSeen[u.id] = {}); L.x = u.x; L.y = u.y; L.t = S.t; }
     g.fillStyle = TEAMC[u.team]; g.beginPath(); g.arc(u.x * k, u.y * k, 3.5 * dpr, 0, 6.2832); g.fill(); g.strokeStyle = u === S.human ? '#ffd23f' : '#fff'; g.lineWidth = (u === S.human ? 2 : 1) * dpr; g.stroke(); }
   if (S.loot) for (let i = 0; i < S.loot.length; i++) { g.fillStyle = '#ffd23f'; g.fillRect(S.loot[i].x * k - 1.5 * dpr, S.loot[i].y * k - 1.5 * dpr, 3 * dpr, 3 * dpr); } // Pay Day's coins
+  if (S.berries) S.berries.forEach(function (b) { if (S.t >= b.at) { g.fillStyle = '#ffc83a'; g.beginPath(); g.arc(b.x * k, b.y * k, 2 * dpr, 0, 6.2832); g.fill(); } }); // ripe berries
+  if (MAP.pads) MAP.pads.forEach(function (p) { if (p.team === ht) { g.strokeStyle = TEAMC[p.team]; g.lineWidth = dpr; g.beginPath(); g.arc(p.x * k, p.y * k, 2.5 * dpr, 0, 6.2832); g.stroke(); } }); // your launch pads
   S.shrines.forEach(function (h) { if (S.t < h.until) { g.strokeStyle = TEAMC[h.team]; g.globalAlpha = 0.8; g.lineWidth = dpr; g.beginPath(); g.arc(h.x * k, h.y * k, SHRINE.r * k, 0, 6.2832); g.stroke(); g.globalAlpha = 1; } }); // crab shrines
   const pg = livePing(); if (pg) { const q = ((S.t - pg.t) % 40) / 40; g.strokeStyle = PINGC[pg.k]; g.lineWidth = 2 * dpr; g.globalAlpha = 1 - q * 0.6; g.beginPath(); g.arc(pg.x * k, pg.y * k, (4 + 10 * (1 - q)) * dpr, 0, 6.2832); g.stroke(); g.globalAlpha = 1; } // your team's ping
   const hw = vw / 2 / zoom, hh = vh / 2 / zoom; g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = dpr; g.strokeRect((camX - hw) * k, (camY - hh) * k, hw * 2 * k, hh * 2 * k);
@@ -1800,8 +1827,8 @@ function drawPips() {
 // A boss's timer is worth showing: not Snorlax once Rayquaza has taken its den (or will before it returns), and Rayquaza
 // only from two minutes before it comes.
 function campShown(cp) { const b = cp.c.boss; if (cp.c.sz !== 'boss' || cp.gone) return false;
-  if (b === 'snorlax' && S.legendAt && cp.alive <= 0 && cp.at >= S.legendAt) return false;
-  if (b === 'legend' && cp.alive <= 0 && cp.at - S.t > LEGENDARY.warn * 2) return false;
+  if ((b === 'snorlax' || !b) && S.legendAt && cp.alive <= 0 && cp.at >= S.legendAt) return false;
+  if (b === 'legend' && cp.alive <= 0 && cp.at - S.t > legOf(S).warn * 2) return false;
   return true; }
 function drawBoss() {
   const eb = S.buff[1 - S.human.team] > S.t ? Math.ceil((S.buff[1 - S.human.team] - S.t) / 60) : 0;

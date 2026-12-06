@@ -91,12 +91,16 @@ After them, in the same CPU matches, the half-time leader wins about 70% of the 
 | Small (1 per side) | Bunnelby ×2 | blue's in the upper jungle, red's in the lower | 0:30 | 60 s | 55 XP, 3 ◆ each |
 | Big (1 per side) | Ludicolo | blue's in the lower jungle, red's in the upper | 0:30 | 60 s | 160 XP, 10 ◆ |
 | Boss | Snorlax | top of the river | 2:00 | 2 min | 320 XP and 15 ◆ to the whole team, knocked-out members included; 45 s of fast, unstoppable scoring; bounties for a team behind |
+| Legendary (since v47) | Terrakion | Snorlax's den, which Snorlax leaves for good | 55% of the match (5:30 of 10) | 3 min | 380 XP, 20 ◆ and ₽150 to the whole team, with Snorlax's bounties; then it charges the other team's front structure |
 
 - A camp's respawn time starts once all of its Pokémon are defeated. Its countdown is written on the ground where it will come back, and the boss's timer sits under the score.
 - Rewards go to the Pokémon that lands the last hit. Allies within 800 get 40% of a camp's XP.
 - The boss slams the ground every fourth attack. Wild Pokémon return to their camp and heal if pulled too far.
 
-Full game: legendary Pokémon as timed objectives (for example a mid-game legendary that buffs the team that defeats it, and a late-game one that pushes a lane), instead of being playable.
+- **Terrakion** (`LEGEND_SK`, `skLegend`, `stepRam` and `skCalls` in `js/game.js`): a minute's warning comes first, and Snorlax still comes once, two minutes before it, in a short match. It has 6400 health and 380 more a minute. Beaten, it charges down the lane for the team that beat it, straight at the other team's front structure, and takes 30% of that structure's health when it gets there; on the way it is a big minion of that team with 2400 health and 150 more a minute, so towers, minions and Pokémon can stop it. CPU teams go for it together while two or more of them have over 55% of their health.
+- **Berry bushes** (`BERRY`, `berries` in `js/game.js`; `berryDefs` in `js/maps.js`), two on each side of Skirmish: the first ripen a minute in. A hurt Pokémon that walks over a ripe one heals 15% of its max HP, and a new berry grows 75 s later. CPUs take one within 380 when below 70% health and no enemy is near it, and on their way back to base.
+- **Launch pads** (`PAD`, `pads`, `padFor`; `padDefs`): one in each base. Step on your team's while heading out and you fly to just behind your outer tower in 0.9 s, out of reach on the way; then not again for 3 s. Only its own team can use it. CPUs take it when it saves them at least 500 on a long trip.
+- Check (v47, CPU 3 v 3 on Normal, 10 minutes, 8 matches): Terrakion was beaten in all 8, between 5:52 and 6:30, and beaten again near the end in 4. Every charge that had time to arrive hit (1050 on a tower, 1350 on a core). A match saw about 19 berries eaten and 120 pad jumps. Over the 267-match balance run, against 275 on v46, 17% of Skirmish matches ended on a core rather than 5%, and win rates by class moved by 3 points at most.
 
 ## Growing during the match
 
@@ -298,7 +302,7 @@ In CPU test matches (3 v 3, 10 minutes), Normal beats Easy about 80% of the time
    The plan, in its own phases: [THREE-LANES.md](THREE-LANES.md).
 3. **Pick screen:** pick order with the CPU team, bans, and a class balance check.
 4. **Styles and held items:** unlocks, a loadout screen, and saved progress (started: trainer levels from match XP unlock styles and trails, chosen per Pokémon in its details; `js/progress.js`). Levels take 40 XP more each, up to 900 a level from level 21; level 50 takes about 36,000 XP, and past it every 900 XP is a star. Every level from 2 to 50 unlocks something: a style, a trail (14 of them) or a title, the highest of which shows with your level. The first win of each day earns 100 XP more. Each match is graded from where you placed among all the Pokémon in it by the podium's score (S for the best, A for about the top third, then B and C), and S and A earn 20 and 10 XP more. Bond with a line grows with the matches played with it (bond 1 after the first, 7 after 28), and its page shows its best KOs and best grade. The trainer page (tap the trainer chip) shows your level, title, the next unlock, the daily bonus, your bonds and your last 20 matches. Styles: Shiny uses the Sprite Collab's own shiny sheets (about nine in ten Pokémon have them; the rest get a hue turn), and Golden, Shadow and Crystal recolour the usual sheets by brightness. Only your Pokémon is drawn in its style; the rules never see it.
-5. **Legendary objectives** and map events (started: Rayquaza and five map events on the Rift, see [THREE-LANES.md](THREE-LANES.md)).
+5. **Legendary objectives** and map events: Rayquaza and five map events on the Rift (see [THREE-LANES.md](THREE-LANES.md)); since v47, Terrakion on Skirmish, and berry bushes and launch pads on both maps.
 6. **Online play.** The rules engine (`js/game.js`) is DOM-free and deterministic given a seed, so lockstep multiplayer and replays are possible. An authoritative server is the safer option against cheating.
 
 ## iOS app (later)

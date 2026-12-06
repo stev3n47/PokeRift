@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="stylesheet" href="css/style.css?v=8cff5ef4">
-<script id="build">var PR_BUILD = '7977afa6', PR_VERSION = 46, PR_DATE = '2026-12-06', PR_REV = {"ambient.png":"42ce6ec8","arsenal.png":"29f5b76d","banners.png":"3e9ba99c","cainos-props.png":"d765ea11","cainos-stone.png":"77efa962","fx.webp":"7aef6766","orbs.webp":"92b43fcd","serene-village.png":"e204716e","serene-waves.png":"a9fb469b","slashes.webp":"7a7d24f3","totems.png":"e36e8b48","towers.webp":"efbf65b3","vfx.png":"71c7d5d0"};</script>
+<script id="build">var PR_BUILD = '87fa0810', PR_VERSION = 47, PR_DATE = '2026-12-06', PR_REV = {"ambient.png":"42ce6ec8","arsenal.png":"29f5b76d","banners.png":"3e9ba99c","cainos-props.png":"d765ea11","cainos-stone.png":"77efa962","fx.webp":"7aef6766","orbs.webp":"92b43fcd","serene-village.png":"e204716e","serene-waves.png":"a9fb469b","slashes.webp":"7a7d24f3","totems.png":"e36e8b48","towers.webp":"efbf65b3","vfx.png":"71c7d5d0"};</script>
 <script>
 // Browsers and GitHub's CDN keep each file for ten minutes, so just after a release a phone can be left with an old page.
 // Every file the page loads carries its own version (tools/stamp.js), so the files always match one another; this checks
@@ -92,6 +92,7 @@
   <h3>Skirmish</h3>
   <p><b>Win</b> by destroying the enemy core, or by having more points when time runs out, whichever comes first. Each team has an outer tower, an inner tower and a core, and they fall in that order: only the front one can be damaged or scored at.</p>
   <p><b>Points:</b> defeating minions, wild Pokémon and enemy Pokémon gives you energy (◆, up to 50). Stand in the ring around the enemy's front tower to score it. Scoring takes longer the more you carry, a hit from an enemy Pokémon stops it, and every point you score also damages that tower. In the last two minutes, points count double. If you are knocked out, half the energy you carry drops as orbs that anyone can pick up by walking over them, and the rest is lost. Energy you gain past 50 drops as orbs for your teammates.</p>
+  <p><b>Terrakion:</b> a little after halfway (minute 5 of 10), Terrakion comes to Snorlax's den at the top of the river, and Snorlax leaves. The team that beats it gains as from Snorlax, and Terrakion charges down the lane for them at the other team's front tower, knocking off almost a third of its health when it gets there. Stop it on the way and it's gone.</p>
   <h3>The Rift</h3>
   <p><b>Win</b> by destroying the enemy nexus. Each lane (top, mid and bottom) has an outer tower, an inner tower, an inhibitor tower and an inhibitor, which fall in that order. The nexus, in front of the enemy base, shoots back, and it can be damaged once any of its team's inhibitors is down. A fallen inhibitor rebuilds after 3 minutes. While it is down, that lane's enemy waves bring a super minion.</p>
   <p><b>No energy or points here:</b> coins are everything. Last hits, KOs, assists, wild Pokémon, bosses and structures pay coins, and coins buy held items. Tower shots at the same Pokémon grow stronger each time, so don't stay under a tower.</p>
@@ -109,6 +110,7 @@
   <p><b>Shop:</b> you earn coins (₽) by scoring, knocking out and helping knock out enemy Pokémon, defeating minions, wild Pokémon and towers, and a little every second. The team behind earns more. Tap the bag with your coins (₽), at the top left, or press I to see the held items. You can buy at your base or while knocked out. You hold up to three, and buying one again raises it a tier (three at most). Selling gives back half. Items count in fights with Pokémon, not against towers.</p>
   <p><b>Abilities:</b> every Pokémon has one of its real abilities, shown on its page: Blaze powers up Fire moves when you're low, Levitate halves Ground hits, Intimidate weakens physical hits near you, and so on. A Pokémon whose abilities aren't in the game has its type's. Every third basic attack is boosted, and adds an effect of your Pokémon's first type: Fire burns, Ice and Ground slow, Electric paralyses, Grass drains, Water knocks back, Ghost cuts healing, and so on.</p>
   <p><b>Hooks, walls and blinks:</b> some moves pull the first enemy they hit to you (Vine Whip, Whirlpool, Dragon Tail...), raise a line of rocks enemies can't pass for 3 s (Rock Tomb, Rock Slide, Ancient Power), or take you to the spot at once (Shadow Sneak, Feint Attack).</p>
+  <p><b>Berries and launch pads:</b> berry bushes stand on both maps (two in the river on the Rift, more on each side). Walk over a ripe one while hurt and it heals 15% of your health; a new berry grows 75 seconds later. Each base has launch pads (one on Skirmish, one toward each lane on the Rift): step on your team's heading out and you fly to your front tower, out of reach on the way.</p>
   <p><b>Statuses:</b> burn, poison, paralysis, sleep, freeze and slow. A Pokémon can carry several at once, but only one of sleep and freeze. Burn weakens physical hits, poison cuts the healing you get by 40% (so does the Poison Barb from the shop), and paralysis slows. Healing moves cleanse them, and Defenders shake off sleep, freeze and paralysis sooner.</p>
   <p><b>Classes:</b> each line's class comes from its final form. Attackers hit hard from range, Defenders hold the line, Speedsters pick off the weak, All-Rounders fight up close, and Supporters keep the team alive: a Supporter's hits on enemy Pokémon heal the most-hurt ally near it, once a second. On the Rift, CPU teams draft a Pokémon for each role: a Supporter for support, a Speedster or All-Rounder for the jungle, and so on.</p>
   <p><b>Battle item:</b> each Pokémon also carries one battle item, chosen on its page: a Potion, X Speed, X Attack, X Defense, Full Heal or an Air Balloon. Use it with its button above the house button (or T); it recharges on its own, in 40 to 65 seconds.</p>
@@ -151,8 +153,8 @@
 </div>
 <script src="js/data.js?v=713343a3"></script>
 <script src="js/abilities.js?v=5526b4aa"></script>
-<script src="js/maps.js?v=46a31580"></script>
-<script src="js/game.js?v=026969d1"></script>
+<script src="js/maps.js?v=99f5d067"></script>
+<script src="js/game.js?v=202c9b15"></script>
 <script src="js/progress.js?v=399b0091"></script>
 <script src="js/assets.js?v=27f77002"></script>
 <script src="js/pixel.js?v=c4cebbbd"></script>
@@ -161,6 +163,6 @@
 <script src="js/scars.js?v=e594f4ea"></script>
 <script src="js/moveanims.js?v=663cfd16"></script>
 <script src="js/moveanim.js?v=16733493"></script>
-<script src="js/main.js?v=0b822f77"></script>
+<script src="js/main.js?v=33d8c907"></script>
 </body>
 </html>

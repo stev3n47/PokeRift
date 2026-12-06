@@ -120,6 +120,11 @@ Each phase ships on its own and leaves the game playable.
    - **Map events:** from minute 3, every 2:30, one of five, never the same twice in a row, announced ten seconds before and not started in the last 30 seconds of a match. Rain (a minute): Water moves 30% stronger, Fire 30% weaker; harsh sunlight, the reverse. Sandstorm: Pokémon that aren't Rock, Ground or Steel lose 0.6% of their health a second, not below 30%, and see 0.8 times as far. Thick fog: everyone sees 0.55 times as far. Pay Day (45 s): ten piles of 30 coins along the river, for whoever walks over them first; CPU Pokémon go for a pile within 650 when no enemy they see is nearer. Each has its own look: rain streaks, a warm or sandy tint, a haze.
    - Check, 6 CPU matches: Rayquaza taken in 5, between minutes 10.6 and 12.3; Pay Day piles taken 9 or 10 of 10 from minute 5.5, but 1 of 10 at minute 3, when laners hold their lanes. The 48 side-swapped matches again: the lineup decides 16 of 24 pairs, the side 8 (blue 2, red 6); blue wins 20, red 28; 33 of 48 end at a nexus (27 before), median minute 10.6; of the 35 still going at minute 10, 30 took Rayquaza. Tests: the `legendary:` and `events:` tests in `tests/rift.test.js`. Options `legend: false` and `events: false` turn them off.
 
+9. **Berries and launch pads** (v47; `BERRY`, `berries`, `PAD`, `pads`, `padFor` in `js/game.js`; `berryDefs`, `padDefs` in `js/maps.js`; `drawBerries`, `drawPads` in `js/main.js`):
+   - Berry bushes: two in the river, at the jungle entrances halfway between the dens and the middle (1300, 1300 and 2300, 2300), and two in each jungle. They work as on Skirmish ([DESIGN.md](DESIGN.md)): 15% of max HP to a hurt Pokémon that walks over a ripe one, a new berry 75 s later.
+   - Launch pads: three in each base, one toward each lane, each landing just behind that lane's outer tower (blue's at 330, 1300 on top, 1300, 2300 in mid and 2300, 3270 at the bottom; red's turned to match). The flight takes 0.9 s and you can't be hit on the way.
+   - Check (v47, CPU 5 v 5, 4 matches of 15 minutes and the 39-match balance run): about 16 berries eaten and 120 pad jumps a match. KOs a match went from 44 to 54, while matches lasted about as long (12.2 minutes against 11.9) and 72% still ended on a nexus.
+
 ## Questions settled
 
 - **Layout:** diagonal, like League of Legends (the owner).

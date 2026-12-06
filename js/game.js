@@ -332,6 +332,12 @@ function newMatch(opts) {
       S.camps.forEach(function (k) { if (k.c.boss === 'snorlax') k.at = Math.min(k.at, S.legendAt - 2 * 3600); }); // in a short match Snorlax still comes, two minutes before Rayquaza takes its den
       S.camps.push({ c: { dex: LEGENDARY.dex, n: 1, x: den.x, y: den.y, sz: 'boss', mid: true, boss: 'legend' }, i: S.camps.length, at: S.legendAt, alive: 0 }); }
     S.loot = []; S.sight = 1; if (opts.events !== false) S.evNext = EVENTS.first; }
+  else if (opts.legend !== false) { // Skirmish's legendary takes Snorlax's den
+    const den = MAP.camps.find(function (c) { return c.sz === 'boss'; });
+    if (den) { S.legendAt = Math.round(S.end * LEGEND_SK.at / 600) * 600;
+      S.camps.forEach(function (k) { if (k.c === den) k.at = Math.min(k.at, S.legendAt - 2 * 3600); });
+      S.camps.push({ c: { dex: LEGEND_SK.dex, n: 1, x: den.x, y: den.y, sz: 'boss', mid: true, boss: 'legend' }, i: S.camps.length, at: S.legendAt, alive: 0 }); } }
+  S.berries = (MAP.berries || []).map(function (b) { return { x: b.x, y: b.y, at: BERRY.first }; });
   if (MAP.rules === 'rift' && opts.fog !== false) { S.fog = true; updateVision(S); } // fog of war
   if (S.brawl) { // the head start, quietly: no level-up fanfare before the match begins
     S.respK *= BRAWL.resp;
@@ -736,17 +742,24 @@ const RWILD = {
   buff: { hp: 2000, hpm: 200, atk: 66, atkm: 6, def: 85, defm: 8, xp: 160, coin: 65, first: 1800, again: 3 * 3600, r: 24 },
   crab: { hp: 1500, hpm: 130, atk: 0, atkm: 0, def: 90, defm: 8, xp: 110, coin: 55, first: 90 * 60, again: 150 * 60, r: 20 }
 };
-function wildOf(S, c) { return c.boss === 'legend' ? LEGENDARY : (rift(S) && !c.boss && RWILD[c.buff ? 'buff' : c.sz]) || WILD[c.sz]; }
+function wildOf(S, c) { return c.boss === 'legend' ? legOf(S) : (rift(S) && !c.boss && RWILD[c.buff ? 'buff' : c.sz]) || WILD[c.sz]; }
 // The legendary (the Rift): Rayquaza comes down at Snorlax's den two thirds of the way through a match, after a minute's
 // warning, and Snorlax leaves for good. Its blessing lasts t for the team that takes it: its minions hit minDmg times as
 // hard and take minTaken of the damage, and its Pokémon hit structures structK times as hard, so it can end the match.
 const LEGENDARY = { dex: 384, at: 2 / 3, warn: 60 * 60, t: 150 * 60, minDmg: 1.6, minTaken: 0.6, structK: 1.4,
   hp: 8000, hpm: 420, atk: 95, atkm: 6, def: 110, defm: 8, xp: 420, coin: 160, r: 34 };
+// Skirmish's legendary (v47): Terrakion comes down to Snorlax's den a little after halfway (at), after a minute's warning, and
+// Snorlax leaves for good; beaten, Terrakion comes back `again` ticks later. The team that beats it gains as from Snorlax, and Terrakion charges down the lane for it at the
+// enemy's front structure, taking ram of its max HP when it gets there, unless the other team stops it first (it has
+// ramHp health, more each minute; towers and minions fight it as a big minion).
+const LEGEND_SK = { dex: 639, at: 0.55, warn: 60 * 60, again: 3 * 3600, hp: 6400, hpm: 380, atk: 85, atkm: 5, def: 105, defm: 7, xp: 380, en: 20, coin: 150, r: 30,
+  ram: 0.3, ramHp: 2400, ramHpm: 150, ramSpd: 2.4 };
+function legOf(S) { return rift(S) ? LEGENDARY : LEGEND_SK; }
 function legendTick(S) {
   if (!S.legendAt) return;
-  if (!S.legendWarn && S.t >= S.legendAt - LEGENDARY.warn) { S.legendWarn = true; ev(S, { t: 'banner', s: 'Rayquaza descends on Snorlax\'s den in one minute', c: '#7cffb0' }); }
+  if (!S.legendWarn && S.t >= S.legendAt - legOf(S).warn) { S.legendWarn = true; ev(S, { t: 'banner', s: BYDEX[legOf(S).dex].name + ' descends on Snorlax\'s den in one minute', c: '#7cffb0' }); }
   if (!S.legendCame && S.t >= S.legendAt) { S.legendCame = true; // Snorlax leaves; Rayquaza's camp spawns this tick
-    const sn = S.camps.find(function (c) { return c.c.boss === 'snorlax'; }); if (!sn) return; const was = sn.alive > 0;
+    const sn = S.camps.find(function (c) { return c.c.sz === 'boss' && (c.c.boss === 'snorlax' || !c.c.boss); }); if (!sn) return; const was = sn.alive > 0;
     S.units.forEach(function (u) { if (u.k === 'wild' && !u.dead && u.camp === sn.i) { u.dead = true; ev(S, { t: 'die', id: u.id, x: u.x, y: u.y, big: true }); } });
     sn.alive = 0; sn.at = 1e12; sn.gone = true; if (was) ev(S, { t: 'banner', s: 'Snorlax wandered off', c: '#ffd23f' }); }
 }
@@ -857,7 +870,8 @@ function kill(S, u, src) {
     const camp = S.camps[u.camp], W = camp ? wildOf(S, camp.c) : WILD[u.sz];
     if (by) {
       const mates = nearAllies(S, by.team, u.x, u.y, 800);
-      if (u.boss && rift(S)) riftBoss(S, u, by, W);
+      if (u.boss && !rift(S) && camp && camp.c.boss === 'legend') skLegend(S, u, by, W);
+      else if (u.boss && rift(S)) riftBoss(S, u, by, W);
       else if (u.boss) { // the whole team gains, with extra XP for a team behind on levels and a bounty for one behind on points
         const bon = bossBounty(S, by.team), xk = Math.min(2, 1 + 0.25 * Math.max(0, levelLag(S, by.team)));
         S.buff[by.team] = S.t + BUFF_T;
@@ -1060,7 +1074,8 @@ function step(S, inputs) {
   if (S.t >= S.end && !S.over) { const a = S.score[0], b = S.score[1]; S.over = rift(S) ? riftTieBreak(S) : { win: a > b ? 0 : b > a ? 1 : -1, why: 'time' }; }
   if (rift(S)) for (let i = 0; i < S.structs.length; i++) { const s = S.structs[i]; if (s.k === 'inhib' && s.dead && S.t >= s.back) { s.dead = false; s.hp = Math.round(s.mhp * RIFT.inhibHp); s.tgt = 0; ev(S, { t: 'rebuilt', id: s.id, team: s.team }); ev(S, { t: 'banner', s: (s.team === 0 ? 'Your ' : 'Enemy ') + structName(S, s) + ' rebuilt', c: s.team === 0 ? '#8fd0ff' : '#ff8a8a' }); } }
   if (S.over) return;
-  waves(S); if (rift(S)) { legendTick(S); mapEvents(S); } camps(S);
+  waves(S); legendTick(S); if (rift(S)) mapEvents(S); camps(S); berries(S); pads(S);
+  if (!rift(S) && S.t % CALL.every === 0) skCalls(S);
   if (rift(S) && S.t % CALL.every === 0) teamCalls(S);
   // On the Rift each side goes first every other tick, so neither always lands the first hit in an even trade
   // (Skirmish keeps one order: its replays are pinned by the golden master).
@@ -1198,7 +1213,8 @@ function stepMon(S, u, inp) {
   if (u.flurry) { const F = u.flurry; if (F.t % F.gap === 0) { swing(S, u, F.mv, F.ax, F.ay, F.mv.q.range, F.mv.q.arc, F.mv.ult ? 0.38 : 0.5); u.sn++; } F.t++; if (F.t >= F.n * F.gap) u.flurry = null; u.moving = false; }
   if (u.dash) { const D = u.dash; moveUnit(S, u, D.dx, D.dy); u.moving = true; if (D.mv) enemiesIn(S, u, u.x, u.y, u.r + 6).forEach(function (w) { if (!D.hit[w.id]) { D.hit[w.id] = 1; hurt(S, u, w, hitOpts(u, D.mv)); ev(S, { t: 'burst', ty: D.mv.t, x: w.x, y: w.y, n: 10 }); ev(S, { t: 'snd', n: 'heavy', ty: D.mv.t, mn: D.mv.n, x: w.x, y: w.y }); } }); if (--D.t <= 0) u.dash = null; return; }
   if (u.beam) { const B = u.beam; if (B.t % B.every === 0) enemiesIn(S, u, u.x, u.y, B.len).forEach(function (w) { const px = w.x - u.x, py = w.y - u.y, along = px * B.ax + py * B.ay; if (along < 0 || along > B.len) return; if (Math.abs(px * B.ay - py * B.ax) < B.w + w.r) hurt(S, u, w, hitOpts(u, B.mv, 0.24)); }); if (--B.t <= 0) u.beam = null; u.moving = false; return; }
-  if (u.air) { const A = u.air; A.t++; const k = A.t / A.T, e = A.k === 'leap' ? k : k < 0.25 ? 0 : k > 0.8 ? 1 : (k - 0.25) / 0.55; u.x = A.sx + (A.tx - A.sx) * e; u.y = A.sy + (A.ty - A.sy) * e; u.moving = true;
+  if (u.air) { const A = u.air; A.t++; const k = A.t / A.T, e = A.k === 'leap' ? k : A.k === 'pad' ? k * k * (3 - 2 * k) : k < 0.25 ? 0 : k > 0.8 ? 1 : (k - 0.25) / 0.55; u.x = A.sx + (A.tx - A.sx) * e; u.y = A.sy + (A.ty - A.sy) * e; u.moving = true;
+    if (A.t >= A.T && !A.mv) { u.air = null; moveUnit(S, u, 0, 0); ev(S, { t: 'land', id: u.id, x: u.x, y: u.y }); return; } // off a launch pad
     if (A.t >= A.T) { u.air = null; moveUnit(S, u, 0, 0); enemiesIn(S, u, u.x, u.y, A.r).forEach(function (w) { hurt(S, u, w, hitOpts(u, A.mv)); }); ev(S, { t: 'nova', x: u.x, y: u.y, r: A.r, ty: A.mv.t, ult: !!A.mv.ult, mn: A.mv.n }); ev(S, { t: 'snd', n: 'boom', ty: A.mv.t, mn: A.mv.n, x: u.x, y: u.y }); } return; }
   if (u.cast || u.flurry) return;
   if (stunned(u)) { u.moving = false; return; }
@@ -1251,6 +1267,65 @@ function riftBoss(S, u, by, W) {
   ev(S, { t: 'banner', s: drg ? (you ? 'Your' : 'Red') + ' team deals ' + Math.round(RIFT.dragonK * 100 * S.stacks[by.team]) + '% more damage for the rest of the match' : (you ? 'Your' : 'Red') + ' team hits harder and its minions push for ' + RIFT.buffT / 60 + ' s', c: you ? '#ffd23f' : '#ff8a8a' });
   ev(S, { t: 'buff', team: by.team, drg: drg });
 }
+function skLegend(S, u, by, W) {
+  const bon = bossBounty(S, by.team), xk = Math.min(2, 1 + 0.25 * Math.max(0, levelLag(S, by.team))), you = by.team === 0;
+  S.mons.forEach(function (m) { if (m.team === by.team) { gainXp(S, m, W.xp * xk); gainEn(S, m, W.en + bon, true); gainCoin(S, m, W.coin, true); } });
+  S.feed.push({ t: S.t, a: by.M.name, at: by.team, b: u.M.name, bt: 2, boss: true });
+  ev(S, { t: 'banner', s: (you ? 'Your team' : 'The red team') + ' beat Terrakion!' + (bon ? ' Bounty +' + bon + '◆ each' : ''), c: you ? '#8fd0ff' : '#ff8a8a' });
+  const hp = Math.round(W.ramHp + W.ramHpm * minute(S)), r = mkUnit({ k: 'min', team: by.team, M: u.M, ty: u.M.ty, r: 26, big: true, ram: true, x: u.x, y: u.y, ln: 0, mhp: hp, atk: 60, spa: 60, def: 120, sdf: 120, spd: W.ramSpd, off: 0 });
+  r.hp = hp; S.units.push(r);
+  const t = ramTarget(S, r); ev(S, { t: 'banner', s: 'Terrakion charges at ' + (you ? 'the red team\'s ' : 'your ') + (t ? structName(S, t) : 'base') + '!', c: you ? '#7cffb0' : '#ff8a8a' });
+  ev(S, { t: 'legend', team: by.team });
+}
+// Terrakion's charge: straight for the enemy's front structure, paying no mind to anything that hits it on the way.
+function ramTarget(S, u) { let b = null, bd = 1e9; S.structs.forEach(function (s) { if (s.dead || s.team === u.team || !exposed(S, s)) return; const d = dist(u, s); if (d < bd) { bd = d; b = s; } }); return b; }
+function stepRam(S, u) {
+  const t = ramTarget(S, u); if (!t) { u.dead = true; ev(S, { t: 'die', id: u.id, x: u.x, y: u.y, big: true }); return; }
+  const d = dist(u, t) - t.r - u.r;
+  if (d > 8) { const w = MAP.walls ? route(S, u, t.x, t.y) : t, dx = w.x - u.x, dy = w.y - u.y, l = Math.hypot(dx, dy) || 1; moveUnit(S, u, dx / l * u.spd, dy / l * u.spd); u.fx = dx / l; u.fy = dy / l; u.moving = true; return; }
+  const n = hurt(S, u, t, { flat: Math.round(t.mhp * LEGEND_SK.ram), kind: 'ram', mn: 'Sacred Sword' });
+  ev(S, { t: 'ram', x: t.x, y: t.y, team: u.team, n: n }); ev(S, { t: 'snd', n: 'boom', x: t.x, y: t.y }); ev(S, { t: 'jolt', n: 6 });
+  ev(S, { t: 'banner', s: 'Terrakion struck ' + (u.team === 0 ? 'the red team\'s ' : 'your ') + structName(S, t) + ' for ' + n + '!', c: u.team === 0 ? '#7cffb0' : '#ff8a8a' });
+  u.dead = true; ev(S, { t: 'die', id: u.id, x: u.x, y: u.y, big: true });
+}
+// Skirmish's CPUs go for Terrakion together while it is up: those with health to spare, when two or more of them can.
+function skCalls(S) {
+  const cp = S.camps.find(function (c) { return c.c.boss === 'legend'; }); if (!cp) return;
+  [0, 1].forEach(function (team) {
+    const mine = S.mons.filter(function (m) { return m.team === team && m.ai; }), fit = mine.filter(function (m) { return !m.dead && m.hp > m.mhp * 0.55; });
+    mine.forEach(function (m) { const go = cp.alive > 0 && fit.length >= 2 && fit.indexOf(m) >= 0;
+      if (go) m.ai.call = { k: 'boss', camp: cp.i }; else if (m.ai.call && m.ai.call.k === 'boss') m.ai.call = null; });
+  });
+}
+// ----- berries and launch pads (v47) -----
+// A berry bush: walk over it hurt and the berry heals heal of your max HP; a new one grows again seconds later. The first
+// ripen a minute in.
+const BERRY = { heal: 0.15, again: 75 * 60, first: 60 * 60, r: 34 };
+function berries(S) {
+  for (let i = 0; i < S.berries.length; i++) { const b = S.berries[i]; if (S.t < b.at) continue;
+    for (let j = 0; j < S.mons.length; j++) { const m = S.mons[j]; if (m.dead || m.air || m.hp >= m.mhp * 0.98 || Math.hypot(m.x - b.x, m.y - b.y) > BERRY.r + m.r) continue;
+      heal(S, m, m.mhp * BERRY.heal); b.at = S.t + BERRY.again; ev(S, { t: 'berry', id: m.id, x: b.x, y: b.y }); break; } }
+}
+function ripeBerry(S, u, r) { let b = null, bd = r; if (!S.berries) return null; for (let i = 0; i < S.berries.length; i++) { const o = S.berries[i]; if (S.t < o.at) continue; const d = Math.hypot(o.x - u.x, o.y - u.y); if (d < bd) { bd = d; b = o; } } return b; }
+// A launch pad near each base: step on your team's heading its way and you are thrown to its landing spot, out of reach in
+// the air for T ticks. Not again for `again` ticks after landing.
+const PAD = { r: 30, T: 54, again: 180, dot: 0.3 };
+function pads(S) {
+  const P = MAP.pads; if (!P || !P.length) return;
+  for (let j = 0; j < S.mons.length; j++) { const u = S.mons[j];
+    if (u.dead || !u.moving || u.air || u.dash || u.cast || u.beam || u.flurry || u.scoring || stunned(u) || u.padT > S.t) continue;
+    for (let i = 0; i < P.length; i++) { const p = P[i]; if (p.team !== u.team || Math.hypot(u.x - p.x, u.y - p.y) > PAD.r + u.r * 0.5) continue;
+      const dx = p.tx - p.x, dy = p.ty - p.y, d = Math.hypot(dx, dy) || 1; if ((u.fx * dx + u.fy * dy) / d < PAD.dot) continue; // only heading its way
+      u.air = { mv: null, k: 'pad', t: 0, T: PAD.T, sx: u.x, sy: u.y, tx: p.tx, ty: p.ty, r: 0 }; u.recall = null; u.padT = S.t + PAD.T + PAD.again;
+      ev(S, { t: 'pad', id: u.id, x: p.x, y: p.y, tx: p.tx, ty: p.ty, team: u.team }); break; } }
+}
+// For a CPU on its way somewhere far: the pad to take, if one of its team's is near and lands it much closer.
+function padFor(S, u, x, y) {
+  const P = MAP.pads; if (!P || !P.length || u.padT > S.t) return null; const far = Math.hypot(x - u.x, y - u.y); if (far < 900) return null;
+  for (let i = 0; i < P.length; i++) { const p = P[i]; if (p.team !== u.team) continue; const dp = Math.hypot(p.x - u.x, p.y - u.y);
+    if (dp < 450 && Math.hypot(x - p.tx, y - p.ty) + dp < far - 500) return p; }
+  return null;
+}
 function waves(S) {
   if (S.t < S.nextWave) return;
   S.nextWave += WAVE_EVERY; S.wave++;
@@ -1290,6 +1365,7 @@ function riftWaves(S, m) {
   });
 }
 function stepMinion(S, u) {
+  if (u.ram) { stepRam(S, u); return; }
   if (u.cd > 0) u.cd--;
   if (stunned(u)) { u.moving = false; return; }
   const range = u.ranged ? 210 : 44, dir = u.team ? -1 : 1;
@@ -1349,7 +1425,7 @@ function hasMinionNear(S, u, R) { for (let i = 0; i < S.units.length; i++) { con
 function camps(S) {
   S.camps.forEach(function (cp) {
     if (cp.alive > 0 || S.t < cp.at) return;
-    const c = cp.c, W = wildOf(S, c), m = minute(S), R = rift(S) && W !== WILD[c.sz]; cp.alive = c.n; cp.at = 1e12;
+    const c = cp.c, W = wildOf(S, c), m = minute(S), R = (rift(S) || c.boss === 'legend') && W !== WILD[c.sz]; cp.alive = c.n; cp.at = 1e12;
     for (let i = 0; i < c.n; i++) {
       const hp = Math.round(W.hp + W.hpm * m), M = BYDEX[c.dex], a = 6.2832 * i / c.n - 1.5708; // on the Rift a pack stands in a ring
       const atk = R ? W.atk + W.atkm * m : W.atk + 3 * m, df = R ? W.def + W.defm * m : 60 + 6 * m;
@@ -1358,7 +1434,7 @@ function camps(S) {
       u.hx = u.x; u.hy = u.y; u.fx = c.x < MAP.W / 2 ? 1 : -1; S.units.push(u);
     }
     if (c.sz === 'crab') ev(S, { t: 'banner', s: 'A river crab appeared', c: '#8fe3ff' });
-    if (c.boss === 'legend') ev(S, { t: 'banner', s: 'Rayquaza descended on the river! Its blessing helps a team end the match', c: '#7cffb0' });
+    if (c.boss === 'legend') ev(S, { t: 'banner', s: rift(S) ? 'Rayquaza descended on the river! Its blessing helps a team end the match' : 'Terrakion came to the river! Beat it and it charges the enemy\'s tower for you', c: '#7cffb0' });
     else if (c.sz === 'boss') ev(S, { t: 'banner', s: BYDEX[c.dex].name + (rift(S) ? ' appeared in the river' : ' appeared at the top of the river'), c: '#ffd23f' });
   });
 }
@@ -1562,7 +1638,8 @@ function aiInput0(S, u) {
   const inp = A.inp = idleInp(); A.recall = false; inp.smite = sm;
   if (u.pend.length) inp.pick = [u.pend[0], cpuPick(u, u.pend[0])];
   const C = A.call || null, dir = u.team ? -1 : 1, hpF = u.hp / u.mhp, home = MAP.bases[u.team], ln = A.lnNow = C && C.ln !== undefined ? C.ln : A.ln || 0, L = MAP.lanes[ln], P = laneProject(L, u.x, u.y); // its lane (or the one its team called it to), and where it is along it
-  const go = function (x, y, near) { const dx = x - u.x, dy = y - u.y, d = Math.hypot(dx, dy); if (d > (near || 12)) {
+  const go = function (x, y, near) { const pd = padFor(S, u, x, y); if (pd) { const l = Math.hypot(pd.tx - pd.x, pd.ty - pd.y) || 1; x = pd.x + (pd.tx - pd.x) / l * 24; y = pd.y + (pd.ty - pd.y) / l * 24; near = 2; } // the pad, crossing it its way
+    const dx = x - u.x, dy = y - u.y, d = Math.hypot(dx, dy); if (d > (near || 12)) {
     if (MAP.walls) { const w = route(S, u, x, y), ex = w.x - u.x, ey = w.y - u.y, l = Math.hypot(ex, ey) || 1; inp.mx = ex / l; inp.my = ey / l; } // around the thickets
     else { inp.mx = dx / d; inp.my = dy / d; } } };
   const foes = S.mons.filter(function (m) { return m.team !== u.team && !m.dead && dist(m, u) < 700 && !hidden(S, u.team, m); });
@@ -1585,7 +1662,7 @@ function aiInput0(S, u) {
     if (inBase(u, u.team)) return inp;
     const near = foes.filter(function (m) { return dist(m, u) < 650; });
     if (!near.length && S.t - u.lastHurt > 90) { A.recall = inp.recall = true; return inp; }
-    const orb = nearOrb(S, u, 110); if (orb && !near.some(function (m) { return dist(m, u) < 260; })) go(orb.x, orb.y, 4); else go(home.x, home.y);
+    const orb = nearOrb(S, u, 110), bb = ripeBerry(S, u, 420); if (bb && !near.some(function (m) { return dist(m, u) < 300; })) go(bb.x, bb.y, 4); else if (orb && !near.some(function (m) { return dist(m, u) < 260; })) go(orb.x, orb.y, 4); else go(home.x, home.y);
     escape(S, u, inp, near, home);
     // keep shooting back at whoever chases, and turn to fight one that is weaker
     const ch = near.filter(function (m) { return dist(m, u) < u.range + m.r + 40; }).sort(function (x, y) { return x.hp - y.hp; })[0];
@@ -1614,6 +1691,8 @@ function aiInput0(S, u) {
   // Pay Day's coins nearby that it can reach first
   if (S.loot && S.loot.length) { let lp = null, ld = 650; S.loot.forEach(function (o) { const d = Math.hypot(o.x - u.x, o.y - u.y); if (d < ld) { ld = d; lp = o; } });
     if (lp && !foes.some(function (m) { return Math.hypot(m.x - lp.x, m.y - lp.y) < ld - 40; })) { go(lp.x, lp.y, 4); lanePoke(S, u, inp); return inp; } }
+  // a berry close by when hurt
+  if (hpF < 0.7) { const bb = ripeBerry(S, u, 380); if (bb && !foes.some(function (m) { return Math.hypot(m.x - bb.x, m.y - bb.y) < 300; })) { go(bb.x, bb.y, 4); lanePoke(S, u, inp); return inp; } }
   // energy on the ground that it can reach first
   const orb = nearOrb(S, u, 340);
   if (orb && !foes.some(function (m) { return Math.hypot(m.x - orb.x, m.y - orb.y) < dist(u, orb) - 30 && m.hp / m.mhp > hpF * 0.8; })) { go(orb.x, orb.y, 4); lanePoke(S, u, inp); return inp; }
@@ -1726,4 +1805,4 @@ function frontMinion(S, team, ln) { let f = null, fs = 0; const dir = team ? -1 
 function laneS(L, w) { return w.s !== undefined && w.ln !== undefined && MAP.lanes[w.ln] === L ? w.s : laneProject(L, w.x, w.y).s; }
 function nearestCamp(S, u, max) { let b = null, bd = 1e9; for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.k !== 'wild') continue; if (w.boss && S.mons.filter(function (m) { return m.team === u.team && !m.dead && dist(m, w) < 500; }).length < 2 && u.lvl < 9) continue; const d = dist(u, w); if (d < bd) { bd = d; b = w; } } return b && bd < (max || 1100) ? b : null; }
 
-if (typeof module !== 'undefined') module.exports = { ABIL: ABIL, AB_OF: AB_OF, RIDE: RIDE, NEWK: NEWK, STATUS: STATUS, ROLE_FIT: ROLE_FIT, ROLE_ORDER: ROLE_ORDER, AID: AID, BRAWL: BRAWL, MUTATORS: MUTATORS, BITEMS: BITEMS, BI_CLS: BI_CLS, useItem: useItem, newMatch: newMatch, step: step, scoreNeed: scoreNeed, goalBounty: goalBounty, BASES: BASES, linePaths: linePaths, classOf: classOf, makeKit: makeKit, BYDEX: BYDEX, MOVES: MOVES, CLS: CLS, XP_AT: XP_AT };
+if (typeof module !== 'undefined') module.exports = { LEGEND_SK: LEGEND_SK, BERRY: BERRY, PAD: PAD, ABIL: ABIL, AB_OF: AB_OF, RIDE: RIDE, NEWK: NEWK, STATUS: STATUS, ROLE_FIT: ROLE_FIT, ROLE_ORDER: ROLE_ORDER, AID: AID, BRAWL: BRAWL, MUTATORS: MUTATORS, BITEMS: BITEMS, BI_CLS: BI_CLS, useItem: useItem, newMatch: newMatch, step: step, scoreNeed: scoreNeed, goalBounty: goalBounty, BASES: BASES, linePaths: linePaths, classOf: classOf, makeKit: makeKit, BYDEX: BYDEX, MOVES: MOVES, CLS: CLS, XP_AT: XP_AT };

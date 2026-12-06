@@ -4,8 +4,8 @@ A Pokémon battle arena in the style of a MOBA, played in the browser on a phone
 
 Two maps, against CPU Pokémon:
 
-- **Skirmish:** one lane, 1 v 1 to 3 v 3. Win by destroying the enemy core, or by leading on points when time runs out.
-- **The Rift:** three lanes and a jungle on a diagonal square map, 3 v 3 to 5 v 5, laid out like League of Legends. Each lane has three towers and an inhibitor; win by destroying the nexus. No points here: coins are gold. You pick a role (top, jungle, mid, bottom or support). Fog of war hides whatever your team can't see. The jungle has walls, tall grass that hides you, packs of wild Pokémon that fight back together, blue and red buff camps, river crabs that leave a speed shrine, and two bosses, joined late in the match by the legendary Rayquaza; map events (rain, sun, sandstorm, fog and Pay Day) change the fight every few minutes; the jungler has Smite and a companion that grows as it clears; tap the minimap to ping your team. See [docs/adr/0001-rift-map-and-structures.md](docs/adr/0001-rift-map-and-structures.md).
+- **Skirmish:** one lane, 1 v 1 to 3 v 3. Win by destroying the enemy core, or by leading on points when time runs out. A little past halfway, the legendary Terrakion comes to the river; beat it and it charges the other team's front structure.
+- **The Rift:** three lanes and a jungle on a diagonal square map, 3 v 3 to 5 v 5, laid out like League of Legends. Each lane has three towers and an inhibitor; win by destroying the nexus. No points here: coins are gold. You pick a role (top, jungle, mid, bottom or support). Fog of war hides whatever your team can't see. The jungle has walls, tall grass that hides you, packs of wild Pokémon that fight back together, blue and red buff camps, river crabs that leave a speed shrine, and two bosses, joined late in the match by the legendary Rayquaza; map events (rain, sun, sandstorm, fog and Pay Day) change the fight every few minutes; the jungler has Smite and a companion that grows as it clears; tap the minimap to ping your team. On both maps, berry bushes heal a hurt Pokémon that walks over them and launch pads in each base fly you out to your outer towers. See [docs/adr/0001-rift-map-and-structures.md](docs/adr/0001-rift-map-and-structures.md).
 
 Every match earns trainer XP (shown at the top of the menu). Trainer levels unlock **styles** for your Pokémon (Shiny, Golden, Shadow, Crystal) and **trails** it leaves as it walks (Sparkles, Embers, Bubbles, Petals, Frost, Rainbow), chosen for each Pokémon in its details. Progress, each Pokémon's games and wins, and the settings are saved in the browser.
 
@@ -109,6 +109,8 @@ No dependencies: it uses Node's own test runner (Node 20 or later). It takes abo
 - **Trainer progress and styles** (`tests/progress.test.js`): XP for a match, the level curve, what each level unlocks, a line's games and wins, and that a look is only used while unlocked.
 - **Whole matches and rules** (`tests/sim.test.js`): CPU matches end with no bad numbers and nobody stuck, plus the shop and coin catch-up.
 - **The Rift's rules** (`tests/rift.test.js`): gating per lane and the nexus, inhibitors rebuilding and super minions, no energy, the tie-break at the cap, roles, team calls, tall grass, fog of war, Rayquaza and the map events, buff camps, pings, the jungle (packs, Smite, the companion, crabs and shrines, laners leaving camps to the jungler), and 3 v 3 and 5 v 5 CPU matches. `tests/maps.test.js` also checks the jungle walls (symmetry, every open cell reachable, collision, paths).
+
+- **Pokémon, moves and objectives** (`tests/roster.test.js`, `tests/kits.test.js`, `tests/status.test.js`, `tests/objectives.test.js`): the roster's data, abilities and move kinds, statuses, and Terrakion, berry bushes and launch pads.
 
 GitHub Actions runs the suite and `node tools/stamp.js --check` on every push. Browser checks (Playwright, phone and computer layouts) are run by hand before a release.
 
