@@ -1565,10 +1565,19 @@ function hillTick(S) {
   h.own = own; h.n = n;
   if (own === 0 || own === 1) { S.score[own]++; if (S.score[own] >= MODES.hill.win) S.over = { win: own, why: 'hill' }; }
 }
-// The CPUs with health to spare make for the hill (they fight whoever they meet on the way, as ever).
+// Every CPU makes for the hill (they fight whoever they meet on the way, as ever). Until v61 only those above 45% health
+// were called, and one hurt on the ring wandered off it.
+// How a CPU plays by the ring (v61, aiInput0). Within `hold` of its middle it goes home only below `back` of its health
+// (the reasons to leave a fight early, such as losing health fast or two enemies in sight, don't count there: a walk home
+// and back takes 20 s or more, and a Pokémon on the ring stops the other team scoring); a fight it takes there it fights
+// from the ring, without chasing off it; and an enemy on the ring comes first (worth `first` in the choice of whom to
+// hit). Played against teams without these rules, teams with them won 59% of 200 matches and stood on the ring 53% of
+// the time against 40%. Two further ideas lost and were left out: taking every fight by the ring and staying down to
+// 15% (4 wins in 40: it feeds knock-outs), and turning round at 80% health on the way home (no gain).
+const HILLCPU = { hold: 420, back: 0.28, first: 200 };
 function hillCalls(S) {
   const h = S.hill;
-  S.mons.forEach(function (m) { if (!m.ai) return; if (!m.dead && m.hp > m.mhp * 0.45) m.ai.call = { k: 'go', x: h.x + ((m.id * 37) % 120 - 60), y: h.y + ((m.id * 53) % 100 - 50), hill: true }; else if (m.ai.call && m.ai.call.hill) m.ai.call = null; });
+  S.mons.forEach(function (m) { if (!m.ai) return; if (!m.dead) m.ai.call = { k: 'go', x: h.x + ((m.id * 37) % 120 - 60), y: h.y + ((m.id * 53) % 100 - 50), hill: true }; else if (m.ai.call && m.ai.call.hill) m.ai.call = null; });
 }
 function waves(S) {
   if (S.t < S.nextWave) return;
@@ -2037,10 +2046,17 @@ function aiInput0(S, u) {
   const inp = A.inp = idleInp(); A.recall = false; inp.smite = sm;
   if (u.pend.length) inp.pick = [u.pend[0], cpuPick(u, u.pend[0])];
   const C = A.call || null, dir = u.team ? -1 : 1, hpF = effHp(u) / u.mhp, home = MAP.bases[u.team], ln = A.lnNow = C && C.ln !== undefined ? C.ln : A.ln || 0, L = MAP.lanes[ln], P = laneProject(L, u.x, u.y); // its lane (or the one its team called it to), and where it is along it
+  // King of the hill and a duel (v61). H: the ring; hold: it is by the ring (HILLCPU); leash: walking, but not off the
+  // ring. In a duel it no longer walks home to heal on its own (the base heals a quarter of its health a
+  // second, so rounds dragged on): only while the other Pokémon (dfoe) is at its own base doing so (dAway), where it
+  // doesn't follow it.
+  const H = S.mode === 'hill' ? S.hill : null, hold = !!H && Math.hypot(u.x - H.x, u.y - H.y) < HILLCPU.hold, duel = S.mode === 'duel';
+  const dfoe = duel ? S.mons.find(function (m) { return m.team !== u.team && !m.dead; }) || null : null, dAway = !!dfoe && inBase(dfoe, dfoe.team);
   const go = function (x, y, near) { const pd = padFor(S, u, x, y); if (pd) { const l = Math.hypot(pd.tx - pd.x, pd.ty - pd.y) || 1; x = pd.x + (pd.tx - pd.x) / l * 24; y = pd.y + (pd.ty - pd.y) / l * 24; near = 2; } // the pad, crossing it its way
     const dx = x - u.x, dy = y - u.y, d = Math.hypot(dx, dy); if (d > (near || 12)) {
     if (MAP.walls) { const w = route(S, u, x, y, true), ex = w.x - u.x, ey = w.y - u.y, l = Math.hypot(ex, ey) || 1; inp.mx = ex / l; inp.my = ey / l; } // around the thickets
     else { inp.mx = dx / d; inp.my = dy / d; } } };
+  const leash = function (x, y, near) { const dx = x - H.x, dy = y - H.y, d = Math.hypot(dx, dy), R = H.r - 20; if (d > R) { x = H.x + dx / d * R; y = H.y + dy / d * R; } go(x, y, near); };
   const foes = S.mons.filter(function (m) { return m.team !== u.team && !m.dead && dist(m, u) < 700 && !hidden(S, u.team, m); });
   const tower = frontOf(S, 1 - u.team, ln), myFront = frontOf(S, u.team, ln);
   // any enemy tower or nexus that shoots, not only the lane's front one: a fight can drift under the next tower or another lane's
@@ -2065,9 +2081,13 @@ function aiInput0(S, u) {
   if (A.mode === 'back' && hpF > 0.95) A.mode = 'lane';
   const hs = A.hs || (A.hs = []); hs.push(S.t, u.hp); while (hs.length > 4 && S.t - hs[2] >= 120) hs.splice(0, 2); // HP about two seconds ago
   const lost = S.t - hs[0] >= 100 ? (hs[1] - u.hp) / u.mhp : 0;
-  if (lost > 0.3 && hpF < 0.7 && foes.some(function (m) { return dist(m, u) < 450; })) A.mode = 'back'; // losing a fight fast: leave before it is too late
-  if (hpF < 0.28 + 0.14 * carry || (hpF < 0.45 + 0.1 * carry && foes.length > 1) || towerOnMe && hpF < 0.6 || (hpF < 0.5 && foes.some(function (m) { return m.lvl >= u.lvl + 2 && dist(m, u) < 450; }))) A.mode = 'back';
-  if (hpF < 0.5 && theirAll > 1.4 * myAll && around.some(function (m) { return dist(m, u) < 450; })) A.mode = 'back'; // below half with a stronger side close: before it is too late
+  if (duel) { if (dAway && hpF < 0.9) A.mode = 'back'; } // a duel: home only while the other one is at its base
+  else if (hold) { if (hpF < HILLCPU.back) A.mode = 'back'; } // by the ring: it holds on
+  else {
+    if (lost > 0.3 && hpF < 0.7 && foes.some(function (m) { return dist(m, u) < 450; })) A.mode = 'back'; // losing a fight fast: leave before it is too late
+    if (hpF < 0.28 + 0.14 * carry || (hpF < 0.45 + 0.1 * carry && foes.length > 1) || towerOnMe && hpF < 0.6 || (hpF < 0.5 && foes.some(function (m) { return m.lvl >= u.lvl + 2 && dist(m, u) < 450; }))) A.mode = 'back';
+    if (hpF < 0.5 && theirAll > 1.4 * myAll && around.some(function (m) { return dist(m, u) < 450; })) A.mode = 'back'; // below half with a stronger side close: before it is too late
+  }
   if (A.mode === 'back') {
     if (inBase(u, u.team)) return inp;
     const near = foes.filter(function (m) { return dist(m, u) < 650; });
@@ -2083,6 +2103,7 @@ function aiInput0(S, u) {
       if (near.length === 1 && effHp(ch) < effHp(u) * 0.8 && !towerAt(ch.x, ch.y, 0) && !S.mons.some(function (m) { return m.team !== u.team && !m.dead && m !== ch && dist(m, u) < 900 && !hidden(S, u.team, m); })) return fight(S, u, ch, inp, go); }
     return inp;
   }
+  if (dAway) { go(MAP.W / 2 + (u.team ? 1 : -1) * MODES.duel.gap, MAP.LY || MAP.H / 2, 30); if (dist(dfoe, u) - dfoe.r < u.range + 8) { inp.basic = true; inp.target = dfoe.id; fightMoves(S, u, dfoe, inp, true); } return inp; }
   const bossJob = function () { const b = bossUnit(S, C.camp); if (!b) return false;
     const near = S.mons.filter(function (m) { return m.team === u.team && !m.dead && dist(m, b) < 650; }).length;
     if (near < 2 && b.hp > b.mhp * 0.5 && !b.tgt) { go(b.x - (b.x - u.x) / (dist(u, b) || 1) * 420, b.y - (b.y - u.y) / (dist(u, b) || 1) * 420, 30); return true; } // wait at the den for a teammate
@@ -2093,7 +2114,8 @@ function aiInput0(S, u) {
   const eF = function (m) { return effHp(m) / m.mhp; };
   let foe = null, best = 1e9;
   foes.forEach(function (m) { const d = dist(m, u); if (d >= 520) return;
-    const sc = d + 260 * eF(m) - (effHp(m) + m.shield < burst(S, u, m) ? 200 : 0) + (TGT_CLS[m.cls] || 0) + (towerAt(m.x, m.y, 0) ? 220 : 0) - (m.id === A.foe ? 80 : 0);
+    const sc = d + 260 * eF(m) - (effHp(m) + m.shield < burst(S, u, m) ? 200 : 0) + (TGT_CLS[m.cls] || 0) + (towerAt(m.x, m.y, 0) ? 220 : 0) - (m.id === A.foe ? 80 : 0)
+      - (H && Math.hypot(m.x - H.x, m.y - H.y) < H.r + m.r * 0.5 + 20 ? HILLCPU.first : 0); // King of the hill: one on the ring first
     if (sc < best) { best = sc; foe = m; } });
   A.foe = foe ? foe.id : 0;
   // where it would stand to fight m: the enemy tower that covers that spot (true for the enemy base), or null
@@ -2109,7 +2131,7 @@ function aiInput0(S, u) {
       go(twOn.x + (u.x - twOn.x) / d * R, twOn.y + (u.y - twOn.y) / d * R); inp.basic = true; inp.target = foe.id; inp.only = 'mon'; fightMoves(S, u, foe, inp, true); return inp; }
     // an enemy that has come into its own tower's reach it fights there (the tower turns on whoever hits it), unless outnumbered (below)
     const diver = !!ownTw && dist(foe, ownTw) < towerRange(ownTw) && theirAll <= 2 * myAll;
-    if (S.mode === 'duel' || diver || myAll * nerve > (0.8 * theirAll + 0.2 * fightPow(S, foe)) * 0.85 && (!cov || (towerOnMe && finish) || canDive(foe, cov))) return fight(S, u, foe, inp, go);
+    if (duel || diver || myAll * nerve > (0.8 * theirAll + 0.2 * fightPow(S, foe)) * 0.85 && (!cov || (towerOnMe && finish) || canDive(foe, cov))) return fight(S, u, foe, inp, hold ? leash : go);
     // In an enemy tower's reach (hitting the tower, say) with an enemy coming at it that it won't fight there: out of the
     // tower's reach, where it can hit back. With energy to score it stays for the goal, as before.
     const twIn = towerAt(u.x, u.y, SHY.pad);
@@ -2119,7 +2141,7 @@ function aiInput0(S, u) {
   // Outnumbered: the enemies in sight (two or more within 600, or one within 400) are more than twice as strong as its side.
   // It gives ground towards its own tower and holds there, behind it, hitting what comes in reach. With two or more close
   // it runs for home, unless it is beside its tower and they have not come into the tower's reach. A camp or a push can wait.
-  if (S.mode !== 'duel' && theirAll > 2 * myAll && (around.length > 1 || around.some(function (m) { return dist(m, u) < 400; }))) {
+  if (!duel && theirAll > 2 * myAll && (around.length > 1 || around.some(function (m) { return dist(m, u) < 400; }))) {
     const close = around.filter(function (m) { return dist(m, u) < 450; }), b = ownTw || myFront || home; A.jungle = 0;
     if (close.length > 1 && !(ownTw && !close.some(function (m) { return dist(m, ownTw) < towerRange(ownTw); }))) { go(home.x, home.y); escape(S, u, inp, close, home); }
     else { const bd = Math.hypot(home.x - b.x, home.y - b.y) || 1; go(b.x + (home.x - b.x) / bd * 80, b.y + (home.y - b.y) / bd * 80, 30); }

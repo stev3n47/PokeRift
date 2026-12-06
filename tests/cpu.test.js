@@ -560,3 +560,52 @@ test('Skirmish: a team with a bounty on the enemy goal scores with less energy',
     return Math.hypot(u.x - tw.x, u.y - tw.y); };
   const zone = load().get('MAP').zoneR; assert.ok(go(true) < zone + 30, 'with the bounty, 13 energy is enough: it goes in to score'); assert.ok(go(false) > zone + 100, 'without it, it waits for more');
 });
+
+// ----- King of the hill and Duel (v61) -----
+// The ring is at (1800, 490) with a radius of 180, in the middle of Skirmish's lane.
+const walkFor = function (X, u, ticks) { for (let i = 0; i < ticks; i++) { u.ai.think = 0; const inp = X.get('aiInput0')(X.S, u), l = Math.hypot(inp.mx, inp.my); if (l > 0.05) { u.x += inp.mx / l * 3; u.y += inp.my / l * 3; } } };
+test('King of the hill: every living CPU is called to the ring, and by the ring it goes home only below 28%', function () {
+  const X = stage({ mode: 'hill' }), S = X.S, h = S.hill, u = X.mel, a = X.red[0], b = X.red[1];
+  X.blue.forEach(function (m) { m.hp = m.mhp * 0.3; }); X.get('hillCalls')(S);
+  assert.ok(X.blue.every(function (m) { return m.ai.call && m.ai.call.hill; }), 'the hurt ones too (only those above 45% before)');
+  X.only(u, a, b); X.get('hillCalls')(S); assert.ok(!X.rng.ai.call, 'not one that is knocked out');
+  // on the ring at 40% with two enemies in sight: anywhere else that is a reason to go home
+  X.put(u, h.x, h.y, 0.4); X.put(a, h.x + 300, h.y, 1); X.put(b, h.x + 340, h.y + 60, 1);
+  X.think(u); assert.strictEqual(u.ai.mode, 'lane', 'it holds on');
+  u.hp = u.mhp * 0.27; X.think(u); assert.strictEqual(u.ai.mode, 'back', 'below 28% it goes');
+  u.ai.mode = 'lane'; X.put(u, h.x - 600, h.y, 0.4); X.put(a, h.x - 300, h.y, 1); X.put(b, h.x - 260, h.y + 60, 1);
+  X.think(u); assert.strictEqual(u.ai.mode, 'back', '600 from the ring, the usual rules');
+  // the same moment in a standard match: home
+  const Y = stage(), v = Y.mel; Y.only(v, Y.red[0], Y.red[1]); Y.put(v, h.x, h.y, 0.4); Y.put(Y.red[0], h.x + 300, h.y, 1); Y.put(Y.red[1], h.x + 340, h.y + 60, 1);
+  Y.think(v); assert.strictEqual(v.ai.mode, 'back');
+});
+
+test('King of the hill: an enemy on the ring comes first, and a fight by the ring is fought from the ring', function () {
+  const place = function (X) { const h = { x: 1800, y: 490 }, u = X.rng, a = X.red[0], b = X.red[1]; X.only(u, a, b); X.put(u, h.x - 150, h.y, 1); X.put(a, h.x + 100, h.y, 1); X.put(b, h.x - 150, h.y + 240, 1); return u; }; // a: on the ring, 250 away; b: off it, 240 away
+  const X = stage({ mode: 'hill' }), u = place(X); X.think(u); assert.strictEqual(u.ai.foe, X.red[0].id, 'the one on the ring');
+  const Y = stage(), v = place(Y); Y.think(v); assert.strictEqual(v.ai.foe, Y.red[1].id, 'in a standard match, the nearer one');
+  // a weaker enemy 380 away, off the ring (on blue's side, clear of red's tower): a melee Pokémon takes the fight, but only as far as the ring's edge
+  const run = function (Z) { const h = { x: 1800, y: 490 }, m = Z.mel, e = Z.red[0]; Z.only(m, e); Z.put(m, h.x - 100, h.y, 1); Z.put(e, h.x - 480, h.y, 0.4); walkFor(Z, m, 150); return Math.hypot(m.x - h.x, m.y - h.y); };
+  const far = run(stage({ mode: 'hill' })); assert.ok(far <= 180 && far > 120, 'it stops at the edge (' + far.toFixed(0) + ' from the middle)');
+  assert.ok(run(stage()) > 300, 'in a standard match it walks up to it');
+});
+
+// A duel: Bulbasaur (blue) against Sandshrew, each 350 from the middle (1800, 500) when a round starts; the bases are at either end.
+function duelStage() {
+  const G = load(), pk = picker(4), S = G.newMatch({ blue: [pk(G)], red: [pk(G)], human: -1, minutes: 5, seed: 5, mode: 'duel' }); S.intro = 0; S.t = 600;
+  const X = { G: G, S: S, get: G.get, u: S.mons[0], e: S.mons[1] };
+  X.put = function (m, x, y, hpK) { m.x = x; m.y = y === undefined ? 500 : y; if (hpK !== undefined) m.hp = Math.round(m.mhp * hpK); return m; };
+  X.think = function (m) { m.ai.think = 0; return G.get('aiInput0')(S, m); };
+  return X;
+}
+test('a duel: a hurt CPU fights on; it goes home only while the other Pokémon is at its base, and doesn\'t follow it in', function () {
+  const X = duelStage(), S = X.S, u = X.u, e = X.e, eb = S.map.bases[1], spot = S.map.W / 2 - X.get('MODES').duel.gap;
+  X.put(u, 1700, 500, 0.2); X.put(e, 1800, 500, 1);
+  let inp = X.think(u); assert.strictEqual(u.ai.mode, 'lane', 'at 20% it stays (it walked home to heal before)'); assert.ok(inp.basic && inp.target === e.id, 'and fights');
+  // the other one has gone home to heal: so does it, when hurt
+  X.put(e, eb.x, eb.y, 0.5); inp = X.think(u); assert.strictEqual(u.ai.mode, 'back'); assert.ok(inp.mx < 0 || inp.recall, 'home it goes');
+  // healthy, it waits on its own spot instead of walking into the other base
+  u.ai.mode = 'lane'; X.put(u, 2600, 500, 1); walkFor(X, u, 500); assert.ok(Math.abs(u.x - spot) < 40, 'back on its spot (' + u.x.toFixed(0) + ')'); assert.strictEqual(u.ai.mode, 'lane');
+  // and when the other one comes out again, the fight is on
+  X.put(e, 1700, 500, 1); inp = X.think(u); assert.ok(inp.mx > 0 || inp.basic, 'it goes for it');
+});
