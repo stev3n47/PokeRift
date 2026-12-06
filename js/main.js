@@ -1877,17 +1877,18 @@ function itemTxt(it, l, l2) {
   return it.u || !/^[a-z]/.test(it.d) ? it.d + ' ' + n : n + ' ' + it.d;
 }
 // ----- held items for your Pokémon (since v53) -----
+// What a stat item's tier gives your Pokémon now, in its own numbers (v56): "+11 Sp. Atk".
+const ITEM_STAT = { band: ['atk', 'Attack'], glasses: ['spa', 'Sp. Atk'], helmet: ['def', 'Defense'], vest: ['sdf', 'Sp. Def'], weight: ['mhp', 'max HP'] };
+function itemNow(H, it, l) { const q = ITEM_STAT[it.k]; if (!q) return ''; const base = H[q[0]] / (1 + itemB(H, it.k)); return '+' + Math.round(base * it.t[l - 1]); }
+function itemNowTxt(H, it, l) { const q = ITEM_STAT[it.k]; if (!q) return ''; return (l >= 3 ? itemNow(H, it, 3) : l ? itemNow(H, it, l) + ' → ' + itemNow(H, it, l + 1) : itemNow(H, it, 1)) + ' ' + q[1] + ' for ' + H.M.name; }
 // An item in a few words, for the held slots and plans ("+14% Sp. Atk", "heal cut 2.5 s").
 function itemShort(it, l) { const v = it.t[l - 1]; return it.u ? it.s + ' ' + v + ' ' + it.u : itemPct(v) + ' ' + it.s; }
 function itemPct(v) { return '+' + (v < 0.01 ? (v * 100).toFixed(1) : Math.round(v * 100)) + '%'; }
 // From tier 1 to tier 3 in a few words, for a plan's chips: ['+10% → +25%', 'crit chance'].
 function itemRange(it) { return it.u ? [it.t[0] + ' → ' + it.t[2] + ' ' + it.u, it.s] : [itemPct(it.t[0]) + ' → ' + itemPct(it.t[2]), it.s]; }
-// What a CPU of the class would buy (game.js cpuBuild), for a line before any match; an item that can do nothing for the
-// line (Soothe Bell for a Supporter with no heal or shield) gives way to the next that suits the class.
-function suggestedBuild(path, cls, kit) {
-  const f = BYDEX[path[path.length - 1][0]], b = cpuBuild({ cls: cls, atk: f.st[1], spa: f.st[3] }, null), alt = (ITEM_ALSO[cls] || []).filter(function (k) { return b.indexOf(k) < 0 && !itemNoUse(path, kit, k); });
-  return b.map(function (k) { return itemNoUse(path, kit, k) ? alt.shift() || k : k; });
-}
+// What a CPU of the class would buy (game.js cpuBuild, which swaps out an item that can do nothing for the line), for a
+// line before any match.
+function suggestedBuild(path, cls, kit) { const f = BYDEX[path[path.length - 1][0]]; return cpuBuild({ cls: cls, atk: f.st[1], spa: f.st[3], path: path, kit: kit }, null); }
 // Your plan for a line: the items picked on its page (up to three, in order), or else the suggested ones.
 function planOf(base, path, kit, cls) {
   const ln = lineOf(st.tr, base), b = Array.isArray(ln.build) ? ln.build.filter(function (k, i, a) { return IBY[k] && a.indexOf(k) === i && !itemNoUse(path, kit, k); }).slice(0, ITEM_SLOTS) : [];
@@ -1898,25 +1899,16 @@ function planOf(base, path, kit, cls) {
 function counterItems(H) {
   const foes = S.mons.filter(function (m) { return m.team !== H.team; }), n = foes.length, out = [];
   if (!n) return out;
-  let ph = 0, spc = 0, heal = 0, sts = 0, weak = 0;
-  foes.forEach(function (m) {
-    const mv = [m.kit.a, m.kit.b].concat(m.kit.opts[0], m.kit.opts[1]).map(function (i) { return MOVES[i]; }), dm = mv.concat([m.kit.ult]).filter(function (x) { return x.p > 0; });
-    const p = dm.filter(function (x) { return !x.sp; }).length + (m.atk >= m.spa ? 2 : 0), q = dm.length + 2 - p; // the basic attack counts double
-    if (p > q) ph++; else if (q > p) spc++;
-    if (m.cls === 'Supporter' || mv.some(function (x) { return x.k === 'heal'; })) heal++;
-    if (mv.filter(function (x) { return x.ail; }).length >= 2) sts++;
-    if (typeMul(H.ty[0], m.ty) > 1.05) weak++;
-  });
+  const F = foeRead(S, H.team, false), weak = foes.filter(function (m) { return typeMul(H.ty[0], m.ty) > 1.05; }).length;
   const of = function (k, what) { return n === 1 ? 'their Pokémon ' + what.replace(/^(hit|heal|use)/, '$1s') : k + ' of ' + n + ' ' + what; }, half = Math.max(1, Math.ceil(n / 2));
-  if (ph >= half && ph > spc) out.push(['helmet', of(ph, 'hit mostly with Attack')]);
-  if (spc >= half && spc > ph) out.push(['vest', of(spc, 'hit mostly with Sp. Atk')]);
-  if (heal) out.push(['barb', of(heal, 'heal')]);
-  if (sts >= half) out.push(['cloak', of(sts, 'use moves that cause statuses')]);
+  if (F.ph >= half && F.ph > F.sp) out.push(['helmet', of(F.ph, 'hit mostly with Attack')]);
+  if (F.sp >= half && F.sp > F.ph) out.push(['vest', of(F.sp, 'hit mostly with Sp. Atk')]);
+  if (F.tank * 2 >= n) out.push(['razor', n === 1 ? 'their Pokémon is a Defender or holds a defense item' : F.tank + ' of ' + n + ' are Defenders or hold a defense item']);
+  if (F.heal) out.push(['barb', of(F.heal, 'heal')]);
+  if (F.sts >= half) out.push(['cloak', of(F.sts, 'use moves that cause statuses')]);
   if (weak >= half) out.push(['belt', 'your ' + TY[H.ty[0]] + ' attacks hit ' + (n === 1 ? 'it' : weak + ' of ' + n) + ' super effectively']);
   return out;
 }
-// More that suit each class, after its build and the counters.
-const ITEM_ALSO = { Attacker: ['orb', 'belt', 'claw', 'herb', 'float', 'bell'], Speedster: ['claw', 'scope', 'eject', 'herb', 'bell', 'float'], 'All-Rounder': ['bell', 'herb', 'claw', 'helmet', 'vest', 'sash'], Defender: ['sash', 'cloak', 'left', 'helmet', 'vest', 'herb'], Supporter: ['soothe', 'herb', 'float', 'cloak', 'sash', 'eject'] };
 // The shop's tabs: what suits your Pokémon (your plan, counters to this team and more that fit its class), then by kind.
 const SHOP_TABS = [['you', 'For you'], ['atk', 'Attack'], ['def', 'Defense'], ['other', 'Other']];
 let shopTab = 'you';
@@ -1948,11 +1940,16 @@ function drawShop() {
     const lvl = function (k) { const o = H.items.filter(function (h) { return h.k === k; })[0]; return o ? o.l : 0; };
     // the next of your plan to buy: the first you don't hold, else the lowest you can still upgrade
     let next = P.ks.filter(function (k) { return !lvl(k) && itemCost(H, k); })[0]; if (!next) next = P.ks.filter(function (k) { return lvl(k) && lvl(k) < 3; }).sort(function (a, c) { return lvl(a) - lvl(c); })[0];
-    const ls = el('div', 'list'); b.appendChild(ls); shopRows = [];
+    shopRows = [];
+    if (next) { // one tap for the next of your plan (v56)
+      const c = itemCost(H, next), nb = el('button', 'buynext'); nb.type = 'button'; nb.style.setProperty('--c', IBY[next].c);
+      nb.appendChild(el('span', '', 'Buy next')); nb.appendChild(el('b', '', IBY[next].n + (lvl(next) ? ' ' + '●●●'.slice(0, lvl(next) + 1) : ''))); nb.appendChild(el('em', '', '₽' + c));
+      nb.addEventListener('click', function () { held.buy = next; }); b.appendChild(nb); shopRows.push({ r: nb, c: c, no: false }); }
+    const ls = el('div', 'list'); b.appendChild(ls);
     const row = function (it, tag, why) {
       const l = lvl(it.k), no = nu(it.k), r = el('button', 'it' + (l ? ' own' : '') + (no ? ' nouse' : '')); r.type = 'button'; r.style.setProperty('--c', it.c);
       r.appendChild(el('i')); const m = el('div'), nm = el('b', '', it.n + (l ? ' ' + '●●●'.slice(0, l) : '')); if (tag) nm.appendChild(el('span', 'sug' + (tag === 'Next' ? ' nx' : ''), tag)); m.appendChild(nm);
-      m.appendChild(el('small', '', l >= 3 ? itemTxt(it, 3) : l ? itemTxt(it, l, l + 1) : itemTxt(it, 1)));
+      const now = itemNowTxt(H, it, l); m.appendChild(el('small', '', (l >= 3 ? itemTxt(it, 3) : l ? itemTxt(it, l, l + 1) : itemTxt(it, 1)) + (now ? ' · ' + now : '')));
       if (no) m.appendChild(el('small', 'why nu', 'No use to ' + name + ': ' + no)); else if (why) m.appendChild(el('small', 'why', why));
       r.appendChild(m);
       const c = itemCost(H, it.k), em = el('em', '', no ? '' : l >= 3 ? 'Max' : !c ? 'Slots full' : '₽' + c); r.appendChild(em);
@@ -2058,7 +2055,7 @@ function drawRecap(H) {
 // The scoreboard: tap the score (or hold Tab) for every Pokémon's level, KOs, energy, points and damage.
 function showBoard(on) { if (!S || S.over) on = false; $('board').classList.toggle('hid', !on); if (on) { hc.board = ''; drawBoard(); } }
 function drawBoard() {
-  const b = $('board'), key = S.mons.map(function (m) { return [m.M.dex, m.lvl, m.kos, m.deaths, m.assists, m.energy, m.scored, m.earned, Math.round(m.dealt / 100), m.dead ? Math.ceil(m.respawn / 60) : -1].join(); }).join('|');
+  const b = $('board'), key = S.mons.map(function (m) { return [m.M.dex, m.lvl, m.kos, m.deaths, m.assists, m.energy, m.scored, m.earned, Math.round(m.dealt / 100), m.dead ? Math.ceil(m.respawn / 60) : -1, m.items.map(function (h) { return h.k + h.l; }).join('')].join(); }).join('|') + (S.behind ? S.behind.join() : '');
   if (hc.board === key) return; hc.board = key; b.textContent = '';
   [0, 1].forEach(function (t) {
     const all = S.structs.filter(function (u) { return u.team === t; }), up = all.filter(function (u) { return !u.dead; }).length, rf = !!MAP.river;
@@ -2067,7 +2064,9 @@ function drawBoard() {
     ['', 'Pokémon', 'KO / out / ast', rf ? 'Role' : '◆', rf ? 'Coins' : 'Scored', 'Damage'].forEach(function (h) { b.appendChild(el('span', 'h', h)); });
     S.mons.filter(function (m) { return m.team === t; }).forEach(function (m) {
       const c = (m === S.human ? 'me' : t ? 'r' : 'b') + (m.dead ? ' dd' : ''), im = pimg(m.M.dex, true); if (m.dead) im.className = 'dd'; b.appendChild(im);
-      const nm = el('b', c, m.M.name); nm.appendChild(el('small', '', 'Lv ' + m.lvl)); b.appendChild(nm); b.appendChild(el('span', c, m.kos + ' / ' + m.deaths + ' / ' + m.assists));
+      const nm = el('b', c, m.M.name); nm.appendChild(el('small', '', 'Lv ' + m.lvl));
+      if (m.items.length) { const its = el('span', 'its'); m.items.forEach(function (h) { const it = IBY[h.k], q = el('i', '', it.a + h.l); q.style.setProperty('--c', it.c); q.title = it.n + ', tier ' + h.l; its.appendChild(q); }); nm.appendChild(its); } // held items, for counter-building (v56)
+      b.appendChild(nm); b.appendChild(el('span', c, m.kos + ' / ' + m.deaths + ' / ' + m.assists));
       b.appendChild(el('span', c, m.dead ? Math.ceil(m.respawn / 60) + ' s' : rf ? ROLE_NAME[m.role] || '' : String(m.energy))); b.appendChild(el('span', c, rf ? '₽' + m.earned : String(m.scored))); b.appendChild(el('span', c, (m.dealt / 1000).toFixed(1) + 'k'));
     });
   });

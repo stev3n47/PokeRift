@@ -6,7 +6,7 @@
    "minutes": 6,
    "diff": "normal"
   },
-  "hash": "ab7082417e9864d9"
+  "hash": "771aa6f7b78e8c35"
  },
  {
   "case": {
@@ -42,7 +42,7 @@
    "minutes": 6,
    "diff": "normal"
   },
-  "hash": "49549556d2f6faa0"
+  "hash": "42ef2417e90106e9"
  },
  {
   "case": {
@@ -78,7 +78,7 @@
    "minutes": 6,
    "diff": "normal"
   },
-  "hash": "c9f930c13977beb5"
+  "hash": "9ce1679f5e8c5ecd"
  },
  {
   "case": {
@@ -124,6 +124,6 @@
    "minutes": 4,
    "diff": "hard"
   },
-  "hash": "76d986ab3468a614"
+  "hash": "5401ca0790df0a89"
  }
 ]

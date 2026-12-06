@@ -180,27 +180,31 @@ function scoreNeed(S, u) { return (30 + 2 * u.energy) * (S.buff[u.team] > S.t ? 
 // your own base or while you are knocked out. Up to three at once; each has three tiers bought one after another, and
 // t holds its bonus at each tier. Selling one gives back half of what it cost.
 // g: the shop's group (attack, defense, other). u: how its tiers read when they are not a percentage (seconds).
+// a: a two-letter code for the scoreboard (v56)
 const ITEMS = [
-  { k: 'band', n: 'Muscle Band', d: 'Attack', t: [0.08, 0.14, 0.2], s: 'Attack', c: '#f07040', g: 'atk' },
-  { k: 'glasses', n: 'Wise Glasses', d: 'Sp. Atk', t: [0.08, 0.14, 0.2], s: 'Sp. Atk', c: '#a070f0', g: 'atk' },
-  { k: 'scope', n: 'Scope Lens', d: 'chance of a critical hit (1.5x damage) on Pokémon and wild Pokémon', t: [0.1, 0.17, 0.25], s: 'crit chance', c: '#e85a5a', g: 'atk' },
-  { k: 'orb', n: 'Life Orb', d: 'move damage; each damaging move costs 3% of your max HP', t: [0.1, 0.16, 0.22], s: 'move damage', c: '#9a5ad0', g: 'atk' },
-  { k: 'belt', n: 'Expert Belt', d: 'damage when it is super effective', t: [0.15, 0.25, 0.35], s: 'super-effective damage', c: '#d0a040', g: 'atk' },
-  { k: 'claw', n: 'Quick Claw', d: 'faster attacks', t: [0.06, 0.11, 0.16], s: 'attack speed', c: '#e8d040', g: 'atk' },
-  { k: 'barb', n: 'Poison Barb', d: 'Your hits on enemy Pokémon cut the healing they get by 40% for', t: [1.5, 2.5, 3.5], u: 's', s: 'heal cut', c: '#b060c0', g: 'atk' },
-  { k: 'weight', n: 'Power Weight', d: 'Max HP', t: [0.06, 0.1, 0.14], s: 'max HP', c: '#a0a8b8', g: 'def' },
-  { k: 'helmet', n: 'Rocky Helmet', d: 'Defense', t: [0.1, 0.18, 0.26], s: 'Defense', c: '#c09058', g: 'def' },
-  { k: 'vest', n: 'Assault Vest', d: 'Sp. Def', t: [0.1, 0.18, 0.26], s: 'Sp. Def', c: '#e05058', g: 'def' },
-  { k: 'evio', n: 'Eviolite', d: 'Defense and Sp. Def while you can still evolve', t: [0.2, 0.32, 0.45], s: 'defenses until evolved', c: '#c878d8', g: 'def' },
-  { k: 'left', n: 'Leftovers', d: 'of max HP back each second', t: [0.003, 0.005, 0.007], s: 'HP back a second', c: '#58b848', g: 'def' },
-  { k: 'bell', n: 'Shell Bell', d: 'of damage dealt heals you', t: [0.04, 0.07, 0.1], s: 'of damage as HP', c: '#f0c890', g: 'def' },
-  { k: 'sash', n: 'Focus Sash', d: 'A knockout blow leaves you at 1 HP, once every', t: [120, 100, 80], u: 's', s: 'survive a KO, every', c: '#f08848', g: 'def' },
-  { k: 'cloak', n: 'Covert Cloak', d: 'shorter status effects on you', t: [0.2, 0.35, 0.5], s: 'shorter statuses', c: '#6a8aa8', g: 'def' },
-  { k: 'float', n: 'Float Stone', d: 'Move speed', t: [0.05, 0.08, 0.11], s: 'move speed', c: '#70c8e8', g: 'other' },
-  { k: 'herb', n: 'Power Herb', d: 'shorter move cooldowns (not the Ultimate)', t: [0.06, 0.11, 0.16], s: 'shorter cooldowns', c: '#68c060', g: 'other' },
-  { k: 'soothe', n: 'Soothe Bell', d: 'heals and shields you give', t: [0.1, 0.18, 0.26], s: 'heals and shields', c: '#f0a0c0', g: 'other' },
-  { k: 'eject', n: 'Eject Button', d: 'Falling below 30% HP gives a burst of speed for', t: [1.5, 2, 2.5], u: 's', s: 'burst of speed', c: '#e84848', g: 'other' },
-  { k: 'egg', n: 'Lucky Egg', d: 'Experience (sells back in full at the top level)', t: [0.1, 0.18, 0.25], s: 'experience', c: '#f4e8c8', g: 'other' }
+  { k: 'band', a: 'MB', n: 'Muscle Band', d: 'Attack', t: [0.08, 0.14, 0.2], s: 'Attack', c: '#f07040', g: 'atk' },
+  { k: 'glasses', a: 'WG', n: 'Wise Glasses', d: 'Sp. Atk', t: [0.08, 0.14, 0.2], s: 'Sp. Atk', c: '#a070f0', g: 'atk' },
+  { k: 'scope', a: 'SL', n: 'Scope Lens', d: 'chance of a critical hit (1.5x damage) on Pokémon and wild Pokémon', t: [0.1, 0.17, 0.25], s: 'crit chance', c: '#e85a5a', g: 'atk' },
+  { k: 'orb', a: 'LO', n: 'Life Orb', d: 'move damage; each damaging move costs 3% of your max HP', t: [0.1, 0.16, 0.22], s: 'move damage', c: '#9a5ad0', g: 'atk' },
+  { k: 'belt', a: 'XB', n: 'Expert Belt', d: 'damage when it is super effective', t: [0.15, 0.25, 0.35], s: 'super-effective damage', c: '#d0a040', g: 'atk' },
+  { k: 'claw', a: 'QC', n: 'Quick Claw', d: 'faster attacks', t: [0.06, 0.11, 0.16], s: 'attack speed', c: '#e8d040', g: 'atk' },
+  { k: 'barb', a: 'PB', n: 'Poison Barb', d: 'Your hits on enemy Pokémon cut the healing they get by 40% for', t: [1.5, 2.5, 3.5], u: 's', s: 'heal cut', c: '#b060c0', g: 'atk' },
+  { k: 'weight', a: 'PW', n: 'Power Weight', d: 'Max HP', t: [0.06, 0.1, 0.14], s: 'max HP', c: '#a0a8b8', g: 'def' },
+  { k: 'helmet', a: 'RH', n: 'Rocky Helmet', d: 'Defense', t: [0.1, 0.18, 0.26], s: 'Defense', c: '#c09058', g: 'def' },
+  { k: 'vest', a: 'AV', n: 'Assault Vest', d: 'Sp. Def', t: [0.1, 0.18, 0.26], s: 'Sp. Def', c: '#e05058', g: 'def' },
+  { k: 'evio', a: 'EV', n: 'Eviolite', d: 'Defense and Sp. Def while you can still evolve', t: [0.2, 0.32, 0.45], s: 'defenses until evolved', c: '#c878d8', g: 'def' },
+  { k: 'left', a: 'LF', n: 'Leftovers', d: 'of max HP back each second', t: [0.003, 0.005, 0.007], s: 'HP back a second', c: '#58b848', g: 'def' },
+  { k: 'bell', a: 'SH', n: 'Shell Bell', d: 'of damage dealt heals you', t: [0.04, 0.07, 0.1], s: 'of damage as HP', c: '#f0c890', g: 'def' },
+  { k: 'sash', a: 'FS', n: 'Focus Sash', d: 'A knockout blow leaves you at 1 HP, once every', t: [120, 100, 80], u: 's', s: 'survive a KO, every', c: '#f08848', g: 'def' },
+  { k: 'cloak', a: 'CC', n: 'Covert Cloak', d: 'shorter status effects on you', t: [0.2, 0.35, 0.5], s: 'shorter statuses', c: '#6a8aa8', g: 'def' },
+  { k: 'float', a: 'FL', n: 'Float Stone', d: 'Move speed', t: [0.05, 0.08, 0.11], s: 'move speed', c: '#70c8e8', g: 'other' },
+  { k: 'herb', a: 'PH', n: 'Power Herb', d: 'shorter move cooldowns (not the Ultimate)', t: [0.06, 0.11, 0.16], s: 'shorter cooldowns', c: '#68c060', g: 'other' },
+  { k: 'soothe', a: 'SO', n: 'Soothe Bell', d: 'heals and shields you give', t: [0.1, 0.18, 0.26], s: 'heals and shields', c: '#f0a0c0', g: 'other' },
+  { k: 'eject', a: 'EJ', n: 'Eject Button', d: 'Falling below 30% HP gives a burst of speed for', t: [1.5, 2, 2.5], u: 's', s: 'burst of speed', c: '#e84848', g: 'other' },
+  { k: 'egg', a: 'LE', n: 'Lucky Egg', d: 'Experience (sells back in full at the top level)', t: [0.1, 0.18, 0.25], s: 'experience', c: '#f4e8c8', g: 'other' },
+  // since v56, the answer to defense items: a share of the target's Defense and Sp. Def ignored, twice that against one holding
+  // Rocky Helmet, Assault Vest or Eviolite (last in the list, so that matches saved by earlier versions keep their items)
+  { k: 'razor', a: 'RC', n: 'Razor Claw', d: 'of the target\'s Defense and Sp. Def ignored (twice that against a Rocky Helmet, Assault Vest or Eviolite)', t: [0.06, 0.1, 0.14], s: 'defense ignored', c: '#b8c4d8', g: 'atk' }
 ];
 const IBY = {}; ITEMS.forEach(function (it) { IBY[it.k] = it; });
 // Why an item can do nothing for a Pokémon (since v53), or '' when it can help: for the shop and the Pokémon page, never the
@@ -221,6 +225,9 @@ function itemNoUse(path, kit, k, u) {
   return '';
 }
 const ITEM_COST = [200, 400, 650], ITEM_SLOTS = 3, COIN_TICK = 2; // the trickle: 2 ₽ a second
+// Razor Claw's cut of a target's defenses (v56): its share, doubled against a defense item; not on structures.
+const DEF_ITEMS = ['helmet', 'vest', 'evio'];
+function razorCut(src, tgt) { const r = itemB(src, 'razor'); return r && tgt.items && tgt.items.some(function (h) { return DEF_ITEMS.indexOf(h.k) >= 0; }) ? r * 2 : r; }
 function itemB(u, k) { const L = u.items; if (L) for (let i = 0; i < L.length; i++) if (L[i].k === k) return IBY[k].t[L[i].l - 1]; return 0; }
 function itemCost(u, k) { const L = u.items; let l = 0; for (let i = 0; i < L.length; i++) if (L[i].k === k) l = L[i].l; return l >= 3 || (!l && L.length >= ITEM_SLOTS) ? 0 : ITEM_COST[l]; }
 function itemRefund(it, u) { let c = 0; for (let l = 0; l < it.l; l++) c += ITEM_COST[l]; return it.k === 'egg' && u && u.lvl >= MAXLV ? c : Math.floor(c / 2); } // a Lucky Egg is no use at the top level: it sells back in full
@@ -249,11 +256,46 @@ function cpuBuild(u, S) {
   const dmg = u.atk >= u.spa ? 'band' : 'glasses';
   // against a team with a Supporter or a healing move, damage dealers take a Poison Barb
   const heals = !!S && S.mons.some(function (m) { return m.team !== u.team && (m.cls === 'Supporter' || m.mv.some(function (x) { return x && x.k === 'heal'; })); });
-  return u.cls === 'Defender' ? ['weight', S && rift(S) ? 'vest' : 'helmet', 'left'] : u.cls === 'Supporter' ? ['weight', 'soothe', 'left'] : u.cls === 'Speedster' ? [dmg, 'float', heals ? 'barb' : 'scope'] : u.cls === 'Attacker' ? [dmg, 'scope', heals ? 'barb' : 'float'] : [dmg, 'weight', 'bell'];
+  const b = u.cls === 'Defender' ? ['weight', S && rift(S) ? 'vest' : 'helmet', 'left'] : u.cls === 'Supporter' ? ['weight', 'soothe', 'left'] : u.cls === 'Speedster' ? [dmg, 'float', heals ? 'barb' : 'scope'] : u.cls === 'Attacker' ? [dmg, 'scope', heals ? 'barb' : 'float'] : [dmg, 'weight', 'bell'];
+  // an item that can do nothing for it (Soothe Bell for a Supporter with no heal or shield) gives way to the next that suits
+  // its class (v56)
+  if (u.path && u.kit) { const alt = (ITEM_ALSO[u.cls] || []).filter(function (k) { return b.indexOf(k) < 0 && !itemNoUse(u.path, u.kit, k); }); for (let i = 0; i < b.length; i++) if (itemNoUse(u.path, u.kit, b[i])) b[i] = alt.shift() || b[i]; }
+  // answers to the other team (v56), one on Normal and all on Hard, where a player doing well counts double: the defense item
+  // that suits how they hit, Razor Claw against tanks (for a damage dealer, in place of its last item, or of the one before a
+  // Poison Barb) and Covert Cloak in
+  // place of Leftovers against a team full of statuses
+  const lv = S && u.ai && u.ai.D ? u.ai.D.counter || 0 : 0;
+  if (lv) {
+    const F = foeRead(S, u.team, lv >= 2), sw = [], di = b.indexOf('helmet') >= 0 ? b.indexOf('helmet') : b.indexOf('vest');
+    if (di >= 0) { const want = F.sp > F.ph ? 'vest' : F.ph > F.sp ? 'helmet' : b[di]; if (want !== b[di] && b.indexOf(want) < 0) sw.push([di, want]); }
+    if (b[0] === dmg && F.tank * 2 >= F.n && b.indexOf('razor') < 0) sw.push([b[2] === 'barb' ? 1 : 2, 'razor']); // keeping a Poison Barb
+    if (F.sts * 2 >= F.n && b.indexOf('left') >= 0 && b.indexOf('cloak') < 0) sw.push([b.indexOf('left'), 'cloak']);
+    sw.slice(0, lv >= 2 ? 3 : 1).forEach(function (q) { b[q[0]] = q[1]; });
+  }
+  return b;
 }
+// What a team's opponents are like (v56), for the shop's counters and CPU builds: how many hit mostly with Attack or with
+// Sp. Atk (the basic attack counting as two moves), heal (a Supporter or a healing move), cause statuses (two moves or more),
+// or are tanky (Defenders, or holding Rocky Helmet, Assault Vest or Eviolite: items show on the scoreboard). With `fed`, a
+// player doing well (three KOs or more, the most on their team) counts double. n: the total weight.
+function foeRead(S, team, fed) {
+  const foes = S.mons.filter(function (m) { return m.team !== team; }), top = foes.reduce(function (a, m) { return Math.max(a, m.kos); }, 0), r = { n: 0, ph: 0, sp: 0, heal: 0, sts: 0, tank: 0 };
+  foes.forEach(function (m) {
+    const w = fed && m.ctl === 'human' && m.kos >= 3 && m.kos >= top ? 2 : 1, mv = [m.kit.a, m.kit.b].concat(m.kit.opts[0], m.kit.opts[1]).map(function (i) { return MOVES[i]; }), dm = mv.concat([m.kit.ult]).filter(function (x) { return x.p > 0; });
+    const p = dm.filter(function (x) { return !x.sp; }).length + (m.atk >= m.spa ? 2 : 0), q = dm.length + 2 - p;
+    r.n += w; if (p > q) r.ph += w; else if (q > p) r.sp += w;
+    if (m.cls === 'Supporter' || mv.some(function (x) { return x.k === 'heal'; })) r.heal += w;
+    if (mv.filter(function (x) { return x.ail; }).length >= 2) r.sts += w;
+    if (m.cls === 'Defender' || m.items.some(function (h) { return DEF_ITEMS.indexOf(h.k) >= 0; })) r.tank += w;
+  });
+  return r;
+}
+// More items that suit each class, after its build (the shop's "Also good for", and what takes the place of an item that
+// can do nothing for a Pokémon).
+const ITEM_ALSO = { Attacker: ['orb', 'belt', 'razor', 'claw', 'herb', 'float', 'bell'], Speedster: ['claw', 'scope', 'razor', 'eject', 'herb', 'bell', 'float'], 'All-Rounder': ['bell', 'herb', 'razor', 'claw', 'helmet', 'vest', 'sash'], Defender: ['sash', 'cloak', 'left', 'helmet', 'vest', 'herb'], Supporter: ['soothe', 'herb', 'float', 'cloak', 'sash', 'eject'] };
 function cpuShop(S, u) {
-  const B = u.ai.build || (u.ai.build = cpuBuild(u, S));
-  for (let i = 0; i < B.length; i++) if (!itemB(u, B[i])) { if (u.coin >= itemCost(u, B[i])) buyItem(S, u, B[i]); return; }
+  const B = !u.ai.build || u.items.length < ITEM_SLOTS ? (u.ai.build = cpuBuild(u, S)) : u.ai.build; // rethought at each visit while it has a free slot
+  if (u.items.length < ITEM_SLOTS) for (let i = 0; i < B.length; i++) if (!itemB(u, B[i])) { if (u.coin >= itemCost(u, B[i])) buyItem(S, u, B[i]); return; }
   let lo = null; u.items.forEach(function (x) { if (x.l < 3 && (!lo || x.l < lo.l)) lo = x; });
   if (lo && u.coin >= itemCost(u, lo.k)) buyItem(S, u, lo.k);
 }
@@ -280,9 +322,9 @@ function mkUnit(o) {
 }
 // Difficulty applies to the enemy team only; your CPU teammates always play on Normal. Easy also hits softer and comes back slower.
 const DIFF = {
-  easy: { think: 22, err: 0.35, engage: 0.75, scoreAt: 30, ult: 0.4, dodge: 0, dmg: 0.85, resp: 1.25, item: false }, // Easy CPUs leave their battle items alone
-  normal: { think: 12, err: 0.15, engage: 1, scoreAt: 20, ult: 0.75, dodge: 0.3, dmg: 1, resp: 1 },
-  hard: { think: 5, err: 0.03, engage: 1.15, scoreAt: 14, ult: 1, dodge: 0.7, dmg: 1, resp: 1 }
+  easy: { think: 22, err: 0.35, engage: 0.75, scoreAt: 30, ult: 0.4, dodge: 0, dmg: 0.85, resp: 1.25, item: false, counter: 0 }, // Easy CPUs leave their battle items alone
+  normal: { think: 12, err: 0.15, engage: 1, scoreAt: 20, ult: 0.75, dodge: 0.3, dmg: 1, resp: 1, counter: 1 },
+  hard: { think: 5, err: 0.03, engage: 1.15, scoreAt: 14, ult: 1, dodge: 0.7, dmg: 1, resp: 1, counter: 2 } // counter: CPU builds answer the other team (cpuBuild)
 };
 // Brawl: a quick match on the one lane, 3 v 3 for 6 minutes with random Pokémon. Everyone starts at level 3 with ₽450 to
 // spend before leaving base, and comes back 40% sooner. Each day brings one twist from MUTATORS (main.js picks it by date).
@@ -450,7 +492,7 @@ function hurt(S, src, tgt, o) {
   let dmg;
   if (o.flat) dmg = o.flat;
   else {
-    const A = (o.sp ? src.spa : src.atk) * (src.power > 0 ? 1.25 : 1), D = o.sp ? tgt.sdf : tgt.def;
+    const A = (o.sp ? src.spa : src.atk) * (src.power > 0 ? 1.25 : 1), D = (o.sp ? tgt.sdf : tgt.def) * (src.k === 'mon' && !isS && src.items.length ? 1 - razorCut(src, tgt) : 1);
     const stab = src.k === 'mon' && o.t >= 0 && src.ty.indexOf(o.t) >= 0 ? 1.2 : 1, eff = o.t >= 0 && tgt.ty.length ? typeMul(o.t, tgt.ty) : 1;
     dmg = o.pow * 0.7 * A / D * stab * eff * (0.92 + rnd() * 0.16);
     if (isS && src.k === 'min') dmg *= 0.75;
