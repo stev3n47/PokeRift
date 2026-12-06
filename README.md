@@ -10,7 +10,7 @@ Two maps and three more modes, against CPU Pokémon:
 
 Every match earns trainer XP (shown at the top of the menu). Trainer levels unlock **styles** for your Pokémon (Shiny, Golden, Shadow, Crystal) and **trails** it leaves as it walks (Sparkles, Embers, Bubbles, Petals, Frost, Rainbow), chosen for each Pokémon in its details. Progress, each Pokémon's games and wins, and the settings are saved in the browser, and so is a match in progress, every 30 seconds of play: the menu offers to resume it.
 
-**Install it and play offline:** the Pokémon art is hosted with the game, so it doesn't depend on another site. Open the game once online and it starts without a connection afterwards; Settings installs it on a phone or computer (on an iPhone or iPad: Share, then Add to Home Screen) and can keep every Pokémon on the device for offline play (about 30 MB; the ones you've played with are kept anyway). Cries and move sounds still load from their archives, so offline the game is quiet apart from its own sounds.
+**Install it and play offline:** the Pokémon art is hosted with the game, so it doesn't depend on another site. Open the game once online and it starts without a connection afterwards; Settings installs it on a phone or computer (on an iPhone or iPad: Share, then Add to Home Screen) and can keep every Pokémon on the device for offline play (about 30 MB; the ones you've played with are kept anyway). Cries and move sounds still load from their archives, so offline you hear the game's own sounds and whatever music it has already played.
 
 The full plan (CPU roles, jungle walls and tall grass, Styles) is in [docs/DESIGN.md](docs/DESIGN.md) and [docs/THREE-LANES.md](docs/THREE-LANES.md).
 
@@ -49,6 +49,8 @@ Left-handed controls, and attacking the weakest Pokémon in reach instead of the
 | `sw.js`, `manifest.webmanifest` | The service worker (the game starts offline once opened online) and the web app manifest (installable). Icons in `img/icon-*.png` |
 | `js/pixel.js` | Shapes and a pixel font drawn in whole art pixels |
 | `js/audio.js` | Cries, move sounds and synthesized effects |
+| `js/music.js` | The soundtrack: which music fits the moment (the menus, a match's opening and its battle, the last stretch, a boss fight, victory or defeat), played as seamless loops that cross-fade |
+| `music/` | Nine tracks from xDeviruchi's 16-bit Fantasy & Adventure, cut into loops by `tools/music.js`. Part of the game only, not licensed for reuse |
 | `js/fx.js` | Particles, projectiles, beams and blasts |
 | `js/scars.js` | Arena damage: marks moves leave on the ground, and towers that crack, smoke and burn as they lose health |
 | `js/moveanims.js` | Pokémon Showdown's move animations (generated, see below) |
@@ -60,6 +62,7 @@ Left-handed controls, and attacking the weakest Pokémon in reach instead of the
 | `tools/build-sc.js` | Fills `sc/` from the PMD Sprite Collab: whatever a Pokémon the game shows is missing (`--refresh` for everything) |
 | `tools/build-abilities.js` | Builds `js/abilities.js` |
 | `tools/build-art.py` | Builds the images in `img/` from the downloaded packs |
+| `tools/music.js` | Builds `music/` from the downloaded music pack |
 | `tools/build-moveanims.js` | Builds `js/moveanims.js` and `img/fx/` from the Pokémon Showdown client |
 | `tools/sim.js` | Runs CPU-only matches in Node for balance checks |
 | `tools/stamp.js` | Stamps a release: versions in `index.html` and `version.json`, and the release number shown in Settings, raised by one whenever the game's files change (run it before each commit that changes the game) |
@@ -93,6 +96,10 @@ The CSV folder is `data/v2/csv` in https://github.com/PokeAPI/pokeapi and needs 
 
 The images in `img/` are cut from the packs listed in [img/CREDITS.md](img/CREDITS.md). Download them, unzip each into a folder named after its itch.io page (for example `packs/serenevillagerevamped/`), then run `python3 tools/build-art.py packs` and `python3 tools/build-vfx.py packs`. It needs Python 3 with Pillow and numpy.
 
+### Rebuilding the music
+
+The files in `music/` come from xDeviruchi's [16-bit Fantasy & Adventure](https://xdeviruchi.itch.io/16-bit-fantasy-adventure-music-pack) pack (free on itch.io). Download it, unzip it, then run `node tools/music.js "<pack>/Loopable + one shots/wav"`. It needs ffmpeg. The tracks and their loop points are listed in `js/music.js` (`TRACKS`); each file is the track's intro and loop plus half a second of the loop again, at -14 LUFS, as a 128 kbit/s MP3.
+
 ### Rebuilding the move animations
 
 `js/moveanims.js` and `img/fx/` come from a checkout of the [Pokémon Showdown client](https://github.com/smogon/pokemon-showdown-client). The script needs esbuild to turn Showdown's TypeScript into plain JavaScript:
@@ -119,6 +126,7 @@ No dependencies: it uses Node's own test runner (Node 20 or later). It takes abo
 - **Pokémon, moves and objectives** (`tests/roster.test.js`, `tests/kits.test.js`, `tests/status.test.js`, `tests/objectives.test.js`): the roster's data, abilities and move kinds, statuses, and Terrakion, berry bushes and launch pads.
 - **Survival, Duel and King of the hill** (`tests/modes.test.js`): each mode's waves, rounds or ring, how it ends, and a whole CPU match of each.
 - **Saving a match and surrendering** (`tests/save.test.js`): a match saved mid-way and restored in a fresh copy of the game plays on exactly as it would have, on both maps and in every mode; and when a team surrenders.
+- **Music** (`tests/music.test.js`): every track has its file and a loop that fits it, and which music a moment gets: the opening, the battle, the last two minutes or a core under siege, a boss fight near you (and only near), each mode's own moments, and victory, defeat or a draw.
 - **The hosted art and installing** (`tests/art.test.js`): every Pokémon the game shows has its sheets, portrait and credits in `sc/`, the art keeps its licence, the manifest's icons exist, and what the service worker keeps and passes through.
 
 GitHub Actions runs the suite and `node tools/stamp.js --check` on every push. Browser checks (Playwright, phone and computer layouts) are run by hand before a release.
@@ -139,6 +147,7 @@ The sim prints each match's result (on the Rift, KOs, structures destroyed and w
 - **Map, towers and effects:** free itch.io packs by LimeZu (Serene Village), Cainos (Pixel Art Top Down - Basic), Darlingames (the mage towers), dotPLAYS (Bastion Road effects), CreativeKind (Fire Totem), Free Game Assets (banners and move slashes), King Master (Blazing and Tidal Arsenal fire and water spells), Foozle (Spire wind and leaves) and IceMaan (Pixel VFX Essentials: hit sparks, flames, smoke and pickups). [img/CREDITS.md](img/CREDITS.md) has the links and which file came from where. These images are part of the game only and are not licensed for reuse; get them from their own pages.
 - **Move animations:** from [Pokémon Showdown](https://pokemonshowdown.com)'s client ([GitHub](https://github.com/smogon/pokemon-showdown-client)), by Guangcong Luo and Showdown's contributors. The animations and the pictures in `img/fx/` are CC0; the effect table is MIT. A few pictures under GPL or CC BY-SA (by Clint Bellanger and Gilad) are not in this repository; the game downloads them from Showdown's.
 - **Data:** names, types, stats, moves, abilities and evolutions from [PokéAPI](https://pokeapi.co).
+- **Music:** original music by Marllon Silva (xDeviruchi), from [16-bit Fantasy & Adventure](https://xdeviruchi.itch.io/16-bit-fantasy-adventure-music-pack) ([YouTube](https://www.youtube.com/xdeviruchi)), used under the pack's license, which allows games. The tracks in `music/` are part of the game only and may not be passed on as music; get the pack from its own page.
 - **Cries:** from the [PokéAPI cries archive](https://github.com/PokeAPI/cries).
 - **Move sounds:** from the [PMD Origins asset archive](https://github.com/audinowho/DumpAsset).
 - **Rights:** cries and move sounds are official game audio. Pokémon and all related names © Nintendo, Creatures Inc. and GAME FREAK inc.

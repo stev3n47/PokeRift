@@ -67,6 +67,7 @@ test('the service worker: network first for the page, kept copies for stamped fi
   const ask = function (url, mode) { let p = null; on.fetch({ request: { method: 'GET', url: url, mode: mode || 'cors' }, respondWith: function (x) { p = x; } }); return p; };
   assert.strictEqual(ask('https://x.test/PokeRift/sc/sprite/0025/Walk-Anim.png'), null, 'the art passes through');
   assert.strictEqual(ask('https://x.test/PokeRift/version.json?t=1'), null, 'version.json passes through');
+  assert.strictEqual(ask('https://x.test/PokeRift/music/town.mp3?v=1'), null, 'the music passes through (the asset cache keeps it)');
   assert.strictEqual(ask('https://raw.githubusercontent.com/x.ogg'), null, 'other sites pass through');
   assert.strictEqual((await ask('https://x.test/PokeRift/?b=abc', 'navigate')).body, 'net:https://x.test/PokeRift/?b=abc', 'the page: from the network');
   await new Promise(function (ok) { setTimeout(ok, 5); });
