@@ -58,6 +58,7 @@ Left-handed controls, and attacking the weakest Pokémon in reach instead of the
 | `js/main.js` | Pick screen, controls, the pixel-art renderer and the HUD |
 | `img/` | Map, tower and effect art, cut from free itch.io packs. [img/CREDITS.md](img/CREDITS.md) lists each file's pack and author |
 | `img/fx/` | Pokémon Showdown's effect pictures for the move animations (CC0) |
+| `assets/roster/` | Non-Pokémon crossover sprite sheets, sound effects and League of Legends icons, not used by the game yet and not CC0. [assets/roster/README.md](assets/roster/README.md) lists their sources and licensing |
 | `tools/build-data.js` | Builds `js/data.js` |
 | `tools/build-sc.js` | Fills `sc/` from the PMD Sprite Collab: whatever a Pokémon the game shows is missing (`--refresh` for everything) |
 | `tools/build-abilities.js` | Builds `js/abilities.js` |
@@ -68,6 +69,7 @@ Left-handed controls, and attacking the weakest Pokémon in reach instead of the
 | `tools/stamp.js` | Stamps a release: versions in `index.html` and `version.json`, and the release number shown in Settings, raised by one whenever the game's files change (run it before each commit that changes the game) |
 | `tests/` | The test suite (`npm test`), run on every push by `.github/workflows/test.yml` |
 | `docs/adr/` | Decision records for the full map |
+| `docs/research/` | Research notes on League of Legends and Wild Rift systems: waves and objectives, gold, XP and respawns, bots and surrender, controls and HUD |
 | `version.json` | The current release (number, build and date), which the page checks to reload itself after an update and Settings checks to show whether you have the latest |
 
 There is no build step for the game itself: any static web server works. For example, run `python3 -m http.server` and open http://localhost:8000.
