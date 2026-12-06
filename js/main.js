@@ -408,26 +408,9 @@ let drawAcc = 0, S = null, vw = 0, vh = 0, dpr = 1, zoom = 1, camX = 0, camY = 0
 // the camera's lead ahead of where you walk, the enemy your attack would hit, and a move being aimed by dragging its button.
 let stopT = 0, slowT = 0, leadX = 0, leadY = 0, tgtMark = null, aimUI = null;
 const held = { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, basicN: 0, casts: [], recT: 0, pick: null, lh: false, tw: false, mon: false, focus: 0, buy: '', sell: -1, ping: null, smite: 0, item: 0 };
-// CPU teams. Given roles (the Rift), each CPU is drafted for one: a line whose class suits it best (game.js ROLE_FIT), or
-// well enough if none is left. Otherwise the classes just vary.
-let LPATH = null;
-function cpuPicks(n, taken, roles) {
-  const out = [], have = {};
-  if (!LPATH) { LPATH = []; LINES.forEach(function (L) { L.paths.forEach(function (pa, i) { LPATH.push({ d: L.m.dex, p: i, cls: classOf(pa) }); }); }); }
-  for (let k = 0; k < n; k++) {
-    const want = roles && ROLE_FIT[roles[k]];
-    if (want) {
-      const fit = function (min) { return LPATH.filter(function (x) { return !taken.has(x.d) && (want[x.cls] || 0) >= min; }); };
-      const pool = fit(3).length ? fit(3) : fit(2);
-      if (pool.length) { const x = pool[(Math.random() * pool.length) | 0]; taken.add(x.d); have[x.cls] = 1; out.push({ base: x.d, path: x.p }); continue; }
-    }
-    let L, tries = 0;
-    let p = 0, cls = '';
-    do { L = LINES[(Math.random() * LINES.length) | 0]; p = (Math.random() * L.paths.length) | 0; cls = classOf(L.paths[p]); tries++; } while (tries < 80 && (taken.has(L.m.dex) || (have[cls] && tries < 50)));
-    taken.add(L.m.dex); have[cls] = 1; out.push({ base: L.m.dex, path: p }); // classes vary by the branch it will grow into
-  }
-  return out;
-}
+// CPU teams. Given roles (the Rift), each CPU is drafted for one: a line with a branch whose class suits it best, or well
+// enough if none is left; otherwise the classes just vary (game.js draftPicks). avoid: classes not to draw.
+function cpuPicks(n, taken, roles, avoid) { return draftPicks(n, taken, roles, Math.random, avoid); }
 // Brawl's rerolls: one a match, on the VS screen.
 let rolls = 0;
 function startMatch(again, reroll) {
@@ -474,7 +457,8 @@ function vsScreen() {
   if (S.brawl && rolls > 0) { // a different random Pokémon, once
     const rb = el('button', 'btn rr', 'Reroll ' + H.M.name); rb.type = 'button'; rb.setAttribute('aria-label', 'Reroll: swap ' + H.M.name + ' for another random Pokémon (once a match)');
     rb.onpointerdown = function (e) { e.stopPropagation(); };
-    rb.onclick = function (e) { e.stopPropagation(); if (rolls <= 0 || v.classList.contains('hid')) return; rolls--; const taken = new Set(lastTeams.blue.concat(lastTeams.red).map(function (p) { return p.base; })); lastTeams.blue[0] = cpuPicks(1, taken)[0]; sfx('swap'); startMatch(true, true); };
+    rb.onclick = function (e) { e.stopPropagation(); if (rolls <= 0 || v.classList.contains('hid')) return; rolls--; const taken = new Set(lastTeams.blue.concat(lastTeams.red).map(function (p) { return p.base; })); const old = lastTeams.blue[0], ops = linePaths(old.base), av = {}; av[classOf(ops[old.path] || ops[0])] = 1; // another Pokémon of another class (v62: it could be the same class again)
+      lastTeams.blue[0] = cpuPicks(1, taken, null, av)[0]; sfx('swap'); startMatch(true, true); };
     mid.insertBefore(rb, l); }
   const go = function () { clearTimeout(vsT); if (v.classList.contains('hid')) return; v.classList.add('hid'); const seenM = MAP.river ? st.seenRift : st.seen; if (!seenM) coachFill(); $('coach').classList.toggle('hid', !!seenM); paused = !seenM; last = performance.now(); if (vh > vw * 1.15) toast('Turn your phone sideways for a wider view', 200); else if (S.brawl && seenM) toast('You start with ₽' + BRAWL.coin + ': buy an item in the shop before you leave base', 300); };
   v.onpointerdown = function (e) { e.preventDefault(); audio(); if (performance.now() - t0 > 700) go(); };
