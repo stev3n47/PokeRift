@@ -253,7 +253,7 @@ In CPU test matches (3 v 3, 10 minutes), Normal beats Easy about 80% of the time
   - the points and clock;
   - a pip for each structure still standing on each side;
   - the boss's timer;
-  - the minimap and the KO feed.
+  - the minimap and the KO feed. On the minimap (since v52; main.js `miniMon`) each Pokémon is its portrait in a ring of its team's colour, yours larger, in gold and drawn on top, so you can tell who is where; an enemy that went into the fog stays faded where it was last seen for 5 s. Until a portrait has downloaded it is a disc with the Pokémon's initial. Drawing the minimap takes under 0.1 ms.
   - On a portrait phone the points move to the top right with the minimap under them, so nothing covers the clock.
 - **Effects row:** next to the pause button, a chip with seconds left for each status, shield, speed up, power up, the stun immunity after a stun and the boss's buff. The boss's timer also shows how long the other team's buff has left.
 - **Messages:** "First KO!", shutdowns, and bounties claimed by either team.

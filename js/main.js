@@ -1674,6 +1674,25 @@ function render() {
   drawMini();
 }
 let miniBg = null, miniFog = null, lastSeen = {};
+// Pokémon on the minimap (since v52): each one's portrait in a ring of its team's colour, yours larger, in gold and on top,
+// so you can tell who is where. The portraits are the menu's (purl); until one has downloaded, a disc with its initial.
+const miniPic = {};
+function miniIcon(dex) {
+  let p = miniPic[dex];
+  if (!p) { p = miniPic[dex] = { im: null }; purl(dex).then(function (u) { const im = new Image(); im.onload = function () { p.im = im; }; im.src = u; }, function () { }); }
+  return p.im;
+}
+function miniMon(g, u, x, y, r, ring, a) {
+  const im = miniIcon(u.M.dex), e = r * 1.3; g.globalAlpha = a;
+  x = Math.min(Math.max(x, e), g.canvas.width - e); y = Math.min(Math.max(y, e), g.canvas.height - e); // whole, even at the map's edge
+  g.save(); g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.fillStyle = TEAMC[u.team]; g.fill();
+  if (im) { g.clip(); g.imageSmoothingEnabled = true; g.drawImage(im, x - r, y - r, 2 * r, 2 * r); }
+  else { g.fillStyle = '#fff'; g.font = '800 ' + Math.round(r * 1.2) + 'px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(u.M.name.charAt(0), x, y + r * 0.08); }
+  g.restore();
+  g.lineWidth = Math.max(1.5, r * 0.28); g.strokeStyle = 'rgba(6,10,26,.85)'; g.beginPath(); g.arc(x, y, r + g.lineWidth * 0.9, 0, 6.2832); g.stroke(); // a dark edge, to stand out on any ground
+  g.strokeStyle = ring; g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.stroke();
+  g.globalAlpha = 1;
+}
 function drawMini() {
   const w = mini.width, h = mini.height, k = w / MAP.W, g = mg;
   g.setTransform(1, 0, 0, 1, 0, 0);
@@ -1707,15 +1726,17 @@ function drawMini() {
     if (isStruct(u)) { const s = (u.k === 'core' ? 9 : u.k === 'inhib' ? 5 : MAP.river ? 6 : 7) * dpr; g.fillStyle = u.dead ? '#555' : TEAMC[u.team]; g.fillRect(x - s / 2, y - s / 2, s, s); g.strokeStyle = '#fff'; g.lineWidth = dpr; g.strokeRect(x - s / 2, y - s / 2, s, s); }
     else if (u.k === 'min') { g.fillStyle = TEAMC[u.team]; g.fillRect(x - dpr, y - dpr, 2 * dpr, 2 * dpr); }
     else if (u.k === 'wild') { g.fillStyle = '#ffc83f'; g.beginPath(); g.arc(x, y, (u.boss ? 4 : 2.5) * dpr, 0, 6.2832); g.fill(); } }
-  for (let i = 0; i < S.mons.length; i++) { const u = S.mons[i]; if (u.dead) { delete lastSeen[u.id]; continue; }
-    if (hidden(S, ht, u)) { const L = lastSeen[u.id]; if (S.fog && L && S.t - L.t < 300) { const x = L.x * k, y = L.y * k; g.globalAlpha = 0.45; g.strokeStyle = TEAMC[u.team]; g.lineWidth = 1.5 * dpr; g.beginPath(); g.arc(x, y, 3.5 * dpr, 0, 6.2832); g.stroke(); g.globalAlpha = 1; } continue; } // where an enemy was last seen, for five seconds
-    if (u.team !== ht) { const L = lastSeen[u.id] || (lastSeen[u.id] = {}); L.x = u.x; L.y = u.y; L.t = S.t; }
-    g.fillStyle = TEAMC[u.team]; g.beginPath(); g.arc(u.x * k, u.y * k, 3.5 * dpr, 0, 6.2832); g.fill(); g.strokeStyle = u === S.human ? '#ffd23f' : '#fff'; g.lineWidth = (u === S.human ? 2 : 1) * dpr; g.stroke(); }
   if (S.loot) for (let i = 0; i < S.loot.length; i++) { g.fillStyle = '#ffd23f'; g.fillRect(S.loot[i].x * k - 1.5 * dpr, S.loot[i].y * k - 1.5 * dpr, 3 * dpr, 3 * dpr); } // Pay Day's coins
   if (S.hill) { const h = S.hill; g.strokeStyle = h.own === 0 || h.own === 1 ? TEAMC[h.own] : h.own === 2 ? '#ffd23f' : '#ffffff'; g.lineWidth = 1.5 * dpr; g.beginPath(); g.arc(h.x * k, h.y * k, Math.max(4 * dpr, h.r * k), 0, 6.2832); g.stroke(); } // the hill
   if (S.berries) S.berries.forEach(function (b) { if (S.t >= b.at) { g.fillStyle = '#ffc83a'; g.beginPath(); g.arc(b.x * k, b.y * k, 2 * dpr, 0, 6.2832); g.fill(); } }); // ripe berries
   if (MAP.pads) MAP.pads.forEach(function (p) { if (p.team === ht) { g.strokeStyle = TEAMC[p.team]; g.lineWidth = dpr; g.beginPath(); g.arc(p.x * k, p.y * k, 2.5 * dpr, 0, 6.2832); g.stroke(); } }); // your launch pads
   S.shrines.forEach(function (h) { if (S.t < h.until) { g.strokeStyle = TEAMC[h.team]; g.globalAlpha = 0.8; g.lineWidth = dpr; g.beginPath(); g.arc(h.x * k, h.y * k, SHRINE.r * k, 0, 6.2832); g.stroke(); g.globalAlpha = 1; } }); // crab shrines
+  const mr = (MAP.river ? 6.5 : 5) * dpr; // a portrait's radius: 13 px across on the Rift, 10 on Skirmish's strip
+  for (let i = 0; i < S.mons.length; i++) { const u = S.mons[i]; if (u.dead) { delete lastSeen[u.id]; continue; }
+    if (hidden(S, ht, u)) { const L = lastSeen[u.id]; if (S.fog && L && S.t - L.t < 300) miniMon(g, u, L.x * k, L.y * k, mr, TEAMC[u.team], 0.4); continue; } // where an enemy was last seen, for five seconds, faded
+    if (u.team !== ht) { const L = lastSeen[u.id] || (lastSeen[u.id] = {}); L.x = u.x; L.y = u.y; L.t = S.t; }
+    if (u !== S.human) miniMon(g, u, u.x * k, u.y * k, mr, TEAMC[u.team], 1); }
+  if (!S.human.dead) miniMon(g, S.human, S.human.x * k, S.human.y * k, mr * 1.25, '#ffd23f', 1); // you: larger, gold, on top
   const pg = livePing(); if (pg) { const q = ((S.t - pg.t) % 40) / 40; g.strokeStyle = PINGC[pg.k]; g.lineWidth = 2 * dpr; g.globalAlpha = 1 - q * 0.6; g.beginPath(); g.arc(pg.x * k, pg.y * k, (4 + 10 * (1 - q)) * dpr, 0, 6.2832); g.stroke(); g.globalAlpha = 1; } // your team's ping
   const hw = vw / 2 / zoom, hh = vh / 2 / zoom; g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = dpr; g.strokeRect((camX - hw) * k, (camY - hh) * k, hw * 2 * k, hh * 2 * k);
 }
