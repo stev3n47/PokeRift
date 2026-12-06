@@ -215,10 +215,14 @@ body.brawl :is(.pk,#find,#chips,#count,#grid,#rand){display:none}body.brawl #pic
 @media (orientation:portrait) and (max-width:700px){#score{left:auto;right:calc(8px + env(safe-area-inset-right));transform:none}#mini{top:calc(54px + env(safe-area-inset-top));width:min(198px,46vw);height:calc(min(198px,46vw) * .278)}#feed{top:calc(60px + 13vw + env(safe-area-inset-top))}#boss{left:auto;right:calc(8px + env(safe-area-inset-right));transform:none;top:calc(64px + 13vw + env(safe-area-inset-top))}#board{top:calc(54px + env(safe-area-inset-top))}
   #battle.rift #mini{width:min(132px,34vw);height:min(132px,34vw)}#battle.rift #feed{top:calc(96px + min(132px,34vw) + env(safe-area-inset-top))}#battle.rift #boss{top:calc(62px + min(132px,34vw) + env(safe-area-inset-top))}}
 /* ---- the touch controls ----
-   A big ATTACK button in the corner with the three moves on an arc round it, where the thumb rests and sweeps, and small round
-   buttons for minions, the tower and recall beside them. Sizes live on #battle so the upgrade panel and toasts can keep clear.
-   Each button is placed by the centre offset (--x, --y) from the corner and its diameter (--d); lefty mirrors x. */
-#battle{--col:calc(var(--A) / 2 + 148px + var(--s) / 2);--A:84px;--M:60px;--U:66px;--s:44px;--R:88px;--Ru:92px;--cx:calc(var(--A) / 2 + var(--R) + var(--M) / 2 + 10px + var(--s) / 2);--ctop:calc(var(--A) / 2 + var(--Ru) + var(--U) / 2)}
+   A big ATTACK button in the corner with the three moves on an arc round it, where the thumb rests and sweeps, and the small
+   round buttons (minions, the tower, the battle item, Smite, recall) beside them. Held upright, they sit on a second arc just
+   outside the moves, from beside the first move round to above the Ultimate (since v51; before, they stood in a column up
+   the middle of the screen). On its side, where a short screen has no room above the Ultimate, they stay in a column beside
+   the moves. Sizes live on #battle so the upgrade panel and toasts can keep clear. Each button is placed by the centre offset
+   (--x, --y) from the corner and its diameter (--d); lefty mirrors x. --Ro: the arc's radius; --cx: the leftmost small
+   button; --col: the top of the small buttons. */
+#battle{--col:calc(var(--A) / 2 + 148px + var(--s) / 2);--A:84px;--M:60px;--U:66px;--s:44px;--R:88px;--Ru:92px;--Ro:calc(var(--Ru) + var(--U) / 2 + var(--s) / 2 + 8px);--cx:calc(var(--A) / 2 + var(--R) + var(--M) / 2 + 10px + var(--s) / 2);--ctop:calc(var(--A) / 2 + var(--Ru) + var(--U) / 2)}
 @media (max-width:380px){#battle{--A:78px;--M:56px;--U:62px;--R:82px;--Ru:86px}#stick{width:124px!important;height:124px!important}}
 @media (max-height:430px){#battle{--A:76px;--M:54px;--U:58px;--R:80px;--Ru:83px}}
 #battle.big{--A:96px;--M:68px;--U:74px;--R:100px;--Ru:104px;--s:48px}
@@ -245,6 +249,19 @@ body.brawl :is(.pk,#find,#chips,#count,#grid,#rand){display:none}body.brawl #pic
 #itb .cdn{position:absolute;inset:0;z-index:2;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:800;color:#fff;font-style:normal;text-shadow:0 1px 3px rgba(0,0,0,.9)}
 #itb.cool .ic{opacity:.35}#itb.back{animation:biback .6s var(--out)}@keyframes biback{0%{box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.32),0 0 0 0 rgba(159,224,255,.8)}100%{box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.32),0 0 0 14px rgba(159,224,255,0)}}
 #smb{--d:var(--s);--x:var(--cx);--y:calc(var(--A) / 2 + 202px);display:none}#battle.jg #smb{display:flex}
+/* upright: the arc. Four buttons 30° apart from the left (minions) to straight up (recall); a jungler's five, 22.5° apart,
+   with Smite on the diagonal. Narrow phones draw the arc a little tighter and the resting stick a little smaller. */
+@media (orientation:portrait){
+  #battle,#battle.jg{--cx:calc(var(--A) / 2 + var(--Ro));--col:calc(var(--A) / 2 + var(--Ro) + var(--s) / 2)}
+  #lh{--x:calc(var(--A) / 2 + var(--Ro));--y:calc(var(--A) / 2)}
+  #tw{--x:calc(var(--A) / 2 + var(--Ro) * .866);--y:calc(var(--A) / 2 + var(--Ro) * .5)}
+  #itb{--x:calc(var(--A) / 2 + var(--Ro) * .5);--y:calc(var(--A) / 2 + var(--Ro) * .866)}
+  #rec{--x:calc(var(--A) / 2);--y:calc(var(--A) / 2 + var(--Ro))}
+  #battle.jg #tw{--x:calc(var(--A) / 2 + var(--Ro) * .9239);--y:calc(var(--A) / 2 + var(--Ro) * .3827)}
+  #battle.jg #smb{--x:calc(var(--A) / 2 + var(--Ro) * .7071);--y:calc(var(--A) / 2 + var(--Ro) * .7071)}
+  #battle.jg #itb{--x:calc(var(--A) / 2 + var(--Ro) * .3827);--y:calc(var(--A) / 2 + var(--Ro) * .9239)}
+}
+@media (orientation:portrait) and (max-width:380px){#battle{--Ro:calc(var(--Ru) + var(--U) / 2 + var(--s) / 2 + 4px)}#stick{width:116px!important;height:116px!important}#stick #knob{width:52px;height:52px}}
 #smb svg{width:22px;height:22px;image-rendering:pixelated}#smb .cdn{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:800;color:#fff;font-style:normal}
 #smb.cool svg{opacity:.35}#smb.fin{box-shadow:0 0 0 2px #c8ff7a,0 0 16px rgba(200,255,122,.7)}
 .mv{border:0;background:radial-gradient(circle at 50% 28%,color-mix(in srgb,var(--c,#59627e) 42%,rgba(16,22,48,.7)),rgba(16,22,48,.8) 74%);box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--c,#59627e) 80%,transparent),0 2px 10px rgba(0,0,0,.28)}
