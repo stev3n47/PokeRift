@@ -21,6 +21,13 @@ h1{margin:0;font-size:24px;font-weight:800;letter-spacing:-0.02em}
 .seg{display:flex;background:var(--panel);border-radius:12px;padding:3px;gap:2px}
 .seg button{flex:1;min-width:38px;height:40px;padding:0 8px;border-radius:9px;background:transparent;color:var(--dim);font-weight:700;font-size:14px;transition:background-color .18s ease-out,color .18s ease-out}
 .seg button.on{background:#fff;color:#16203a;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+#resm{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:16px;background:linear-gradient(90deg,rgba(255,210,63,.16),#1a2138 85%);box-shadow:inset 0 0 0 2px rgba(255,210,63,.4)}
+#resm img{flex:none;width:56px;height:56px;border-radius:14px;image-rendering:pixelated;background:rgba(255,255,255,.06)}
+#resm .pt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}#resm b{font-size:15px;color:var(--acc)}#resm span{font-size:13px;font-weight:700}#resm small{font-size:12px;color:#c5cde4}
+#resm .bs{flex:none;display:flex;flex-direction:column;gap:6px}#resm .btn{min-height:40px;padding:6px 14px;font-size:14px}#resm .btn:not(.primary){background:rgba(255,255,255,.1);color:#ff9a9a}#resm .btn.arm{background:#e04848;color:#fff}
+#vote{position:absolute;left:50%;top:calc(58px + env(safe-area-inset-top));transform:translateX(-50%);z-index:8;display:flex;align-items:center;gap:8px;padding:6px 6px 6px 14px;border-radius:14px;font-size:13px;font-weight:700;max-width:calc(100% - 24px)}
+#vote .btn{min-height:40px;padding:6px 12px;font-size:13px;white-space:nowrap}#vyes{background:#e04848;color:#fff}#vno{background:rgba(255,255,255,.14);color:#fff}
+@media (orientation:portrait) and (max-width:700px){#vote{top:auto;bottom:calc(48% + env(safe-area-inset-bottom));flex-wrap:wrap;justify-content:center;width:min(340px,calc(100% - 24px));padding:10px}#vote span{flex-basis:100%;text-align:center}#vote .btn{flex:1}}
 #pick{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:16px;background:linear-gradient(90deg,color-mix(in srgb,var(--c,#5a6690) 34%,#1a2138),#1a2138 85%);min-height:84px;cursor:pointer}
 #pick img{width:64px;height:64px;border-radius:14px;image-rendering:pixelated;background:rgba(255,255,255,.06)}
 #pick .pt{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:3px}

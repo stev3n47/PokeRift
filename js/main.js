@@ -402,14 +402,17 @@ function cpuPicks(n, taken, roles) {
 let rolls = 0;
 function startMatch(again, reroll) {
   window.PR_CRIT = 1; // an error before the match is running leaves a blank screen, so index.html shows it whenever it comes
-  audio(); lastSeen = {};
+  audio(); lastSeen = {}; dropMatch();
   const M = mode();
   let teams = again && (!M.brawl || reroll) ? lastTeams : null; // a Brawl draws new Pokémon every match
   if (!teams || teams.blue.length !== M.size) { const n = M.size, taken = new Set(M.brawl ? [] : [st.pick.base]); const roles = M.rift ? (ROLES[n] || ROLES[5]) : null; teams = M.mode === 'survival' ? { blue: [st.pick].concat(cpuPicks(n - 1, taken)), red: [] } : M.brawl ? { blue: cpuPicks(n, taken), red: cpuPicks(n, taken) } : { blue: [st.pick].concat(cpuPicks(n - 1, taken, roles && roles.filter(function (r) { return r !== M.role; }))), red: cpuPicks(n, taken, roles) }; rolls = M.brawl ? 1 : 0; }
   lastTeams = teams;
   teams.blue[0] = Object.assign({}, teams.blue[0], { bi: lineOf(st.tr, teams.blue[0].base).bi || '' }); // the battle item chosen for the line
   S = newMatch({ blue: teams.blue, red: teams.red, human: 0, diff: st.diff, minutes: M.mins, map: M.map, role: M.role, mode: M.mode || '', brawl: !!M.brawl, mut: M.brawl ? todayMut() : '', seed: (Math.random() * 2e9) | 0 });
-  $('battle').classList.toggle('rift', M.rift); $('battle').classList.toggle('jg', !!S.human.pet); // the jungler's Smite button
+  beginMatch();
+}
+function beginMatch() {
+  $('battle').classList.toggle('rift', rift(S)); $('battle').classList.toggle('jg', !!S.human.pet); // the jungler's Smite button
   { const B = BITEMS[S.human.bi], b = $('itb'); b.querySelector('.ic').innerHTML = BICON[S.human.bi] || ''; b.setAttribute('aria-label', B.n + '. ' + B.d + (useMouse ? ' (T)' : '')); b.title = B.n + ' (T)'; }
   look = lookOf(st.tr, S.human.path[0][0]);
   const keep = {}; S.mons.forEach(function (m) { m.path.forEach(function (e) { keep[e[0]] = 1; if (m === S.human && look.style) keep[scKey(e[0], look.style)] = 1; }); }); MINION.forEach(function (p) { p.forEach(function (d) { keep[d] = 1; }); }); MAP.camps.forEach(function (c) { keep[c.dex] = 1; }); if (S.mode === 'survival') hordeDex().forEach(function (d) { keep[d] = 1; }); scPrune(keep);
@@ -421,7 +424,8 @@ function startMatch(again, reroll) {
   hintAt = hintChk = beatAt = 0;
   camX = S.human.x; camY = S.human.y; trauma = 0; parts = []; vfx = []; texts = []; dying = []; clearScars(); wasDead = false;
   endT = 0; endAt = null; crestNow = crestNext = null; multi = {}; cdLast = -1; $('battle').classList.remove('ending'); if ($('cutin')) $('cutin').className = '';
-  Object.assign(held, { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, basicN: 0, casts: [], recT: 0, pick: null, lh: false, tw: false, mon: false, focus: 0, buy: '', sell: -1, ping: null, smite: 0, item: 0 }); aimUI = null; showShop(false); shopArm = -1;
+  Object.assign(held, { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, basicN: 0, casts: [], recT: 0, pick: null, lh: false, tw: false, mon: false, focus: 0, buy: '', sell: -1, ping: null, smite: 0, item: 0, ff: false }); aimUI = null; showShop(false); shopArm = -1;
+  msaveAt = S.t; voteDone = -1;
   paused = true; $('coach').classList.add('hid'); vsScreen();
   last = performance.now(); acc = 0; drawAcc = 1e3; cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
   window.PR_CRIT = 0;
@@ -431,7 +435,7 @@ let vsT = 0;
 function vsScreen() {
   const v = $('vs'), H = S.human, t0 = performance.now(); v.textContent = ''; clearTimeout(vsT);
   const side = function (team) { const d = el('div', 'side'); S.mons.filter(function (m) { return m.team === team; }).forEach(function (m) { const c = el('div', m === H ? 'me' : ''); c.style.setProperty('--c', TEAMC[team]); c.appendChild(pimg(m.M.dex, true)); const tx = el('div'); tx.appendChild(el('b', '', m.M.name)); tx.appendChild(el('span', '', m === H ? 'You' + (S.brawl ? ' · ' + classOf(m.path) : '') : CLS[classOf(m.path)] ? classOf(m.path) : '')); c.appendChild(tx); d.appendChild(c); }); return d; };
-  const mid = el('div', 'mid'); mid.appendChild(el('h3', '', 'VS')); const M = mode(); mid.appendChild(el('span', '', S.mode === 'survival' ? 'Survival · ' + MODES.survival.waves + ' waves · ' + st.diff : S.mode === 'duel' ? 'Duel · first to ' + MODES.duel.kos + ' KOs · ' + st.diff : (M.rift ? 'The Rift · ' : S.brawl ? 'Brawl · ' : S.mode === 'hill' ? 'King of the hill · ' : '') + M.size + ' v ' + M.size + ' · ' + st.diff + ' · ' + M.mins + ' min'));
+  const mid = el('div', 'mid'); mid.appendChild(el('h3', '', 'VS')); mid.appendChild(el('span', '', matchKind(S)));
   if (S.mut) { const MU = MUTATORS[S.mut]; mid.appendChild(el('span', 'mut', 'Today: ' + MU.n + '. ' + MU.d)); }
   const l = el('span'); l.id = 'vsl'; mid.appendChild(l);
   const hordeSide = function () { const d = el('div', 'side'); [HORDE.boss[5], HORDE.boss[10]].forEach(function (dex, i) { const c = el('div'); c.style.setProperty('--c', TEAMC[1]); c.appendChild(pimg(dex, true)); const tx = el('div'); tx.appendChild(el('b', '', BYDEX[dex].name)); tx.appendChild(el('span', '', 'Wave ' + (i ? 10 : 5) + ' boss')); c.appendChild(tx); d.appendChild(c); }); return d; };
@@ -463,7 +467,57 @@ function preload() {
   if (AC) { S.mons.forEach(function (m) { m.path.forEach(function (e) { cryLoad(e[0]); }); }); msndWant([H.kit.a, H.kit.b].concat(H.kit.opts[0], H.kit.opts[1]).map(function (i) { return MOVES[i].n; }).concat([H.ultMv.n])); }
   pset($('mep'), H.M.dex); $('mep').dataset.dex = H.M.dex;
 }
-function endMatch() { cancelAnimationFrame(raf); clearTimeout(vsT); S = null; $('vs').classList.add('hid'); if (history.state && history.state.match) history.back(); $('battle').classList.add('hid'); $('menu').classList.remove('hid'); $('bar').classList.remove('hid'); drawPick(); }
+// ----- keeping the match in progress (v49) -----
+// The match is saved (game.js snapshot) every 30 s of play, on pause and whenever the page is hidden, so a phone that
+// closes the browser, a reload or a crash costs at most half a minute. The menu then offers it: Resume, or Forfeit (a loss,
+// as in a match). One from another release is dropped, since the game's tables may have changed. A match that ends, or a
+// new one, leaves none.
+const MSAVE = 'pokerift-match';
+let msaveAt = 0;
+function matchKind(S) {
+  const n = S.mons.filter(function (m) { return m.team === 0; }).length, dn = Object.keys(DIFF).filter(function (k) { return DIFF[k] === S.diff; })[0] || '';
+  return S.mode === 'survival' ? 'Survival · ' + MODES.survival.waves + ' waves · ' + dn : S.mode === 'duel' ? 'Duel · first to ' + MODES.duel.kos + ' KOs · ' + dn : (rift(S) ? 'The Rift · ' : S.brawl ? 'Brawl · ' : S.mode === 'hill' ? 'King of the hill · ' : '') + n + ' v ' + n + ' · ' + dn + ' · ' + Math.round(S.end / 3600) + ' min';
+}
+function mmss(t) { const s = Math.floor(t / 60); return Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); }
+function matchWhere(S) {
+  return (S.mode === 'survival' ? 'wave ' + S.hw + ' of ' + MODES.survival.waves : mmss(S.t) + ' of ' + mmss(S.end)) + ' · ' +
+    (S.mode === 'survival' ? S.hclear + ' beaten' : rift(S) ? 'KOs ' + S.kills[0] + '–' + S.kills[1] : S.mode === 'duel' ? 'KOs ' + S.score[0] + '–' + S.score[1] : 'points ' + S.score[0] + '–' + S.score[1]);
+}
+function saveMatch() {
+  if (!S || S.over || !S.human || S.t < 60) return;
+  try { localStorage.setItem(MSAVE, JSON.stringify({ ver: window.PR_VERSION || 0, at: Date.now(), teams: lastTeams, desc: { dex: S.human.M.dex, name: S.human.M.name, kind: matchKind(S), where: matchWhere(S) }, snap: snapshot(S) })); msaveAt = S.t; } catch (e) { msaveAt = S.t; }
+}
+function dropMatch() { try { localStorage.removeItem(MSAVE); } catch (e) { } }
+function savedMatch() {
+  let J = null; try { J = JSON.parse(localStorage.getItem(MSAVE) || 'null'); } catch (e) { }
+  if (J && (J.ver !== (window.PR_VERSION || 0) || !J.snap || !J.desc)) { dropMatch(); return null; }
+  return J;
+}
+function drawResume() {
+  const r = $('resm'), J = savedMatch(); r.textContent = ''; r.classList.toggle('hid', !J); if (!J) return;
+  const d = J.desc, tx = el('div', 'pt'), bs = el('div', 'bs');
+  r.appendChild(pimg(d.dex, true));
+  tx.appendChild(el('b', '', 'Match in progress')); tx.appendChild(el('span', '', d.name + ' · ' + d.kind)); tx.appendChild(el('small', '', d.where)); r.appendChild(tx);
+  const go = el('button', 'btn primary', 'Resume'), ff = el('button', 'btn', 'Forfeit'); go.type = ff.type = 'button';
+  ff.setAttribute('aria-label', 'Forfeit the match in progress. It counts as a loss.');
+  go.onclick = function () { resumeMatch(false); };
+  let arm = 0; ff.onclick = function () { if (Date.now() - arm > 3000) { arm = Date.now(); ff.textContent = 'Tap again: a loss'; ff.classList.add('arm'); setTimeout(function () { if (Date.now() - arm >= 2900) { ff.textContent = 'Forfeit'; ff.classList.remove('arm'); } }, 3000); return; } resumeMatch(true); };
+  bs.appendChild(go); bs.appendChild(ff); r.appendChild(bs);
+}
+function resumeMatch(ff) {
+  const J = savedMatch(); let R = null;
+  if (J) try { R = restore(J.snap); } catch (e) { R = null; }
+  if (!R || R.over || !R.human) { dropMatch(); drawResume(); return; }
+  window.PR_CRIT = 1; audio(); lastSeen = {};
+  S = R; lastTeams = J.teams && J.teams.blue ? J.teams : null; rolls = 0;
+  beginMatch();
+  if (ff) { clearTimeout(vsT); $('vs').classList.add('hid'); forfeit(); }
+}
+// The surrender vote: when the player's team is far behind (game.js MERCY) the game asks, for 20 s.
+let voteDone = -1;
+function voteOpen() { return !!(S && !S.over && S.human && S.vote && S.vote.team === S.human.team && S.t - S.vote.t < 20 * 60 && voteDone !== S.vote.t); }
+function answerVote(yes) { if (!voteOpen()) return; voteDone = S.vote.t; $('vote').classList.add('hid'); hc.vote = false; if (yes) held.ff = true; }
+function endMatch() { cancelAnimationFrame(raf); clearTimeout(vsT); S = null; $('vs').classList.add('hid'); if (history.state && history.state.match) history.back(); $('battle').classList.add('hid'); $('menu').classList.remove('hid'); $('bar').classList.remove('hid'); drawPick(); drawResume(); }
 function resize() {
   dpr = Math.min(3, window.devicePixelRatio || 1); vw = cv.clientWidth; vh = cv.clientHeight; cv.width = Math.round(vw * dpr); cv.height = Math.round(vh * dpr);
   PXN = Math.max(1, Math.round(clamp(Math.min(vw / 780, vh / 470), 0.5, 1.6) * 2 * dpr)); zoom = PXN / 2 / dpr; // the nearest whole number of device pixels per art pixel
@@ -751,6 +805,7 @@ function playerInput() {
   const Q = held.casts; while (Q.length && (Q[0].t-- <= 0 || (Q[0].s === 2 ? !H.ultOn || H.ult < 100 : !H.mv[Q[0].s] || H.cds[Q[0].s] > 0))) Q.shift();
   if (held.basicT > 0 && H.basicN !== held.basicN) held.basicT = 0; // a tapped attack waits for the next swing, then stops
   const inp = { mx: mx, my: my, basic: held.basic || held.basicT > 0 || held.lh || held.tw, cast: Q.length && !held.pick ? Q[0].s : -1, aim: null, recall: held.recT > 0, pick: held.pick, target: 0, only: '', buy: held.buy, sell: held.sell, ping: held.ping }; held.buy = ''; held.sell = -1; held.ping = null;
+  if (held.ff) { held.ff = false; inp.ff = true; } // agreed to surrender
   if (held.item) { held.item = 0; if (!H.dead && H.biCd > 0) toast(BITEMS[H.bi].n + ' recharges in ' + Math.ceil(H.biCd / 60) + ' s'); else inp.item = true; }
   if (held.smite) { held.smite = 0; const t = H.pet ? smiteTarget(S, H, false) : null; if (t) inp.smite = t.id; else if (H.pet && !(H.smiteCd > 0)) toast('Nothing in reach to Smite'); } // the best target in reach (game.js smiteTarget)
   if (inp.basic) { const T = attackTarget(H); inp.only = T.only; if (T.t) { inp.target = T.t.id; const d = dist(H, T.t) - T.t.r; if (T.walk && d > H.range && !mx && !my) { let gx = T.t.x, gy = T.t.y; if (MAP.walls) { WK.x = H.x; WK.y = H.y; WK.r = H.r; const p = route(S, WK, gx, gy); gx = p.x; gy = p.y; } const l = Math.hypot(gx - H.x, gy - H.y) || 1; inp.mx = (gx - H.x) / l; inp.my = (gy - H.y) / l; } } } // walk into reach, around thickets and deep water
@@ -887,7 +942,9 @@ function bindInput() {
   $('ffno').addEventListener('click', function () { ffAsk(false); }); $('ffyes').addEventListener('click', forfeit);
   $('score').addEventListener('pointerdown', function (e) { e.preventDefault(); showBoard($('board').classList.contains('hid')); }); $('board').addEventListener('pointerdown', function (e) { e.preventDefault(); showBoard(false); });
   $('again').addEventListener('click', function () { startMatch(true); }); $('back').addEventListener('click', endMatch);
-  document.addEventListener('visibilitychange', function () { if (document.hidden && S && !S.over && !paused) togglePause(); });
+  document.addEventListener('visibilitychange', function () { if (document.hidden && S && !S.over && !paused) togglePause(); if (document.hidden) saveMatch(); });
+  window.addEventListener('pagehide', saveMatch);
+  $('vyes').onclick = function () { audio(); answerVote(true); }; $('vno').onclick = function () { audio(); answerVote(false); };
   $('coach').addEventListener('pointerdown', function (e) { e.preventDefault(); dismissCoach(); });
   // Safari on iPhone zooms on a quick second tap and pinches to zoom, whatever the viewport says. In a match, touches on the
   // controls and the map are taken over (their pointer events still arrive, which is all they use); the buttons that act on
@@ -937,11 +994,11 @@ function dismissCoach() { audio(); $('coach').classList.add('hid'); if (MAP.rive
 // Forfeit asks first and counts as a loss, so a losing match can't be dodged by quitting.
 function ffAsk(on) { $('prow').classList.toggle('hid', on); $('frow').classList.toggle('hid', !on); $('ffq').classList.toggle('hid', !on); }
 function forfeit() { if (!S || S.over) return; ffAsk(false); paused = false; $('paused').classList.add('hid'); S.over = { win: 1 - S.human.team, why: 'ff' }; showOver(); }
-function togglePause() { if (!S || S.over || !$('coach').classList.contains('hid') || !$('vs').classList.contains('hid')) return; keysUp(); held.casts.length = 0; held.basicT = 0; paused = !paused; ffAsk(false); $('paused').classList.toggle('hid', !paused); last = performance.now(); }
+function togglePause() { if (!S || S.over || !$('coach').classList.contains('hid') || !$('vs').classList.contains('hid')) return; keysUp(); held.casts.length = 0; held.basicT = 0; paused = !paused; ffAsk(false); $('paused').classList.toggle('hid', !paused); last = performance.now(); if (paused) saveMatch(); }
 function frame(now) {
   raf = requestAnimationFrame(frame); if (!S) return;
   let dt = now - last; last = now; if (dt > 100) dt = 100;
-  if (!paused && !S.over) { acc += slowT > 0 && !st.calm ? dt * 0.35 : dt; let n = 0; while (acc >= 1000 / 60 && n < 4) { acc -= 1000 / 60; n++; snapPrev(); if (stopT > 0) { stopT--; if (!st.calm) continue; } step(S, { human: playerInput() }); if (S.over) { showOver(); break; } } if (n === 4) acc = 0; }
+  if (!paused && !S.over) { acc += slowT > 0 && !st.calm ? dt * 0.35 : dt; let n = 0; while (acc >= 1000 / 60 && n < 4) { acc -= 1000 / 60; n++; snapPrev(); if (stopT > 0) { stopT--; if (!st.calm) continue; } step(S, { human: playerInput() }); if (S.over) { showOver(); break; } } if (n === 4) acc = 0; if (!S.over && S.t - msaveAt >= 30 * 60) saveMatch(); }
   if (!paused) trauma = Math.max(0, trauma - dt / 1000 * 1.2);
   // Units move 60 times a second and every effect advances once per drawing, so a 90 or 120 Hz screen draws at 60 too:
   // effects keep their speed and the phone saves battery.
@@ -1725,6 +1782,7 @@ function updateHud() {
   setTxt('sb', String(S.score[0])); setTxt('sr', String(S.mode === 'survival' ? S.hleft : S.score[1]));
   if (S.mode === 'survival') { setTxt('clock', 'Wave ' + S.hw + '/' + MODES.survival.waves); hints(H); cues(H); }
   const left = S.mode === 'survival' ? 0 : Math.max(0, Math.ceil((S.end - S.t) / 60)); if (S.mode !== 'survival') setTxt('clock', Math.floor(left / 60) + ':' + ('0' + left % 60).slice(-2));
+  const vo = voteOpen(); if (hc.vote !== vo) { hc.vote = vo; $('vote').classList.toggle('hid', !vo); if (vo) sfx('tick'); }
   const fin = left <= 60 && left > 0 && !S.over; if (hc.fin !== fin) { hc.fin = fin; $('clock').classList.toggle('fin', fin); if (fin) banner(finalTxt(), '#ffd23f'); }
   if (fin && left <= 10 && left !== cdLast) { cdLast = left; crest(String(left), left <= 3 ? '#ff8a8a' : '#ffd23f', 52, 1, 0, 30, 0.2); sfx('tick'); }
   if (hc.str !== S.stretch) { hc.str = S.stretch; $('stretch').textContent = MAP.river ? 'PUSH' : '×2'; $('stretch').classList.toggle('hid', !S.stretch); }
@@ -1912,6 +1970,7 @@ function drawFeed() {
   items.forEach(function (x) { const d = el('div'); const a = el('span', x.at === 0 ? 'b' : x.at === 1 ? 'r' : 'n', x.a); const b = el('span', x.bt === 0 ? 'b' : x.bt === 1 ? 'r' : 'n', x.b); d.appendChild(a); d.appendChild(el('i', '', x.st ? ' ⤫ ' : ' › ')); d.appendChild(b); d.title = x.a + (x.st ? ' destroyed ' : ' defeated ') + x.b; f.appendChild(d); });
 }
 function showOver() {
+  dropMatch(); $('vote').classList.add('hid'); hc.vote = false;
   const H = S.human, w = S.over.win, win = w === 0, draw = w === -1;
   const core = S.over.why === 'core' ? S.structs.filter(function (s) { return s.k === 'core' && s.dead; })[0] : null;
   endT = 0; endAt = core ? { x: core.x, y: core.y } : null; $('battle').classList.add('ending'); if ($('cutin')) $('cutin').className = '';
@@ -1923,7 +1982,7 @@ function showOver() {
   const ranked = S.mons.slice().sort(function (a, b) { return mvpScore(b) - mvpScore(a); }), grade = gradeOf(ranked.indexOf(H), ranked.length);
   let A = null; try { A = award(st.tr, H.path[0][0], { mins: S.t / 3600, kos: H.kos, deaths: H.deaths, assists: H.assists, win: draw ? -1 : win ? 1 : 0, ff: S.over.why === 'ff', grade: grade, day: today(), map: MAP.river ? 'rift' : S.brawl ? 'brawl' : S.mode || 'skirmish' }); } catch (e) { } save(); drawTrainer(); // the results come up whatever the save holds
   const oi = $('oi'); oi.textContent = '';
-  oi.appendChild(el('div', '', S.over.why === 'ff' ? 'You forfeited. It counts as a loss.' : S.mode ? modeOverTxt(win) : S.over.why === 'core' ? (win ? 'You destroyed the red ' + (MAP.river ? 'nexus.' : 'core.') : 'Your ' + (MAP.river ? 'nexus' : 'core') + ' was destroyed.') : MAP.river ? riftOverTxt() : 'Time up. Points: blue ' + S.score[0] + ', red ' + S.score[1] + '.'));
+  oi.appendChild(el('div', '', S.over.why === 'ff' ? 'You forfeited. It counts as a loss.' : S.over.why === 'surrender' ? 'Your team surrendered.' : S.over.why === 'mercy' ? 'The red team surrendered.' : S.mode ? modeOverTxt(win) : S.over.why === 'core' ? (win ? 'You destroyed the red ' + (MAP.river ? 'nexus.' : 'core.') : 'Your ' + (MAP.river ? 'nexus' : 'core') + ' was destroyed.') : MAP.river ? riftOverTxt() : 'Time up. Points: blue ' + S.score[0] + ', red ' + S.score[1] + '.'));
   const g = el('div', 'stats'), rf = !!MAP.river; ['Pokémon', '', 'KO / out / ast', rf ? 'Coins' : 'Scored', 'Damage'].forEach(function (h) { g.appendChild(el('span', 'h', h)); });
   S.mons.slice().sort(function (a, b) { return a.team - b.team; }).forEach(function (m) { const c = m === H ? 'me' : m.team ? 'r' : 'b'; g.appendChild(el('span', c, m.M.name)); g.appendChild(el('span', '', 'Lv ' + m.lvl)); g.appendChild(el('span', '', m.kos + ' / ' + m.deaths + ' / ' + m.assists)); g.appendChild(el('span', '', rf ? '₽' + m.earned : String(m.scored))); g.appendChild(el('span', '', (m.dealt / 1000).toFixed(1) + 'k')); });
   const pod = podium(H, w); if (pod) oi.appendChild(pod);
@@ -1961,4 +2020,4 @@ function podium(H, w) {
   return d;
 }
 
-buildMenu(); bindInput();
+buildMenu(); bindInput(); drawResume();

@@ -8,7 +8,7 @@ Two maps and three more modes, against CPU Pokémon:
 - **Survival, Duel and King of the hill** (on Skirmish's lane): you and up to two CPU allies against ten waves of wild Pokémon; 1 v 1, first to three KOs; or hold the ring on the bridge to 100.
 - **The Rift:** three lanes and a jungle on a diagonal square map, 3 v 3 to 5 v 5, laid out like League of Legends. Each lane has three towers and an inhibitor; win by destroying the nexus. No points here: coins are gold. You pick a role (top, jungle, mid, bottom or support). Fog of war hides whatever your team can't see. The jungle has walls, tall grass that hides you, packs of wild Pokémon that fight back together, blue and red buff camps, river crabs that leave a speed shrine, and two bosses, joined late in the match by the legendary Rayquaza; map events (rain, sun, sandstorm, fog and Pay Day) change the fight every few minutes; the jungler has Smite and a companion that grows as it clears; tap the minimap to ping your team. On both maps, berry bushes heal a hurt Pokémon that walks over them and launch pads in each base fly you out to your outer towers. See [docs/adr/0001-rift-map-and-structures.md](docs/adr/0001-rift-map-and-structures.md).
 
-Every match earns trainer XP (shown at the top of the menu). Trainer levels unlock **styles** for your Pokémon (Shiny, Golden, Shadow, Crystal) and **trails** it leaves as it walks (Sparkles, Embers, Bubbles, Petals, Frost, Rainbow), chosen for each Pokémon in its details. Progress, each Pokémon's games and wins, and the settings are saved in the browser.
+Every match earns trainer XP (shown at the top of the menu). Trainer levels unlock **styles** for your Pokémon (Shiny, Golden, Shadow, Crystal) and **trails** it leaves as it walks (Sparkles, Embers, Bubbles, Petals, Frost, Rainbow), chosen for each Pokémon in its details. Progress, each Pokémon's games and wins, and the settings are saved in the browser, and so is a match in progress, every 30 seconds of play: the menu offers to resume it.
 
 The full plan (CPU roles, jungle walls and tall grass, Styles) is in [docs/DESIGN.md](docs/DESIGN.md) and [docs/THREE-LANES.md](docs/THREE-LANES.md).
 
@@ -30,7 +30,7 @@ The full plan (CPU roles, jungle walls and tall grass, Styles) is in [docs/DESIG
 | Scoreboard | Tap the points | Hold Tab |
 | Shop | The bag under the pause button (buy at your base or while knocked out) | I |
 
-Left-handed controls, and attacking the weakest Pokémon in reach instead of the nearest, are in Settings and in the pause menu. Forfeit, in the pause menu, counts as a loss.
+Left-handed controls, and attacking the weakest Pokémon in reach instead of the nearest, are in Settings and in the pause menu. Forfeit, in the pause menu, counts as a loss. A team far behind can surrender: a CPU team gives up, and when it's yours you're asked.
 
 ## Files
 
@@ -113,6 +113,7 @@ No dependencies: it uses Node's own test runner (Node 20 or later). It takes abo
 
 - **Pokémon, moves and objectives** (`tests/roster.test.js`, `tests/kits.test.js`, `tests/status.test.js`, `tests/objectives.test.js`): the roster's data, abilities and move kinds, statuses, and Terrakion, berry bushes and launch pads.
 - **Survival, Duel and King of the hill** (`tests/modes.test.js`): each mode's waves, rounds or ring, how it ends, and a whole CPU match of each.
+- **Saving a match and surrendering** (`tests/save.test.js`): a match saved mid-way and restored in a fresh copy of the game plays on exactly as it would have, on both maps and in every mode; and when a team surrenders.
 
 GitHub Actions runs the suite and `node tools/stamp.js --check` on every push. Browser checks (Playwright, phone and computer layouts) are run by hand before a release.
 

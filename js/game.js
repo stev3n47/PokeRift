@@ -278,6 +278,12 @@ const BRAWL = { size: 3, mins: 6, lvl: 3, coin: 450, resp: 0.6 };
 //   KOs wins (when time runs out, the one ahead). Both start at level lvl with ₽coin; a new round `round` ticks after a KO.
 // - hill: a ring of radius r on the bridge. Each second a team with Pokémon on it and the other with none scores a point;
 //   the first to win points wins (when time runs out, the one ahead). No Snorlax or Terrakion, and back resp times sooner.
+// Surrender (v49): a team that is far behind gives up. Skirmish, from 60% of the match: the other team has three times its
+// points and at least `pts` more. The Rift, from minute `min`: the other team has destroyed at least `fell` more structures.
+// A CPU team surrenders at once (why 'mercy'); a team with the player in it asks the player, at most once every `again`
+// ticks (event 'vote'), and the player answers with the input `ff`. Only with a player in the match (CPU matches play to
+// the end, for the balance runs and the golden master), and none in Survival, a duel or on the hill.
+const MERCY = { at: 0.6, k: 3, pts: 60, min: 8, fell: 6, every: 600, again: 2 * 3600 };
 const MODES = {
   survival: { waves: 10, lvl: 3, coin: 300, first: 8 * 60, gap: 10 * 60, maxGap: 50 * 60, xpK: 1.3, resp: 0.8, hp: 2.4, atk: 1.7 },
   duel: { kos: 3, lvl: 9, coin: 450, gap: 350, round: 3 * 60, resp: 1 },
@@ -304,7 +310,7 @@ function mkMon(S, team, pick, ctl) {
   restat(u); u.hp = u.mhp; place(u, MAP.bases[team]);
   return u;
 }
-function idleInp() { return { mx: 0, my: 0, basic: false, cast: -1, aim: null, recall: false, pick: null, target: 0, only: '', buy: '', sell: -1, item: false }; }
+function idleInp() { return { mx: 0, my: 0, basic: false, cast: -1, aim: null, recall: false, pick: null, target: 0, only: '', buy: '', sell: -1, item: false, ff: false }; }
 function place(u, p) { u.x = p.x + (rnd() - 0.5) * 60; u.y = p.y + (rnd() - 0.5) * 80; u.fx = u.team === 0 ? 1 : -1; u.fy = 0; }
 // Stats follow the current form's real base stats, scaled by level. Each line is balanced on its final form,
 // so evolving is a real step up. Single-stage Pokémon start a little weaker and catch up by level 9.
@@ -334,7 +340,7 @@ function newMatch(opts) {
     orbs: [], oid: 0, buff: [0, 0], breach: [0, 0], gb: [0, 0], firstKO: false,
     // Levelling keeps pace with the match: the Ultimate (level 9) comes at about 40% of it and level 15 at about 85%.
     xpK: 1.3 * Math.pow(10 / m, 1.05), respK: 0.7 + 0.03 * m, brawl: !!opts.brawl && MAP.rules !== 'rift' && !MODES[opts.mode], mut: '', mk: mutK(''),
-    mode: MAP.rules !== 'rift' && MODES[opts.mode] ? opts.mode : '' };
+    mode: MAP.rules !== 'rift' && MODES[opts.mode] ? opts.mode : '', mercy: opts.mercy !== false, vote: null };
   if (S.brawl && MUTATORS[opts.mut]) { S.mut = opts.mut; S.mk = mutK(opts.mut); }
   [0, 1].forEach(function (team) {
     if (S.mode === 'duel' || S.mode === 'survival' && team === 1) return void (team ? opts.red : opts.blue).forEach(function (p, i) { const u = mkMon(S, team, p, team === 0 && i === opts.human ? 'human' : 'cpu'); S.mons.push(u); S.units.push(u); if (u.ctl === 'human') S.human = u; }); // no towers: a duel's, or the horde's side
@@ -1095,6 +1101,8 @@ function step(S, inputs) {
   if (rift(S)) for (let i = 0; i < S.structs.length; i++) { const s = S.structs[i]; if (s.k === 'inhib' && s.dead && S.t >= s.back) { s.dead = false; s.hp = Math.round(s.mhp * RIFT.inhibHp); s.tgt = 0; ev(S, { t: 'rebuilt', id: s.id, team: s.team }); ev(S, { t: 'banner', s: (s.team === 0 ? 'Your ' : 'Enemy ') + structName(S, s) + ' rebuilt', c: s.team === 0 ? '#8fd0ff' : '#ff8a8a' }); } }
   if (S.over) return;
   if (S.mode) modeTick(S);
+  if (S.t % MERCY.every === 0 && S.human && !S.mode && S.mercy !== false) mercy(S);
+  if (inputs.human && inputs.human.ff && S.human && S.vote && S.vote.team === S.human.team && S.t - S.vote.t < 20 * 60) { S.over = { win: 1 - S.human.team, why: 'surrender' }; return; } // the player agreed to surrender
   waves(S); legendTick(S); if (rift(S)) mapEvents(S); camps(S); berries(S); pads(S);
   if (!rift(S) && S.t % CALL.every === 0) skCalls(S);
   if (rift(S) && S.t % CALL.every === 0) teamCalls(S);
@@ -1346,6 +1354,20 @@ function padFor(S, u, x, y) {
   for (let i = 0; i < P.length; i++) { const p = P[i]; if (p.team !== u.team) continue; const dp = Math.hypot(p.x - u.x, p.y - u.y);
     if (dp < 450 && Math.hypot(x - p.tx, y - p.ty) + dp < far - 500) return p; }
   return null;
+}
+// Is a team so far behind that it should give up?
+function hopeless(S, team) {
+  const o = 1 - team;
+  if (rift(S)) return minute(S) >= MERCY.min && S.fell[o] - S.fell[team] >= MERCY.fell;
+  return S.t >= S.end * MERCY.at && S.score[o] >= MERCY.k * S.score[team] && S.score[o] - S.score[team] >= MERCY.pts;
+}
+function mercy(S) {
+  [0, 1].forEach(function (team) {
+    if (S.over || !hopeless(S, team)) return;
+    const you = S.human && S.human.team === team;
+    if (!you) { S.over = { win: 1 - team, why: 'mercy' }; ev(S, { t: 'banner', s: (team === 1 ? 'The red team' : 'The blue team') + ' surrendered', c: '#ffd23f' }); return; }
+    if (!S.vote || S.t - S.vote.t >= MERCY.again) { S.vote = { team: team, t: S.t }; ev(S, { t: 'vote', team: team }); }
+  });
 }
 // ----- modes (v48) -----
 function modeStart(S) {
@@ -1899,4 +1921,70 @@ function frontMinion(S, team, ln) { let f = null, fs = 0; const dir = team ? -1 
 function laneS(L, w) { return w.s !== undefined && w.ln !== undefined && MAP.lanes[w.ln] === L ? w.s : laneProject(L, w.x, w.y).s; }
 function nearestCamp(S, u, max) { let b = null, bd = 1e9; for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.k !== 'wild') continue; if (w.boss && S.mons.filter(function (m) { return m.team === u.team && !m.dead && dist(m, w) < 500; }).length < 2 && u.lvl < 9) continue; const d = dist(u, w); if (d < bd) { bd = d; b = w; } } return b && bd < (max || 1100) ? b : null; }
 
-if (typeof module !== 'undefined') module.exports = { MODES: MODES, HORDE: HORDE, LEGEND_SK: LEGEND_SK, BERRY: BERRY, PAD: PAD, ABIL: ABIL, AB_OF: AB_OF, RIDE: RIDE, NEWK: NEWK, STATUS: STATUS, ROLE_FIT: ROLE_FIT, ROLE_ORDER: ROLE_ORDER, AID: AID, BRAWL: BRAWL, MUTATORS: MUTATORS, BITEMS: BITEMS, BI_CLS: BI_CLS, useItem: useItem, newMatch: newMatch, step: step, scoreNeed: scoreNeed, goalBounty: goalBounty, BASES: BASES, linePaths: linePaths, classOf: classOf, makeKit: makeKit, BYDEX: BYDEX, MOVES: MOVES, CLS: CLS, XP_AT: XP_AT };
+// ----- saving a match mid-way (v49) -----
+// A match is S, plus the random seed, the next unit id and the map. snapshot() writes them as JSON: the game's own tables
+// (Pokémon, moves, maps, difficulties...) by where they are, an object met twice by reference (a shot's source, say), and
+// what JSON can't hold (undefined, Infinity, NaN, typed arrays, sets, maps) tagged; a key starting with $ gets one more.
+// restore() rebuilds it, so a resumed match plays on exactly as it would have (tests/save.test.js checks this).
+const SNAP_V = 1;
+let SNAP_REG = null;
+function snapRoots() { return { MOVES: MOVES, BYDEX: BYDEX, MAPS: MAPS, DIFF: DIFF, CLS: CLS, WILD: WILD, RWILD: RWILD, RIFT: RIFT, LEGENDARY: LEGENDARY, LEGEND_SK: LEGEND_SK, BITEMS: BITEMS, ITEMS: ITEMS, ABIL: ABIL, AB_OF: AB_OF, STATUS: STATUS, MUTATORS: MUTATORS, BRAWL: BRAWL, MODES: MODES, HORDE: HORDE, EVENTS: EVENTS, MINION: MINION, UNLOCK: UNLOCK, RIDE: RIDE, ROLES: ROLES, EVO: EVO }; }
+function snapReg() {
+  if (SNAP_REG) return SNAP_REG;
+  const reg = new Map(), roots = snapRoots(), stack = [];
+  Object.keys(roots).forEach(function (k) { stack.push([roots[k], [k]]); });
+  while (stack.length) { const e = stack.pop(), o = e[0]; if (!o || (typeof o !== 'object' && typeof o !== 'function') || reg.has(o)) continue; reg.set(o, e[1]);
+    if (typeof o === 'function' || ArrayBuffer.isView(o) || o instanceof Set || o instanceof Map) continue;
+    const ks = Object.keys(o); for (let i = 0; i < ks.length; i++) stack.push([o[ks[i]], e[1].concat(ks[i])]); }
+  return (SNAP_REG = reg);
+}
+function snapshot(S) {
+  const reg = snapReg(), seen = new Map(), twice = new Set();
+  (function count(o) { if (!o || typeof o !== 'object' || reg.has(o)) return; if (seen.has(o)) { twice.add(o); return; } seen.set(o, 0);
+    if (ArrayBuffer.isView(o)) return; if (o instanceof Set) { o.forEach(count); return; } if (o instanceof Map) { o.forEach(function (v, k) { count(k); count(v); }); return; }
+    const ks = Object.keys(o); for (let i = 0; i < ks.length; i++) count(o[ks[i]]); })(S);
+  const ids = new Map();
+  const enc = function (o) {
+    if (o === undefined) return { $u: 1 };
+    if (typeof o === 'number') return isFinite(o) ? o : { $n: String(o) };
+    if (o === null || typeof o !== 'object' && typeof o !== 'function') return o;
+    if (reg.has(o)) return { $s: reg.get(o) };
+    if (typeof o === 'function') throw new Error('snapshot: a function in the match');
+    if (ids.has(o)) return { $r: ids.get(o) };
+    let v;
+    const id = twice.has(o) ? ids.size : -1; if (id >= 0) ids.set(o, id);
+    if (ArrayBuffer.isView(o)) v = { $t: o.constructor.name, d: Array.prototype.slice.call(o) };
+    else if (o instanceof Set) { v = { $set: [] }; o.forEach(function (x) { v.$set.push(enc(x)); }); }
+    else if (o instanceof Map) { v = { $map: [] }; o.forEach(function (x, k) { v.$map.push([enc(k), enc(x)]); }); }
+    else if (Array.isArray(o)) { v = new Array(o.length); for (let i = 0; i < o.length; i++) v[i] = enc(o[i]); }
+    else { v = {}; const ks = Object.keys(o); for (let i = 0; i < ks.length; i++) v[ks[i].charAt(0) === '$' ? '$' + ks[i] : ks[i]] = enc(o[ks[i]]); }
+    return id >= 0 ? { $i: id, $v: v } : v;
+  };
+  return JSON.stringify({ v: SNAP_V, seed: seed, uid: UID, S: enc(S) });
+}
+function restore(json) {
+  const J = typeof json === 'string' ? JSON.parse(json) : json; if (!J || J.v !== SNAP_V) throw new Error('snapshot: not one this version can read');
+  const roots = snapRoots(), ids = [];
+  const at = function (path) { let o = roots[path[0]]; for (let i = 1; i < path.length; i++) { if (o === undefined || o === null) throw new Error('snapshot: no ' + path.join('.')); o = o[path[i]]; } if (o === undefined) throw new Error('snapshot: no ' + path.join('.')); return o; };
+  const dec = function (v) {
+    if (v === null || typeof v !== 'object') return v;
+    if (Array.isArray(v)) return fill([], v);
+    if (v.$u) return undefined;
+    if (v.$n !== undefined) return Number(v.$n);
+    if (v.$s) return at(v.$s);
+    if (v.$r !== undefined) return ids[v.$r];
+    if (v.$i !== undefined) { const x = v.$v; let o;
+      if (Array.isArray(x)) o = []; else if (x.$t) o = new (globalThis[x.$t])(x.d); else if (x.$set) o = new Set(); else if (x.$map) o = new Map(); else o = {};
+      ids[v.$i] = o; return fill(o, x); }
+    return fill(v.$t || v.$set || v.$map ? null : {}, v);
+  };
+  const fill = function (o, x) {
+    if (x.$t) return o || new (globalThis[x.$t])(x.d);
+    if (x.$set) { const s2 = o || new Set(); x.$set.forEach(function (e) { s2.add(dec(e)); }); return s2; }
+    if (x.$map) { const m2 = o || new Map(); x.$map.forEach(function (e) { m2.set(dec(e[0]), dec(e[1])); }); return m2; }
+    if (Array.isArray(x)) { for (let i = 0; i < x.length; i++) o[i] = dec(x[i]); return o; }
+    const ks = Object.keys(x); for (let i = 0; i < ks.length; i++) { const k = ks[i]; o[k.charAt(0) === '$' ? k.slice(1) : k] = dec(x[k]); } return o;
+  };
+  const S = dec(J.S); seed = J.seed; UID = J.uid; MAP = S.map; return S;
+}
+if (typeof module !== 'undefined') module.exports = { MERCY: MERCY, snapshot: snapshot, restore: restore, MODES: MODES, HORDE: HORDE, LEGEND_SK: LEGEND_SK, BERRY: BERRY, PAD: PAD, ABIL: ABIL, AB_OF: AB_OF, RIDE: RIDE, NEWK: NEWK, STATUS: STATUS, ROLE_FIT: ROLE_FIT, ROLE_ORDER: ROLE_ORDER, AID: AID, BRAWL: BRAWL, MUTATORS: MUTATORS, BITEMS: BITEMS, BI_CLS: BI_CLS, useItem: useItem, newMatch: newMatch, step: step, scoreNeed: scoreNeed, goalBounty: goalBounty, BASES: BASES, linePaths: linePaths, classOf: classOf, makeKit: makeKit, BYDEX: BYDEX, MOVES: MOVES, CLS: CLS, XP_AT: XP_AT };
