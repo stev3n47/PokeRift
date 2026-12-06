@@ -179,3 +179,28 @@ test('brawl: a CPU match plays to the end', function () {
   assert.ok(r.S.over && ['time', 'core'].includes(r.S.over.why));
   assert.ok(r.S.mons.every(function (m) { return m.lvl > 3 && m.items.length > 0; }), 'everyone levels and buys');
 });
+
+test('held items: each line can use all but a few, and one that can do nothing says why', function () {
+  const G = load(), get = G.get, BYDEX = get('BYDEX'), ITEMS = get('ITEMS'), MOVES = get('MOVES'), noUse = get('itemNoUse'), makeKit = get('makeKit'), linePaths = get('linePaths');
+  let lines = 0, single = null, onlySp = null;
+  get('BASES').forEach(function (m) { linePaths(m.dex).forEach(function (path) {
+    lines++; const kit = makeKit(path), none = ITEMS.filter(function (it) { return noUse(path, kit, it.k); }).map(function (it) { return it.k; });
+    assert.ok(none.length <= 3, path[0][0] + ': ' + none.join(','));
+    assert.ok(!(none.includes('band') && none.includes('glasses')), path[0][0] + ' can use one damage item');
+    none.forEach(function (k) { assert.ok(/^its? /.test(noUse(path, kit, k)), k + ' says why'); });
+    if (path.length === 1 && !single) single = [path, kit];
+    if (none.includes('band') && !onlySp) onlySp = [path, kit];
+  }); });
+  assert.ok(lines > 400);
+  assert.strictEqual(noUse(single[0], single[1], 'evio'), 'it doesn\'t evolve');
+  // Muscle Band does nothing when every damaging move and every stage's basic attack use Sp. Atk
+  const P = onlySp[0], K = onlySp[1];
+  assert.ok([K.a, K.b].concat(K.opts[0], K.opts[1]).map(function (i) { return MOVES[i]; }).concat([K.ult]).every(function (x) { return !(x.p > 0) || x.sp; }));
+  assert.ok(P.every(function (e) { return BYDEX[e[0]].st[3] > BYDEX[e[0]].st[1]; }));
+  // in a match: Eviolite once fully evolved, Lucky Egg at the top level
+  const two = get('BASES').map(function (m) { return linePaths(m.dex)[0]; }).find(function (p) { return p.length > 1; }), k2 = makeKit(two);
+  assert.strictEqual(noUse(two, k2, 'evio', { path: two, pi: 0, lvl: 1 }), '');
+  assert.strictEqual(noUse(two, k2, 'evio', { path: two, pi: two.length - 1, lvl: 9 }), 'it is fully evolved');
+  assert.strictEqual(noUse(two, k2, 'egg', { path: two, pi: 0, lvl: get('MAXLV') }), 'it is at the top level');
+  assert.strictEqual(noUse(two, k2, 'egg', { path: two, pi: 0, lvl: 2 }), '');
+});

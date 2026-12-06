@@ -274,6 +274,35 @@ function biRow(L, cls) {
     b.onclick = function () { ln.bi = k; save(); Array.prototype.forEach.call(r.children, function (x) { x.classList.toggle('on', x === b); }); note(); }; r.appendChild(b); });
   wrap.appendChild(r); wrap.appendChild(nt); note(); return wrap;
 }
+// Held items on a Pokémon's page (since v53): the build the shop lists first in a match (your own plan of up to three, or
+// the suggested one), and every held item with what it does from tier 1 to 3. Those that can do nothing for the line say
+// why and can't be planned.
+function buildRow(L, path, kit, cls) {
+  const wrap = el('div', 'hiw'), ln = lineOf(st.tr, L.m.dex), name = finalOf(path).name, chips = el('div', 'hic'), nt = el('small'), list = el('div', 'hil');
+  const more = document.createElement('details'); more.appendChild(el('summary', '', 'Every held item, and what it does for ' + name)); more.appendChild(list);
+  wrap.appendChild(el('div', 'sub', 'Held items')); wrap.appendChild(chips); wrap.appendChild(nt); wrap.appendChild(more);
+  let msg = '';
+  const draw = function () {
+    const P = planOf(L.m.dex, path, kit, cls); chips.textContent = ''; list.textContent = '';
+    for (let i = 0; i < ITEM_SLOTS; i++) { const k = P.ks[i], it = IBY[k], c = el('div', 'hcp' + (it ? '' : ' empty'));
+      if (it) { const rg = itemRange(it); c.style.setProperty('--c', it.c); c.appendChild(el('b', '', (i + 1) + '. ' + it.n)); c.appendChild(el('span', '', rg[0])); c.appendChild(el('span', '', rg[1])); } else c.appendChild(el('span', '', 'Empty'));
+      chips.appendChild(c); }
+    nt.textContent = msg || ((P.own ? 'Your plan' : 'Suggested for ' + (/^[AE]/.test(cls) ? 'an ' : 'a ') + cls) + ': in a match the shop lists these first, and marks the next to buy. Each costs ₽200, ₽400 and ₽650 for its three tiers, bought at your base or while knocked out. ' + (P.own ? 'Tap an item below to take it out or add one.' : 'Open the list below to plan your own.'));
+    msg = '';
+    if (P.own) { const rs = el('button', 'reset', 'Back to the suggested build'); rs.type = 'button'; rs.onclick = function () { delete ln.build; save(); draw(); }; nt.appendChild(document.createTextNode(' ')); nt.appendChild(rs); }
+    ITEMS.forEach(function (it) {
+      const no = itemNoUse(path, kit, it.k), on = P.own && P.ks.indexOf(it.k) >= 0, b = el('button', 'hi' + (on ? ' on' : '') + (no ? ' nu' : '')); b.type = 'button'; b.style.setProperty('--c', it.c); b.disabled = !!no;
+      const m = el('div'); m.appendChild(el('b', '', it.n + (on ? ' · in your plan' : ''))); m.appendChild(el('span', '', itemTxt(it, 1, 3))); if (no) m.appendChild(el('span', 'why', 'No use to ' + name + ': ' + no)); b.appendChild(el('i')); b.appendChild(m);
+      b.onclick = function () {
+        const cur = P.own ? P.ks.slice() : [], at = cur.indexOf(it.k);
+        if (at >= 0) cur.splice(at, 1); else if (cur.length >= ITEM_SLOTS) { msg = 'Your plan already holds three: tap one of them to take it out first.'; draw(); return; } else cur.push(it.k);
+        if (cur.length) ln.build = cur; else delete ln.build; save(); draw();
+      };
+      list.appendChild(b);
+    });
+  };
+  draw(); return wrap;
+}
 // A line's style and trail (progress.js), with a live preview of its last stage. Locked ones name the trainer level that
 // unlocks them.
 let lookRaf = 0;
@@ -334,6 +363,7 @@ function openDetail(L, pi, from) {
   const tt = el('div'); tt.appendChild(el('h2', '', L.m.name)); const tg = el('span', 'ctag', cls); tg.style.setProperty('--c', CLS[cls].c); tt.appendChild(tg); tt.appendChild(el('p', '', CLS[cls].d)); const rec = st.tr.lines[String(L.m.dex)]; if (rec && rec.g) tt.appendChild(el('p', 'lrec', 'Bond ' + bondOf(rec.g) + ' · played ' + rec.g + ' · won ' + (rec.w | 0) + (rec.bk ? ' · best ' + rec.bk + ' KOs' : '') + (rec.bg ? ' · best grade ' + rec.bg : ''))); top.appendChild(tt); box.appendChild(top);
   box.appendChild(looksRow(L, fin.dex));
   box.appendChild(biRow(L, cls));
+  box.appendChild(buildRow(L, path, kit, cls));
   if (L.paths.length > 1) {
     box.appendChild(el('div', 'sub', 'Evolves into'));
     const pr = el('div', 'paths');
@@ -1845,14 +1875,55 @@ function itemTxt(it, l, l2) {
   const n = l2 ? num(l) + ' → ' + num(l2) : num(l);
   return it.u || !/^[a-z]/.test(it.d) ? it.d + ' ' + n : n + ' ' + it.d;
 }
-// The shop's tabs: what suits your Pokémon (the build a CPU of its class would buy, and what you hold), then by kind.
+// ----- held items for your Pokémon (since v53) -----
+// An item in a few words, for the held slots and plans ("+14% Sp. Atk", "heal cut 2.5 s").
+function itemShort(it, l) { const v = it.t[l - 1]; return it.u ? it.s + ' ' + v + ' ' + it.u : itemPct(v) + ' ' + it.s; }
+function itemPct(v) { return '+' + (v < 0.01 ? (v * 100).toFixed(1) : Math.round(v * 100)) + '%'; }
+// From tier 1 to tier 3 in a few words, for a plan's chips: ['+10% → +25%', 'crit chance'].
+function itemRange(it) { return it.u ? [it.t[0] + ' → ' + it.t[2] + ' ' + it.u, it.s] : [itemPct(it.t[0]) + ' → ' + itemPct(it.t[2]), it.s]; }
+// What a CPU of the class would buy (game.js cpuBuild), for a line before any match; an item that can do nothing for the
+// line (Soothe Bell for a Supporter with no heal or shield) gives way to the next that suits the class.
+function suggestedBuild(path, cls, kit) {
+  const f = BYDEX[path[path.length - 1][0]], b = cpuBuild({ cls: cls, atk: f.st[1], spa: f.st[3] }, null), alt = (ITEM_ALSO[cls] || []).filter(function (k) { return b.indexOf(k) < 0 && !itemNoUse(path, kit, k); });
+  return b.map(function (k) { return itemNoUse(path, kit, k) ? alt.shift() || k : k; });
+}
+// Your plan for a line: the items picked on its page (up to three, in order), or else the suggested ones.
+function planOf(base, path, kit, cls) {
+  const ln = lineOf(st.tr, base), b = Array.isArray(ln.build) ? ln.build.filter(function (k, i, a) { return IBY[k] && a.indexOf(k) === i && !itemNoUse(path, kit, k); }).slice(0, ITEM_SLOTS) : [];
+  return { own: Array.isArray(ln.build) && ln.build.length > 0, ks: Array.isArray(ln.build) && ln.build.length ? b : suggestedBuild(path, cls, kit) };
+}
+// Against this match's other team, each with why: a defense against the kind of damage most of them deal, the Poison Barb
+// against healing, Covert Cloak against statuses, Expert Belt when your type hits most of them hard.
+function counterItems(H) {
+  const foes = S.mons.filter(function (m) { return m.team !== H.team; }), n = foes.length, out = [];
+  if (!n) return out;
+  let ph = 0, spc = 0, heal = 0, sts = 0, weak = 0;
+  foes.forEach(function (m) {
+    const mv = [m.kit.a, m.kit.b].concat(m.kit.opts[0], m.kit.opts[1]).map(function (i) { return MOVES[i]; }), dm = mv.concat([m.kit.ult]).filter(function (x) { return x.p > 0; });
+    const p = dm.filter(function (x) { return !x.sp; }).length + (m.atk >= m.spa ? 2 : 0), q = dm.length + 2 - p; // the basic attack counts double
+    if (p > q) ph++; else if (q > p) spc++;
+    if (m.cls === 'Supporter' || mv.some(function (x) { return x.k === 'heal'; })) heal++;
+    if (mv.filter(function (x) { return x.ail; }).length >= 2) sts++;
+    if (typeMul(H.ty[0], m.ty) > 1.05) weak++;
+  });
+  const of = function (k, what) { return n === 1 ? 'their Pokémon ' + what.replace(/^(hit|heal|use)/, '$1s') : k + ' of ' + n + ' ' + what; }, half = Math.max(1, Math.ceil(n / 2));
+  if (ph >= half && ph > spc) out.push(['helmet', of(ph, 'hit mostly with Attack')]);
+  if (spc >= half && spc > ph) out.push(['vest', of(spc, 'hit mostly with Sp. Atk')]);
+  if (heal) out.push(['barb', of(heal, 'heal')]);
+  if (sts >= half) out.push(['cloak', of(sts, 'use moves that cause statuses')]);
+  if (weak >= half) out.push(['belt', 'your ' + TY[H.ty[0]] + ' attacks hit ' + (n === 1 ? 'it' : weak + ' of ' + n) + ' super effectively']);
+  return out;
+}
+// More that suit each class, after its build and the counters.
+const ITEM_ALSO = { Attacker: ['orb', 'belt', 'claw', 'herb', 'float', 'bell'], Speedster: ['claw', 'scope', 'eject', 'herb', 'bell', 'float'], 'All-Rounder': ['bell', 'herb', 'claw', 'helmet', 'vest', 'sash'], Defender: ['sash', 'cloak', 'left', 'helmet', 'vest', 'herb'], Supporter: ['soothe', 'herb', 'float', 'cloak', 'sash', 'eject'] };
+// The shop's tabs: what suits your Pokémon (your plan, counters to this team and more that fit its class), then by kind.
 const SHOP_TABS = [['you', 'For you'], ['atk', 'Attack'], ['def', 'Defense'], ['other', 'Other']];
 let shopTab = 'you';
 // The shop is built again only when what you hold or where you stand changes. As coins come in, its rows are only
 // enabled in place, so a tap is never lost to a rebuild. Selling takes two taps: the first asks, the second sells.
 let shopArm = -1, shopRows = [], shopCoin = null;
 function drawShop() {
-  const H = S.human, sh = canShop(H), key = [sh, H.items.map(function (x) { return x.k + x.l; }).join(), shopArm, shopTab, H.lvl >= MAXLV].join('|');
+  const H = S.human, sh = canShop(H), key = [sh, H.items.map(function (x) { return x.k + x.l; }).join(), shopArm, shopTab, H.lvl >= MAXLV, H.pi].join('|');
   if (hc.shop !== key) { hc.shop = key; hc.shopc = -1;
     const b = $('shop'), old = b.querySelector('.list'), top = old ? old.scrollTop : 0; b.textContent = ''; // keeping the list where it was scrolled
     const hd = el('div', 'hd'); hd.appendChild(el('b', '', 'Held items')); shopCoin = el('span', '', ''); hd.appendChild(shopCoin);
@@ -1864,6 +1935,7 @@ function drawShop() {
       if (!h) { sl.appendChild(el('div', 'slot empty', 'Empty')); continue; }
       const it = IBY[h.k], d = el('div', 'slot'); d.style.setProperty('--c', it.c);
       d.appendChild(el('span', '', it.n)); d.appendChild(el('span', 'pips', '●●●'.slice(0, h.l) + '○○○'.slice(h.l)));
+      const nu = itemNoUse(H.path, H.kit, h.k, H); d.appendChild(el('small', nu ? 'eff nu' : 'eff', nu ? 'No use now: ' + nu : itemShort(it, h.l)));
       if (sh) { const arm = shopArm === i, sb = el('button', arm ? 'arm' : '', (arm ? 'Sell? ₽' : 'Sell ₽') + itemRefund(h, H)); sb.type = 'button';
         sb.addEventListener('click', function () { if (shopArm === i) { held.sell = i; shopArm = -1; } else { shopArm = i; const k = i; setTimeout(function () { if (shopArm === k) { shopArm = -1; if (S) drawShop(); } }, 2500); } drawShop(); });
         d.appendChild(sb); }
@@ -1871,20 +1943,39 @@ function drawShop() {
     }
     b.appendChild(sl);
     const tb = el('div', 'tabs'); SHOP_TABS.forEach(function (q) { const t = el('button', shopTab === q[0] ? 'on' : '', q[1]); t.type = 'button'; t.setAttribute('aria-pressed', shopTab === q[0] ? 'true' : 'false'); t.addEventListener('click', function () { shopTab = q[0]; drawShop(); }); tb.appendChild(t); }); b.appendChild(tb);
-    const sug = cpuBuild(H, S), list = shopTab === 'you' ? ITEMS.filter(function (it) { return sug.indexOf(it.k) >= 0 || H.items.some(function (h) { return h.k === it.k; }); }) : ITEMS.filter(function (it) { return it.g === shopTab; });
+    const P = planOf(H.path[0][0], H.path, H.kit, H.cls), name = H.M.name, nu = function (k) { return itemNoUse(H.path, H.kit, k, H); };
+    const lvl = function (k) { const o = H.items.filter(function (h) { return h.k === k; })[0]; return o ? o.l : 0; };
+    // the next of your plan to buy: the first you don't hold, else the lowest you can still upgrade
+    let next = P.ks.filter(function (k) { return !lvl(k) && itemCost(H, k); })[0]; if (!next) next = P.ks.filter(function (k) { return lvl(k) && lvl(k) < 3; }).sort(function (a, c) { return lvl(a) - lvl(c); })[0];
     const ls = el('div', 'list'); b.appendChild(ls); shopRows = [];
-    list.forEach(function (it) {
-      const own = H.items.filter(function (h) { return h.k === it.k; })[0], l = own ? own.l : 0;
-      const r = el('button', 'it' + (own ? ' own' : '')); r.type = 'button'; r.style.setProperty('--c', it.c);
-      r.appendChild(el('i')); const m = el('div'), nm = el('b', '', it.n + (l ? ' ' + '●●●'.slice(0, l) : '')); if (sug.indexOf(it.k) >= 0 && shopTab !== 'you') nm.appendChild(el('span', 'sug', 'Suggested')); m.appendChild(nm);
-      m.appendChild(el('small', '', l >= 3 ? itemTxt(it, 3) : l ? itemTxt(it, l, l + 1) : itemTxt(it, 1))); r.appendChild(m);
-      const c = itemCost(H, it.k), em = el('em', '', l >= 3 ? 'Max' : !c ? 'Slots full' : '₽' + c); r.appendChild(em);
-      r.addEventListener('click', function () { held.buy = it.k; });
-      ls.appendChild(r); shopRows.push({ r: r, c: c });
-    });
+    const row = function (it, tag, why) {
+      const l = lvl(it.k), no = nu(it.k), r = el('button', 'it' + (l ? ' own' : '') + (no ? ' nouse' : '')); r.type = 'button'; r.style.setProperty('--c', it.c);
+      r.appendChild(el('i')); const m = el('div'), nm = el('b', '', it.n + (l ? ' ' + '●●●'.slice(0, l) : '')); if (tag) nm.appendChild(el('span', 'sug' + (tag === 'Next' ? ' nx' : ''), tag)); m.appendChild(nm);
+      m.appendChild(el('small', '', l >= 3 ? itemTxt(it, 3) : l ? itemTxt(it, l, l + 1) : itemTxt(it, 1)));
+      if (no) m.appendChild(el('small', 'why nu', 'No use to ' + name + ': ' + no)); else if (why) m.appendChild(el('small', 'why', why));
+      r.appendChild(m);
+      const c = itemCost(H, it.k), em = el('em', '', no ? '' : l >= 3 ? 'Max' : !c ? 'Slots full' : '₽' + c); r.appendChild(em);
+      r.addEventListener('click', function () { if (!nu(it.k)) held.buy = it.k; });
+      ls.appendChild(r); shopRows.push({ r: r, c: c, no: !!no });
+    };
+    if (shopTab === 'you') {
+      const shown = {}, sec = function (t) { ls.appendChild(el('div', 'sec', t)); };
+      sec(P.own ? 'Your build' : 'Suggested build'); P.ks.forEach(function (k) { shown[k] = 1; row(IBY[k], k === next ? 'Next' : '', ''); });
+      const ctr = counterItems(H).filter(function (q) { return !shown[q[0]] && !nu(q[0]); });
+      if (ctr.length) { sec('Against this team'); ctr.forEach(function (q) { shown[q[0]] = 1; row(IBY[q[0]], '', q[1]); }); }
+      const also = (ITEM_ALSO[H.cls] || []).filter(function (k) { return !shown[k] && !nu(k); }).slice(0, 4);
+      if (also.length) { sec('Also good for ' + (/^[AE]/.test(H.cls) ? 'an ' : 'a ') + H.cls); also.forEach(function (k) { shown[k] = 1; row(IBY[k], '', ''); }); }
+      const rest = H.items.filter(function (h) { return !shown[h.k]; });
+      if (rest.length) { sec('Your other held items'); rest.forEach(function (h) { row(IBY[h.k], '', ''); }); }
+      if (!P.own) ls.appendChild(el('div', 'tip', 'Plan your own build on ' + name + '\'s page in the menu.'));
+    } else {
+      const list = ITEMS.filter(function (it) { return it.g === shopTab; });
+      list.filter(function (it) { return !nu(it.k); }).forEach(function (it) { row(it, P.ks.indexOf(it.k) >= 0 ? (it.k === next ? 'Next' : P.own ? 'Your build' : 'Suggested') : '', ''); });
+      list.filter(function (it) { return nu(it.k); }).forEach(function (it) { row(it, '', ''); }); // those that can do nothing for you, last
+    }
     ls.scrollTop = top;
   }
-  if (hc.shopc !== H.coin) { hc.shopc = H.coin; shopCoin.textContent = '₽' + H.coin; shopRows.forEach(function (q) { q.r.disabled = !sh || !q.c || H.coin < q.c; }); }
+  if (hc.shopc !== H.coin) { hc.shopc = H.coin; shopCoin.textContent = '₽' + H.coin; shopRows.forEach(function (q) { q.r.disabled = q.no || !sh || !q.c || H.coin < q.c; }); }
 }
 // While you carry energy and the ring you can score at is off screen, an arrow on the screen's edge points to it.
 function goalPtr(H) {

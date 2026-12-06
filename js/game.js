@@ -181,28 +181,45 @@ function scoreNeed(S, u) { return (30 + 2 * u.energy) * (S.buff[u.team] > S.t ? 
 // t holds its bonus at each tier. Selling one gives back half of what it cost.
 // g: the shop's group (attack, defense, other). u: how its tiers read when they are not a percentage (seconds).
 const ITEMS = [
-  { k: 'band', n: 'Muscle Band', d: 'Attack', t: [0.08, 0.14, 0.2], c: '#f07040', g: 'atk' },
-  { k: 'glasses', n: 'Wise Glasses', d: 'Sp. Atk', t: [0.08, 0.14, 0.2], c: '#a070f0', g: 'atk' },
-  { k: 'scope', n: 'Scope Lens', d: 'chance of a critical hit (1.5x damage) on Pokémon and wild Pokémon', t: [0.1, 0.17, 0.25], c: '#e85a5a', g: 'atk' },
-  { k: 'orb', n: 'Life Orb', d: 'move damage; each damaging move costs 3% of your max HP', t: [0.1, 0.16, 0.22], c: '#9a5ad0', g: 'atk' },
-  { k: 'belt', n: 'Expert Belt', d: 'damage when it is super effective', t: [0.15, 0.25, 0.35], c: '#d0a040', g: 'atk' },
-  { k: 'claw', n: 'Quick Claw', d: 'faster attacks', t: [0.06, 0.11, 0.16], c: '#e8d040', g: 'atk' },
-  { k: 'barb', n: 'Poison Barb', d: 'Your hits on enemy Pokémon cut the healing they get by 40% for', t: [1.5, 2.5, 3.5], u: 's', c: '#b060c0', g: 'atk' },
-  { k: 'weight', n: 'Power Weight', d: 'Max HP', t: [0.06, 0.1, 0.14], c: '#a0a8b8', g: 'def' },
-  { k: 'helmet', n: 'Rocky Helmet', d: 'Defense', t: [0.1, 0.18, 0.26], c: '#c09058', g: 'def' },
-  { k: 'vest', n: 'Assault Vest', d: 'Sp. Def', t: [0.1, 0.18, 0.26], c: '#e05058', g: 'def' },
-  { k: 'evio', n: 'Eviolite', d: 'Defense and Sp. Def while you can still evolve', t: [0.2, 0.32, 0.45], c: '#c878d8', g: 'def' },
-  { k: 'left', n: 'Leftovers', d: 'of max HP back each second', t: [0.003, 0.005, 0.007], c: '#58b848', g: 'def' },
-  { k: 'bell', n: 'Shell Bell', d: 'of damage dealt heals you', t: [0.04, 0.07, 0.1], c: '#f0c890', g: 'def' },
-  { k: 'sash', n: 'Focus Sash', d: 'A knockout blow leaves you at 1 HP, once every', t: [120, 100, 80], u: 's', c: '#f08848', g: 'def' },
-  { k: 'cloak', n: 'Covert Cloak', d: 'shorter status effects on you', t: [0.2, 0.35, 0.5], c: '#6a8aa8', g: 'def' },
-  { k: 'float', n: 'Float Stone', d: 'Move speed', t: [0.05, 0.08, 0.11], c: '#70c8e8', g: 'other' },
-  { k: 'herb', n: 'Power Herb', d: 'shorter move cooldowns (not the Ultimate)', t: [0.06, 0.11, 0.16], c: '#68c060', g: 'other' },
-  { k: 'soothe', n: 'Soothe Bell', d: 'heals and shields you give', t: [0.1, 0.18, 0.26], c: '#f0a0c0', g: 'other' },
-  { k: 'eject', n: 'Eject Button', d: 'Falling below 30% HP gives a burst of speed for', t: [1.5, 2, 2.5], u: 's', c: '#e84848', g: 'other' },
-  { k: 'egg', n: 'Lucky Egg', d: 'Experience (sells back in full at the top level)', t: [0.1, 0.18, 0.25], c: '#f4e8c8', g: 'other' }
+  { k: 'band', n: 'Muscle Band', d: 'Attack', t: [0.08, 0.14, 0.2], s: 'Attack', c: '#f07040', g: 'atk' },
+  { k: 'glasses', n: 'Wise Glasses', d: 'Sp. Atk', t: [0.08, 0.14, 0.2], s: 'Sp. Atk', c: '#a070f0', g: 'atk' },
+  { k: 'scope', n: 'Scope Lens', d: 'chance of a critical hit (1.5x damage) on Pokémon and wild Pokémon', t: [0.1, 0.17, 0.25], s: 'crit chance', c: '#e85a5a', g: 'atk' },
+  { k: 'orb', n: 'Life Orb', d: 'move damage; each damaging move costs 3% of your max HP', t: [0.1, 0.16, 0.22], s: 'move damage', c: '#9a5ad0', g: 'atk' },
+  { k: 'belt', n: 'Expert Belt', d: 'damage when it is super effective', t: [0.15, 0.25, 0.35], s: 'super-effective damage', c: '#d0a040', g: 'atk' },
+  { k: 'claw', n: 'Quick Claw', d: 'faster attacks', t: [0.06, 0.11, 0.16], s: 'attack speed', c: '#e8d040', g: 'atk' },
+  { k: 'barb', n: 'Poison Barb', d: 'Your hits on enemy Pokémon cut the healing they get by 40% for', t: [1.5, 2.5, 3.5], u: 's', s: 'heal cut', c: '#b060c0', g: 'atk' },
+  { k: 'weight', n: 'Power Weight', d: 'Max HP', t: [0.06, 0.1, 0.14], s: 'max HP', c: '#a0a8b8', g: 'def' },
+  { k: 'helmet', n: 'Rocky Helmet', d: 'Defense', t: [0.1, 0.18, 0.26], s: 'Defense', c: '#c09058', g: 'def' },
+  { k: 'vest', n: 'Assault Vest', d: 'Sp. Def', t: [0.1, 0.18, 0.26], s: 'Sp. Def', c: '#e05058', g: 'def' },
+  { k: 'evio', n: 'Eviolite', d: 'Defense and Sp. Def while you can still evolve', t: [0.2, 0.32, 0.45], s: 'defenses until evolved', c: '#c878d8', g: 'def' },
+  { k: 'left', n: 'Leftovers', d: 'of max HP back each second', t: [0.003, 0.005, 0.007], s: 'HP back a second', c: '#58b848', g: 'def' },
+  { k: 'bell', n: 'Shell Bell', d: 'of damage dealt heals you', t: [0.04, 0.07, 0.1], s: 'of damage as HP', c: '#f0c890', g: 'def' },
+  { k: 'sash', n: 'Focus Sash', d: 'A knockout blow leaves you at 1 HP, once every', t: [120, 100, 80], u: 's', s: 'survive a KO, every', c: '#f08848', g: 'def' },
+  { k: 'cloak', n: 'Covert Cloak', d: 'shorter status effects on you', t: [0.2, 0.35, 0.5], s: 'shorter statuses', c: '#6a8aa8', g: 'def' },
+  { k: 'float', n: 'Float Stone', d: 'Move speed', t: [0.05, 0.08, 0.11], s: 'move speed', c: '#70c8e8', g: 'other' },
+  { k: 'herb', n: 'Power Herb', d: 'shorter move cooldowns (not the Ultimate)', t: [0.06, 0.11, 0.16], s: 'shorter cooldowns', c: '#68c060', g: 'other' },
+  { k: 'soothe', n: 'Soothe Bell', d: 'heals and shields you give', t: [0.1, 0.18, 0.26], s: 'heals and shields', c: '#f0a0c0', g: 'other' },
+  { k: 'eject', n: 'Eject Button', d: 'Falling below 30% HP gives a burst of speed for', t: [1.5, 2, 2.5], u: 's', s: 'burst of speed', c: '#e84848', g: 'other' },
+  { k: 'egg', n: 'Lucky Egg', d: 'Experience (sells back in full at the top level)', t: [0.1, 0.18, 0.25], s: 'experience', c: '#f4e8c8', g: 'other' }
 ];
 const IBY = {}; ITEMS.forEach(function (it) { IBY[it.k] = it; });
+// Why an item can do nothing for a Pokémon (since v53), or '' when it can help: for the shop and the Pokémon page, never the
+// CPUs. Over the line (path, kit): Muscle Band with no Attack move or basic attack at any stage, Wise Glasses likewise with
+// Sp. Atk, Eviolite on a line that doesn't evolve, Soothe Bell with nothing that heals or shields. With the unit u, also what
+// stopped helping: Eviolite once fully evolved, a Lucky Egg at the top level.
+function itemNoUse(path, kit, k, u) {
+  const mv = [kit.a, kit.b].concat(kit.opts[0], kit.opts[1]).map(function (i) { return MOVES[i]; });
+  if (k === 'band' || k === 'glasses') {
+    const sp = k === 'glasses';
+    if (mv.concat([kit.ult]).some(function (m) { return m.p > 0 && m.sp === sp; })) return '';
+    if (path.some(function (e) { const s = BYDEX[e[0]].st; return sp ? s[3] > s[1] : s[1] >= s[3]; })) return ''; // its basic attack
+    return sp ? 'its attacks all use Attack' : 'its attacks all use Sp. Atk';
+  }
+  if (k === 'evio') return path.length === 1 ? 'it doesn\'t evolve' : u && !u.path[u.pi + 1] ? 'it is fully evolved' : '';
+  if (k === 'soothe') return mv.some(function (m) { return m.k === 'heal' || m.k === 'guard'; }) || kit.ult.k === 'rally' || kit.ult.k === 'heal' ? '' : 'it has no move that heals or shields';
+  if (k === 'egg' && u && u.lvl >= MAXLV) return 'it is at the top level';
+  return '';
+}
 const ITEM_COST = [200, 400, 650], ITEM_SLOTS = 3, COIN_TICK = 2; // the trickle: 2 ₽ a second
 function itemB(u, k) { const L = u.items; if (L) for (let i = 0; i < L.length; i++) if (L[i].k === k) return IBY[k].t[L[i].l - 1]; return 0; }
 function itemCost(u, k) { const L = u.items; let l = 0; for (let i = 0; i < L.length; i++) if (L[i].k === k) l = L[i].l; return l >= 3 || (!l && L.length >= ITEM_SLOTS) ? 0 : ITEM_COST[l]; }
