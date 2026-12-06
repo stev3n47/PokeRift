@@ -365,9 +365,19 @@ let drawAcc = 0, S = null, vw = 0, vh = 0, dpr = 1, zoom = 1, camX = 0, camY = 0
 // the camera's lead ahead of where you walk, the enemy your attack would hit, and a move being aimed by dragging its button.
 let stopT = 0, slowT = 0, leadX = 0, leadY = 0, tgtMark = null, aimUI = null;
 const held = { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, basicN: 0, casts: [], recT: 0, pick: null, lh: false, tw: false, mon: false, focus: 0, buy: '', sell: -1, ping: null, smite: 0, item: 0 };
-function cpuPicks(n, taken) {
+// CPU teams. Given roles (the Rift), each CPU is drafted for one: a line whose class suits it best (game.js ROLE_FIT), or
+// well enough if none is left. Otherwise the classes just vary.
+let LPATH = null;
+function cpuPicks(n, taken, roles) {
   const out = [], have = {};
+  if (!LPATH) { LPATH = []; LINES.forEach(function (L) { L.paths.forEach(function (pa, i) { LPATH.push({ d: L.m.dex, p: i, cls: classOf(pa) }); }); }); }
   for (let k = 0; k < n; k++) {
+    const want = roles && ROLE_FIT[roles[k]];
+    if (want) {
+      const fit = function (min) { return LPATH.filter(function (x) { return !taken.has(x.d) && (want[x.cls] || 0) >= min; }); };
+      const pool = fit(3).length ? fit(3) : fit(2);
+      if (pool.length) { const x = pool[(Math.random() * pool.length) | 0]; taken.add(x.d); have[x.cls] = 1; out.push({ base: x.d, path: x.p }); continue; }
+    }
     let L, tries = 0;
     let p = 0, cls = '';
     do { L = LINES[(Math.random() * LINES.length) | 0]; p = (Math.random() * L.paths.length) | 0; cls = classOf(L.paths[p]); tries++; } while (tries < 80 && (taken.has(L.m.dex) || (have[cls] && tries < 50)));
@@ -382,7 +392,7 @@ function startMatch(again, reroll) {
   audio(); lastSeen = {};
   const M = mode();
   let teams = again && (!M.brawl || reroll) ? lastTeams : null; // a Brawl draws new Pokémon every match
-  if (!teams || teams.blue.length !== M.size) { const n = M.size, taken = new Set(M.brawl ? [] : [st.pick.base]); teams = M.brawl ? { blue: cpuPicks(n, taken), red: cpuPicks(n, taken) } : { blue: [st.pick].concat(cpuPicks(n - 1, taken)), red: cpuPicks(n, taken) }; rolls = M.brawl ? 1 : 0; }
+  if (!teams || teams.blue.length !== M.size) { const n = M.size, taken = new Set(M.brawl ? [] : [st.pick.base]); const roles = M.rift ? (ROLES[n] || ROLES[5]) : null; teams = M.brawl ? { blue: cpuPicks(n, taken), red: cpuPicks(n, taken) } : { blue: [st.pick].concat(cpuPicks(n - 1, taken, roles && roles.filter(function (r) { return r !== M.role; }))), red: cpuPicks(n, taken, roles) }; rolls = M.brawl ? 1 : 0; }
   lastTeams = teams;
   teams.blue[0] = Object.assign({}, teams.blue[0], { bi: lineOf(st.tr, teams.blue[0].base).bi || '' }); // the battle item chosen for the line
   S = newMatch({ blue: teams.blue, red: teams.red, human: 0, diff: st.diff, minutes: M.mins, map: M.map, role: M.role, brawl: !!M.brawl, mut: M.brawl ? todayMut() : '', seed: (Math.random() * 2e9) | 0 });
@@ -972,6 +982,7 @@ function drainEvents() {
       case 'cast': if (vis || (!S.fog && seen(e.tx, e.ty))) maCast(e); break; // in the fog, only casts you can see the caster of
       case 'shot': maShot(e); break;
       case 'rally': if (vis) { rallyFx(e); healCrosses(e); } break;
+      case 'aid': { const a = unitById(e.to); if (a && !a.dead && seen(a.x, a.y)) { spr('v_heal', a.x + (Math.random() - 0.5) * 12, a.y - 34, 1.6); } break; }
       case 'txt': if (vis && texts.length < 70) { let y = e.y; for (let i = 0; i < texts.length; i++) { const f = texts[i]; if (f.life > 33 && Math.abs(f.x - e.x) < 34 && Math.abs(f.y - y) < 16) y = f.y - 16; } texts.push({ x: e.x, y: y, s: e.s, c: e.c, big: e.big, life: 45 }); } break; // stacked above any number just shown there
       case 'die': dieFx(e); if (vis) { emit('dust', e.x, e.y, 2, e.big ? 14 : 6, { spd: 1.6, up: 0.4, life: 20, s: 5 }); emit('spark', e.x, e.y, 14, 5, { spd: 3, up: 2, life: 12 }); } break;
       case 'lvl': { const u = unitById(e.id); if (u && u.k === 'mon' && seen(u.x, u.y) && !hidden(S, H.team, u)) { spr('sparkle', u.x, u.y + 8, 0.9); spr('v_lvlup', u.x, u.y - 6, 2); } } if (e.id === H.id) { sfx('lvl'); toast('Level ' + e.lvl + (UNLOCK[e.lvl] === 'b' ? ': move 2 learned' : UNLOCK[e.lvl] === 'ult' ? ': ultimate unlocked' : '')); } break;

@@ -47,6 +47,7 @@ The sections below are the first plan. Where they differ from the ADRs (a horizo
 The biggest piece of work. Today every CPU plays the one lane with a little jungling (`aiInput`: modes `lane` and `back`, `nearestCamp` within 1100).
 
 - **Roles:** each Pokémon gets a role from its class. Defenders and All-Rounders take top, Attackers mid, an Attacker and a Supporter bottom, and a Speedster or All-Rounder jungle. Your pick takes the role you choose.
+  - Since v44 the CPUs on a side take the open roles in the way that fits their classes best overall (a score per class and role, `ROLE_FIT`, summed over the team), and the menu drafts CPU teams one Pokémon per role, of a class that fits it.
 - **Laners:** today's lane logic, with "my lane" in place of "the lane".
 - **Jungler:**
   - clears camps on a route, then helps (ganks) the lane where an enemy is low or pushed far;

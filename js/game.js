@@ -8,6 +8,10 @@ const MOVES = DATA.moves.map(function (m) { return { n: m[0], t: m[1], p: m[2], 
 (DATA.hom || []).forEach(function (i) { if (MOVES[i]) MOVES[i].hm = true; }); // never-miss moves (Swift, Aura Sphere...) home in
 const MONS = DATA.mons.map(function (m, i) { return { i: i, dex: m[0], name: m[1], ty: m[2], st: m[3], mv: m[4], h: m[6] || 10, ult: m[7], lo: m[8] || 'w', bst: m[3].reduce(function (a, b) { return a + b; }, 0) }; });
 const BYDEX = {}; MONS.forEach(function (m) { BYDEX[m.dex] = m; });
+// Evolutions only a regional form makes (Galarian Meowth into Perrserker, Paldean Wooper into Clodsire...). The game has the
+// normal forms, so these lines stop before them, and the regional Pokémon are lines of their own.
+const REGIONAL = { 52: 863, 83: 865, 122: 866, 194: 980, 211: 904, 215: 903, 222: 864, 264: 862, 550: 902, 562: 867 };
+Object.keys(REGIONAL).forEach(function (d) { if (!EVO[d]) return; EVO[d] = EVO[d].filter(function (e) { return e[0] !== REGIONAL[d]; }); if (!EVO[d].length) delete EVO[d]; });
 const PRE = {}; Object.keys(EVO).forEach(function (d) { EVO[d].forEach(function (e) { PRE[e[0]] = +d; }); });
 const LEG = new Set(LEGEND);
 const clamp = function (v, a, b) { return v < a ? a : v > b ? b : v; };
@@ -44,7 +48,7 @@ const CLS = {
   'Defender': { hp: 1.18, def: 1.12, spd: 0.94, range: 72, bint: 1.08, heal: 1, c: '#58b848', d: 'Very sturdy. Holds the lane and protects allies.' },
   'Speedster': { hp: 1.08, def: 1.02, spd: 1.12, range: 72, bint: 0.86, heal: 1, c: '#4a8cf0', d: 'Fast and slippery. Picks off weakened foes.' },
   'All-Rounder': { hp: 1.1, def: 1.06, spd: 1.02, range: 72, bint: 1, heal: 1, c: '#a044a8', d: 'Close-range fighter that can take and deal damage.' },
-  'Supporter': { hp: 1.02, def: 1.06, spd: 1, range: 230, bint: 1.05, heal: 1.2, c: '#e8b818', d: 'Heals, shields and slows to keep the team alive.' }
+  'Supporter': { hp: 1, def: 1.04, spd: 1, range: 230, bint: 1.05, heal: 1.1, c: '#e8b818', d: 'Keeps the team alive: its hits on enemy Pokémon heal the most-hurt ally near it.' }
 };
 // Battle items: one per Pokémon, chosen before the match and used from its own button, on its own cooldown (cd, in s).
 // A CPU carries the one that suits its class (BI_CLS) and uses it when it helps (cpuItem).
@@ -57,12 +61,15 @@ const BITEMS = {
   balloon: { n: 'Air Balloon', cd: 55, d: 'A quick hop of 220 the way you move' }
 };
 const BI_CLS = { 'Attacker': 'xattack', 'Defender': 'xdefense', 'Speedster': 'balloon', 'All-Rounder': 'potion', 'Supporter': 'potion' };
-const SUP_K = { heal: 1, guard: 1, haste: 1, hex: 1, power: 1 }, RANGED_K = { shot: 1, multi: 1, beam: 1, cone: 1, nova: 1 };
-// A Pokémon's class comes from the final form of its chosen line: its stats and the kind of moves it has.
+const SUP_K = { heal: 1, guard: 1, haste: 1, hex: 1, power: 1 }, AID_K = { heal: 1, guard: 1, haste: 1 }, RANGED_K = { shot: 1, multi: 1, beam: 1, cone: 1, nova: 1 };
+// A Pokémon's class comes from the final form of its chosen line: its stats and the kind of moves it has. A Supporter
+// helps its team: it knows a move that heals, shields or speeds up, or it is built like Blissey (all HP, no attack). A hard
+// hitter that is just bulky (Snorlax) is a Defender instead.
 function classOf(path) {
   const m = BYDEX[path[path.length - 1][0]], s = m.st, tot = m.bst, k = m.mv.map(function (i) { return MOVES[i].k; });
   const bulk = (s[0] + s[2] + s[4]) / tot, sup = k.filter(function (x) { return SUP_K[x]; }).length, ranged = k.filter(function (x) { return RANGED_K[x]; }).length;
-  if (sup >= 2 || (sup >= 1 && s[4] >= Math.max(s[1], s[3]))) return 'Supporter';
+  const aid = k.some(function (x) { return AID_K[x]; }), nurse = Math.max(s[1], s[3]) <= 80 && s[0] >= 100 && s[4] >= 90, brute = s[1] >= 100 && bulk >= 0.56;
+  if (nurse || (aid && !brute && (sup >= 2 || s[4] >= Math.max(s[1], s[3])))) return 'Supporter';
   if (bulk >= 0.56 && s[5] <= Math.max(s[1], s[3])) return 'Defender';
   if (s[5] >= Math.max(s[0], s[2], s[4]) && s[5] >= 0.9 * Math.max(s[1], s[3]) && s[1] >= s[3]) return 'Speedster';
   if (s[3] > s[1] || ranged >= 3) return 'Attacker';
@@ -106,21 +113,27 @@ const USTYLE = { 'Thunder': 'rain', 'Draco Meteor': 'rain', 'Origin Pulse': 'rai
   'Blast Burn': 'erupt', 'Frenzy Plant': 'erupt', 'Eruption': 'erupt', 'Earth Power': 'erupt', 'Precipice Blades': 'erupt', 'Stone Edge': 'erupt', 'Magma Storm': 'erupt', 'Power Whip': 'erupt', 'Solar Beam': 'beam', 'Leaf Storm': 'erupt', 'Overheat': 'erupt', 'Fire Blast': 'erupt', 'Sludge Wave': 'erupt', 'Water Spout': 'erupt', 'Surf': 'erupt', 'Muddy Water': 'erupt', 'Inferno': 'erupt', 'Earthquake': 'nova', 'Petal Blizzard': 'nova', 'Explosion': 'nova' };
 const UQ = { rain: { wind: 40, n: 6, r: 85, frac: 0.45, range: 420 }, erupt: { wind: 40, n: 7, r: 70, frac: 0.6, range: 450 }, beam: { wind: 40, dur: 40, len: 560, w: 26, every: 5, range: 540 }, nova: { wind: 40, r: 210, range: 190 }, cone: { wind: 40, range: 290, half: 0.7 }, shot: { wind: 40, spd: 12, r: 34, life: 53, range: 560 }, dash: { wind: 40, t: 22, spd: 13, range: 280 }, flurry: { wind: 40, hits: 5, gap: 7, range: 96, arc: 1.4 }, air: { wind: 30, T: 64, r: 165, reach: 380, range: 370 }, leap: { wind: 30, T: 28, r: 150, reach: 360, range: 350 }, burrow: { wind: 30, T: 56, r: 160, reach: 360, range: 350 }, rally: { wind: 30, r: 170, ally: 440, range: 9999 } };
 function ultOf(m, pool, force) {
-  // the line's strongest move of its own type, so Lycanroc's ultimate is a rock move rather than Giga Impact.
+  // the line's strongest move of its own types (its first type counts a fifth more), so Lycanroc's ultimate is a rock move
+  // rather than Giga Impact, and Gengar's a ghost move rather than a poison one.
   // force: a healing move, which a Supporter line turns into a team heal instead
   let bi = force !== undefined ? force : m.ult === undefined ? m.mv[0] : m.ult, bv = -1;
-  if (force === undefined) [bi].concat(pool || []).forEach(function (i) { const x = MOVES[i]; if (!(x.p > 0)) return; const v = x.p * (m.ty.indexOf(x.t) >= 0 ? 1.35 : 1) * (x.t === 0 && m.ty.indexOf(0) < 0 ? 0.8 : 1); if (v > bv) { bv = v; bi = i; } });
+  if (force === undefined) {
+    const all = [bi].concat(pool || []).filter(function (i) { return MOVES[i].p > 0; }), own = all.filter(function (i) { return m.ty.indexOf(MOVES[i].t) >= 0; });
+    (own.length ? own : all).forEach(function (i) { const x = MOVES[i], v = x.p * (x.t === m.ty[0] ? 1.2 : 1) * (x.t === 0 && m.ty.indexOf(0) < 0 ? 0.8 : 1); if (v > bv) { bv = v; bi = i; } }); }
   const b = MOVES[bi];
   const k = SUP_K[b.k] && b.k !== 'hex' ? 'rally' : USTYLE[b.n] || (b.k === 'melee' ? 'flurry' : b.k === 'multi' || b.k === 'hex' ? 'shot' : UQ[b.k] ? b.k : 'nova');
   return { n: b.n, t: b.t, p: k === 'rally' ? 90 : Math.min(240, Math.max(110, b.p) * 1.6), k: k, sp: b.sp, drain: b.drain, ail: b.ail, ch: b.ch, ult: true, q: UQ[k] };
 }
-// A line's moves: the two weakest to start with, the strongest offered as upgrades at levels 5 and 7, the ultimate at 9.
+// A line's moves: the weakest attack of its own types and the weakest other move to start with, the strongest offered as
+// upgrades at levels 5 and 7, the ultimate at 9.
 function makeKit(path) {
   const pool = [];
   path.forEach(function (e) { BYDEX[e[0]].mv.forEach(function (i) { if (pool.indexOf(i) < 0) pool.push(i); }); });
   const val = function (i) { return MOVES[i].p > 0 ? MOVES[i].p : 72; };
   pool.sort(function (a, b) { return val(a) - val(b) || a - b; });
-  let a = pool.find(function (i) { return MOVES[i].p > 0; }); if (a === undefined) a = pool[0];
+  const tys = []; path.forEach(function (e) { BYDEX[e[0]].ty.forEach(function (t) { if (tys.indexOf(t) < 0) tys.push(t); }); });
+  let a = pool.find(function (i) { return MOVES[i].p > 0 && MOVES[i].p <= 90 && tys.indexOf(MOVES[i].t) >= 0; }); // Pichu starts with an Electric move
+  if (a === undefined) a = pool.find(function (i) { return MOVES[i].p > 0; }); if (a === undefined) a = pool[0];
   const rest = pool.filter(function (i) { return i !== a; }), b = rest.length ? rest[0] : a, r = rest.slice(1), n = r.length;
   // a Supporter line that knows a healing move gets the team heal as its ultimate
   const healer = classOf(path) === 'Supporter' ? pool.filter(function (i) { return MOVES[i].k === 'heal'; }).pop() : undefined;
@@ -309,12 +322,23 @@ function newMatch(opts) {
 // chose (if any) and the CPU Pokémon fill the rest. Skirmish has one lane, so every CPU plays it.
 const ROLES = { 1: ['mid'], 2: ['mid', 'bot'], 3: ['top', 'mid', 'bot'], 4: ['top', 'mid', 'bot', 'jungle'], 5: ['top', 'jungle', 'mid', 'bot', 'support'] };
 const ROLE_LANE = { top: 0, jungle: 1, mid: 1, bot: 2, support: 2 };
+// How well each class suits each role (0 if not at all). CPU teams draft by it (main.js) and take their roles by it.
+const ROLE_FIT = { top: { 'Defender': 3, 'All-Rounder': 3, 'Speedster': 1 }, jungle: { 'Speedster': 3, 'All-Rounder': 2, 'Attacker': 1 },
+  mid: { 'Attacker': 3, 'All-Rounder': 1, 'Speedster': 1 }, bot: { 'Attacker': 3, 'Speedster': 1 }, support: { 'Supporter': 3, 'Defender': 2 } };
+const ROLE_ORDER = ['support', 'jungle', 'top', 'bot', 'mid']; // the hardest to fill first
 function assignRoles(S, humanRole) {
   [0, 1].forEach(function (team) {
     const mine = S.mons.filter(function (m) { return m.team === team; }), open = (ROLES[mine.length] || ROLES[5]).slice();
     const h = mine.filter(function (m) { return m.ctl === 'human'; })[0];
     if (h) { const r = open.indexOf(humanRole) >= 0 ? humanRole : open[0]; h.role = r; open.splice(open.indexOf(r), 1); }
-    mine.forEach(function (m) { if (m.ctl === 'human') return; m.role = open.shift() || 'mid'; m.ai.role = m.role; m.ai.ln = ROLE_LANE[m.role]; });
+    // the CPUs take the open roles in the way that suits their classes best overall (at most 5! ways to try)
+    const free = mine.filter(function (m) { return m.ctl !== 'human'; }), roles = ROLE_ORDER.filter(function (r) { return open.indexOf(r) >= 0; });
+    let best = null, bf = -1;
+    (function perm(done, left) {
+      if (done.length === free.length || !left.length) { let f = 0; done.forEach(function (r, i) { f += ROLE_FIT[r][free[i].cls] || 0; }); if (f > bf) { bf = f; best = done; } return; }
+      left.forEach(function (r, j) { perm(done.concat([r]), left.slice(0, j).concat(left.slice(j + 1))); });
+    })([], roles);
+    free.forEach(function (m, i) { m.role = best && best[i] || 'mid'; m.ai.role = m.role; m.ai.ln = ROLE_LANE[m.role]; });
     mine.forEach(function (m) { if (m.role === 'jungle') { m.pet = { n: 0 }; m.smiteCd = 0; } }); // the jungler's companion and Smite
   });
 }
@@ -382,6 +406,7 @@ function hurt(S, src, tgt, o) {
   if (tgt.shield > 0) { const a = Math.min(tgt.shield, dmg); tgt.shield -= a; dmg = Math.round(dmg - a); if (dmg <= 0) { txt(S, tgt.x, tgt.y - 40, 'block', '#bfe6fa'); return 0; } }
   tgt.hp -= dmg; tgt.lastHurt = S.t; tgt.flash = Math.max(tgt.flash, o.kind === 'basic' || o.kind === 'minion' ? 4 : 10);
   if (tgt.k === 'mon') { tgt.taken += dmg; hitLog(S, tgt, src.k === 'mon' ? src.id : 0, src.k === 'mon' ? src.M.name : isStruct(src) ? 'Tower' : src.k === 'min' ? 'Minions' : src.M ? src.M.name : 'Wild', o.kind === 'basic' ? 'Attack' : o.mn || '', dmg); }
+  if (src.k === 'mon' && tgt.k === 'mon' && src.cls === 'Supporter' && tgt.team !== src.team && S.t >= (src.aidT || 0)) aid(S, src);
   if (src.k === 'mon') { src.dealt += dmg; if (src.ultOn && src.ult < 100) src.ult = Math.min(100, src.ult + dmg * (tgt.k === 'mon' ? 0.05 : 0.012) * S.mk.ult); }
   if (tgt.k === 'mon' && src.k === 'mon') {
     tgt.hitBy[src.id] = S.t; tgt.mhit = S.t;
@@ -442,6 +467,14 @@ function cpuItem(S, u, inp) {
   if (inp.item && k === 'balloon' && !fleeing) { inp.mx = (near.x - u.x) / nd; inp.my = (near.y - u.y) / nd; } // a hop onto an enemy that is getting away
 }
 function towerNear(S, u, p) { for (let i = 0; i < S.structs.length; i++) { const s = S.structs[i]; if (!s.dead && s.team !== u.team && s.k !== 'inhib' && Math.hypot(s.x - p.x, s.y - p.y) < towerRange(s) + 20) return true; } return false; } // not into a tower's reach
+// Aid, every Supporter's passive: a hit on an enemy Pokémon heals the most-hurt ally within r (not the Supporter itself) by k of
+// that ally's max HP (more with the class's heal bonus), at most once every `every` ticks.
+const AID = { r: 340, k: 0.025, every: 60 };
+function aid(S, u) {
+  let best = null, bf = 0.999;
+  for (let i = 0; i < S.mons.length; i++) { const m = S.mons[i]; if (m === u || m.dead || m.team !== u.team || dist(m, u) > AID.r) continue; const f = m.hp / m.mhp; if (f < bf) { bf = f; best = m; } }
+  if (!best) return; u.aidT = S.t + AID.every; heal(S, best, best.mhp * AID.k * u.CL.heal); ev(S, { t: 'aid', id: u.id, to: best.id });
+}
 function heal(S, u, n) { if (u.dead) return; const a = Math.min(u.mhp - u.hp, n); if (a < 1) return; u.hp += a; txt(S, u.x, u.y - (u.r + 26), '+' + Math.round(a), '#6ae08a'); }
 
 // ----- experience, levels and evolution -----
@@ -1487,4 +1520,4 @@ function frontMinion(S, team, ln) { let f = null, fs = 0; const dir = team ? -1 
 function laneS(L, w) { return w.s !== undefined && w.ln !== undefined && MAP.lanes[w.ln] === L ? w.s : laneProject(L, w.x, w.y).s; }
 function nearestCamp(S, u, max) { let b = null, bd = 1e9; for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.k !== 'wild') continue; if (w.boss && S.mons.filter(function (m) { return m.team === u.team && !m.dead && dist(m, w) < 500; }).length < 2 && u.lvl < 9) continue; const d = dist(u, w); if (d < bd) { bd = d; b = w; } } return b && bd < (max || 1100) ? b : null; }
 
-if (typeof module !== 'undefined') module.exports = { BRAWL: BRAWL, MUTATORS: MUTATORS, BITEMS: BITEMS, BI_CLS: BI_CLS, useItem: useItem, newMatch: newMatch, step: step, scoreNeed: scoreNeed, goalBounty: goalBounty, BASES: BASES, linePaths: linePaths, classOf: classOf, makeKit: makeKit, BYDEX: BYDEX, MOVES: MOVES, CLS: CLS, XP_AT: XP_AT };
+if (typeof module !== 'undefined') module.exports = { ROLE_FIT: ROLE_FIT, ROLE_ORDER: ROLE_ORDER, AID: AID, BRAWL: BRAWL, MUTATORS: MUTATORS, BITEMS: BITEMS, BI_CLS: BI_CLS, useItem: useItem, newMatch: newMatch, step: step, scoreNeed: scoreNeed, goalBounty: goalBounty, BASES: BASES, linePaths: linePaths, classOf: classOf, makeKit: makeKit, BYDEX: BYDEX, MOVES: MOVES, CLS: CLS, XP_AT: XP_AT };

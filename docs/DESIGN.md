@@ -129,10 +129,11 @@ Wherever a move is shown (the pick screen, a Pokémon's page, the upgrade choice
 | 13 | Move 2 + |
 
 - The kit is built from the evolution line's real move pool, sorted by power.
-  - You start with the two weakest.
+  - You start with the weakest attack of the line's own types (if one has power 90 or less, so Pichu starts with an Electric move rather than a Normal one) and the weakest other move.
+  - Evolutions that only a regional form makes (Galarian Meowth into Perrserker, Paldean Wooper into Clodsire, Galarian Farfetch'd into Sirfetch'd and seven more) are cut: the game has the normal forms, so those lines stop before them, and the regional Pokémon are lines of their own.
   - The upgrade choices are the four strongest, paired so each pair has one strong and one stronger option.
-- The **Ultimate** is the line's strongest move of its own type, turned into a big area attack (barrage, eruption, beam, blast, spray, charge, combo, fly, leap, burrow).
-  - A Supporter line that learns a healing move (16 of the 102 Supporter lines, for example Slowpoke and Illumise) gets a team heal instead: it heals nearby allies 20% of max HP, shields them 10%, speeds them up, and hits enemies close by.
+- The **Ultimate** is the line's strongest damaging move of its own types, its first type counting a fifth more (so Gengar's is Shadow Ball, not a Poison move), turned into a big area attack (barrage, eruption, beam, blast, spray, charge, combo, fly, leap, burrow). Only a line with no damaging move of its own types takes another.
+  - A Supporter line that learns a healing move (17 of the 35 Supporter lines, for example Seel and Illumise) gets a team heal instead: it heals nearby allies 20% of max HP, shields them 10%, speeds them up, and hits enemies close by.
   - The blast is a big, fast shot (radius 34) that splashes 80% of its damage on enemies near the one it hits.
   - It charges from damage dealt and needs a full gauge.
 - A move upgrade picked after level 11 or 13 keeps its +.
@@ -158,7 +159,9 @@ A line's class comes from its final form's stats and moves:
 | Defender | Very sturdy, holds the line |
 | Speedster | Fast, hits hard, and hunts weakened foes |
 | All-Rounder | Strong up close and hard to put down |
-| Supporter | Heals, shields and slows to keep the team alive |
+| Supporter | Keeps the team alive: its hits on enemy Pokémon heal the most-hurt ally near it |
+
+A Supporter knows a move that heals, shields or speeds up (and is not a hard hitter that just happens to be bulky, like Snorlax, which is a Defender), or is built like Blissey: all HP and Sp. Def, little attack. Until v44 any line with a status move and a good Sp. Def was one: 101 lines, most of which could not heal. Now 35 are, and every one has **Aid**: its hit on an enemy Pokémon heals the most-hurt ally within 340 (not itself) by 2.5% of that ally's max HP (2.75% with the class's heal bonus), at most once a second.
 
 Classes change HP, defense, speed, basic-attack range and healing:
 
@@ -168,9 +171,11 @@ Classes change HP, defense, speed, basic-attack range and healing:
 | Defender | ×1.18 | ×1.12 | ×0.94 | melee | ×1 |
 | Speedster | ×1.08 | ×1.02 | ×1.12 | melee | ×1 |
 | All-Rounder | ×1.1 | ×1.06 | ×1.02 | melee | ×1 |
-| Supporter | ×1.02 | ×1.06 | ×1 | 230 | ×1.2 |
+| Supporter | ×1 | ×1.04 | ×1 | 230 | ×1.1 |
 
 In v35's CPU test matches Defenders won 60% of Skirmish matches and Speedsters 33% (75% and 30% of level-9 duels), so v36 took Defenders down and Speedsters up (they were ×1.3/×1.22 and ×0.95/×0.94), and cut the Supporter's healing from ×1.35. In 272 Skirmish and 39 Rift CPU matches after it, every class wins 43–57% on Skirmish and 44–53% on the Rift. Speedsters are still the lowest and the team heal Ultimate the highest (69%): the next balance pass starts there.
+
+v44's stricter Supporter rule left 35 Supporters, sturdier ones with healing moves, which won 58% of Skirmish matches and 65–67% of duels, so their HP, defenses and healing came down (from ×1.02, ×1.06 and ×1.2). In 186 Skirmish CPU matches after that, every class wins 44–57%; in 38 Rift matches just before it, 36–57% (fewer matches, so less certain). Speedsters are still the lowest.
 
 A basic attack, melee or ranged, uses whichever of Attack and Sp. Atk is higher, against the matching defense. (Ranged ones used Sp. Atk until v36, which left 84 physical ranged lines weak.)
 
@@ -182,6 +187,7 @@ CPU Pokémon:
 - retreat or recall when hurt, sooner when carrying a lot of energy, near a much stronger Pokémon, or after losing 30% of their HP in two seconds; below half HP they think again every time they are hit; while retreating they leap, dash or burrow home (along their path around the thickets), shield or speed up, keep shooting back, and turn on a lone chaser that is weaker;
 - fight when they are stronger, but not under any enemy tower or nexus (unless the enemy is nearly out), and aim their moves and Ultimate at the Pokémon they are fighting;
 - as Supporters, heal a teammate below 60% close by, and use a team-heal Ultimate when two or more are below half;
+- on the Rift, take the open roles the way that suits their classes best overall (Supporter to support, Speedster to the jungle, Defender or All-Rounder to top, Attackers to mid and bottom), and CPU teams are drafted one Pokémon per role, of a class that suits it;
 - pick up energy orbs they can reach first;
 - score when they carry enough energy: less the lower their health, in the final stretch and with the boss's buff, and even at a guarded goal when they have more teammates there than it has guards;
 - push towers while their minions tank;
