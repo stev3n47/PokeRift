@@ -293,6 +293,8 @@ body.brawl :is(.pk,#find,#chips,#count,#grid,#rand){display:none}body.brawl #pic
 .swk::after{content:'';position:absolute;left:2px;top:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 5px rgba(0,0,0,.22),0 0 1px rgba(0,0,0,.2);transition:transform .22s var(--out)}
 .sw[aria-checked=true] .swk{background:#34c759}.sw[aria-checked=true] .swk::after{transform:translateX(20px)}
 .group.dark{background:rgba(255,255,255,.1);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}.group.dark>button{color:#fff;text-align:left}.group.dark .swt small{color:rgba(255,255,255,.6)}
+#instst,#offst{flex:none;font-style:normal;font-size:13px;font-weight:600;color:#d9480f;text-align:right;max-width:46%}#instst.ok,#offst.ok{color:#1f9d4c}#instb:disabled,#offb:disabled{opacity:1}#instb:disabled::after{display:none}
+#netmsg{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);z-index:60;width:max-content;max-width:min(520px,calc(100% - 24px));padding:8px 14px;border-radius:12px;background:rgba(10,14,30,.92);border:1px solid rgba(255,255,255,.16);color:#fff;font-size:13px;font-weight:700;line-height:1.35;text-align:center;box-shadow:0 6px 24px rgba(0,0,0,.35);cursor:pointer}
 #verb{cursor:pointer}#verst{flex:none;font-style:normal;font-size:13px;font-weight:600;color:#7a84a3;text-align:right;max-width:52%}#verst.ok{color:#1f9d4c}#verst.new{color:#d9480f}
 #paused .ver{font-size:12px;color:rgba(255,255,255,.55)}
 .group.dark>button+button::before{background:rgba(255,255,255,.12)}.group.dark .swk{background:rgba(255,255,255,.22)}.group.dark .sw[aria-checked=true] .swk{background:#34c759}

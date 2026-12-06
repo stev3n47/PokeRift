@@ -1,0 +1,19 @@
+{
+  "name": "PokeRift",
+  "short_name": "PokeRift",
+  "description": "Pokémon battles against CPU Pokémon: a one-lane Skirmish, a three-lane Rift, Survival, Duel and King of the hill.",
+  "lang": "en",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "any",
+  "background_color": "#0f1424",
+  "theme_color": "#0f1424",
+  "categories": ["games"],
+  "icons": [
+    { "src": "img/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "img/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

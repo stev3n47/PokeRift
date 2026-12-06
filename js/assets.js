@@ -3,18 +3,21 @@
 // Taken from the Pokémon Arena game. GitHub only lets a browser keep a file for 5 minutes, so files are also kept in the
 // page's own Cache Storage for 30 days. The cache name is the arena game's on purpose: both games are served from the same
 // origin (stev3n47.github.io), so a Pokémon either game has already downloaded is not downloaded again.
-// A rate limit (429) or a dropped connection pauses all downloads and retries with a growing wait; a 404 fails at once.
+// A rate limit (429) or a dropped connection pauses that site's downloads and retries with a growing wait; a 404 fails at
+// once. Each site pauses on its own, so a blocked one doesn't hold up the others.
 const $ = function (id) { return document.getElementById(id); };
 const pad4 = function (n) { return ('000' + n).slice(-4); };
 const ASSET_CACHE = 'pokemon-arena-assets-v1', ASSET_TTL = 30 * 864e5;
-let assetCacheP = null, netPause = 0, netBack = 0; const inflight = {};
+let assetCacheP = null; const inflight = {}, netPause = {}, netBack = {}; // per site
 function assetCache() { if (!assetCacheP) assetCacheP = Promise.resolve().then(function () { return window.caches && window.isSecureContext ? caches.open(ASSET_CACHE) : null; }).catch(function () { return null; }); return assetCacheP; }
 function wait(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
+function siteOf(url) { try { return new URL(url, location.href).host; } catch (e) { return ''; } }
 function netFetch(url, tries) {
-  const d = netPause - Date.now(); if (d > 0) return wait(Math.min(d, 1000)).then(function () { return netFetch(url, tries); }); // checked each second, so coming back online resumes at once
-  return fetch(url).then(function (r) { if (r.ok) { netBack = 0; return r; } const e = new Error('HTTP ' + r.status); e.missing = r.status === 404 || r.status === 410; throw e; }).catch(function (e) {
+  const h = siteOf(url), d = (netPause[h] || 0) - Date.now(); if (d > 0) return wait(Math.min(d, 1000)).then(function () { return netFetch(url, tries); }); // checked each second, so coming back online resumes at once
+  return fetch(url).then(function (r) { if (r.ok) { netBack[h] = 0; if (artUrl(url)) netNote(false); return r; } const e = new Error('HTTP ' + r.status); e.missing = r.status === 404 || r.status === 410; throw e; }).catch(function (e) {
+    if (!e.missing && artUrl(url)) netNote(true);
     if (e.missing || (tries | 0) >= 5) throw e;
-    if (Date.now() >= netPause) { netBack = Math.min(240000, netBack ? netBack * 2 : 15000); netPause = Date.now() + netBack; }
+    if (Date.now() >= (netPause[h] || 0)) { netBack[h] = Math.min(240000, netBack[h] ? netBack[h] * 2 : 15000); netPause[h] = Date.now() + netBack[h]; }
     return netFetch(url, (tries | 0) + 1);
   });
 }
@@ -35,8 +38,26 @@ function getAsset(url) {
   return p.then(function (r) { return r.clone(); });
 }
 
-// ===== SpriteCollab: all art comes straight from the PMD Sprite Collab repository by Pokédex number =====
-const SC_BASE = new URLSearchParams(location.search).get('sc') || 'https://raw.githubusercontent.com/PMDCollab/SpriteCollab/master/';
+// When the art can't be downloaded (no connection, or a blocked site) Pokémon not kept yet are drawn as coloured discs. A
+// note says why, at most once a minute, and goes when a download works again.
+let netNoteAt = 0;
+function artUrl(u) { return u.indexOf(SC_BASE) === 0 || u.indexOf(SC_ALT) === 0; }
+function netNote(bad) {
+  const n = $('netmsg'); if (!n) return;
+  if (!bad) { if (!n.classList.contains('hid')) n.classList.add('hid'); return; }
+  if (!n.classList.contains('hid') || Date.now() - netNoteAt < 60000) return;
+  netNoteAt = Date.now();
+  n.textContent = navigator.onLine === false ? 'You\'re offline: Pokémon this device hasn\'t kept yet show as coloured discs. Settings can keep every Pokémon for offline play.' : 'Pokémon pictures aren\'t downloading, so some show as coloured discs until they do.';
+  n.classList.remove('hid'); setTimeout(function () { n.classList.add('hid'); }, 9000);
+}
+
+// ===== SpriteCollab: the Pokémon art, by Pokédex number =====
+// Since v50 it is hosted with the game in sc/: a copy of the PMD Sprite Collab files the game uses (the six sheets, shiny
+// sheets, portraits, credits), losslessly squeezed, so the game no longer depends on GitHub's raw file server. A file
+// missing there (a Pokémon added later) still comes from the Sprite Collab itself. ?sc= points the game at another copy.
+const SC_ALT = 'https://raw.githubusercontent.com/PMDCollab/SpriteCollab/master/';
+const SC_BASE = new URLSearchParams(location.search).get('sc') || 'sc/';
+function scAsset(url) { return getAsset(url).catch(function (e) { if (e && e.missing && SC_BASE !== SC_ALT && url.indexOf(SC_BASE) === 0) return getAsset(SC_ALT + url.slice(SC_BASE.length)); throw e; }); }
 const SC_ANIMS = ['Walk', 'Idle', 'Attack', 'Shoot', 'Charge', 'Hurt']; // six sheets per Pokémon is all this game draws
 const SC_FALL = { Walk: ['Walk', 'Idle'], Idle: ['Idle', 'Walk'], Attack: ['Attack', 'Shoot', 'Walk'], Shoot: ['Shoot', 'Attack', 'Walk'], Charge: ['Charge', 'Idle', 'Walk'], Hurt: ['Hurt', 'Idle', 'Walk'] };
 const SC = {}, scQ = []; let scBusy = 0;
@@ -66,19 +87,27 @@ function scFetch(key) {
   const p = style === 'shiny' ? scLoad(set, dex, shinyDir(dex), '').catch(function (e) { if (!e || !e.missing) throw e; set.an = {}; return scLoad(set, dex, spDir(dex), 'hue'); }) : scLoad(set, dex, spDir(dex), style);
   p.then(function () { if (!set.an.Walk && !set.an.Idle) throw new Error('no sheets'); scMeasure(set, dex); done(true); }).catch(function (e) { done(false, e); });
 }
+function scMeta(xml) {
+  const doc = new DOMParser().parseFromString(xml, 'text/xml'), meta = {}, list = doc.getElementsByTagName('Anim');
+  for (let i = 0; i < list.length; i++) {
+    const a = list[i], g = function (tag) { const e = a.getElementsByTagName(tag)[0]; return e ? e.textContent.trim() : ''; }, ds = a.getElementsByTagName('Duration'), dur = [];
+    for (let j = 0; j < ds.length; j++) dur.push(Math.max(1, +ds[j].textContent || 1));
+    meta[g('Name')] = { copy: g('CopyOf'), fw: +g('FrameWidth') || 0, fh: +g('FrameHeight') || 0, dur: dur };
+  }
+  return meta;
+}
+function scSheet(meta, name) { // the sheet an animation is drawn from (CopyOf followed), or none
+  let file = name, m = meta[name];
+  for (let hop = 0; m && m.copy && hop < 4; hop++) { file = m.copy; m = meta[file]; }
+  return m && m.fw && m.fh && m.dur.length ? { file: file, m: m } : null;
+}
 function scLoad(set, dex, dir, tint) {
-  return getAsset(dir + 'AnimData.xml').then(function (r) { return r.text(); }).then(function (xml) {
-    const doc = new DOMParser().parseFromString(xml, 'text/xml'), meta = {}, list = doc.getElementsByTagName('Anim');
-    for (let i = 0; i < list.length; i++) {
-      const a = list[i], g = function (tag) { const e = a.getElementsByTagName(tag)[0]; return e ? e.textContent.trim() : ''; }, ds = a.getElementsByTagName('Duration'), dur = [];
-      for (let j = 0; j < ds.length; j++) dur.push(Math.max(1, +ds[j].textContent || 1));
-      meta[g('Name')] = { copy: g('CopyOf'), fw: +g('FrameWidth') || 0, fh: +g('FrameHeight') || 0, dur: dur };
-    }
+  return scAsset(dir + 'AnimData.xml').then(function (r) { return r.text(); }).then(function (xml) {
+    const meta = scMeta(xml);
     return Promise.all(SC_ANIMS.map(function (name) {
-      let file = name, m = meta[name];
-      for (let hop = 0; m && m.copy && hop < 4; hop++) { file = m.copy; m = meta[file]; }
-      if (!m || !m.fw || !m.fh || !m.dur.length) return null;
-      return getAsset(dir + file + '-Anim.png').then(function (r) { return r.blob(); }).then(function (b) {
+      const sh = scSheet(meta, name); if (!sh) return null;
+      const file = sh.file, m = sh.m;
+      return scAsset(dir + file + '-Anim.png').then(function (r) { return r.blob(); }).then(function (b) {
         return new Promise(function (res) {
           const im = new Image(), u = URL.createObjectURL(b);
           im.onload = function () { URL.revokeObjectURL(u); let tot = 0; for (let j = 0; j < m.dur.length; j++) tot += m.dur[j]; const sp = SPRITE[dex], z = sp && sp[2] !== 1 ? scScale(im, m.fw, m.fh, sp[2]) : null, img = z ? z.c : im; set.an[name] = { img: tint ? scTint(img, tint) : img, fw: z ? z.fw : m.fw, fh: z ? z.fh : m.fh, dur: m.dur, tot: tot }; res(); };
@@ -157,11 +186,20 @@ function scDraw(g, set, name, time, row, x, y, sc, wash) {
   scTG.globalCompositeOperation = 'source-atop'; scTG.fillStyle = wash; scTG.fillRect(0, 0, a.fw, a.fh); scTG.globalCompositeOperation = 'source-over';
   g.drawImage(scTmp, 0, 0, a.fw, a.fh, dx, dy, w, h);
 }
+// Keep a Pokémon's files (its sheets and portrait) in the cache without drawing them: Settings, Keep every Pokémon.
+function scKeep(dex) {
+  const dir = spDir(dex), got = function (r) { return r.arrayBuffer(); };
+  return scAsset(dir + 'AnimData.xml').then(function (r) { return r.text(); }).then(function (xml) {
+    const meta = scMeta(xml), files = {};
+    SC_ANIMS.forEach(function (name) { const sh = scSheet(meta, name); if (sh) files[sh.file] = 1; });
+    return Promise.all(Object.keys(files).map(function (f) { return scAsset(dir + f + '-Anim.png').then(got); }));
+  }).then(function () { return scAsset(portrait(dex)).then(got); });
+}
 let credNames = null;
 function scCredit(dex) {
-  const get = function (u) { return getAsset(u).then(function (r) { return r.text(); }).catch(function () { return ''; }); };
+  const get = function (u) { return scAsset(u).then(function (r) { return r.text(); }).catch(function () { return ''; }); };
   if (!credNames) credNames = get(SC_BASE + 'credit_names.txt').then(function (txt) { const n = {}; txt.split('\n').forEach(function (ln) { const c = ln.split('\t'); if (c.length >= 2) n[c[1].trim()] = c[0].trim(); }); return n; });
-  return Promise.all([credNames, get(SC_BASE + 'sprite/' + pad4(spSrc(dex) ? spSrc(dex)[0] : dex) + '/credits.txt')]).then(function (r) {
+  return Promise.all([credNames, get(spDir(dex) + 'credits.txt')]).then(function (r) {
     const seen = {}, out = [];
     r[1].split('\n').forEach(function (ln) { const k = (ln.split('\t')[1] || '').trim(); if (!k || seen[k]) return; seen[k] = 1; out.push(r[0][k] || (k.charAt(0) === '<' ? 'SpriteCollab contributor' : k)); });
     return out;
@@ -170,7 +208,7 @@ function scCredit(dex) {
 // Portraits: downloaded once, kept as object URLs, and only fetched when a card scrolls into view.
 const pURL = {}, pP = {};
 function purl(dex) {
-  if (!pP[dex]) pP[dex] = getAsset(portrait(dex)).then(function (r) { return r.blob(); }).then(function (b) { return (pURL[dex] = URL.createObjectURL(b)); }, function (e) { delete pP[dex]; throw e; });
+  if (!pP[dex]) pP[dex] = scAsset(portrait(dex)).then(function (r) { return r.blob(); }).then(function (b) { return (pURL[dex] = URL.createObjectURL(b)); }, function (e) { delete pP[dex]; throw e; });
   return pP[dex];
 }
 function pset(im, dex) { if (pURL[dex]) { im.src = pURL[dex]; im.style.visibility = ''; return; } purl(dex).then(function (u) { if (+im.dataset.dex === dex) im.src = u; }, function () { im.style.visibility = 'hidden'; }); }

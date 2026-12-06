@@ -958,7 +958,7 @@ function bindInput() {
     lastEnd = now; lastT = on; lastX = x; lastY = y; }, { passive: false });
   bt.addEventListener('dblclick', function (e) { e.preventDefault(); });
   ['gesturestart', 'gesturechange'].forEach(function (n) { document.addEventListener(n, function (e) { if (S) e.preventDefault(); }, { passive: false }); });
-  window.addEventListener('online', function () { netPause = 0; netBack = 0; }); // downloads waiting out a dropped connection retry at once
+  window.addEventListener('online', function () { Object.keys(netPause).forEach(function (h) { netPause[h] = 0; netBack[h] = 0; }); }); // downloads waiting out a dropped connection retry at once (each site's pause)
 }
 function canvasMove(e) { if (e.pointerType === 'mouse') { useMouse = true; mouseAim = { x: e.clientX, y: e.clientY }; } }
 function canvasDown(e) { if (e.pointerType !== 'mouse' || !S) return; e.preventDefault(); audio(); useMouse = true; mouseAim = { x: e.clientX, y: e.clientY }; if (e.button === 2) press(0); else { tapAttack(); held.focus = unitAt(e.clientX, e.clientY); } }
@@ -2020,4 +2020,44 @@ function podium(H, w) {
   return d;
 }
 
-buildMenu(); bindInput(); drawResume();
+// ----- installing the game and offline play (v50) -----
+// sw.js keeps the game's own files, so it starts offline once opened online; manifest.webmanifest makes it installable.
+// Settings offers the browser's install prompt where there is one (Chrome, Edge, Android), says how on an iPhone or iPad,
+// and can keep every Pokémon's art for offline play (the ones already played with are kept anyway).
+let instEv = null, offRun = false;
+function installed() { return matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true; }
+function drawInstall() {
+  const b = $('instb'), s = $('instst'), d = $('instd'), ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  b.disabled = installed() || !instEv; s.className = '';
+  if (installed()) { s.textContent = 'Installed'; s.className = 'ok'; d.textContent = 'You\'re playing the installed game'; }
+  else if (instEv) { s.textContent = 'Install'; d.textContent = 'On your home screen, full screen, and it starts without a connection'; }
+  else { s.textContent = ''; d.textContent = ios ? 'In Safari, tap Share, then Add to Home Screen' : 'From your browser\'s menu: Install app, or Add to Home screen'; }
+}
+function offlineDex() { return Object.keys(BYDEX).map(Number).filter(function (d) { return LEGEND.indexOf(d) < 0; }).concat([LEGENDARY.dex, LEGEND_SK.dex]); }
+function drawOffline(done, all, bad) {
+  const s = $('offst'), d = $('offd');
+  if (offRun) { s.className = ''; s.textContent = done + ' of ' + all; d.textContent = 'Keeping every Pokémon on this device…'; return; }
+  s.className = st.offline && !bad ? 'ok' : ''; s.textContent = bad ? bad + ' missed' : st.offline ? 'Kept' : 'Keep';
+  d.textContent = bad ? 'Some couldn\'t download. Tap to try again' : st.offline ? 'Every Pokémon is kept on this device. Tap to check for new ones' : 'About 30 MB, once. Pokémon you\'ve played with are kept already';
+}
+function keepAll() {
+  if (offRun) return; offRun = true;
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () { }); // so the browser doesn't clear it to make room
+  const all = offlineDex(); let i = 0, ok = 0, bad = 0, live = 0;
+  const next = function () {
+    if (i >= all.length) { if (!live) { offRun = false; if (!bad) { st.offline = 1; save(); } drawOffline(ok, all.length, bad); } return; }
+    const d = all[i++]; live++;
+    scKeep(d).then(function () { ok++; }, function () { bad++; }).then(function () { live--; if (offRun) drawOffline(ok + bad, all.length); next(); });
+  };
+  drawOffline(0, all.length); for (let k = 0; k < 6; k++) next();
+}
+function pwaInit() {
+  if ('serviceWorker' in navigator && window.isSecureContext && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(function () { });
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); instEv = e; drawInstall(); });
+  window.addEventListener('appinstalled', function () { instEv = null; drawInstall(); });
+  $('instb').onclick = function () { if (!instEv) return; const e = instEv; instEv = null; e.prompt(); Promise.resolve(e.userChoice).then(drawInstall, drawInstall); };
+  $('offb').onclick = function () { keepAll(); };
+  $('netmsg').onclick = function () { $('netmsg').classList.add('hid'); };
+  drawInstall(); drawOffline();
+}
+buildMenu(); bindInput(); drawResume(); pwaInit();

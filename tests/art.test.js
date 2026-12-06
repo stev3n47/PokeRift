@@ -1,0 +1,81 @@
+// The art hosted with the game (sc/, since v50) and what makes the game installable: every Pokémon the game can show has
+// its sheets, portrait and credits in sc/, the manifest names icons that exist, and the service worker leaves the art and
+// version.json to the page.
+'use strict';
+const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path'), vm = require('vm');
+const { load } = require('./load');
+const ROOT = path.join(__dirname, '..'), SC = path.join(ROOT, 'sc');
+const pad4 = function (n) { return ('000' + n).slice(-4); };
+const ANIMS = ['Walk', 'Idle', 'Attack', 'Shoot', 'Charge', 'Hurt'];
+
+// The same folders as js/assets.js spDir and portrait.
+function spDir(SPRITE, dex) { const sp = SPRITE[dex]; return 'sprite/' + pad4(sp ? sp[0] : dex) + '/' + (sp && sp[1] ? sp[1] + '/' : ''); }
+function portrait(SPRITE, dex) { const sp = SPRITE[dex]; return 'portrait/' + pad4(sp && sp[3] ? sp[0] : dex) + '/Normal.png'; }
+function sheets(xml) { // AnimData.xml: the sheet each animation is drawn from, CopyOf followed
+  const meta = {};
+  xml.replace(/<Anim>([\s\S]*?)<\/Anim>/g, function (m, a) { const g = function (t) { const r = new RegExp('<' + t + '>([^<]*)</' + t + '>').exec(a); return r ? r[1].trim() : ''; }; meta[g('Name')] = { copy: g('CopyOf'), fw: +g('FrameWidth') || 0 }; return m; });
+  const out = {};
+  ANIMS.forEach(function (n) { let f = n, m = meta[n]; for (let hop = 0; m && m.copy && hop < 4; hop++) { f = m.copy; m = meta[f]; } if (m && m.fw) out[n] = f; });
+  return out;
+}
+function shown(G) { // what offlineDex in js/main.js keeps: every Pokémon but the legendaries, and the two legendary objectives
+  const LG = G.get('LEGEND');
+  return Object.keys(G.get('BYDEX')).map(Number).filter(function (d) { return LG.indexOf(d) < 0; }).concat([G.get('LEGENDARY').dex, G.get('LEGEND_SK').dex]);
+}
+
+test('every Pokémon the game shows has its sprites, portrait and credits in sc/', function () {
+  const G = load(), SPRITE = G.get('SPRITE'), bad = [];
+  const all = shown(G);
+  assert.ok(all.length > 900, 'the whole roster: ' + all.length);
+  all.forEach(function (dex) {
+    const dir = path.join(SC, spDir(SPRITE, dex)), xml = path.join(dir, 'AnimData.xml');
+    if (!fs.existsSync(xml)) return bad.push(dex + ': no AnimData.xml');
+    const sh = sheets(fs.readFileSync(xml, 'utf8'));
+    if (!sh.Walk && !sh.Idle) bad.push(dex + ': no walk or idle animation');
+    Object.keys(sh).forEach(function (n) { if (!fs.existsSync(path.join(dir, sh[n] + '-Anim.png'))) bad.push(dex + ': no ' + sh[n] + ' sheet'); });
+    if (!fs.existsSync(path.join(SC, portrait(SPRITE, dex)))) bad.push(dex + ': no portrait');
+    if (!fs.existsSync(path.join(dir, 'credits.txt'))) bad.push(dex + ': no credits.txt (where assets.js scCredit looks)');
+  });
+  assert.deepStrictEqual(bad, []);
+});
+
+test('the art keeps its licence and the names its credits use', function () {
+  assert.ok(/Attribution-NonCommercial 4\.0/.test(fs.readFileSync(path.join(SC, 'LICENSE.md'), 'utf8')));
+  assert.ok(fs.readFileSync(path.join(SC, 'credit_names.txt'), 'utf8').split('\n').length > 100);
+});
+
+function pngSize(f) { const b = fs.readFileSync(f); assert.strictEqual(b.toString('latin1', 1, 4), 'PNG', f); return [b.readUInt32BE(16), b.readUInt32BE(20)]; }
+test('installable: the manifest, its icons, and the page links them', function () {
+  const M = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.webmanifest'), 'utf8'));
+  assert.strictEqual(M.name, 'PokeRift'); assert.strictEqual(M.start_url, './'); assert.ok(['fullscreen', 'standalone'].includes(M.display));
+  assert.ok(M.icons.some(function (i) { return i.sizes === '192x192'; }) && M.icons.some(function (i) { return i.sizes === '512x512' && i.purpose === 'any'; }) && M.icons.some(function (i) { return i.purpose === 'maskable'; }));
+  M.icons.forEach(function (i) { const s = i.sizes.split('x').map(Number); assert.deepStrictEqual(pngSize(path.join(ROOT, i.src)), s, i.src); });
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  assert.ok(html.includes('<link rel="manifest" href="manifest.webmanifest">') && html.includes('rel="apple-touch-icon"'));
+  assert.ok(fs.existsSync(path.join(ROOT, 'img/apple-touch-icon.png')) && fs.existsSync(path.join(ROOT, 'img/favicon-32.png')));
+});
+
+test('the service worker: network first for the page, kept copies for stamped files, and it leaves the art and version.json alone', async function () {
+  const src = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8'), on = {}, store = {};
+  const res = function (body, ok) { return { ok: ok !== false, type: 'basic', body: body, clone: function () { return res(body, ok); }, text: function () { return Promise.resolve(body); } }; };
+  let online = true; const fetched = [];
+  const cache = { match: function (k) { return Promise.resolve(store[k.url || k]); }, put: function (k, r) { store[k.url || k] = r; return Promise.resolve(); }, keys: function () { return Promise.resolve(Object.keys(store).map(function (u) { return { url: u }; })); }, delete: function (k) { delete store[k.url]; return Promise.resolve(true); } };
+  const ctx = { self: { location: { href: 'https://x.test/PokeRift/sw.js', origin: 'https://x.test' }, addEventListener: function (t, f) { on[t] = f; }, skipWaiting: function () { }, clients: { claim: function () { return Promise.resolve(); } } },
+    caches: { open: function () { return Promise.resolve(cache); } }, URL: URL, Promise: Promise, JSON: JSON, Response: { error: function () { return 'ERROR'; } },
+    fetch: function (r) { const u = r.url || r; fetched.push(u); return online ? Promise.resolve(res('net:' + u)) : Promise.reject(new TypeError('offline')); } };
+  vm.runInNewContext(src, ctx);
+  const ask = function (url, mode) { let p = null; on.fetch({ request: { method: 'GET', url: url, mode: mode || 'cors' }, respondWith: function (x) { p = x; } }); return p; };
+  assert.strictEqual(ask('https://x.test/PokeRift/sc/sprite/0025/Walk-Anim.png'), null, 'the art passes through');
+  assert.strictEqual(ask('https://x.test/PokeRift/version.json?t=1'), null, 'version.json passes through');
+  assert.strictEqual(ask('https://raw.githubusercontent.com/x.ogg'), null, 'other sites pass through');
+  assert.strictEqual((await ask('https://x.test/PokeRift/?b=abc', 'navigate')).body, 'net:https://x.test/PokeRift/?b=abc', 'the page: from the network');
+  await new Promise(function (ok) { setTimeout(ok, 5); });
+  assert.ok(store['https://x.test/PokeRift/'], 'and kept under one key');
+  await ask('https://x.test/PokeRift/js/game.js?v=1'); await new Promise(function (ok) { setTimeout(ok, 5); });
+  await ask('https://x.test/PokeRift/js/game.js?v=2'); await new Promise(function (ok) { setTimeout(ok, 5); });
+  assert.ok(store['https://x.test/PokeRift/js/game.js?v=2'] && !store['https://x.test/PokeRift/js/game.js?v=1'], 'a new stamp drops the old one');
+  online = false; const n = fetched.length;
+  assert.strictEqual((await ask('https://x.test/PokeRift/js/game.js?v=2')).body, 'net:https://x.test/PokeRift/js/game.js?v=2', 'a stamped file comes from the cache');
+  assert.strictEqual(fetched.length, n, 'without asking the network');
+  assert.strictEqual((await ask('https://x.test/PokeRift/?b=zzz', 'navigate')).body, 'net:https://x.test/PokeRift/?b=abc', 'offline, the kept page');
+});
