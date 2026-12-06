@@ -47,7 +47,7 @@ Full game: three lanes (top, middle, bottom) each with an outer and inner tower,
 - **Held items:** up to three, bought at your own base or while knocked out (the bag under the pause button, or I). Buying one you hold raises it a tier, up to three, for 200, 400 and 650 ₽. Selling one gives back half of what it cost.
   - Muscle Band, Attack +8/14/20%; Wise Glasses, Sp. Atk +8/14/20%; Power Weight, max HP +6/10/14%; Rocky Helmet, Defense +10/18/26%; Assault Vest, Sp. Def +10/18/26%.
   - Leftovers, 0.3/0.5/0.7% of max HP back each second; Shell Bell, 4/7/10% of damage dealt heals you (half from minions and wild Pokémon, none from towers); Quick Claw, attacks 6/11/16% faster; Float Stone, move speed +5/8/11%; Lucky Egg, experience +10/18/25% (it sells back in full once you reach the top level).
-  - Scope Lens, a 10/17/25% chance of a critical hit for 1.5x damage (shown with a "!"); Life Orb, moves deal 10/16/22% more, and each damaging move costs 3% of max HP (never a knockout); Expert Belt, super-effective damage +15/25/35%.
+  - Scope Lens, a 10/17/25% chance of a critical hit for 1.5x damage (shown with a "!"); Life Orb, moves deal 10/16/22% more, and each damaging move costs 3% of max HP (never a knockout); Expert Belt, super-effective damage +15/25/35%; Poison Barb, your hits on enemy Pokémon cut the healing they get by 40% for 1.5/2.5/3.5 s (CPU Attackers and Speedsters buy it against a team with a Supporter or a healing move).
   - Eviolite, Defense and Sp. Def +20/32/45% until the last evolution; Focus Sash, a knockout blow leaves you at 1 HP, once every 120/100/80 s; Covert Cloak, status effects on you last 20/35/50% less.
   - Power Herb, move cooldowns 6/11/16% shorter (not the Ultimate); Soothe Bell, heals and shields you give +10/18/26%; Eject Button, falling below 30% HP gives 1.5/2/2.5 s of speed (every 40 s at most).
   - The shop has tabs: For you (what a CPU of your class would buy, and what you hold), Attack, Defense and Other; the build's items are marked Suggested in the other tabs.
@@ -148,6 +148,11 @@ Wherever a move is shown (the pick screen, a Pokémon's page, the upgrade choice
   - On a computer, clicking an enemy locks your attacks onto it, and holding C attacks only Pokémon.
 - **Damage:** power × 0.7 × attack ÷ defense × same-type bonus (1.2) × type effectiveness^0.6. Effectiveness is softened, and an immunity becomes ×0.5 instead of 0.
 - **Status:** paralysis, sleep, freeze, burn and poison, all short.
+  - Since v45 a Pokémon can carry several at once, each on its own timer (burned, poisoned and paralysed together), but only one stun: sleep and freeze don't stack, and for 2 s after one ends no new one takes. A second dose renews a status's timer.
+  - Paralysis slows to 60%; burn and poison take 0.75% and 1% of max HP twice a second (never a knockout); a burned Pokémon's physical hits do 20% less; a poisoned one gets 40% less from every heal (moves, items, drain, Leftovers and Shell Bell; not its base).
+  - Defenders shake off sleep, freeze and paralysis 30% sooner. An Ultimate's wind-up can't be stopped by sleep or freeze.
+  - A healing move or a team-heal Ultimate cleanses the allies it heals. Full Heal clears everything, healing cuts included.
+  - Each status shows as a chip over the Pokémon's health bar, side by side, and by name (with its seconds left) above your own buttons.
 
 ## Classes
 
@@ -176,6 +181,8 @@ Classes change HP, defense, speed, basic-attack range and healing:
 In v35's CPU test matches Defenders won 60% of Skirmish matches and Speedsters 33% (75% and 30% of level-9 duels), so v36 took Defenders down and Speedsters up (they were ×1.3/×1.22 and ×0.95/×0.94), and cut the Supporter's healing from ×1.35. In 272 Skirmish and 39 Rift CPU matches after it, every class wins 43–57% on Skirmish and 44–53% on the Rift. Speedsters are still the lowest and the team heal Ultimate the highest (69%): the next balance pass starts there.
 
 v44's stricter Supporter rule left 35 Supporters, sturdier ones with healing moves, which won 58% of Skirmish matches and 65–67% of duels, so their HP, defenses and healing came down (from ×1.02, ×1.06 and ×1.2). In 186 Skirmish CPU matches after that, every class wins 44–57%; in 38 Rift matches just before it, 36–57% (fewer matches, so less certain). Speedsters are still the lowest.
+
+With v45's statuses (several at once, burn and poison weakening hits and heals, healing moves cleansing), in 268 Skirmish matches every class wins 47–55%; in 76 Rift matches, 39–62%, Speedsters lowest and Supporters highest.
 
 A basic attack, melee or ranged, uses whichever of Attack and Sp. Atk is higher, against the matching defense. (Ranged ones used Sp. Atk until v36, which left 84 physical ranged lines weak.)
 

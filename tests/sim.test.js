@@ -74,9 +74,9 @@ test('items: Focus Sash, Eject Button, Covert Cloak, Soothe Bell, and the Lucky 
   const c = S.mons[1]; c.items = [{ k: 'eject', l: 3 }]; c.hp = c.mhp * 0.35; c.haste = 0;
   hurt(S, a, c, { flat: Math.ceil(c.mhp * 0.1), kind: 'move' }); assert.strictEqual(c.haste, 150, '2.5 s of speed'); c.haste = 0; c.hp = c.mhp * 0.35;
   hurt(S, a, c, { flat: Math.ceil(c.mhp * 0.1), kind: 'move' }); assert.strictEqual(c.haste, 0, '40 s cooldown');
-  c.items = [{ k: 'cloak', l: 3 }]; c.st = null; G.get('applyStatus')(S, c, 4); assert.strictEqual(c.st.t, Math.round(G.get('STAT')[4].t * 0.5));
+  c.items = [{ k: 'cloak', l: 3 }]; G.get('clearSts')(c); G.get('applyStatus')(S, c, 4); assert.strictEqual(c.sts[4], Math.round(G.get('STAT')[4].t * 0.5));
   // Soothe Bell: a heal goes further
-  c.st = null; c.mv[0] = Object.assign({}, c.mv[0], { k: 'heal', p: 0, q: { wind: 1, cd: 60, range: 9999 } }); c.cds[0] = 0; c.items = [];
+  G.get('clearSts')(c); c.mv[0] = Object.assign({}, c.mv[0], { k: 'heal', p: 0, q: { wind: 1, cd: 60, range: 9999 } }); c.cds[0] = 0; c.items = [];
   const heal = function () { c.hp = 1; c.cast = null; c.cds[0] = 0; G.get('startCast')(S, c, 0, null); G.get('fire')(S, c, c.cast); c.cast = null; return c.hp - 1; };
   const h0 = heal(); c.items = [{ k: 'soothe', l: 3 }]; assert.ok(Math.abs(heal() / h0 - 1.26) < 0.02);
   // the Lucky Egg
@@ -122,7 +122,7 @@ test('battle items: each does what it says, then recharges; a chosen one is carr
   const fresh = function (k) { H.bi = k; H.biCd = 0; return use(S, H, idle()); };
   assert.ok(fresh('xspeed') && H.haste >= 240); assert.ok(fresh('xattack') && H.power >= 300);
   H.shield = 0; assert.ok(fresh('xdefense') && Math.abs(H.shield - H.mhp * 0.16) < 1e-6 && H.shieldT >= 180);
-  H.st = { k: 2, t: 200 }; assert.ok(fresh('fullheal')); assert.strictEqual(H.st, null); assert.ok(H.ccImm >= 120, 'and no stun for 2 s');
+  H.sts[2] = 200; H.sts[5] = 200; H.cutT = S.t + 200; assert.ok(fresh('fullheal')); assert.ok(!G.get('anySt')(H) && H.cutT === 0); assert.ok(H.ccImm >= 120, 'and no stun for 2 s');
   // Air Balloon: a hop the way the stick points, about 220
   S.intro = 0; H.x = S.map.W / 2; const x0 = H.x, y0 = H.y, inp = idle(); inp.mx = 1;
   H.bi = 'balloon'; H.biCd = 0; H.cast = { t: 5 }; assert.ok(!use(S, H, inp), 'not while casting'); H.cast = null;

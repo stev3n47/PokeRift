@@ -1042,7 +1042,7 @@ function toast(s, ticks) { TOASTQ.push(s, '', (ticks || 110) * 16); }
 // ----- drawing -----
 function animOf(u, t) {
   let nm, once = false, fresh = false;
-  if (u.st && (u.st.k === 2 || u.st.k === 3)) nm = 'Idle';
+  if (u.sts && stunned(u)) nm = 'Idle';
   else if (u.k !== 'mon' && u.flash > 7 && !u.moving) { nm = 'Hurt'; once = true; }
   else if (u.air) nm = 'Attack'; else if (u.cast) nm = 'Charge'; else if (u.beam) nm = 'Shoot'; else if (u.dash || u.flurry) nm = 'Attack';
   else nm = u.moving ? 'Walk' : 'Idle';
@@ -1127,7 +1127,7 @@ function drawUnit(u, t) {
     const bx = rx + 5 + ((t >> 4) & 1), by = ry + 3 + ((t >> 4) & 1), X = Math.round(x / 2), Y = Math.round(y / 2) + 1;
     ctx.globalAlpha = 0.95; [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (c) { const cx = X + c[0] * bx, cy = Y + c[1] * by; pxBox(ctx, c[0] < 0 ? cx : cx - 2, cy, 3, 1, '#ff3b3b'); pxBox(ctx, cx, c[1] < 0 ? cy : cy - 2, 1, 3, '#ff3b3b'); }); ctx.globalAlpha = 1; }
   // a hit flashes the sprite white and knocks it a pixel back and forth
-  const frozen = u.st && u.st.k === 3, wash = u.flash > 7 ? 'rgba(255,255,255,.7)' : u.flash > 1 ? 'rgba(255,255,255,.45)' : frozen ? 'rgba(170,220,250,.7)' : u.power > 0 && (t >> 3) % 2 ? 'rgba(255,90,60,.3)' : null;
+  const frozen = u.sts && u.sts[3] > 0, wash = u.flash > 7 ? 'rgba(255,255,255,.7)' : u.flash > 1 ? 'rgba(255,255,255,.45)' : frozen ? 'rgba(170,220,250,.7)' : u.power > 0 && (t >> 3) % 2 ? 'rgba(255,90,60,.3)' : null;
   if (set) {
     u.alen = scAnim(set, u.an).tot;
     let lx = 0, ly = 0; if (u.an === 'Attack' && u.once && !A) { const o = Math.sin(clamp(time / (u.alen || 30), 0, 1) * 3.1416) * 9; lx = (u.lfx || 0) * o; ly = (u.lfy || 0) * o * 0.8; } // the lunge, toward what it struck
@@ -1145,9 +1145,15 @@ function drawUnit(u, t) {
   } else { ctx.fillStyle = u.flash > 7 ? '#fff' : TCOL[u.ty[0] || 0]; pxOval(ctx, x, y - 14 - z, 7, 7); u.top = y - z - 34; }
   if (u.shield > 0) { gA.globalAlpha = 0.22; gA.fillStyle = '#bfe6fa'; pxOval(gA, x, y - 16, 14, 15); gA.globalAlpha = 0.9; gA.fillStyle = (t >> 2) % 2 ? '#ffffff' : '#8fd0ff'; pxRing(gA, x, y - 16, 14, 15); gA.globalAlpha = 1; }
   if (!paused) {
-    if (u.st) { const k = u.st.k; if (k === 4 && t % 4 === 0) emit('fire', x, y, 8, 1, { spd: 0.3, up: 0.9, life: 16, s: 4, jx: 20, jz: 20 }); else if (k === 5 && t % 8 === 0) emit('magic', x, y, 14, 1, { spd: 0.2, up: 0.5, life: 22, s: 4, jx: 20, jz: 16, ty: T_POISON }); else if (k === 1 && t % 5 === 0) emit('elec', x, y, 6, 1, { spd: 0.5, life: 6, s: 3, jx: 26, jz: 28 }); else if (k === 3 && t % 6 === 0) emit('ice', x, y, 20, 1, { spd: 0.6, up: 0.5, life: 16, s: 3, jx: 22 }); }
+    if (u.sts && anySt(u)) { const q = u.sts; // each status its own particles, so two at once both show
+      if (q[4] > 0 && t % 4 === 0) emit('fire', x, y, 8, 1, { spd: 0.3, up: 0.9, life: 16, s: 4, jx: 20, jz: 20 });
+      if (q[5] > 0 && t % 8 === 0) emit('magic', x, y, 14, 1, { spd: 0.2, up: 0.5, life: 22, s: 4, jx: 20, jz: 16, ty: T_POISON });
+      if (q[1] > 0 && t % 5 === 0) emit('elec', x, y, 6, 1, { spd: 0.5, life: 6, s: 3, jx: 26, jz: 28 });
+      if (q[3] > 0 && t % 6 === 0) emit('ice', x, y, 20, 1, { spd: 0.6, up: 0.5, life: 16, s: 3, jx: 22 });
+      if (q[2] > 0 && t % 18 === 0) emit('magic', x + 10, y, 40, 1, { spd: 0.15, up: 0.6, life: 30, s: 3, jx: 8 }); }
     if ((u.haste > 0 || u.hg > S.t) && u.moving && t % 2 === 0) emit('wind', x - u.fx * 14, y, 4 + Math.random() * 26, 1, { dir: Math.atan2(-u.fy, -u.fx), arc: 0.2, spd: 3, life: 9 });
-    if (u.dash) { const dt2 = u.dash.mv.t; for (let q = 0; q < 3; q++) trail(PKIND[TSTY[dt2]], dt2, x + (Math.random() - 0.5) * 22, y, 6 + Math.random() * 26, u.dash.dx * 4, u.dash.dy * 4); }
+    if (u.dash && u.dash.mv) { const dt2 = u.dash.mv.t; for (let q = 0; q < 3; q++) trail(PKIND[TSTY[dt2]], dt2, x + (Math.random() - 0.5) * 22, y, 6 + Math.random() * 26, u.dash.dx * 4, u.dash.dy * 4); }
+    else if (u.dash) emit('wind', x - u.dash.dx * 2, y, 4 + Math.random() * 24, 2, { dir: Math.atan2(-u.dash.dy, -u.dash.dx), arc: 0.5, spd: 2.5, life: 10 });
     else if (u.moving && u.k === 'mon' && t % 10 === 0 && u.M.lo !== 'f' && u.M.lo !== 'h') emit('dust', x - u.fx * 6, y + 4, 0, 1, { spd: 0.3, up: 0.15, life: 14, s: 3 });
     if (u === H && !u.dead) { if (look.style) styleFx(look.style, x, y, t); if (look.trail && (u.moving || u.recall) && t % 2 === 0) trailFx(look.trail, x - u.fx * 10, y, 2, u.recall ? 2 : 1, t); }
   }
@@ -1367,7 +1373,8 @@ function drawBars(list) {
       const lv = String(u.lvl), bw = lv.length * 4 + 1, OX = X - bw - 2; // the level, in a badge on the bar's left
       pxBox(g, OX, Y - 3, bw + 2, 9, '#101624'); pxBox(g, OX + 1, Y - 2, bw, 7, u === H ? '#3a4a20' : '#26365a'); ptext(g, lv, (OX + 2) * 2, (Y + 1) * 2, '#ffffff', 5, null, 1, -1);
       if (u.energy > 0) ptext(g, '◆' + u.energy, u.x, (Y - 7) * 2, '#8fe3ff', 5, '#101624');
-      if (u.st) { const q = STAT[u.st.k]; pxBox(g, X + w + 1, Y - 2, 13, 7, q.c); ptext(g, q.n, (X + w + 2) * 2, (Y + 1) * 2, '#16203a', 5, null, 1, -1); }
+      if (u.sts) { let cx = X + w + 1; const chip = function (q) { pxBox(g, cx, Y - 2, 13, 7, q.c); ptext(g, q.n, (cx + 1) * 2, (Y + 1) * 2, '#16203a', 5, null, 1, -1); cx += 14; }; // a chip a status, side by side
+        for (let k = 1; k <= 5; k++) if (u.sts[k] > 0) chip(STAT[k]); if (u.cutT > S.t) chip(STATUS.cut); }
     }
   }
 }
@@ -1728,7 +1735,8 @@ function goalPtr(H) {
 // Timed effects on the player, each with its seconds left.
 function drawBuffs(H) {
   const b = [];
-  if (H.st) b.push([STAT[H.st.k].n, STAT[H.st.k].c, H.st.t]);
+  for (let k = 1; k <= 5; k++) if (H.sts[k] > 0) b.push([STAT[k].f, STAT[k].c, H.sts[k]]);
+  if (H.cutT > S.t) b.push([STATUS.cut.f, STATUS.cut.c, H.cutT - S.t]);
   if (H.shield > 0 && H.shieldT > 0) b.push(['Shield', '#e8f2ff', H.shieldT]);
   if (H.haste > 0) b.push(['Speed', '#7ce0a0', H.haste]);
   else if (H.hg > S.t && !H.dead) b.push(['Speed', '#7ce0a0', H.hg - S.t]); // out of base after a respawn or recall

@@ -45,7 +45,7 @@ function rift(S) { return S.rules === 'rift'; }
 // ----- classes -----
 const CLS = {
   'Attacker': { hp: 0.88, def: 0.9, spd: 1, range: 250, bint: 1, heal: 1, c: '#f0603c', d: 'Long-range damage. Fragile up close.' },
-  'Defender': { hp: 1.18, def: 1.12, spd: 0.94, range: 72, bint: 1.08, heal: 1, c: '#58b848', d: 'Very sturdy. Holds the lane and protects allies.' },
+  'Defender': { hp: 1.18, def: 1.12, spd: 0.94, range: 72, bint: 1.08, heal: 1, ten: 0.3, c: '#58b848', d: 'Very sturdy, and shakes off sleep, freeze and paralysis sooner. Holds the lane and protects allies.' },
   'Speedster': { hp: 1.08, def: 1.02, spd: 1.12, range: 72, bint: 0.86, heal: 1, c: '#4a8cf0', d: 'Fast and slippery. Picks off weakened foes.' },
   'All-Rounder': { hp: 1.1, def: 1.06, spd: 1.02, range: 72, bint: 1, heal: 1, c: '#a044a8', d: 'Close-range fighter that can take and deal damage.' },
   'Supporter': { hp: 1, def: 1.04, spd: 1, range: 230, bint: 1.05, heal: 1.1, c: '#e8b818', d: 'Keeps the team alive: its hits on enemy Pokémon heal the most-hurt ally near it.' }
@@ -178,6 +178,7 @@ const ITEMS = [
   { k: 'orb', n: 'Life Orb', d: 'move damage; each damaging move costs 3% of your max HP', t: [0.1, 0.16, 0.22], c: '#9a5ad0', g: 'atk' },
   { k: 'belt', n: 'Expert Belt', d: 'damage when it is super effective', t: [0.15, 0.25, 0.35], c: '#d0a040', g: 'atk' },
   { k: 'claw', n: 'Quick Claw', d: 'faster attacks', t: [0.06, 0.11, 0.16], c: '#e8d040', g: 'atk' },
+  { k: 'barb', n: 'Poison Barb', d: 'Your hits on enemy Pokémon cut the healing they get by 40% for', t: [1.5, 2.5, 3.5], u: 's', c: '#b060c0', g: 'atk' },
   { k: 'weight', n: 'Power Weight', d: 'Max HP', t: [0.06, 0.1, 0.14], c: '#a0a8b8', g: 'def' },
   { k: 'helmet', n: 'Rocky Helmet', d: 'Defense', t: [0.1, 0.18, 0.26], c: '#c09058', g: 'def' },
   { k: 'vest', n: 'Assault Vest', d: 'Sp. Def', t: [0.1, 0.18, 0.26], c: '#e05058', g: 'def' },
@@ -220,7 +221,9 @@ function sellItem(S, u, i) {
 // What a CPU buys, by class: its damage item first, then the rest; one of each, then upgrades in the same order.
 function cpuBuild(u, S) {
   const dmg = u.atk >= u.spa ? 'band' : 'glasses';
-  return u.cls === 'Defender' ? ['weight', S && rift(S) ? 'vest' : 'helmet', 'left'] : u.cls === 'Supporter' ? ['weight', 'soothe', 'left'] : u.cls === 'Speedster' ? [dmg, 'float', 'scope'] : u.cls === 'Attacker' ? [dmg, 'scope', 'float'] : [dmg, 'weight', 'bell'];
+  // against a team with a Supporter or a healing move, damage dealers take a Poison Barb
+  const heals = !!S && S.mons.some(function (m) { return m.team !== u.team && (m.cls === 'Supporter' || m.mv.some(function (x) { return x && x.k === 'heal'; })); });
+  return u.cls === 'Defender' ? ['weight', S && rift(S) ? 'vest' : 'helmet', 'left'] : u.cls === 'Supporter' ? ['weight', 'soothe', 'left'] : u.cls === 'Speedster' ? [dmg, 'float', heals ? 'barb' : 'scope'] : u.cls === 'Attacker' ? [dmg, 'scope', heals ? 'barb' : 'float'] : [dmg, 'weight', 'bell'];
 }
 function cpuShop(S, u) {
   const B = u.ai.build || (u.ai.build = cpuBuild(u, S));
@@ -229,8 +232,16 @@ function cpuShop(S, u) {
   if (lo && u.coin >= itemCost(u, lo.k)) buyItem(S, u, lo.k);
 }
 
-// Status: 1 paralysis (slow), 2 sleep, 3 freeze (both a short stun), 4 burn, 5 poison (both drain health).
-const STAT = { 1: { n: 'PAR', c: '#e8b818', t: 180 }, 2: { n: 'SLP', c: '#b4b8e0', t: 70 }, 3: { n: 'FRZ', c: '#70c8d8', t: 50 }, 4: { n: 'BRN', c: '#f07828', t: 240 }, 5: { n: 'PSN', c: '#b060c0', t: 300 } };
+// Status: 1 paralysis (slow), 2 sleep, 3 freeze (both a short stun), 4 burn, 5 poison (both drain health). A Pokémon can carry
+// several at once, each on its own timer (u.sts[k], ticks left), but only one stun: sleep and freeze don't stack, and for 2 s
+// after one ends no new one takes. Burn also weakens physical hits; poison cuts the healing you get, as the Poison Barb does.
+const STAT = { 1: { n: 'PAR', f: 'Paralysed', c: '#e8b818', t: 180 }, 2: { n: 'SLP', f: 'Asleep', c: '#b4b8e0', t: 70 }, 3: { n: 'FRZ', f: 'Frozen', c: '#70c8d8', t: 50 },
+  4: { n: 'BRN', f: 'Burned', c: '#f07828', t: 240 }, 5: { n: 'PSN', f: 'Poisoned', c: '#b060c0', t: 300 } };
+const STATUS = { burnK: 0.8, cutK: 0.6, cut: { n: 'CUT', f: 'Heal cut', c: '#e05080' } };
+function anySt(u) { const q = u.sts; return q[1] > 0 || q[2] > 0 || q[3] > 0 || q[4] > 0 || q[5] > 0; }
+function clearSts(u) { if (u.sts) for (let k = 1; k <= 5; k++) u.sts[k] = 0; }
+// The share of a heal that lands: less while poisoned or cut by a Poison Barb.
+function healK(S, u) { return u.sts[5] > 0 || u.cutT > S.t ? STATUS.cutK : 1; }
 const STIMM = { 1: [T_ELEC], 3: [T_ICE], 4: [T_FIRE], 5: [T_POISON, T_STEEL] };
 function typeMul(t, ty) { let e = 1; for (let i = 0; i < ty.length; i++) e *= EFF[t][ty[i]]; return e === 0 ? 0.5 : Math.pow(e, 0.6); } // softened: no immunities, no one-shots
 
@@ -238,7 +249,7 @@ function typeMul(t, ty) { let e = 1; for (let i = 0; i < ty.length; i++) e *= EF
 let UID = 1;
 function mkUnit(o) {
   return Object.assign({ id: UID++, x: 0, y: 0, r: 16, hp: 1, mhp: 1, dead: false, team: 2, ty: [], atk: 50, spa: 50, def: 50, sdf: 50, spd: 2, fx: 1, fy: 0, moving: false,
-    st: null, ccImm: 0, shield: 0, shieldT: 0, lastHurt: -9999, flash: 0, tgt: 0, tgtT: 0, cd: 0, sn: 0, sk: '', an: '', at0: 0, row: 2, once: false, alen: 30 }, o);
+    sts: [0, 0, 0, 0, 0, 0], cutT: 0, ccImm: 0, shield: 0, shieldT: 0, lastHurt: -9999, flash: 0, tgt: 0, tgtT: 0, cd: 0, sn: 0, sk: '', an: '', at0: 0, row: 2, once: false, alen: 30 }, o);
 }
 // Difficulty applies to the enemy team only; your CPU teammates always play on Normal. Easy also hits softer and comes back slower.
 const DIFF = {
@@ -386,6 +397,7 @@ function hurt(S, src, tgt, o) {
     if (isStruct(src) && tgt.k === 'mon' && tgt.items.length) dmg *= (1 + itemB(tgt, o.sp ? 'vest' : 'helmet')) * (1 + itemB(tgt, 'weight'));
     if (src.ai) dmg *= src.ai.D.dmg;
     if (src.k === 'mon') dmg *= S.mk.dmg;
+    if (src.sts && src.sts[4] > 0 && !o.sp) dmg *= STATUS.burnK; // a burn weakens physical hits
     if (rift(S) && src.team < 2) { // the bosses' buffs
       if (src.k === 'mon') dmg *= (1 + RIFT.dragonK * S.stacks[src.team]) * (S.buff[src.team] > S.t ? 1.15 : 1);
       else if (src.k === 'min' && isS && S.buff[src.team] > S.t) dmg *= 1.5;
@@ -410,6 +422,7 @@ function hurt(S, src, tgt, o) {
   if (src.k === 'mon') { src.dealt += dmg; if (src.ultOn && src.ult < 100) src.ult = Math.min(100, src.ult + dmg * (tgt.k === 'mon' ? 0.05 : 0.012) * S.mk.ult); }
   if (tgt.k === 'mon' && src.k === 'mon') {
     tgt.hitBy[src.id] = S.t; tgt.mhit = S.t;
+    if (src.items.length && tgt.team !== src.team) { const pb = itemB(src, 'barb'); if (pb) tgt.cutT = Math.max(tgt.cutT, S.t + Math.round(pb * 60)); } // the Poison Barb
     if (tgt.scoring && !(S.buff[tgt.team] > S.t)) tgt.scoring.t = 0; // a hit from a Pokémon breaks a goal attempt, unless the boss's buff protects it
     // Hitting a Pokémon near its own tower or minions draws their fire, as in other MOBAs.
     for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.team !== tgt.team || (!isStruct(w) && w.k !== 'min')) continue; const rr = w.k === 'min' ? 320 : towerRange(w); if (dist(w, src) < rr) { w.tgt = src.id; w.tgtT = S.t + 180; } }
@@ -417,8 +430,8 @@ function hurt(S, src, tgt, o) {
   if (tgt.recall) tgt.recall = null;
   if (tgt.k === 'wild' && src.team !== 2 && !(tgt.calm > S.t)) { tgt.tgt = src.id; tgt.tgtT = S.t + 300;
     if (rift(S) && tgt.camp !== undefined) for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w !== tgt && !w.dead && w.k === 'wild' && w.camp === tgt.camp && !(w.tgtT > S.t)) { w.tgt = src.id; w.tgtT = S.t + 300; } } } // on the Rift the whole camp fights back
-  if (o.drain && src.k === 'mon') src.hp = Math.min(src.mhp, src.hp + dmg * o.drain / 100);
-  if (src.k === 'mon' && !src.dead && src.items.length) { const sb = itemB(src, 'bell'); if (sb) src.hp = Math.min(src.mhp, src.hp + dmg * sb * (tgt.k === 'mon' ? 1 : isS ? 0 : 0.5)); } // Shell Bell: half as much from minions and wild Pokémon, nothing from towers
+  if (o.drain && src.k === 'mon') src.hp = Math.min(src.mhp, src.hp + dmg * o.drain / 100 * healK(S, src));
+  if (src.k === 'mon' && !src.dead && src.items.length) { const sb = itemB(src, 'bell'); if (sb) src.hp = Math.min(src.mhp, src.hp + dmg * sb * (tgt.k === 'mon' ? 1 : isS ? 0 : 0.5) * healK(S, src)); } // Shell Bell: half as much from minions and wild Pokémon, nothing from towers
   if (o.ail && !isStruct(tgt) && (o.kind === 'hex' || rnd() * 100 < (o.ch || 30))) applyStatus(S, tgt, o.ail);
   if (o.kind === 'basic' && src.rb > S.t && !isStruct(tgt)) { tgt.rbT = S.t + RIFT.camp.burnT; tgt.rbBy = src.id; } // the red buff
   const show = src === S.human || tgt === S.human || (src.k === 'mon' && tgt.k === 'mon'); // like LoL: your own numbers, and fights between Pokémon
@@ -432,10 +445,13 @@ function hurt(S, src, tgt, o) {
   return dmg;
 }
 function applyStatus(S, u, k) {
-  if (u.st || u.dead || isStruct(u)) return;
+  if (u.dead || isStruct(u)) return;
   const im = STIMM[k]; if (im && u.ty.some(function (t) { return im.indexOf(t) >= 0; })) return;
-  if ((k === 2 || k === 3) && u.ccImm > 0) return; // no stun chains
-  u.st = { k: k, t: Math.round(STAT[k].t * (u.k === 'wild' && u.boss ? 0.5 : 1) * (1 - itemB(u, 'cloak'))) }; ev(S, { t: 'snd', n: 'status', x: u.x, y: u.y });
+  if ((k === 2 || k === 3) && (u.ccImm > 0 || stunned(u) || (u.cast && u.cast.s === 2))) return; // no stun chains, and an Ultimate's wind-up can't be stopped
+  const ten = k <= 3 && u.CL && u.CL.ten || 0, t = Math.round(STAT[k].t * (u.k === 'wild' && u.boss ? 0.5 : 1) * (1 - itemB(u, 'cloak')) * (1 - ten));
+  if (u.sts[k] >= t) return; // already has it, as long
+  if (!(u.sts[k] > 0)) ev(S, { t: 'snd', n: 'status', x: u.x, y: u.y });
+  u.sts[k] = t;
 }
 // A battle item: what it does, then its cooldown. Air Balloon needs to be free to move; the rest work any time.
 function useItem(S, u, inp) {
@@ -447,7 +463,7 @@ function useItem(S, u, inp) {
   else if (k === 'xspeed') u.haste = Math.max(u.haste, 240);
   else if (k === 'xattack') u.power = Math.max(u.power, 300);
   else if (k === 'xdefense') { u.shield = Math.max(u.shield, u.mhp * 0.16); u.shieldT = Math.max(u.shieldT, 180); }
-  else if (k === 'fullheal') { u.st = null; u.ccImm = Math.max(u.ccImm, 120); }
+  else if (k === 'fullheal') { clearSts(u); u.cutT = 0; u.ccImm = Math.max(u.ccImm, 120); }
   u.biCd = B.cd * 60; ev(S, { t: 'item', id: u.id, k: k, x: u.x, y: u.y }); txt(S, u.x, u.y - (u.r + 44), B.n, '#9fe0ff');
   return true;
 }
@@ -462,7 +478,7 @@ function cpuItem(S, u, inp) {
     : k === 'xdefense' ? hpF < 0.6 && hit && nd < 450
     : k === 'xattack' ? !fleeing && nd < u.range + near.r + 120 && near.hp < near.mhp * 0.75 && hpF > 0.3
     : k === 'xspeed' ? (fleeing && nd < 450 && hpF < 0.5) || (!fleeing && nd < 500 && near.hp < near.mhp * 0.3 && hpF > 0.4)
-    : k === 'fullheal' ? !!u.st && (stunned(u) || u.st.k === 1) && nd < 500
+    : k === 'fullheal' ? (stunned(u) || u.sts[1] > 0) && nd < 500
     : k === 'balloon' ? !u.cast && !u.dash && !u.air && (fleeing ? nd < 280 && hpF < 0.4 && Math.hypot(inp.mx, inp.my) > 0.5 : chase) : false;
   if (inp.item && k === 'balloon' && !fleeing) { inp.mx = (near.x - u.x) / nd; inp.my = (near.y - u.y) / nd; } // a hop onto an enemy that is getting away
 }
@@ -475,7 +491,7 @@ function aid(S, u) {
   for (let i = 0; i < S.mons.length; i++) { const m = S.mons[i]; if (m === u || m.dead || m.team !== u.team || dist(m, u) > AID.r) continue; const f = m.hp / m.mhp; if (f < bf) { bf = f; best = m; } }
   if (!best) return; u.aidT = S.t + AID.every; heal(S, best, best.mhp * AID.k * u.CL.heal); ev(S, { t: 'aid', id: u.id, to: best.id });
 }
-function heal(S, u, n) { if (u.dead) return; const a = Math.min(u.mhp - u.hp, n); if (a < 1) return; u.hp += a; txt(S, u.x, u.y - (u.r + 26), '+' + Math.round(a), '#6ae08a'); }
+function heal(S, u, n) { if (u.dead) return; const a = Math.min(u.mhp - u.hp, n * healK(S, u)); if (a < 1) return; u.hp += a; txt(S, u.x, u.y - (u.r + 26), '+' + Math.round(a), '#6ae08a'); }
 
 // ----- experience, levels and evolution -----
 // XP is scaled to the match's length, and a little more of it comes early. Past level 15 it charges the Ultimate instead.
@@ -641,7 +657,7 @@ function giveBuff(S, u, k, t) {
 }
 function nearAllies(S, team, x, y, r) { return S.mons.filter(function (m) { return m.team === team && !m.dead && Math.hypot(m.x - x, m.y - y) < r; }); }
 function kill(S, u, src) {
-  u.dead = true; u.hp = 0; u.cast = u.dash = u.beam = u.flurry = u.air = u.scoring = u.recall = null; u.st = null; u.rbT = 0; u.smSlow = 0;
+  u.dead = true; u.hp = 0; u.cast = u.dash = u.beam = u.flurry = u.air = u.scoring = u.recall = null; clearSts(u); u.cutT = 0; u.rbT = 0; u.smSlow = 0;
   let by = src && src.k === 'mon' ? src : null;
   if (!by && u.k === 'mon') { let bt = -1; S.mons.forEach(function (m) { const h = u.hitBy[m.id]; if (m.team !== u.team && h && S.t - h < 600 && h > bt) { bt = h; by = m; } }); }
   const team = by ? by.team : src ? src.team : u.k === 'mon' ? 1 - u.team : 2;
@@ -751,7 +767,7 @@ function byId(S, id) { for (let i = 0; i < S.units.length; i++) if (S.units[i].i
 // ----- using moves -----
 function moveRange(mv) { return mv.q.range || 300; }
 function canCast(u, s) { if (u.dead || u.cast || u.dash || u.beam || u.flurry || u.air || stunned(u)) return false; if (s === 2) return u.ultOn && u.ult >= 100 && !!u.ultMv; return !!u.mv[s] && u.cds[s] <= 0; }
-function stunned(u) { return !!(u.st && (u.st.k === 2 || u.st.k === 3)); }
+function stunned(u) { return u.sts[2] > 0 || u.sts[3] > 0; }
 function startCast(S, u, s, aim) {
   if (!canCast(u, s)) return false;
   const mv = s === 2 ? u.ultMv : u.mv[s], q = mv.q, rng = moveRange(mv), self = rng > 5000;
@@ -819,11 +835,11 @@ function fire(S, u, C) {
     }
   } else if (k === 'rally') {
     const al = nearAllies(S, u.team, u.x, u.y, q.ally);
-    const sb = 1 + itemB(u, 'soothe'); al.forEach(function (m) { heal(S, m, m.mhp * 0.2 * u.CL.heal * sb); m.shield = Math.max(m.shield, m.mhp * 0.1 * sb); m.shieldT = 240; m.haste = Math.max(m.haste, 180); });
+    const sb = 1 + itemB(u, 'soothe'); al.forEach(function (m) { clearSts(m); heal(S, m, m.mhp * 0.2 * u.CL.heal * sb); m.shield = Math.max(m.shield, m.mhp * 0.1 * sb); m.shieldT = 240; m.haste = Math.max(m.haste, 180); });
     enemiesIn(S, u, u.x, u.y, q.r).forEach(function (w) { hurt(S, u, w, hitOpts(u, mv)); });
     ev(S, { t: 'nova', x: u.x, y: u.y, r: q.r, ty: mv.t, ult: true, mn: mv.n }); ev(S, { t: 'rally', x: u.x, y: u.y, r: q.ally }); ev(S, { t: 'snd', n: 'heal', ty: mv.t, mn: mv.n, x: u.x, y: u.y });
   } else if (k === 'heal') {
-    nearAllies(S, u.team, u.x, u.y, 260).forEach(function (m) { heal(S, m, m.mhp * (m === u ? 0.18 : 0.12) * u.CL.heal * (1 + itemB(u, 'soothe'))); });
+    nearAllies(S, u.team, u.x, u.y, 260).forEach(function (m) { clearSts(m); heal(S, m, m.mhp * (m === u ? 0.18 : 0.12) * u.CL.heal * (1 + itemB(u, 'soothe'))); });
     ev(S, { t: 'rally', x: u.x, y: u.y, r: 260 }); ev(S, { t: 'snd', n: 'heal', ty: mv.t, mn: mv.n, x: u.x, y: u.y });
   } else if (k === 'guard') { u.shield = Math.max(u.shield, u.mhp * 0.22 * u.CL.heal * (1 + itemB(u, 'soothe'))); u.shieldT = q.t; ev(S, { t: 'snd', n: 'block', mn: mv.n, x: u.x, y: u.y }); }
   else if (k === 'haste') { u.haste = q.t; ev(S, { t: 'snd', n: 'swap', mn: mv.n, x: u.x, y: u.y }); }
@@ -884,8 +900,10 @@ function tickStatus(S, u) {
   if (u.flash > 0) u.flash--; if (u.ccImm > 0) u.ccImm--;
   if (u.shieldT > 0 && --u.shieldT === 0) u.shield = 0;
   if (u.haste > 0) u.haste--; if (u.power > 0) u.power--;
-  if (u.st) { const s = u.st; if ((s.k === 4 || s.k === 5) && S.t % 30 === 0) { const d = u.mhp * (s.k === 4 ? 0.0075 : 0.01); u.hp -= d; u.lastHurt = S.t; if (u.k === 'mon') hitLog(S, u, 0, s.k === 4 ? 'Burn' : 'Poison', '', d); }
-    if (u.hp <= 0) { u.hp = 1; } if (--s.t <= 0) { if (s.k === 2 || s.k === 3) u.ccImm = 120; u.st = null; } }
+  if (anySt(u)) { const q = u.sts;
+    if (S.t % 30 === 0) [4, 5].forEach(function (k) { if (!(q[k] > 0)) return; const d = u.mhp * (k === 4 ? 0.0075 : 0.01); u.hp -= d; u.lastHurt = S.t; if (u.k === 'mon') hitLog(S, u, 0, k === 4 ? 'Burn' : 'Poison', '', d); });
+    if (u.hp <= 0) { u.hp = 1; }
+    for (let k = 1; k <= 5; k++) if (q[k] > 0 && --q[k] <= 0) { q[k] = 0; if (k === 2 || k === 3) u.ccImm = 120; } }
   if (u.rbT > S.t && S.t % 30 === 0) { const s = byId(S, u.rbBy); if (s) hurt(S, s, u, { flat: Math.round(RIFT.camp.burn + RIFT.camp.burnLv * s.lvl), kind: 'burn', mn: 'Red buff' }); } // the red buff's burn, twice a second
 }
 function moveUnit(S, u, dx, dy) { u.x += dx; u.y += dy; settle(S, u); }
@@ -975,7 +993,7 @@ function stepMon(S, u, inp) {
   if (canShop(u)) { if (inp.buy) buyItem(S, u, inp.buy); if (inp.sell >= 0) sellItem(S, u, inp.sell); if (u.ai && S.t % 30 === 0) cpuShop(S, u); }
   for (let s = 0; s < 3; s++) if (u.cds[s] > 0) u.cds[s]--; // cooldowns keep running while knocked out, as in Unite and LoL
   if (u.smiteCd > 0) u.smiteCd--; if (u.biCd > 0) u.biCd--;
-  if (u.dead) { if (S.t % 60 === 0 && u.lvl < MAXLV) gainXp(S, u, 1); if (--u.respawn <= 0) { u.dead = false; u.hp = u.mhp; u.st = null; u.shield = 0; place(u, MAP.bases[u.team]); u.hg = S.t + HOMEGUARD.t; ev(S, { t: 'spawn', id: u.id }); } return; }
+  if (u.dead) { if (S.t % 60 === 0 && u.lvl < MAXLV) gainXp(S, u, 1); if (--u.respawn <= 0) { u.dead = false; u.hp = u.mhp; clearSts(u); u.cutT = 0; u.shield = 0; place(u, MAP.bases[u.team]); u.hg = S.t + HOMEGUARD.t; ev(S, { t: 'spawn', id: u.id }); } return; }
   if (S.shrines && S.shrines.length) for (let i = 0; i < S.shrines.length; i++) { const h = S.shrines[i]; if (h.team === u.team && S.t < h.until && Math.hypot(u.x - h.x, u.y - h.y) < SHRINE.r) u.haste = Math.max(u.haste || 0, 30); } // a crab's shrine
   if (u.bb > S.t && S.t % RIFT.camp.cdEvery === 0) for (let s = 0; s < 2; s++) if (u.cds[s] > 0) u.cds[s]--; // the blue buff
   if (u.basicCd > 0) u.basicCd--;
@@ -986,7 +1004,7 @@ function stepMon(S, u, inp) {
   if (inBase(u, u.team)) { if (u.hp < u.mhp) u.hp = Math.min(u.mhp, u.hp + u.mhp * BASE_HEAL); }
   else if (inBase(u, 1 - u.team) && S.t % 10 === 0) { u.hp -= u.mhp * 0.03; u.lastHurt = S.t; hitLog(S, u, 0, 'Enemy base', '', u.mhp * 0.03); if (u.hp <= 0) kill(S, u, null); if (u.dead) return; }
   if (S.t - u.lastHurt > 300 && u.hp < u.mhp) u.hp = Math.min(u.mhp, u.hp + u.mhp * 0.00018);
-  if (S.t % 60 === 0 && u.hp < u.mhp) { const lf = itemB(u, 'left'); if (lf) u.hp = Math.min(u.mhp, u.hp + u.mhp * lf); } // Leftovers
+  if (S.t % 60 === 0 && u.hp < u.mhp) { const lf = itemB(u, 'left'); if (lf) u.hp = Math.min(u.mhp, u.hp + u.mhp * lf * healK(S, u)); } // Leftovers
   if (S.intro > 0) return;
   if (inp.item) useItem(S, u, inp); // a battle item works mid-move and, for Full Heal, while stunned
   // moves in progress
@@ -1005,7 +1023,7 @@ function stepMon(S, u, inp) {
   const mx = inp.mx, my = inp.my, ml = Math.hypot(mx, my);
   u.moving = ml > 0.08;
   if (u.moving) { // a half-pushed stick walks at half speed
-    const sp = u.spd * (u.haste > 0 ? 1.3 : 1) * (u.st && u.st.k === 1 ? 0.6 : 1) * (u.rbT > S.t ? RIFT.camp.slow : 1) * (u.smSlow > S.t ? SMITE.slowK : 1) * Math.max(inBase(u, u.team) ? 1.4 : 1, u.hg > S.t ? HOMEGUARD.k : 1) * S.mk.spd * Math.min(1, ml);
+    const sp = u.spd * (u.haste > 0 ? 1.3 : 1) * (u.sts[1] > 0 ? 0.6 : 1) * (u.rbT > S.t ? RIFT.camp.slow : 1) * (u.smSlow > S.t ? SMITE.slowK : 1) * Math.max(inBase(u, u.team) ? 1.4 : 1, u.hg > S.t ? HOMEGUARD.k : 1) * S.mk.spd * Math.min(1, ml);
     u.fx = mx / ml; u.fy = my / ml; moveUnit(S, u, u.fx * sp, u.fy * sp); u.recall = null;
   }
   // recall: three seconds standing still, then home
@@ -1204,7 +1222,7 @@ function stepProj(S) {
     if (hit) {
       if (p.tower) hurt(S, p.src, hit, { flat: p.flat, kind: 'tower' });
       else if (p.basic) hurt(S, p.src, hit, { t: -1, sp: p.sp !== false, pow: p.pow, kind: p.minion ? 'minion' : 'basic' });
-      else { const o = hitOpts(p.src, p.mv, p.frac); if (p.hex) { o.pow = 24; o.kind = 'hex'; if (!o.ail) { hit.st || applyStatus(S, hit, 1); } } hurt(S, p.src, hit, o); }
+      else { const o = hitOpts(p.src, p.mv, p.frac); if (p.hex) { o.pow = 24; o.kind = 'hex'; if (!o.ail) applyStatus(S, hit, 1); } hurt(S, p.src, hit, o); }
       ev(S, { t: 'impact', x: p.x, y: p.y, ty: p.mv ? p.mv.t : p.ty, vx: p.vx, vy: p.vy, big: !p.basic && !p.small, mn: p.mv ? p.mv.n : '', small: p.basic && !p.boost, tw: p.tower ? p.team + 1 : 0, pid: p.id });
       if (!p.basic && p.mv && p.mv.ult && p.mv.k === 'shot') { enemiesIn(S, p.src, p.x, p.y, 90).forEach(function (w) { if (w !== hit) hurt(S, p.src, w, hitOpts(p.src, p.mv, 0.8)); }); }
       S.proj.splice(i, 1); continue;
@@ -1520,4 +1538,4 @@ function frontMinion(S, team, ln) { let f = null, fs = 0; const dir = team ? -1 
 function laneS(L, w) { return w.s !== undefined && w.ln !== undefined && MAP.lanes[w.ln] === L ? w.s : laneProject(L, w.x, w.y).s; }
 function nearestCamp(S, u, max) { let b = null, bd = 1e9; for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.k !== 'wild') continue; if (w.boss && S.mons.filter(function (m) { return m.team === u.team && !m.dead && dist(m, w) < 500; }).length < 2 && u.lvl < 9) continue; const d = dist(u, w); if (d < bd) { bd = d; b = w; } } return b && bd < (max || 1100) ? b : null; }
 
-if (typeof module !== 'undefined') module.exports = { ROLE_FIT: ROLE_FIT, ROLE_ORDER: ROLE_ORDER, AID: AID, BRAWL: BRAWL, MUTATORS: MUTATORS, BITEMS: BITEMS, BI_CLS: BI_CLS, useItem: useItem, newMatch: newMatch, step: step, scoreNeed: scoreNeed, goalBounty: goalBounty, BASES: BASES, linePaths: linePaths, classOf: classOf, makeKit: makeKit, BYDEX: BYDEX, MOVES: MOVES, CLS: CLS, XP_AT: XP_AT };
+if (typeof module !== 'undefined') module.exports = { STATUS: STATUS, ROLE_FIT: ROLE_FIT, ROLE_ORDER: ROLE_ORDER, AID: AID, BRAWL: BRAWL, MUTATORS: MUTATORS, BITEMS: BITEMS, BI_CLS: BI_CLS, useItem: useItem, newMatch: newMatch, step: step, scoreNeed: scoreNeed, goalBounty: goalBounty, BASES: BASES, linePaths: linePaths, classOf: classOf, makeKit: makeKit, BYDEX: BYDEX, MOVES: MOVES, CLS: CLS, XP_AT: XP_AT };
