@@ -240,11 +240,17 @@ CPU Pokémon:
 | Personality | How it plays |
 |---|---|
 | Aggressive | Its Pokémon take fights more readily (×1.15), its jungler ganks from further and on healthier laners, and it pushes as a team as soon as it is one Pokémon up, from minute 4. Bosses count for a little less. |
-| Patient | Takes fights a little less readily, sends two teammates to a tower under attack, pushes only two Pokémon up and from minute 9, and saves its strength for the late bosses (weighted 0.7 in the first 40% of the match, 1.3 after 60%). |
-| Split-pushing | From minute 4 its top or bottom laner keeps pushing its side lane (the one away from the team's push, or the one with the weaker enemy structures) while the others take bosses and group. |
-| Objective-hungry | Takes bosses early (×1.3, and ×1.15 in the first 40%), with one healthy Pokémon fewer than usual, and pushes for 25 s after any boss it takes. |
+| Patient | Sends two teammates to a tower under attack, pushes only two Pokémon up and from minute 9, and saves its strength for the late bosses (weighted 0.7 in the first 40% of the match, 1.3 after 60%). From 60% of the match it pushes harder (×1.2), one Pokémon up or 8% stronger per Pokémon. |
+| Split-pushing | From minute 4 its top or bottom laner keeps pushing its side lane (the one whose enemy structures are further gone) while the others take bosses and hold their lanes; when the team pushes together, it comes too (since v55). |
+| Objective-hungry | Takes bosses early (×1.3, and ×1.15 in the first 40%), with one healthy Pokémon fewer than usual, pushes for 25 s after any boss it takes, and likes trades most (×1.25). |
 
 How a team picks a plan (game.js `bestPlan`, twice a second when it has none): every boss that is up and that it can take (enough healthy Pokémon, the den not guarded by more than it can handle) and, when it has a reason to push, every lane, gets a score. A boss is worth Rayquaza 1.25, Snorlax 0.9, the dragon 0.8, less the further away and the more guarded it is, more with a levels lead. A push is worth 1.15 with Snorlax's or Rayquaza's buff, 1 in the final push, 0.85 just after a boss (Objective-hungry) and 0.75 when enough Pokémon up, more on a lane whose enemy structures are further gone. Then the personality's weights apply, plus a little noise on Normal and Hard (±0.08, none on Easy), and the best plan scoring 0.4 or more wins. The noise and personality come from the match's seed through a hash, not the game's random numbers, so a seed still replays exactly. Pings from the player still override the plan.
+
+Since v55 (Normal and Hard; Easy keeps it simple):
+- **Trades:** when a team sees the other team at a boss in more numbers than it could take on, it takes something else: another boss that is up (worth 0.15 more while they're busy) or a push (0.9) on the lane furthest from that boss, for 30 s.
+- **Power spikes:** a team not outnumbered and stronger per Pokémon standing (levels, item tiers, its own Ultimates ready, half of the other team's unlocked ones, dragon stacks) by its personality's margin (Aggressive 10%, Patient 20% then 8% late, the others 15%) groups and pushes (0.7). Being enough Pokémon up counts those knocked out, not only those in sight.
+- **2 v 1s:** a laner whose lane is empty (its opponents knocked out or at their base) goes to help a teammate fighting an enemy laner nearby that isn't under its tower (Aggressive from 3,000 away, Patient 2,000, the others 2,500).
+- **Playing safe when behind:** 1.5 levels down on average, three structures down or ten KOs down, a team takes fights no more readily than usual, pushes only two up, defends with two, ganks only laners below 55% and likes trades 20% more. The scoreboard says so.
 
 Difficulty applies to the enemy team only; your CPU teammates always play on Normal.
 

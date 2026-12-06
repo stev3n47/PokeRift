@@ -2062,7 +2062,7 @@ function drawBoard() {
   if (hc.board === key) return; hc.board = key; b.textContent = '';
   [0, 1].forEach(function (t) {
     const all = S.structs.filter(function (u) { return u.team === t; }), up = all.filter(function (u) { return !u.dead; }).length, rf = !!MAP.river;
-    const T = S.pers && PERS[S.pers[t]], pn = T && T.n ? ' · ' + T.n : '';
+    const T = S.pers && PERS[S.pers[t]], pn = T && T.n ? ' · ' + T.n + (S.behind && S.behind[t] ? ', playing safe while behind' : '') : '';
     b.appendChild(el('div', 't ' + (t ? 'r' : 'b'), (t ? 'Red' : 'Blue') + ' team' + pn + ' · ' + S.score[t] + (rf ? ' KOs · ' : ' points · ') + up + ' of ' + all.length + ' standing'));
     ['', 'Pokémon', 'KO / out / ast', rf ? 'Role' : '◆', rf ? 'Coins' : 'Scored', 'Damage'].forEach(function (h) { b.appendChild(el('span', 'h', h)); });
     S.mons.filter(function (m) { return m.team === t; }).forEach(function (m) {

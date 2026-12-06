@@ -186,6 +186,50 @@ test('personalities: a Split-pushing team keeps its side-laner pushing while the
   assert.ok(team(early, 0).every(function (m) { return !(m.ai.call && m.ai.call.split); }), 'not while laning');
 });
 
+// ----- trades, power spikes, 2 v 1s and playing safe (v55) -----
+test('trades: while the other team holds a boss, a team takes something else (a lane away from it, or another boss); not on Easy', function () {
+  const hold = function (S) { const c = S.camps.find(function (c) { return c.c.boss === 'snorlax'; }); S.camps.forEach(function (x) { x.alive = x === c ? 1 : 0; }); team(S, 1).slice(0, 4).forEach(function (m) { m.x = c.c.x; m.y = c.c.y; }); };
+  const { S, G } = calls(hold), sn = S.camps.find(function (c) { return c.c.boss === 'snorlax'; }).c;
+  assert.strictEqual(S.plan[0].k, 'push'); assert.ok(S.plan[0].trade, 'a trade');
+  const d = [0, 1, 2].map(function (ln) { const f = G.get('frontOf')(S, 1, ln); return Math.hypot(f.x - sn.x, f.y - sn.y); });
+  assert.notStrictEqual(S.plan[0].ln, d.indexOf(Math.min.apply(null, d)), 'not the lane nearest the boss');
+  const two = calls(function (S) { hold(S); S.camps.forEach(function (x) { if (x.c.boss === 'dragon') x.alive = 1; }); }).S;
+  assert.ok(two.plan[0] && two.plan[0].trade, 'with the dragon up too, still a trade: ' + JSON.stringify(two.plan[0]));
+  const easy = calls(function (S, r) { hold(S); S.dif[0] = r.G.get('DIFF').easy; }).S;
+  assert.ok(!easy.plan[0], 'Easy has no trades');
+});
+
+test('power spikes: a team stronger per Pokémon, and not outnumbered, groups and pushes; not on Easy', function () {
+  const spike = function (S) { S.camps.forEach(function (c) { c.alive = 0; }); team(S, 0).forEach(function (m) { m.lvl = 10; m.ultOn = true; m.ult = 100; m.items = [{ k: 'band', l: 2 }]; }); team(S, 1).forEach(function (m) { m.lvl = 7; }); };
+  assert.strictEqual(calls(spike).S.plan[0].k, 'push');
+  assert.ok(!calls(function (S) { S.camps.forEach(function (c) { c.alive = 0; }); }).S.plan[0], 'even teams: no reason to push');
+  assert.ok(!calls(function (S, r) { spike(S); S.dif[0] = r.G.get('DIFF').easy; }).S.plan[0], 'not on Easy');
+  assert.ok(!calls(function (S) { spike(S); team(S, 0).slice(3).forEach(function (m) { m.dead = true; }); }).S.plan[0], 'not when outnumbered');
+});
+
+test('2 v 1: a laner whose lane is empty goes to help a teammate fighting a nearby enemy laner; not on Easy', function () {
+  const setup = function (S, r) {
+    S.camps.forEach(function (c) { c.alive = 0; });
+    const L = S.map.lanes[1], P = r.G.get('lanePoint')(L, L.len / 2, 0), role = function (t, k) { return team(S, t).find(function (m) { return m.role === k; }); };
+    role(1, 'top').dead = true;
+    const rm = role(1, 'mid'), bm = role(0, 'mid'), bt = role(0, 'top'); rm.x = P.x; rm.y = P.y; bm.x = P.x + 80; bm.y = P.y + 40; bt.x = P.x - 1100; bt.y = P.y - 1100; };
+  const { S } = calls(setup), bt = team(S, 0).find(function (m) { return m.role === 'top'; }), rm = team(S, 1).find(function (m) { return m.role === 'mid'; });
+  assert.deepStrictEqual(plain(bt.ai.call), { k: 'gank', id: rm.id, rot: true });
+  const live = calls(function (S, r) { setup(S, r); const t = team(S, 1).find(function (m) { return m.role === 'top'; }), L0 = S.map.lanes[0], q = r.G.get('lanePoint')(L0, L0.len / 2, 0); t.dead = false; t.x = q.x; t.y = q.y; }).S;
+  assert.ok(!(team(live, 0).find(function (m) { return m.role === 'top'; }).ai.call || {}).rot, 'not while its own opponent is in lane');
+  const easy = calls(function (S, r) { setup(S, r); S.dif[0] = r.G.get('DIFF').easy; }).S;
+  assert.ok(!(team(easy, 0).find(function (m) { return m.role === 'top'; }).ai.call || {}).rot, 'not on Easy');
+});
+
+test('behind: a team well down plays safe whatever its personality; a Split-pushing team groups up to push', function () {
+  const { S, G } = calls(function (S) { S.camps.forEach(function (c) { c.alive = 0; }); S.kills[0] = 12; team(S, 0)[4].dead = true; }, ['steady', 'aggro']);
+  assert.ok(S.behind[1] && !S.behind[0]);
+  const T = G.get('persOf')(S, 1); assert.ok(T.behind && T.engage <= 1 && T.lead === 2 && T.def === 2);
+  assert.ok(!S.plan[1], 'one up is not enough while behind');
+  const sp = calls(function (S) { S.camps.forEach(function (c) { c.alive = 0; }); S.buff[0] = S.t + 600; }, ['splitter', 'steady']).S;
+  assert.strictEqual(sp.plan[0].k, 'push'); assert.ok(team(sp, 0).every(function (m) { return !(m.ai.call && m.ai.call.split); }), 'everyone pushes together');
+});
+
 // ----- tall grass (phase 4) -----
 test('tall grass: a Pokémon in it is hidden from enemies outside it, seen by one inside or right beside it, and shown when it attacks', function () {
   const { G, S } = rift(1), hidden = G.get('hidden'), pick = G.get('pickTarget'), a = S.mons[0], b = S.mons[1], br = S.map.brush[0];
@@ -424,7 +468,7 @@ test('events: one every two and a half minutes from minute 3, warned, never the 
   assert.strictEqual(warned, seen.length, 'each one warned');
   // rain and sun: Fire and Water
   const a = team(S, 0)[0], b = team(S, 1)[0]; b.x = a.x + 40; b.y = a.y;
-  b.dead = false; b.hp = b.mhp; // whoever it is may be knocked out at that moment
+  a.dead = b.dead = false; a.hp = a.mhp; b.hp = b.mhp; a.items = []; b.items = []; // whoever they are may be knocked out at that moment, and holding a Scope Lens
   const dmg = function (ty) { let d = 0; for (let i = 0; i < 40; i++) { const h = b.hp; b.shield = 0; hurt(S, a, b, { t: ty, pow: 60, kind: 'move', sp: true }); d += h - b.hp; b.hp = h; } return d / 40; }; // the mean: each hit rolls ±8%
   S.event = null; const fire0 = dmg(9), water0 = dmg(10);
   S.event = { k: 'rain', at: S.t, until: S.t + 600, on: true }; assert.ok(dmg(10) > water0 * 1.2 && dmg(9) < fire0 * 0.8, 'rain');
