@@ -81,3 +81,42 @@ test('roles: CPU teams take the roles their classes suit (Supporter support, Spe
   const role = function (c) { return H.mons.find(function (m) { return m.team === 0 && m.cls === c; }).role; };
   assert.strictEqual(role('Supporter'), 'support'); assert.strictEqual(role('Defender'), 'top');
 });
+
+// ----- drafts and roles (v62) -----
+// a repeatable random number for the draft (the game passes Math.random)
+const rng = function (seed) { let s = seed; return function () { s = (s * 16807) % 2147483647; return s / 2147483647; }; };
+test('drafts: for a role a CPU team draws a line first, then one of its fitting branches, so a line with many branches comes up no more often', function () {
+  const draft = G.get('draftPicks'), FIT = G.get('ROLE_FIT'), r = rng(11), N = 30000;
+  ['mid', 'support', 'jungle', 'top'].forEach(function (role) {
+    // the lines with a branch whose class suits the role best, and how many such branches each has
+    const fits = {}; G.BASES.forEach(function (b) { const n = G.linePaths(b.dex).filter(function (p) { return FIT[role][G.classOf(p)] === 3; }).length; if (n) fits[b.dex] = n; });
+    const lines = Object.keys(fits), count = {}; assert.ok(lines.length > 5, role + ': ' + lines.length + ' lines');
+    for (let i = 0; i < N; i++) { const p = draft(1, new Set(), [role], r)[0]; assert.strictEqual(FIT[role][G.classOf(G.linePaths(p.base)[p.path])], 3, 'a branch that suits ' + role); count[p.base] = (count[p.base] || 0) + 1; }
+    const want = N / lines.length; lines.forEach(function (d) { assert.ok(Math.abs((count[d] || 0) - want) < want * 0.25 + 30, role + ': ' + BYDEX[d].name + ' (' + fits[d] + ' fitting branches) drawn ' + (count[d] || 0) + ' times, about ' + Math.round(want) + ' expected'); });
+    assert.strictEqual(Object.keys(count).length, lines.length, 'and no other line');
+  });
+  // a team of five for the Rift: five different lines, each suiting its role, none the player's
+  for (let i = 0; i < 200; i++) { const taken = new Set([4]), roles = G.get('ROLES')[5], t = draft(5, taken, roles, r);
+    assert.strictEqual(new Set(t.map(function (p) { return p.base; })).size, 5); assert.ok(t.every(function (p) { return p.base !== 4; }));
+    t.forEach(function (p, k) { assert.ok((FIT[roles[k]][G.classOf(G.linePaths(p.base)[p.path])] || 0) >= 2, roles[k]); }); }
+});
+
+test('drafts: without roles the classes vary, and Brawl\'s reroll gives a Pokémon of another class', function () {
+  const draft = G.get('draftPicks'), r = rng(3), cls = function (p) { return G.classOf(G.linePaths(p.base)[p.path]); };
+  let varied = 0; for (let i = 0; i < 200; i++) { const t = draft(3, new Set(), null, r); assert.strictEqual(new Set(t.map(function (p) { return p.base; })).size, 3); if (new Set(t.map(cls)).size === 3) varied++; }
+  assert.ok(varied >= 195, 'three classes in ' + varied + ' of 200 teams of three');
+  ['Attacker', 'Defender', 'Speedster', 'All-Rounder', 'Supporter'].forEach(function (c) { const av = {}; av[c] = 1;
+    for (let i = 0; i < 300; i++) { const taken = new Set([4, 7]), p = draft(1, taken, null, r, av)[0]; assert.notStrictEqual(cls(p), c); assert.ok(p.base !== 4 && p.base !== 7); } });
+});
+
+test('roles: of two ways that suit a team equally, the one with fewer Pokémon in a role their class doesn\'t suit', function () {
+  // Two Attackers, two Speedsters and a Defender. Two ways add up to 12: a Speedster as support (which doesn't suit it at
+  // all) with the Defender on top, or the Defender as support and that Speedster on top. The first was found first, and
+  // taken until v62.
+  const used = [], team = ['Attacker', 'Attacker', 'Speedster', 'Defender', 'Speedster'].map(function (c) { const p = lineOf(c, used); used.push(p.base); return p; });
+  const S = G.newMatch({ blue: team, red: team.slice().reverse(), human: -1, minutes: 15, seed: 5, map: 'rift' }), FIT = G.get('ROLE_FIT');
+  [0, 1].forEach(function (t) { const mine = S.mons.filter(function (m) { return m.team === t; }), by = {};
+    mine.forEach(function (m) { by[m.cls] = (by[m.cls] || []).concat([m.role]).sort(); });
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(by)), { 'Attacker': ['bot', 'mid'], 'Speedster': ['jungle', 'top'], 'Defender': ['support'] });
+    assert.strictEqual(mine.reduce(function (a, m) { return a + (FIT[m.role][m.cls] || 0); }, 0), 12); assert.ok(mine.every(function (m) { return FIT[m.role][m.cls] > 0; }), 'nobody in a role that doesn\'t suit it'); });
+});

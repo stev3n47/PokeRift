@@ -453,16 +453,42 @@ const ROLE_LANE = { top: 0, jungle: 1, mid: 1, bot: 2, support: 2 };
 const ROLE_FIT = { top: { 'Defender': 3, 'All-Rounder': 3, 'Speedster': 1 }, jungle: { 'Speedster': 3, 'All-Rounder': 2, 'Attacker': 1 },
   mid: { 'Attacker': 3, 'All-Rounder': 1, 'Speedster': 1 }, bot: { 'Attacker': 3, 'Speedster': 1 }, support: { 'Supporter': 3, 'Defender': 2 } };
 const ROLE_ORDER = ['support', 'jungle', 'top', 'bot', 'mid']; // the hardest to fill first
+// A CPU team's Pokémon (main.js cpuPicks). rand is the caller's random number: a draft happens before the match, outside
+// the game's own seeded stream. Given roles (the Rift), each Pokémon is drafted for one: a line with a branch whose
+// class suits the role best (ROLE_FIT 3; 2 if no such line is left), then one of that line's fitting branches. Since v62
+// the line is drawn first; before, every branch was an entry, so Eevee, five of whose eight branches are Attackers, was
+// drafted for mid or bottom five times as often as a line with one. Without roles the classes just vary. avoid: classes
+// not to draw (Brawl's reroll gives another class).
+let DRAFT = null;
+function draftPicks(n, taken, roles, rand, avoid) {
+  const out = [], have = Object.assign({}, avoid || {});
+  if (!DRAFT) DRAFT = BASES.map(function (m) { return { d: m.dex, paths: linePaths(m.dex).map(function (pa, i) { return { p: i, cls: classOf(pa) }; }) }; });
+  for (let k = 0; k < n; k++) {
+    const want = roles && ROLE_FIT[roles[k]];
+    if (want) {
+      const fit = function (min) { const o = []; DRAFT.forEach(function (L) { if (taken.has(L.d)) return; const ps = L.paths.filter(function (x) { return (want[x.cls] || 0) >= min; }); if (ps.length) o.push({ d: L.d, ps: ps }); }); return o; };
+      let pool = fit(3); if (!pool.length) pool = fit(2);
+      if (pool.length) { const L = pool[(rand() * pool.length) | 0], x = L.ps[(rand() * L.ps.length) | 0]; taken.add(L.d); have[x.cls] = 1; out.push({ base: L.d, path: x.p }); continue; }
+    }
+    let L, x, tries = 0;
+    do { L = DRAFT[(rand() * DRAFT.length) | 0]; x = L.paths[(rand() * L.paths.length) | 0]; tries++; } while (tries < 80 && (taken.has(L.d) || (have[x.cls] && tries < 50)));
+    taken.add(L.d); have[x.cls] = 1; out.push({ base: L.d, path: x.p }); // classes vary by the branch it will grow into
+  }
+  return out;
+}
 function assignRoles(S, humanRole) {
   [0, 1].forEach(function (team) {
     const mine = S.mons.filter(function (m) { return m.team === team; }), open = (ROLES[mine.length] || ROLES[5]).slice();
     const h = mine.filter(function (m) { return m.ctl === 'human'; })[0];
     if (h) { const r = open.indexOf(humanRole) >= 0 ? humanRole : open[0]; h.role = r; open.splice(open.indexOf(r), 1); }
-    // the CPUs take the open roles in the way that suits their classes best overall (at most 5! ways to try)
+    // the CPUs take the open roles in the way that suits their classes best overall (at most 5! ways to try); of two ways
+    // that suit them equally, the one that leaves fewer Pokémon in a role their class doesn't suit at all (v62: it was
+    // whichever came first, so two Attackers, two Speedsters and a Defender sent a Speedster to support and the Defender
+    // top, where the Defender as support and the Speedster on top is as good and misplaces nobody)
     const free = mine.filter(function (m) { return m.ctl !== 'human'; }), roles = ROLE_ORDER.filter(function (r) { return open.indexOf(r) >= 0; });
-    let best = null, bf = -1;
+    let best = null, bf = -1, bz = 99;
     (function perm(done, left) {
-      if (done.length === free.length || !left.length) { let f = 0; done.forEach(function (r, i) { f += ROLE_FIT[r][free[i].cls] || 0; }); if (f > bf) { bf = f; best = done; } return; }
+      if (done.length === free.length || !left.length) { let f = 0, z = 0; done.forEach(function (r, i) { const v = ROLE_FIT[r][free[i].cls] || 0; f += v; if (!v) z++; }); if (f > bf || (f === bf && z < bz)) { bf = f; bz = z; best = done; } return; }
       left.forEach(function (r, j) { perm(done.concat([r]), left.slice(0, j).concat(left.slice(j + 1))); });
     })([], roles);
     free.forEach(function (m, i) { m.role = best && best[i] || 'mid'; m.ai.role = m.role; m.ai.ln = ROLE_LANE[m.role]; });
