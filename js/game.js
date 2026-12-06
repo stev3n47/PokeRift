@@ -270,6 +270,21 @@ const DIFF = {
 // Brawl: a quick match on the one lane, 3 v 3 for 6 minutes with random Pokémon. Everyone starts at level 3 with ₽450 to
 // spend before leaving base, and comes back 40% sooner. Each day brings one twist from MUTATORS (main.js picks it by date).
 const BRAWL = { size: 3, mins: 6, lvl: 3, coin: 450, resp: 0.6 };
+// More modes on Skirmish's lane (v48), each with rules of its own; none of them has energy to score.
+// - survival: your team (1 to 3) against ten waves of wild Pokémon from the far end, with your towers and core and no enemy
+//   ones. A wave comes `gap` after the last is beaten (the first at `first`), or `maxGap` after it began whatever happens.
+//   Beat the tenth to win; lose the core and it's over. Everyone starts at level lvl with ₽coin.
+// - duel: 1 v 1 with no towers, minions or wild Pokémon, in rounds from spots `gap` either side of the middle. First to kos
+//   KOs wins (when time runs out, the one ahead). Both start at level lvl with ₽coin; a new round `round` ticks after a KO.
+// - hill: a ring of radius r on the bridge. Each second a team with Pokémon on it and the other with none scores a point;
+//   the first to win points wins (when time runs out, the one ahead). No Snorlax or Terrakion, and back resp times sooner.
+const MODES = {
+  survival: { waves: 10, lvl: 3, coin: 300, first: 8 * 60, gap: 10 * 60, maxGap: 50 * 60, xpK: 1.3, resp: 0.8, hp: 2.4, atk: 1.7 },
+  duel: { kos: 3, lvl: 9, coin: 450, gap: 350, round: 3 * 60, resp: 1 },
+  hill: { x: 1800, y: 490, r: 180, win: 100, resp: 0.6 }
+};
+// Survival's waves: melee and ranged Pokémon by stage (waves 1-3, 4-6, 7-10), and the bosses that lead waves 5 and 10.
+const HORDE = { melee: [[19, 66], [20, 74], [67, 75]], ranged: [41, 42, 93], boss: { 5: 217, 10: 248 } };
 const MUTATORS = {
   swift: { n: 'Swift', d: 'Everyone moves 20% faster', spd: 1.2 },
   rapid: { n: 'Rapid fire', d: 'Moves recharge 30% sooner', cd: 0.7 },
@@ -318,21 +333,23 @@ function newMatch(opts) {
     over: null, wave: 0, nextWave: MAP.rules === 'rift' ? RIFT.firstWave : FIRST_WAVE, camps: [], plan: [null, null], ping: [null, null], shrines: [], stretch: false, intro: 120, human: null, mins: m,
     orbs: [], oid: 0, buff: [0, 0], breach: [0, 0], gb: [0, 0], firstKO: false,
     // Levelling keeps pace with the match: the Ultimate (level 9) comes at about 40% of it and level 15 at about 85%.
-    xpK: 1.3 * Math.pow(10 / m, 1.05), respK: 0.7 + 0.03 * m, brawl: !!opts.brawl && MAP.rules !== 'rift', mut: '', mk: mutK('') };
+    xpK: 1.3 * Math.pow(10 / m, 1.05), respK: 0.7 + 0.03 * m, brawl: !!opts.brawl && MAP.rules !== 'rift' && !MODES[opts.mode], mut: '', mk: mutK(''),
+    mode: MAP.rules !== 'rift' && MODES[opts.mode] ? opts.mode : '' };
   if (S.brawl && MUTATORS[opts.mut]) { S.mut = opts.mut; S.mk = mutK(opts.mut); }
   [0, 1].forEach(function (team) {
+    if (S.mode === 'duel' || S.mode === 'survival' && team === 1) return void (team ? opts.red : opts.blue).forEach(function (p, i) { const u = mkMon(S, team, p, team === 0 && i === opts.human ? 'human' : 'cpu'); S.mons.push(u); S.units.push(u); if (u.ctl === 'human') S.human = u; }); // no towers: a duel's, or the horde's side
     MAP.structDefs[team].forEach(function (d) { const s = mkUnit({ k: d.k, team: team, x: d.x, y: d.y, ln: d.ln, s: d.s, heat: 0, back: 0, r: d.k === 'core' ? 46 : d.k === 'inhib' ? 30 : 34, hp: d.hp, mhp: d.hp, o: d.o, def: 100, sdf: 100 }); S.structs.push(s); S.units.push(s); });
     (team ? opts.red : opts.blue).forEach(function (p, i) { const u = mkMon(S, team, p, team === 0 && i === opts.human ? 'human' : 'cpu'); S.mons.push(u); S.units.push(u); if (u.ctl === 'human') S.human = u; });
   });
   if (MAP.rules === 'rift') assignRoles(S, opts.role);
-  MAP.camps.forEach(function (c, i) { const B = c.boss && MAP.rules === 'rift' ? RIFT.boss[c.boss] : MAP.rules === 'rift' ? RWILD[c.buff ? 'buff' : c.sz] || WILD[c.sz] : WILD[c.sz]; S.camps.push({ c: c, i: i, at: B.first, alive: 0 }); });
+  MAP.camps.forEach(function (c, i) { if (S.mode === 'survival' || S.mode === 'duel' || S.mode === 'hill' && c.sz === 'boss') return; const B = c.boss && MAP.rules === 'rift' ? RIFT.boss[c.boss] : MAP.rules === 'rift' ? RWILD[c.buff ? 'buff' : c.sz] || WILD[c.sz] : WILD[c.sz]; S.camps.push({ c: c, i: i, at: B.first, alive: 0 }); });
   if (MAP.rules === 'rift') { // the legendary and the map events
     const den = MAP.camps.find(function (c) { return c.boss === 'snorlax'; });
     if (den && opts.legend !== false) { S.legendAt = Math.round(S.end * LEGENDARY.at / 600) * 600; S.legend = [0, 0];
       S.camps.forEach(function (k) { if (k.c.boss === 'snorlax') k.at = Math.min(k.at, S.legendAt - 2 * 3600); }); // in a short match Snorlax still comes, two minutes before Rayquaza takes its den
       S.camps.push({ c: { dex: LEGENDARY.dex, n: 1, x: den.x, y: den.y, sz: 'boss', mid: true, boss: 'legend' }, i: S.camps.length, at: S.legendAt, alive: 0 }); }
     S.loot = []; S.sight = 1; if (opts.events !== false) S.evNext = EVENTS.first; }
-  else if (opts.legend !== false) { // Skirmish's legendary takes Snorlax's den
+  else if (opts.legend !== false && !S.mode) { // Skirmish's legendary takes Snorlax's den
     const den = MAP.camps.find(function (c) { return c.sz === 'boss'; });
     if (den) { S.legendAt = Math.round(S.end * LEGEND_SK.at / 600) * 600;
       S.camps.forEach(function (k) { if (k.c === den) k.at = Math.min(k.at, S.legendAt - 2 * 3600); });
@@ -343,6 +360,7 @@ function newMatch(opts) {
     S.respK *= BRAWL.resp;
     S.mons.forEach(function (u) { while (u.lvl < BRAWL.lvl) { u.xp = XP_AT[u.lvl + 1]; levelUp(S, u); } u.hp = u.mhp; u.coin = BRAWL.coin; });
     S.ev.length = 0; }
+  if (S.mode) modeStart(S);
   return S;
 }
 // Rift roles: who plays which lane. A side of n Pokémon fills ROLES[n] in order; the player's Pokémon takes the role they
@@ -452,7 +470,7 @@ function hurt(S, src, tgt, o) {
   dmg = Math.max(1, Math.round(dmg));
   if (tgt.shield > 0 && !(sa && sa.e === 'infil')) { const a = Math.min(tgt.shield, dmg); tgt.shield -= a; dmg = Math.round(dmg - a); if (dmg <= 0) { txt(S, tgt.x, tgt.y - 40, 'block', '#bfe6fa'); return 0; } }
   tgt.hp -= dmg; tgt.lastHurt = S.t; tgt.flash = Math.max(tgt.flash, o.kind === 'basic' || o.kind === 'minion' ? 4 : 10);
-  if (tgt.k === 'mon') { tgt.taken += dmg; hitLog(S, tgt, src.k === 'mon' ? src.id : 0, src.k === 'mon' ? src.M.name : isStruct(src) ? 'Tower' : src.k === 'min' ? 'Minions' : src.M ? src.M.name : 'Wild', o.kind === 'basic' ? 'Attack' : o.mn || '', dmg); }
+  if (tgt.k === 'mon') { tgt.taken += dmg; hitLog(S, tgt, src.k === 'mon' ? src.id : 0, src.k === 'mon' ? src.M.name : isStruct(src) ? 'Tower' : src.k === 'min' ? (src.horde ? src.M.name : 'Minions') : src.M ? src.M.name : 'Wild', o.kind === 'basic' ? 'Attack' : o.mn || '', dmg); }
   if (src.k === 'mon' && tgt.k === 'mon' && src.cls === 'Supporter' && tgt.team !== src.team && S.t >= (src.aidT || 0)) aid(S, src);
   if (src.k === 'mon') { src.dealt += dmg; if (src.ultOn && src.ult < 100) src.ult = Math.min(100, src.ult + dmg * (tgt.k === 'mon' ? 0.05 : 0.012) * S.mk.ult); }
   if (tgt.k === 'mon' && src.k === 'mon') {
@@ -688,7 +706,7 @@ function gainXp(S, u, n) {
   u.xp += n; while (u.lvl < MAXLV && u.xp >= XP_AT[u.lvl + 1]) levelUp(S, u);
 }
 function gainEn(S, u, n, any) {
-  if ((u.dead && !any) || n <= 0 || rift(S)) return; /* no energy on the Rift */ const a = Math.min(EN_MAX - u.energy, n);
+  if ((u.dead && !any) || n <= 0 || rift(S) || S.mode) return; /* no energy on the Rift, or in the modes */ const a = Math.min(EN_MAX - u.energy, n);
   if (n > a && !u.dead) dropOrbs(S, u.x, u.y, n - a); // past the cap it falls to the ground for teammates
   if (a <= 0) return; u.energy += a; if (u === S.human) txt(S, u.x + 18, u.y - 54, '+' + a + '◆', '#8fe3ff');
 }
@@ -850,7 +868,7 @@ function kill(S, u, src) {
     const lead = rift(S) ? coinLead(S, u.team) / 100 : S.score[u.team] - S.score[1 - u.team], shut = shutdown(S, u), bty = koBounty(S, u);
     u.deaths++; u.respawn = Math.round((4 + 0.9 * u.lvl) * 60 * S.respK * (1 + clamp(lead / 200, -0.15, 0.15)) * (u.ai ? u.ai.D.resp : 1));
     const drop = u.energy; u.energy = 0; dropOrbs(S, u.x, u.y, Math.ceil(drop / 2)); // half falls as orbs, the rest is lost
-    u.ko = { t: S.t, by: by ? by.id : 0, n: by ? by.M.name : !src ? 'Enemy base' : isStruct(src) ? 'Tower' : src.k === 'min' ? 'Minions' : 'Wild', lost: drop, wait: u.respawn };
+    u.ko = { t: S.t, by: by ? by.id : 0, n: by ? by.M.name : !src ? 'Enemy base' : isStruct(src) ? 'Tower' : src.k === 'min' ? (src.horde ? src.M.name : 'Minions') : 'Wild', lost: drop, wait: u.respawn };
     if (by && ab(by).e === 'moxie') by.power = Math.max(by.power, 240);
     const xp = 110 + 22 * u.lvl;
     const helpers = S.mons.filter(function (m) { return m.team !== u.team && !m.dead && m !== by && u.hitBy[m.id] && S.t - u.hitBy[m.id] < 600; });
@@ -859,9 +877,11 @@ function kill(S, u, src) {
     if (!by) nearAllies(S, 1 - u.team, u.x, u.y, 800).forEach(function (m) { gainXp(S, m, Math.round(xp * 0.6)); });
     if (rift(S)) ['blue', 'red'].forEach(function (k) { const f = k === 'blue' ? 'bb' : 'rb', left = (u[f] || 0) - S.t; u[f] = 0; if (by && left > 0) giveBuff(S, by, k, Math.max(left, RIFT.camp.keep)); });
     u.hitBy = {}; u.streak = 0;
-    S.feed.push({ t: S.t, a: by ? by.M.name : !src ? 'Enemy base' : isStruct(src) ? 'Tower' : src.k === 'min' ? 'Minions' : 'Wild', at: team, b: u.M.name, bt: u.team, sh: by ? shut : 0 });
+    S.feed.push({ t: S.t, a: by ? by.M.name : !src ? 'Enemy base' : isStruct(src) ? 'Tower' : src.k === 'min' ? (src.horde ? src.M.name : 'Minions') : 'Wild', at: team, b: u.M.name, bt: u.team, sh: by ? shut : 0 });
     ev(S, { t: 'ko', id: u.id, x: u.x, y: u.y, by: by ? by.id : 0, shut: by ? shut : 0, first: !S.firstKO && !!by }); if (by) S.firstKO = true;
+    if (S.mode === 'duel') duelKO(S, u);
   } else if (u.k === 'min') {
+    if (u.hb) { S.mons.forEach(function (m) { if (m.team !== u.team) { gainXp(S, m, 250); gainCoin(S, m, 120, true); } }); ev(S, { t: 'banner', s: 'Your team beat ' + u.M.name + '!', c: '#8fd0ff' }); }
     const mates = nearAllies(S, 1 - u.team, u.x, u.y, 720);
     mates.forEach(function (m) { gainXp(S, m, (m === by ? 30 : 18) * (u.big ? 2 : 1)); });
     if (by) { gainEn(S, by, u.big ? 5 : 2); gainCoin(S, by, rift(S) ? (u.sup ? RIFT.coin.super : u.big ? RIFT.coin.big : RIFT.coin.minion) : u.big ? 16 : 8); } // a big minion is worth more, so defending a breach pays
@@ -1074,6 +1094,7 @@ function step(S, inputs) {
   if (S.t >= S.end && !S.over) { const a = S.score[0], b = S.score[1]; S.over = rift(S) ? riftTieBreak(S) : { win: a > b ? 0 : b > a ? 1 : -1, why: 'time' }; }
   if (rift(S)) for (let i = 0; i < S.structs.length; i++) { const s = S.structs[i]; if (s.k === 'inhib' && s.dead && S.t >= s.back) { s.dead = false; s.hp = Math.round(s.mhp * RIFT.inhibHp); s.tgt = 0; ev(S, { t: 'rebuilt', id: s.id, team: s.team }); ev(S, { t: 'banner', s: (s.team === 0 ? 'Your ' : 'Enemy ') + structName(S, s) + ' rebuilt', c: s.team === 0 ? '#8fd0ff' : '#ff8a8a' }); } }
   if (S.over) return;
+  if (S.mode) modeTick(S);
   waves(S); legendTick(S); if (rift(S)) mapEvents(S); camps(S); berries(S); pads(S);
   if (!rift(S) && S.t % CALL.every === 0) skCalls(S);
   if (rift(S) && S.t % CALL.every === 0) teamCalls(S);
@@ -1326,6 +1347,75 @@ function padFor(S, u, x, y) {
     if (dp < 450 && Math.hypot(x - p.tx, y - p.ty) + dp < far - 500) return p; }
   return null;
 }
+// ----- modes (v48) -----
+function modeStart(S) {
+  const K = MODES[S.mode];
+  S.respK *= K.resp; if (K.xpK) S.xpK = K.xpK;
+  S.mons.forEach(function (u) { while (u.lvl < (K.lvl || 1)) { u.xp = XP_AT[u.lvl + 1]; levelUp(S, u); } u.hp = u.mhp; if (K.coin) u.coin = K.coin; });
+  if (S.mode === 'survival') { S.nextWave = 1e12; S.hw = 0; S.hwAt = K.first; S.hleft = 0; S.hclear = true; S.hk = S.dif[1] === DIFF.easy ? 0.8 : S.dif[1] === DIFF.hard ? 1.25 : 1; }
+  if (S.mode === 'duel') { S.nextWave = 1e12; S.round = 1; S.roundAt = 0; S.mons.forEach(function (u) { duelSpot(S, u); }); }
+  if (S.mode === 'hill') S.hill = { x: K.x, y: K.y, r: K.r, own: -1, n: [0, 0] };
+  S.ev.length = 0; // the head start, quietly
+}
+function modeTick(S) {
+  if (S.mode === 'survival') horde(S);
+  else if (S.mode === 'duel') duelTick(S);
+  else if (S.mode === 'hill') { hillTick(S); if (S.t % CALL.every === 0) hillCalls(S); }
+}
+// Survival: a wave of wild Pokémon marches from the far end like minions (as the red team's, so your towers and Pokémon
+// fight them as usual). Each wave is bigger and tougher than the last, more so with a bigger team or on Hard.
+function horde(S) {
+  const K = MODES.survival; let left = 0;
+  for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.horde && !w.dead) left++; }
+  S.hleft = left;
+  if (!left && !S.hclear) { S.hclear = true; S.score[0] = S.hw;
+    S.mons.forEach(function (m) { if (m.team === 0) { gainXp(S, m, 100 + 30 * S.hw); gainCoin(S, m, 50 + 10 * S.hw, true); } });
+    if (S.hw >= K.waves) { ev(S, { t: 'banner', s: 'All ' + K.waves + ' waves beaten!', c: '#ffd23f' }); S.over = { win: 0, why: 'waves' }; return; }
+    ev(S, { t: 'banner', s: 'Wave ' + S.hw + ' beaten! The next comes in ' + K.gap / 60 + ' s', c: '#8fd0ff' }); S.hwAt = Math.min(S.hwAt, S.t + K.gap); }
+  if (S.t < S.hwAt || S.hw >= K.waves) return;
+  const n = ++S.hw, tier = Math.min(2, Math.floor((n - 1) / 3)), nb = S.mons.filter(function (m) { return m.team === 0; }).length, L = MAP.lanes[0];
+  const tk = 0.45 + 0.55 * nb / 3, count = Math.round((3 + n) * (0.3 + 0.7 * nb / 3)), boss = HORDE.boss[n], k = S.hk, hk = k * K.hp * tk, ak = k * K.atk;
+  S.hclear = false; S.hwAt = S.t + K.maxGap;
+  const add = function (dex, i, kind) {
+    const M = BYDEX[dex], big = kind === 'boss', ranged = kind === 'ranged', at = lanePoint(L, L.len - 240 - Math.floor(i / 2) * 44 - (ranged ? 50 : 0), big ? 0 : i % 2 ? -40 : 40);
+    const hp = Math.round((big ? (n === 10 ? 7000 : 4000) * (0.4 + nb / 5) / tk : ranged ? 200 + 65 * n : 300 + 100 * n) * hk), atk = Math.round(((big ? 90 : 30) + (big ? 8 : 10) * n) * ak);
+    const u = mkUnit({ k: 'min', team: 1, horde: true, hb: big, M: M, ty: M.ty, r: big ? 26 : ranged ? 14 : 16, ranged: ranged, big: big, x: at.x, y: at.y, ln: 0,
+      mhp: hp, atk: atk, spa: atk, def: (big ? 90 : 50) + 7 * n, sdf: (big ? 90 : 50) + 7 * n, spd: big ? 1.6 : 1.9, pw: big ? 80 : 0, off: big ? 0 : (i % 2 ? -1 : 1) * (12 + (i % 4) * 10) });
+    u.hp = u.mhp; S.units.push(u);
+  };
+  for (let i = 0; i < count; i++) { const r = i % 3 === 2, pool = r ? null : HORDE.melee[tier]; add(r ? HORDE.ranged[tier] : pool[i % pool.length], i, r ? 'ranged' : 'melee'); }
+  if (boss) add(boss, count, 'boss');
+  ev(S, { t: 'banner', s: 'Wave ' + n + ' of ' + K.waves + (boss ? ': ' + BYDEX[boss].name + ' leads it!' : ''), c: boss ? '#ff8a8a' : '#ffd23f' }); ev(S, { t: 'wave', n: n, boss: !!boss });
+}
+// Duel: each round starts with both Pokémon on their spots either side of the middle, at full health.
+function duelSpot(S, u) { u.x = MAP.W / 2 + (u.team ? 1 : -1) * MODES.duel.gap; u.y = MAP.LY || MAP.H / 2; u.fx = u.team ? -1 : 1; u.fy = 0; }
+function duelTick(S) {
+  if (!S.roundAt || S.t < S.roundAt) return;
+  S.roundAt = 0; S.round++; S.proj.length = 0; S.zones.length = 0; if (S.rocks) S.rocks.length = 0; // a clean field
+  S.mons.forEach(function (u) { u.dead = false; u.respawn = 0; u.hp = u.mhp; clearSts(u); u.cutT = 0; u.shield = 0; u.cast = u.dash = u.beam = u.flurry = u.air = u.scoring = u.recall = null; u.cds = [0, 0, 0]; duelSpot(S, u); ev(S, { t: 'spawn', id: u.id }); });
+  S.intro = 90; ev(S, { t: 'banner', s: 'Round ' + S.round + ': ' + S.score[0] + ' – ' + S.score[1], c: '#ffd23f' });
+}
+// A KO in a duel: a point to the other side, and the match or the next round.
+function duelKO(S, u) {
+  const w = 1 - u.team; S.score[w]++; S.kills[w]++;
+  if (S.score[w] >= MODES.duel.kos) { S.over = { win: w, why: 'kos' }; return; }
+  S.roundAt = S.t + MODES.duel.round; u.respawn = MODES.duel.round + 30;
+}
+// King of the hill: who is on the ring, once a second.
+function hillTick(S) {
+  if (S.t % 60 !== 0 || S.intro > 0) return; const h = S.hill, n = [0, 0];
+  S.mons.forEach(function (m) { if (!m.dead && !m.air && m.team < 2 && Math.hypot(m.x - h.x, m.y - h.y) < h.r + m.r * 0.5) n[m.team]++; });
+  const own = n[0] && !n[1] ? 0 : n[1] && !n[0] ? 1 : n[0] ? 2 : -1; // 2: both teams on it
+  if (own !== h.own && own >= 0) ev(S, { t: 'hill', own: own });
+  if (own !== h.own && own < 2 && own >= 0) ev(S, { t: 'banner', s: own === 0 ? 'Your team holds the hill' : 'The red team holds the hill', c: own === 0 ? '#8fd0ff' : '#ff8a8a' });
+  h.own = own; h.n = n;
+  if (own === 0 || own === 1) { S.score[own]++; if (S.score[own] >= MODES.hill.win) S.over = { win: own, why: 'hill' }; }
+}
+// The CPUs with health to spare make for the hill (they fight whoever they meet on the way, as ever).
+function hillCalls(S) {
+  const h = S.hill;
+  S.mons.forEach(function (m) { if (!m.ai) return; if (!m.dead && m.hp > m.mhp * 0.45) m.ai.call = { k: 'go', x: h.x + ((m.id * 37) % 120 - 60), y: h.y + ((m.id * 53) % 100 - 50), hill: true }; else if (m.ai.call && m.ai.call.hill) m.ai.call = null; });
+}
 function waves(S) {
   if (S.t < S.nextWave) return;
   S.nextWave += WAVE_EVERY; S.wave++;
@@ -1384,7 +1474,7 @@ function stepMinion(S, u) {
     else { u.moving = false; const l = dist(u, t) || 1; u.fx = (t.x - u.x) / l; u.fy = (t.y - u.y) / l;
       if (u.cd <= 0) { u.cd = u.ranged ? 75 : u.big ? 70 : 62; u.sn++; u.sk = u.ranged ? 'shot' : 'melee';
         if (u.ranged) S.proj.push({ x: u.x, y: u.y - 12, vx: u.fx * 8, vy: u.fy * 8, r: 5, life: 60, src: u, team: u.team, basic: true, home: t.id, pow: 34, ty: u.ty[0], minion: true });
-        else hurt(S, u, t, { t: -1, sp: false, pow: u.big ? 60 : 34, kind: 'minion' }); } }
+        else hurt(S, u, t, { t: -1, sp: false, pow: u.pw || (u.big ? 60 : 34), kind: 'minion' }); } }
     return;
   }
   // march down the lane: along it toward the enemy base, steering back to its own place across it (off)
@@ -1416,7 +1506,7 @@ function stepTower(S, u) {
   u.cd = 66; u.sn++;
   if (rift(S)) { u.heat = t.k === 'mon' && t.id === u.heatOn ? Math.min(RIFT.heatMax, u.heat + 1) : 0; u.heatOn = t.id; } // on the Rift, shots at the same Pokémon grow stronger
   const m = minute(S), dx = t.x - u.x, dy = t.y - u.y - 60, l = Math.hypot(dx, dy) || 1;
-  S.proj.push({ x: u.x, y: u.y - 70, vx: dx / l * 9, vy: dy / l * 9, r: 8, life: 120, src: u, team: u.team, basic: true, home: t.id, tower: true, flat: t.k === 'min' ? t.mhp * (t.sup ? 0.08 : t.big ? 0.15 : rift(S) ? RIFT.towMin : 0.42) : (150 + 14 * m) * (1 + RIFT.heat * (u.heat || 0)), ty: u.team ? 9 : 10 });
+  S.proj.push({ x: u.x, y: u.y - 70, vx: dx / l * 9, vy: dy / l * 9, r: 8, life: 120, src: u, team: u.team, basic: true, home: t.id, tower: true, flat: t.k === 'min' ? t.mhp * (t.hb ? 0.03 : t.sup ? 0.08 : t.big ? 0.15 : rift(S) ? RIFT.towMin : 0.42) : (150 + 14 * m) * (1 + RIFT.heat * (u.heat || 0)), ty: u.team ? 9 : 10 });
   ev(S, { t: 'snd', n: 'tshot', x: u.x, y: u.y });
 }
 function hasMinionNear(S, u, R) { for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (!w.dead && w.k === 'min' && w.team !== u.team && dist(u, w) < R) return true; } return false; }
@@ -1681,9 +1771,13 @@ function aiInput0(S, u) {
   if (foe) {
     const theirPow = foe.hp * (1 + foe.lvl * 0.1) * Math.max(1, foes.length * 0.8);
     const foeUnderTower = !!towerAt(foe.x, foe.y, 0);
-    if (myPow * D.engage * (1 + allies * 0.4) > theirPow * 0.85 && (!foeUnderTower || foe.hp / foe.mhp < 0.25)) return fight(S, u, foe, inp, go);
+    if (S.mode === 'duel' || myPow * D.engage * (1 + allies * 0.4) > theirPow * 0.85 && (!foeUnderTower || foe.hp / foe.mhp < 0.25)) return fight(S, u, foe, inp, go);
     if (dist(foe, u) < 260 && foe.hp / foe.mhp > hpF + 0.2) { go(u.x - P.tx * dir * 300, u.y - P.ty * dir * 300); fightMoves(S, u, foe, inp); return inp; } // back off down its lane, but keep swinging
   }
+  // a duel: find the enemy; Survival: the nearest of the horde, or wait in front of the front tower (below)
+  if (S.mode === 'duel') { const e = S.mons.find(function (m) { return m.team !== u.team && !m.dead; }); if (e) { go(e.x, e.y, Math.max(60, u.range * 0.8)); fightMoves(S, u, e, inp); return inp; } }
+  if (S.mode === 'survival') { let w = null, wd = 950; for (let i = 0; i < S.units.length; i++) { const o = S.units[i]; if (!o.horde || o.dead) continue; const d = dist(o, u); if (d < wd) { wd = d; w = o; } }
+    if (w) { go(w.x, w.y, u.range * 0.8); inp.basic = true; inp.target = w.id; inp.only = ''; fightMoves(S, u, w, inp); return inp; } }
   // the team's call (the Rift): a boss to take together, or an enemy to gank
   if (C && C.k === 'boss' && bossJob()) return inp;
   if (C && C.k === 'go') { if (Math.hypot(C.x - u.x, C.y - u.y) > 160) go(C.x, C.y, 120); lanePoke(S, u, inp); return inp; } // "on my way": come and stand there
@@ -1805,4 +1899,4 @@ function frontMinion(S, team, ln) { let f = null, fs = 0; const dir = team ? -1 
 function laneS(L, w) { return w.s !== undefined && w.ln !== undefined && MAP.lanes[w.ln] === L ? w.s : laneProject(L, w.x, w.y).s; }
 function nearestCamp(S, u, max) { let b = null, bd = 1e9; for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.k !== 'wild') continue; if (w.boss && S.mons.filter(function (m) { return m.team === u.team && !m.dead && dist(m, w) < 500; }).length < 2 && u.lvl < 9) continue; const d = dist(u, w); if (d < bd) { bd = d; b = w; } } return b && bd < (max || 1100) ? b : null; }
 
-if (typeof module !== 'undefined') module.exports = { LEGEND_SK: LEGEND_SK, BERRY: BERRY, PAD: PAD, ABIL: ABIL, AB_OF: AB_OF, RIDE: RIDE, NEWK: NEWK, STATUS: STATUS, ROLE_FIT: ROLE_FIT, ROLE_ORDER: ROLE_ORDER, AID: AID, BRAWL: BRAWL, MUTATORS: MUTATORS, BITEMS: BITEMS, BI_CLS: BI_CLS, useItem: useItem, newMatch: newMatch, step: step, scoreNeed: scoreNeed, goalBounty: goalBounty, BASES: BASES, linePaths: linePaths, classOf: classOf, makeKit: makeKit, BYDEX: BYDEX, MOVES: MOVES, CLS: CLS, XP_AT: XP_AT };
+if (typeof module !== 'undefined') module.exports = { MODES: MODES, HORDE: HORDE, LEGEND_SK: LEGEND_SK, BERRY: BERRY, PAD: PAD, ABIL: ABIL, AB_OF: AB_OF, RIDE: RIDE, NEWK: NEWK, STATUS: STATUS, ROLE_FIT: ROLE_FIT, ROLE_ORDER: ROLE_ORDER, AID: AID, BRAWL: BRAWL, MUTATORS: MUTATORS, BITEMS: BITEMS, BI_CLS: BI_CLS, useItem: useItem, newMatch: newMatch, step: step, scoreNeed: scoreNeed, goalBounty: goalBounty, BASES: BASES, linePaths: linePaths, classOf: classOf, makeKit: makeKit, BYDEX: BYDEX, MOVES: MOVES, CLS: CLS, XP_AT: XP_AT };

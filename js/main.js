@@ -4,12 +4,12 @@
 // current one. At most once a minute, so a tab that was sent back to an old page later still recovers, and nothing can loop.
 if (!window.PR_BUILD && location.protocol !== 'file:') { try { if (Date.now() - (+sessionStorage.getItem('pr-old') || 0) > 60000) { sessionStorage.setItem('pr-old', String(Date.now())); location.replace(location.pathname + '?b=' + Date.now().toString(36)); } } catch (e) { } }
 const SAVE = 'pokerift-v1';
-let st = { pick: null, map: 'skirmish', size: 3, rsize: 5, role: 'mid', diff: 'normal', mins: 10, rmins: 15, snd: true, quiet: false, cries: true, shake: true, left: false, weak: false, big: false, thin: false, calm: false, seen: false, rec: { w: 0, l: 0, d: 0 }, tr: null };
+let st = { pick: null, map: 'skirmish', smode: '', size: 3, rsize: 5, role: 'mid', diff: 'normal', mins: 10, rmins: 15, snd: true, quiet: false, cries: true, shake: true, left: false, weak: false, big: false, thin: false, calm: false, seen: false, rec: { w: 0, l: 0, d: 0 }, tr: null };
 try { if (!localStorage.getItem(SAVE)) { st.diff = 'easy'; st.easyStart = true; } } catch (e) { } // a new player starts on Easy
 try { const raw = localStorage.getItem(SAVE); let o = null; try { o = JSON.parse(raw || 'null'); } catch (e) { try { localStorage.setItem(SAVE + '-bad', raw); } catch (e2) { } } if (o && typeof o === 'object') st = Object.assign(st, o); } catch (e) { } // a save that can't be read is kept aside, never just overwritten
 (function () { // a save edited by hand, or from an old or broken version: anything out of range goes back to its default
   const one = function (k, list, d) { if (list.indexOf(st[k]) < 0) st[k] = d; };
-  one('map', ['skirmish', 'rift', 'brawl'], 'skirmish'); one('size', [1, 2, 3], 3); one('rsize', [3, 4, 5], 5); one('mins', [5, 10, 15], 10); one('rmins', [10, 15, 20], 15);
+  one('map', ['skirmish', 'rift', 'brawl'], 'skirmish'); one('smode', ['', 'survival', 'duel', 'hill'], ''); one('size', [1, 2, 3], 3); one('rsize', [3, 4, 5], 5); one('mins', [5, 10, 15], 10); one('rmins', [10, 15, 20], 15);
   if (!DIFF[st.diff]) st.diff = 'normal';
   const r = st.rec && typeof st.rec === 'object' ? st.rec : {}; st.rec = { w: Math.max(0, r.w | 0), l: Math.max(0, r.l | 0), d: Math.max(0, r.d | 0) };
   if (!st.pick || typeof st.pick !== 'object') st.pick = null;
@@ -41,19 +41,25 @@ function segRow(id, items, key, then) {
 const ROLE_NAME = { top: 'Top', jungle: 'Jungle', mid: 'Mid', bot: 'Bottom', support: 'Support' };
 function mode() {
   if (st.map === 'brawl') return { map: 'skirmish', brawl: true, rift: false, size: BRAWL.size, mins: BRAWL.mins, role: null };
+  if (st.map !== 'rift' && st.smode && MODES[st.smode]) return { map: 'skirmish', rift: false, mode: st.smode, size: st.smode === 'duel' ? 1 : st.size, mins: st.smode === 'survival' ? 30 : st.smode === 'duel' ? 5 : st.mins, role: null };
   if (st.map !== 'rift') return { map: 'skirmish', rift: false, size: st.size, mins: st.mins, role: null };
   const roles = ROLES[st.rsize] || ROLES[5];
   return { map: 'rift', rift: true, size: st.rsize, mins: st.rmins, role: roles.indexOf(st.role) >= 0 ? st.role : roles[0] };
 }
+// Skirmish's other modes (game.js MODES), in a line each under the mode row.
+const MODE_NOTE = { survival: 'Hold your lane against ten waves of wild Pokémon, with bosses on waves 5 and 10.', duel: 'One against one, in rounds: the first to three KOs wins.', hill: 'Stand on the ring on the bridge: a point a second while only your team is on it. First to 100.' };
 // The day's Brawl twist: the same for everyone on the same day, from the local date.
 function todayMut() { const k = Object.keys(MUTATORS), n = Math.round(Date.parse(today() + 'T00:00:00Z') / 864e5) || 0; return k[((n % k.length) + k.length) % k.length]; }
 function matchRows() {
   const rift = st.map === 'rift', brawl = st.map === 'brawl';
   segRow('maprow', [['skirmish', 'Skirmish'], ['rift', 'The Rift'], ['brawl', 'Brawl']], 'map', matchRows);
-  document.body.classList.toggle('brawl', brawl); $('sizerow').classList.toggle('hid', brawl); $('lenrow').classList.toggle('hid', brawl);
+  const sm = st.map === 'skirmish' ? st.smode : ''; $('moderow').classList.toggle('hid', st.map !== 'skirmish');
+  if (st.map === 'skirmish') segRow('moderow', [['', 'Standard'], ['survival', 'Survival'], ['duel', 'Duel'], ['hill', 'Hill']], 'smode', matchRows);
+  document.body.classList.toggle('brawl', brawl); $('sizerow').classList.toggle('hid', brawl || sm === 'duel'); $('lenrow').classList.toggle('hid', brawl || sm === 'survival' || sm === 'duel');
   if (brawl) { $('rolerow').classList.add('hid'); return; }
   if (rift) { segRow('sizerow', [[3, '3 v 3'], [4, '4 v 4'], [5, '5 v 5']], 'rsize', matchRows); segRow('lenrow', [[10, '10 min'], [15, '15 min'], [20, '20 min']], 'rmins'); st.role = mode().role; segRow('rolerow', (ROLES[st.rsize] || ROLES[5]).map(function (r) { return [r, ROLE_NAME[r]]; }), 'role'); }
-  else { segRow('sizerow', [[1, '1 v 1'], [2, '2 v 2'], [3, '3 v 3']], 'size'); segRow('lenrow', [[5, '5 min'], [10, '10 min'], [15, '15 min']], 'mins'); }
+  else { segRow('sizerow', sm === 'survival' ? [[1, 'Alone'], [2, 'Team of 2'], [3, 'Team of 3']] : [[1, '1 v 1'], [2, '2 v 2'], [3, '3 v 3']], 'size'); segRow('lenrow', [[5, '5 min'], [10, '10 min'], [15, '15 min']], 'mins'); }
+  $('modenote').textContent = MODE_NOTE[sm] || ''; $('modenote').classList.toggle('hid', !MODE_NOTE[sm]);
   $('rolerow').classList.toggle('hid', !rift);
 }
 function buildMenu() {
@@ -182,7 +188,7 @@ function drawPick() {
   t.appendChild(el('em', '', 'Tap for moves and evolution'));
   box.appendChild(t);
   Object.keys(cards).forEach(function (d) { cards[d].classList.toggle('in', +d === st.pick.base); });
-  const M = mode(); $('gosub').textContent = finalOf(path).name + ' line · ' + (M.rift ? 'Rift ' : '') + M.size + ' v ' + M.size + (M.rift ? ' ' + ROLE_NAME[M.role].toLowerCase() : '') + ' · ' + st.diff + ' · ' + M.mins + ' min';
+  const M = mode(); $('gosub').textContent = finalOf(path).name + ' line · ' + (M.mode === 'survival' ? 'Survival' + (M.size > 1 ? ', team of ' + M.size : ', alone') + ' · ' + st.diff : M.mode === 'duel' ? 'Duel · ' + st.diff : (M.mode === 'hill' ? 'Hill ' : M.rift ? 'Rift ' : '') + M.size + ' v ' + M.size + (M.rift ? ' ' + ROLE_NAME[M.role].toLowerCase() : '') + ' · ' + st.diff + ' · ' + M.mins + ' min');
   drawTrainer();
   const r = st.rec || {}; $('recs').textContent = (r.w || r.l || r.d) ? 'Record: ' + (r.w || 0) + ' won, ' + (r.l || 0) + ' lost' + (r.d ? ', ' + r.d + ' drawn' : '') : 'Pokémon battles: one-lane Skirmish or the 5 v 5 Rift';
 }
@@ -219,7 +225,7 @@ function openTrainer() {
   box.appendChild(el('h3', '', 'Recent matches'));
   const hist = tr.hist || []; if (!hist.length) box.appendChild(el('p', '', 'Your last 20 matches show here.'));
   hist.forEach(function (h) { const r = el('div', 'hrow'), L2 = LBYDEX[h.b], t = el('div'), res = h.ff ? ['l', 'Forfeit'] : h.r === 1 ? ['w', 'Win'] : h.r === -1 ? ['d', 'Draw'] : ['l', 'Loss'];
-    r.appendChild(L2 ? pimg(L2.m.dex, true) : el('i')); t.appendChild(el('b', res[0], res[1] + (h.m === 'rift' ? ' · Rift' : h.m === 'skirmish' ? ' · Skirmish' : h.m === 'brawl' ? ' · Brawl' : '')));
+    r.appendChild(L2 ? pimg(L2.m.dex, true) : el('i')); t.appendChild(el('b', res[0], res[1] + (h.m === 'rift' ? ' · Rift' : h.m === 'skirmish' ? ' · Skirmish' : h.m === 'brawl' ? ' · Brawl' : h.m === 'survival' ? ' · Survival' : h.m === 'duel' ? ' · Duel' : h.m === 'hill' ? ' · Hill' : '')));
     t.appendChild(el('span', '', (L2 ? L2.m.name : '') + ' · ' + (h.k | 0) + ' / ' + (h.o | 0) + ' / ' + (h.a | 0) + ' · +' + (h.x | 0) + ' XP')); r.appendChild(t); r.appendChild(el('em', 'grd' + (h.g ? ' g' + h.g : ''), h.g || '–')); box.appendChild(r); });
   const acts = el('div', 'acts'), sb = el('button', 'btn', 'Styles and trails'), cx = el('button', 'btn primary', 'Close'); sb.type = cx.type = 'button';
   sb.onclick = function () { openDetail(LBYDEX[st.pick.base], st.pick.path, 'trainer'); }; cx.onclick = function () { closeSheet('trainer'); };
@@ -399,14 +405,14 @@ function startMatch(again, reroll) {
   audio(); lastSeen = {};
   const M = mode();
   let teams = again && (!M.brawl || reroll) ? lastTeams : null; // a Brawl draws new Pokémon every match
-  if (!teams || teams.blue.length !== M.size) { const n = M.size, taken = new Set(M.brawl ? [] : [st.pick.base]); const roles = M.rift ? (ROLES[n] || ROLES[5]) : null; teams = M.brawl ? { blue: cpuPicks(n, taken), red: cpuPicks(n, taken) } : { blue: [st.pick].concat(cpuPicks(n - 1, taken, roles && roles.filter(function (r) { return r !== M.role; }))), red: cpuPicks(n, taken, roles) }; rolls = M.brawl ? 1 : 0; }
+  if (!teams || teams.blue.length !== M.size) { const n = M.size, taken = new Set(M.brawl ? [] : [st.pick.base]); const roles = M.rift ? (ROLES[n] || ROLES[5]) : null; teams = M.mode === 'survival' ? { blue: [st.pick].concat(cpuPicks(n - 1, taken)), red: [] } : M.brawl ? { blue: cpuPicks(n, taken), red: cpuPicks(n, taken) } : { blue: [st.pick].concat(cpuPicks(n - 1, taken, roles && roles.filter(function (r) { return r !== M.role; }))), red: cpuPicks(n, taken, roles) }; rolls = M.brawl ? 1 : 0; }
   lastTeams = teams;
   teams.blue[0] = Object.assign({}, teams.blue[0], { bi: lineOf(st.tr, teams.blue[0].base).bi || '' }); // the battle item chosen for the line
-  S = newMatch({ blue: teams.blue, red: teams.red, human: 0, diff: st.diff, minutes: M.mins, map: M.map, role: M.role, brawl: !!M.brawl, mut: M.brawl ? todayMut() : '', seed: (Math.random() * 2e9) | 0 });
+  S = newMatch({ blue: teams.blue, red: teams.red, human: 0, diff: st.diff, minutes: M.mins, map: M.map, role: M.role, mode: M.mode || '', brawl: !!M.brawl, mut: M.brawl ? todayMut() : '', seed: (Math.random() * 2e9) | 0 });
   $('battle').classList.toggle('rift', M.rift); $('battle').classList.toggle('jg', !!S.human.pet); // the jungler's Smite button
   { const B = BITEMS[S.human.bi], b = $('itb'); b.querySelector('.ic').innerHTML = BICON[S.human.bi] || ''; b.setAttribute('aria-label', B.n + '. ' + B.d + (useMouse ? ' (T)' : '')); b.title = B.n + ' (T)'; }
   look = lookOf(st.tr, S.human.path[0][0]);
-  const keep = {}; S.mons.forEach(function (m) { m.path.forEach(function (e) { keep[e[0]] = 1; if (m === S.human && look.style) keep[scKey(e[0], look.style)] = 1; }); }); MINION.forEach(function (p) { p.forEach(function (d) { keep[d] = 1; }); }); MAP.camps.forEach(function (c) { keep[c.dex] = 1; }); scPrune(keep);
+  const keep = {}; S.mons.forEach(function (m) { m.path.forEach(function (e) { keep[e[0]] = 1; if (m === S.human && look.style) keep[scKey(e[0], look.style)] = 1; }); }); MINION.forEach(function (p) { p.forEach(function (d) { keep[d] = 1; }); }); MAP.camps.forEach(function (c) { keep[c.dex] = 1; }); if (S.mode === 'survival') hordeDex().forEach(function (d) { keep[d] = 1; }); scPrune(keep);
   preload(); maReset(); maPreload(S);
   $('menu').classList.add('hid'); $('bar').classList.add('hid'); $('battle').classList.remove('hid'); $('over').classList.add('hid'); $('paused').classList.add('hid'); $('dead').classList.add('hid'); $('board').classList.add('hid'); $('battle').classList.remove('ko');
   if (!history.state || !history.state.match) history.pushState({ pr: 1, match: 1 }, '');
@@ -425,10 +431,11 @@ let vsT = 0;
 function vsScreen() {
   const v = $('vs'), H = S.human, t0 = performance.now(); v.textContent = ''; clearTimeout(vsT);
   const side = function (team) { const d = el('div', 'side'); S.mons.filter(function (m) { return m.team === team; }).forEach(function (m) { const c = el('div', m === H ? 'me' : ''); c.style.setProperty('--c', TEAMC[team]); c.appendChild(pimg(m.M.dex, true)); const tx = el('div'); tx.appendChild(el('b', '', m.M.name)); tx.appendChild(el('span', '', m === H ? 'You' + (S.brawl ? ' · ' + classOf(m.path) : '') : CLS[classOf(m.path)] ? classOf(m.path) : '')); c.appendChild(tx); d.appendChild(c); }); return d; };
-  const mid = el('div', 'mid'); mid.appendChild(el('h3', '', 'VS')); const M = mode(); mid.appendChild(el('span', '', (M.rift ? 'The Rift · ' : S.brawl ? 'Brawl · ' : '') + M.size + ' v ' + M.size + ' · ' + st.diff + ' · ' + M.mins + ' min'));
+  const mid = el('div', 'mid'); mid.appendChild(el('h3', '', 'VS')); const M = mode(); mid.appendChild(el('span', '', S.mode === 'survival' ? 'Survival · ' + MODES.survival.waves + ' waves · ' + st.diff : S.mode === 'duel' ? 'Duel · first to ' + MODES.duel.kos + ' KOs · ' + st.diff : (M.rift ? 'The Rift · ' : S.brawl ? 'Brawl · ' : S.mode === 'hill' ? 'King of the hill · ' : '') + M.size + ' v ' + M.size + ' · ' + st.diff + ' · ' + M.mins + ' min'));
   if (S.mut) { const MU = MUTATORS[S.mut]; mid.appendChild(el('span', 'mut', 'Today: ' + MU.n + '. ' + MU.d)); }
   const l = el('span'); l.id = 'vsl'; mid.appendChild(l);
-  v.appendChild(side(0)); v.appendChild(mid); v.appendChild(side(1)); v.classList.remove('hid');
+  const hordeSide = function () { const d = el('div', 'side'); [HORDE.boss[5], HORDE.boss[10]].forEach(function (dex, i) { const c = el('div'); c.style.setProperty('--c', TEAMC[1]); c.appendChild(pimg(dex, true)); const tx = el('div'); tx.appendChild(el('b', '', BYDEX[dex].name)); tx.appendChild(el('span', '', 'Wave ' + (i ? 10 : 5) + ' boss')); c.appendChild(tx); d.appendChild(c); }); return d; };
+  v.appendChild(side(0)); v.appendChild(mid); v.appendChild(S.mode === 'survival' ? hordeSide() : side(1)); v.classList.remove('hid');
   if (S.brawl && rolls > 0) { // a different random Pokémon, once
     const rb = el('button', 'btn rr', 'Reroll ' + H.M.name); rb.type = 'button'; rb.setAttribute('aria-label', 'Reroll: swap ' + H.M.name + ' for another random Pokémon (once a match)');
     rb.onpointerdown = function (e) { e.stopPropagation(); };
@@ -446,10 +453,12 @@ function vsScreen() {
   tick();
 }
 // The player's sprites come first, then everyone else on the field, then evolutions; sounds for the player's own moves.
+function hordeDex() { return HORDE.melee.reduce(function (a, b) { return a.concat(b); }, []).concat(HORDE.ranged, Object.keys(HORDE.boss).map(function (k) { return HORDE.boss[k]; })); }
 function preload() {
   const H = S.human;
   if (look.style) scGet(H.M.dex, true, look.style); scGet(H.M.dex, true); S.mons.forEach(function (m) { scGet(m.M.dex, true); });
   MINION.forEach(function (p) { p.forEach(function (d) { scGet(d); }); }); MAP.camps.forEach(function (c) { scGet(c.dex); });
+  if (S.mode === 'survival') hordeDex().forEach(function (d) { scGet(d); });
   S.mons.forEach(function (m) { m.path.forEach(function (e) { scGet(e[0]); }); }); if (look.style) H.path.forEach(function (e) { scGet(e[0], false, look.style); });
   if (AC) { S.mons.forEach(function (m) { m.path.forEach(function (e) { cryLoad(e[0]); }); }); msndWant([H.kit.a, H.kit.b].concat(H.kit.opts[0], H.kit.opts[1]).map(function (i) { return MOVES[i].n; }).concat([H.ultMv.n])); }
   pset($('mep'), H.M.dex); $('mep').dataset.dex = H.M.dex;
@@ -997,6 +1006,8 @@ function drainEvents() {
       case 'hook': { tethers.push({ id: e.id, to: e.to, T: e.T, t0: S.t, c: TCOL[e.ty] }); const b = unitById(e.to); if (b && seen(b.x, b.y) && !fogged(b.x, b.y)) { sfx('dash'); emit('dust', b.x, b.y, 2, 6, { spd: 1.4, up: 0.3, life: 16, s: 4 }); } break; }
       case 'blink': if (vis || seen(e.tx, e.ty)) { emit('magic', e.x, e.y, 14, 12, { spd: 1.8, up: 0.8, life: 18, s: 4, jx: 20, ty: e.ty2 }); emit('magic', e.tx, e.ty, 14, 12, { spd: 2.4, up: 1, life: 16, s: 4, jx: 16, ty: e.ty2 }); spr('sparkle', e.tx, e.ty + 8, 1); } break;
       case 'wall': if (vis) { for (let i = 0; i < e.n; i++) { const o = (i - (e.n - 1) / 2) * e.gap; emit('debris', e.x - e.ay * o, e.y + e.ax * o, 4, 3, { spd: 2, up: 3, life: 26, s: 4, jx: 20, c: OBC[i % 3] }); } spr('v_rocks', e.x, e.y - 24, 3); trauma = Math.min(1, trauma + 0.15); } break;
+      case 'wave': crest('WAVE ' + e.n, e.boss ? '#ff8a8a' : '#ffd23f', 90, 1, 0, 44); sfx(e.boss ? 'bad' : 'tick'); break;
+      case 'hill': sfx(e.own === H.team ? 'good' : e.own === 2 ? 'tick' : 'bad'); break;
       case 'berry': if (vis) { spr('v_heal', e.x, e.y - 24, 1.6); emit('magic', e.x, e.y, 16, 10, { spd: 1.4, up: 1, life: 20, s: 4, jx: 20, ty: T_GRASS, c: '#ffd86a' }); } if (e.id === H.id) sfx('heal'); break;
       case 'pad': if (vis) { emit('wind', e.x, e.y, 2, 10, { spd: 2.4, up: 1.6, life: 16, jx: 20 }); spr('dust', e.x, e.y + 8, 0.8); } if (e.id === H.id) sfx('dash'); break;
       case 'land': if (vis) emit('dust', e.x, e.y + 2, 2, 8, { spd: 1.6, up: 0.4, life: 20, s: 5 }); break;
@@ -1083,7 +1094,7 @@ function reticle(x, y, r, k, foe, col) {
 }
 // World units per sprite pixel: a Pokémon is drawn at its own size in the Sprite Collab (one sprite pixel to one art pixel),
 // and the jungle boss at twice that. (An evolution borrowing its previous stage's sprites has them enlarged on loading: assets.js.)
-function unitPx(u) { return u.boss || u.ram ? 4 : 2; }
+function unitPx(u) { return u.boss || u.ram || u.hb ? 4 : 2; }
 // Your Pokémon's look (progress.js): its line's style and trail, fixed when the match starts. Styled sprites come from
 // assets.js; here are the extras: a glint on gold, a smouldering aura on shadow, sparkles on crystal, and the trail.
 let look = { style: '', trail: '' };
@@ -1421,6 +1432,14 @@ function drawPads(t) {
       [1, -1].forEach(function (sg) { pxLine(ctx, cx, cy, cx - ux * 10 + uy * 9 * sg, cy - uy * 6 - ux * 9 * sg * 0.55, 2); }); }
     ctx.globalAlpha = 1; if (mine && !paused) light(p.x, p.y, 60, TEAMRGB[p.team], 0.18); }
 }
+function drawHill(t) {
+  const h = S.hill; if (!h || !seen(h.x, h.y, h.r)) return;
+  const c = h.own === 0 || h.own === 1 ? TEAMC[h.own] : h.own === 2 ? '#ffd23f' : '#ffffff', a = h.own === 2 ? 0.2 + 0.12 * Math.sin(t * 0.3) : h.own >= 0 ? 0.2 : 0.1;
+  ctx.fillStyle = c; ctx.globalAlpha = a; pxOval(ctx, h.x, h.y, Math.round(h.r / 2), Math.round(h.r / 2 * 0.62));
+  ctx.globalAlpha = h.own >= 0 ? 0.85 : 0.5; pxCircle(ctx, h.x, h.y, h.r, 2, [10, 8, t * 0.4]);
+  ctx.globalAlpha = 0.6; pxRing(ctx, h.x, h.y, 16, 9); ctx.globalAlpha = 1;
+  if (h.own === 0 || h.own === 1) { if (!paused) light(h.x, h.y, h.r, TEAMRGB[h.own], 0.16); }
+}
 function drawShrines(t) {
   for (let i = 0; i < S.shrines.length; i++) { const h = S.shrines[i]; if (S.t >= h.until || !seen(h.x, h.y, SHRINE.r)) continue; const fade = Math.min(1, (h.until - S.t) / 300);
     ctx.fillStyle = TEAMC[h.team]; ctx.globalAlpha = (0.25 + 0.15 * Math.sin(t * 0.08)) * fade; pxCircle(ctx, h.x, h.y, SHRINE.r, 2, [8, 6, t * 0.3]);
@@ -1570,7 +1589,7 @@ function render() {
   { // only the part of the painted map in view: copying all of it costs a phone a millisecond or more a frame
     const kb = bg.width / MAP.W, x0 = Math.max(0, ix * 2 - 4), y0 = Math.max(0, iy * 2 - 4), x1 = Math.min(MAP.W, (ix + wv.width) * 2 + 4), y1 = Math.min(MAP.H, (iy + wv.height) * 2 + 4);
     if (x1 > x0 && y1 > y0) ctx.drawImage(bg, x0 * kb, y0 * kb, (x1 - x0) * kb, (y1 - y0) * kb, x0, y0, x1 - x0, y1 - y0); }
-  drawRiver(t); drawScars(t); drawShrines(t); drawPads(t); drawBerries(t);
+  drawRiver(t); drawScars(t); drawShrines(t); drawPads(t); drawBerries(t); drawHill(t);
   fxFrame(); if (!paused) tickParts();
   drawLights();
   const list = [];
@@ -1636,6 +1655,7 @@ function drawMini() {
     if (u.team !== ht) { const L = lastSeen[u.id] || (lastSeen[u.id] = {}); L.x = u.x; L.y = u.y; L.t = S.t; }
     g.fillStyle = TEAMC[u.team]; g.beginPath(); g.arc(u.x * k, u.y * k, 3.5 * dpr, 0, 6.2832); g.fill(); g.strokeStyle = u === S.human ? '#ffd23f' : '#fff'; g.lineWidth = (u === S.human ? 2 : 1) * dpr; g.stroke(); }
   if (S.loot) for (let i = 0; i < S.loot.length; i++) { g.fillStyle = '#ffd23f'; g.fillRect(S.loot[i].x * k - 1.5 * dpr, S.loot[i].y * k - 1.5 * dpr, 3 * dpr, 3 * dpr); } // Pay Day's coins
+  if (S.hill) { const h = S.hill; g.strokeStyle = h.own === 0 || h.own === 1 ? TEAMC[h.own] : h.own === 2 ? '#ffd23f' : '#ffffff'; g.lineWidth = 1.5 * dpr; g.beginPath(); g.arc(h.x * k, h.y * k, Math.max(4 * dpr, h.r * k), 0, 6.2832); g.stroke(); } // the hill
   if (S.berries) S.berries.forEach(function (b) { if (S.t >= b.at) { g.fillStyle = '#ffc83a'; g.beginPath(); g.arc(b.x * k, b.y * k, 2 * dpr, 0, 6.2832); g.fill(); } }); // ripe berries
   if (MAP.pads) MAP.pads.forEach(function (p) { if (p.team === ht) { g.strokeStyle = TEAMC[p.team]; g.lineWidth = dpr; g.beginPath(); g.arc(p.x * k, p.y * k, 2.5 * dpr, 0, 6.2832); g.stroke(); } }); // your launch pads
   S.shrines.forEach(function (h) { if (S.t < h.until) { g.strokeStyle = TEAMC[h.team]; g.globalAlpha = 0.8; g.lineWidth = dpr; g.beginPath(); g.arc(h.x * k, h.y * k, SHRINE.r * k, 0, 6.2832); g.stroke(); g.globalAlpha = 1; } }); // crab shrines
@@ -1663,9 +1683,17 @@ function moveBtn(s) {
   if (hc[ck] !== q) { hc[ck] = q; b.style.setProperty('--cd', fr.toFixed(3)); b.querySelector('.cdn').textContent = sec ? sec : ''; const was = b.dataset.cd === '1'; b.dataset.cd = sec ? '1' : '0'; if (was && !sec) { b.classList.remove('rdy'); void b.offsetWidth; b.classList.add('rdy'); } }
 }
 // One minute left: who wins if it ends now, and on what.
+function modeOverTxt(win) {
+  const w = S.over.why, a = S.score[S.human.team], b = S.score[1 - S.human.team];
+  if (S.mode === 'survival') return w === 'waves' ? 'You beat all ' + MODES.survival.waves + ' waves!' : 'The horde destroyed your core on wave ' + S.hw + '. Waves beaten: ' + S.score[0] + '.';
+  if (S.mode === 'duel') return (w === 'kos' ? (win ? 'You won the duel ' : 'You lost the duel ') : 'Time up. KOs ') + a + '–' + b + '.';
+  if (w === 'hill') return (win ? 'Your team held the hill to ' : 'The red team held the hill to ') + MODES.hill.win + ' points (' + a + '–' + b + ').';
+  if (w === 'core') return win ? 'You destroyed the red core.' : 'Your core was destroyed.';
+  return 'Time up. Hill points: blue ' + S.score[0] + ', red ' + S.score[1] + '.';
+}
 function finalTxt() {
   const H = S.human;
-  if (!MAP.river) { const a = S.score[H.team], b = S.score[1 - H.team]; return 'One minute left: ' + (a === b ? 'level on points, ' + a + ' each' : (a > b ? 'you lead ' : 'red leads ') + Math.max(a, b) + '–' + Math.min(a, b)); }
+  if (!MAP.river) { const a = S.score[H.team], b = S.score[1 - H.team], u = S.mode === 'duel' ? 'KOs' : 'points'; return 'One minute left: ' + (a === b ? 'level on ' + u + ', ' + a + ' each' : (a > b ? 'you lead ' : 'red leads ') + Math.max(a, b) + '–' + Math.min(a, b)); }
   const r = riftTieBreak(S), v = r.by === 'structures' ? S.fell : r.by === 'KOs' ? S.kills : null;
   return 'One minute left: ' + (r.win < 0 ? 'level on everything' : (r.win === H.team ? 'you lead' : 'red leads') + ' on ' + r.by + (v ? ' ' + Math.max(v[0], v[1]) + '–' + Math.min(v[0], v[1]) : ''));
 }
@@ -1694,13 +1722,14 @@ function hints(H) {
 }
 function updateHud() {
   const H = S.human;
-  setTxt('sb', String(S.score[0])); setTxt('sr', String(S.score[1]));
-  const left = Math.max(0, Math.ceil((S.end - S.t) / 60)); setTxt('clock', Math.floor(left / 60) + ':' + ('0' + left % 60).slice(-2));
+  setTxt('sb', String(S.score[0])); setTxt('sr', String(S.mode === 'survival' ? S.hleft : S.score[1]));
+  if (S.mode === 'survival') { setTxt('clock', 'Wave ' + S.hw + '/' + MODES.survival.waves); hints(H); cues(H); }
+  const left = S.mode === 'survival' ? 0 : Math.max(0, Math.ceil((S.end - S.t) / 60)); if (S.mode !== 'survival') setTxt('clock', Math.floor(left / 60) + ':' + ('0' + left % 60).slice(-2));
   const fin = left <= 60 && left > 0 && !S.over; if (hc.fin !== fin) { hc.fin = fin; $('clock').classList.toggle('fin', fin); if (fin) banner(finalTxt(), '#ffd23f'); }
   if (fin && left <= 10 && left !== cdLast) { cdLast = left; crest(String(left), left <= 3 ? '#ff8a8a' : '#ffd23f', 52, 1, 0, 30, 0.2); sfx('tick'); }
   if (hc.str !== S.stretch) { hc.str = S.stretch; $('stretch').textContent = MAP.river ? 'PUSH' : '×2'; $('stretch').classList.toggle('hid', !S.stretch); }
   hints(H); cues(H);
-  setTxt('men', H.M.name); setTxt('mel', 'Lv ' + H.lvl); setTxt('mee', MAP.river ? '' : '◆ ' + H.energy + (H.energy >= EN_MAX ? ' full' : '')); setTxt('mek', H.kos + ' / ' + H.deaths + ' / ' + H.assists);
+  setTxt('men', H.M.name); setTxt('mel', 'Lv ' + H.lvl); setTxt('mee', MAP.river || S.mode ? '' : '◆ ' + H.energy + (H.energy >= EN_MAX ? ' full' : '')); setTxt('mek', H.kos + ' / ' + H.deaths + ' / ' + H.assists);
   const hpw = Math.round(clamp(H.hp / H.mhp, 0, 1) * 100); if (hc.hp !== hpw) { hc.hp = hpw; $('meh').style.width = hpw + '%'; $('meh').style.background = hpw > 50 ? '#48d868' : hpw > 22 ? '#f0c030' : '#f05040'; }
   const xw = H.lvl >= MAXLV ? 100 : Math.round((H.xp - XP_AT[H.lvl]) / (XP_AT[H.lvl + 1] - XP_AT[H.lvl]) * 100); if (hc.xp !== xw) { hc.xp = xw; $('mex').style.width = xw + '%'; }
   drawBuffs(H); drawPips(); drawBoss();
@@ -1837,6 +1866,10 @@ function drawBoss() {
     const nm = BYDEX[cp.c.dex].name, n = cp.alive > 0 ? -1 : Math.ceil((cp.at - S.t) / 60);
     return n < 0 ? nm + ' is up' : n > 90 && S.t < 60 ? '' : nm + ' ' + Math.floor(n / 60) + ':' + ('0' + n % 60).slice(-2); }).filter(Boolean).join(' · ') + (eb ? ' · red buff ' + eb + ' s' : '') + (el2 ? ' · red Rayquaza ' + el2 + ' s' : '')
     + (E ? ' · ' + EVENTS.kinds[E.k].n + (E.on ? ' ' + Math.ceil((E.until - S.t) / 60) + ' s' : ' in ' + Math.ceil((E.at - S.t) / 60) + ' s') : '');
+  if (S.mode === 'survival') { const n = S.hclear && S.hw < MODES.survival.waves ? Math.max(0, Math.ceil((S.hwAt - S.t) / 60)) : -1, nx = S.hw + 1;
+    const w = n >= 0 ? 'Wave ' + nx + (HORDE.boss[nx] ? ' (' + BYDEX[HORDE.boss[nx]].name + ')' : '') + ' in ' + n + ' s' : S.hleft + ' left in wave ' + S.hw; if (hc.boss !== w) { hc.boss = w; const b = $('boss'); b.textContent = w; b.classList.remove('hid'); b.classList.toggle('dim', n >= 0); } return; }
+  if (S.mode === 'hill') { const h = S.hill, me = S.human.team, w = 'Hill: ' + (h.own === me ? 'yours' : h.own === 1 - me ? 'red holds it' : h.own === 2 ? 'contested' : 'nobody on it') + ' · first to ' + MODES.hill.win;
+    if (hc.boss !== w) { hc.boss = w; const b = $('boss'); b.textContent = w; b.classList.remove('hid'); b.classList.toggle('dim', h.own < 0); } return; }
   const up = S.camps.some(function (c) { return c.c.sz === 'boss' && c.alive > 0; });
   if (hc.boss === s) return; hc.boss = s; const b = $('boss'); b.textContent = s; b.classList.toggle('hid', !s); b.classList.toggle('dim', !up);
 }
@@ -1888,9 +1921,9 @@ function showOver() {
   if (!st.rec) st.rec = { w: 0, l: 0, d: 0 }; if (draw) st.rec.d = (st.rec.d || 0) + 1; else if (win) st.rec.w = (st.rec.w || 0) + 1; else st.rec.l = (st.rec.l || 0) + 1;
   const easyDone = st.easyStart && (st.rec.w | 0) + (st.rec.l | 0) + (st.rec.d | 0) >= 3; if (easyDone) { delete st.easyStart; st.diff = 'normal'; }
   const ranked = S.mons.slice().sort(function (a, b) { return mvpScore(b) - mvpScore(a); }), grade = gradeOf(ranked.indexOf(H), ranked.length);
-  let A = null; try { A = award(st.tr, H.path[0][0], { mins: S.t / 3600, kos: H.kos, deaths: H.deaths, assists: H.assists, win: draw ? -1 : win ? 1 : 0, ff: S.over.why === 'ff', grade: grade, day: today(), map: MAP.river ? 'rift' : S.brawl ? 'brawl' : 'skirmish' }); } catch (e) { } save(); drawTrainer(); // the results come up whatever the save holds
+  let A = null; try { A = award(st.tr, H.path[0][0], { mins: S.t / 3600, kos: H.kos, deaths: H.deaths, assists: H.assists, win: draw ? -1 : win ? 1 : 0, ff: S.over.why === 'ff', grade: grade, day: today(), map: MAP.river ? 'rift' : S.brawl ? 'brawl' : S.mode || 'skirmish' }); } catch (e) { } save(); drawTrainer(); // the results come up whatever the save holds
   const oi = $('oi'); oi.textContent = '';
-  oi.appendChild(el('div', '', S.over.why === 'ff' ? 'You forfeited. It counts as a loss.' : S.over.why === 'core' ? (win ? 'You destroyed the red ' + (MAP.river ? 'nexus.' : 'core.') : 'Your ' + (MAP.river ? 'nexus' : 'core') + ' was destroyed.') : MAP.river ? riftOverTxt() : 'Time up. Points: blue ' + S.score[0] + ', red ' + S.score[1] + '.'));
+  oi.appendChild(el('div', '', S.over.why === 'ff' ? 'You forfeited. It counts as a loss.' : S.mode ? modeOverTxt(win) : S.over.why === 'core' ? (win ? 'You destroyed the red ' + (MAP.river ? 'nexus.' : 'core.') : 'Your ' + (MAP.river ? 'nexus' : 'core') + ' was destroyed.') : MAP.river ? riftOverTxt() : 'Time up. Points: blue ' + S.score[0] + ', red ' + S.score[1] + '.'));
   const g = el('div', 'stats'), rf = !!MAP.river; ['Pokémon', '', 'KO / out / ast', rf ? 'Coins' : 'Scored', 'Damage'].forEach(function (h) { g.appendChild(el('span', 'h', h)); });
   S.mons.slice().sort(function (a, b) { return a.team - b.team; }).forEach(function (m) { const c = m === H ? 'me' : m.team ? 'r' : 'b'; g.appendChild(el('span', c, m.M.name)); g.appendChild(el('span', '', 'Lv ' + m.lvl)); g.appendChild(el('span', '', m.kos + ' / ' + m.deaths + ' / ' + m.assists)); g.appendChild(el('span', '', rf ? '₽' + m.earned : String(m.scored))); g.appendChild(el('span', '', (m.dealt / 1000).toFixed(1) + 'k')); });
   const pod = podium(H, w); if (pod) oi.appendChild(pod);
