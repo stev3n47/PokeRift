@@ -1015,14 +1015,16 @@ function updateVision(S) {
   for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || isStruct(w)) continue; const v = w.vis || (w.vis = [1, 1]);
     for (let t = 0; t < 2; t++) v[t] = w.team === t || (w.rev && S.t < w.rev[t]) || sees(VS[t], w.x, w.y) ? 1 : 0; }
 }
-// Whether team can't see w: out of its sight in the fog (the Rift), or a Pokémon in tall grass with none of team's
-// Pokémon in the same patch or right beside it that has not attacked in the last second. Structures are always seen.
-function hidden(S, team, w) {
-  if (S.fog && w.vis && !w.vis[team] && w.team !== team && !isStruct(w)) return true;
+// Whether team can't see w: out of its sight in the fog (the Rift), or a Pokémon in tall grass that has not attacked in
+// the last second, with none of team's Pokémon in the same patch (since v58, standing right beside the patch no longer
+// sees in). Structures are always seen. by: a tower, minion or wild Pokémon looking, which sees into a patch it stands in
+// itself. The wild (team 2) have no fog, only the grass; towers, minions and wild Pokémon have been held to it since v58.
+function hidden(S, team, w, by) {
+  if (team < 2 && S.fog && w.vis && !w.vis[team] && w.team !== team && !isStruct(w)) return true;
   if (!MAP.brush || w.k !== 'mon' || w.team === team || !(w.brush >= 0) || S.t < (w.seenT || 0)) return false;
   for (let i = 0; i < S.shrines.length; i++) { const h = S.shrines[i]; if (h.team === team && S.t < h.until && Math.hypot(w.x - h.x, w.y - h.y) < SHRINE.see) return false; } // a crab's shrine sees into nearby grass
-  for (let i = 0; i < S.mons.length; i++) { const m = S.mons[i]; if (m.team === team && !m.dead && (m.brush === w.brush || dist(m, w) < 160)) return false; }
-  return true;
+  for (let i = 0; i < S.mons.length; i++) { const m = S.mons[i]; if (m.team === team && !m.dead && m.brush === w.brush) return false; }
+  return !(by && by.k !== 'mon' && brushAt(MAP, by.x, by.y) === w.brush);
 }
 function pickTarget(S, u, range, monsFirst, noStruct) {
   let best = null, bd = 1e9, bm = null, bmd = 1e9;
@@ -1547,10 +1549,10 @@ function stepMinion(S, u) {
   // on a map with a jungle a minion keeps to its lane: nothing more than MIN_LEASH off it is worth chasing
   const L = MAP.lanes[u.ln], leash = MAP.walls ? function (w) { return laneDist(L, w.x, w.y) < MIN_LEASH; } : null;
   let t = u.tgt ? byId(S, u.tgt) : null;
-  if (t && (t.dead || !targetable(t) || S.t > u.tgtT || dist(u, t) > 360 || isStruct(t) && !exposed(S, t) || leash && !isStruct(t) && laneDist(L, t.x, t.y) > MIN_LEASH + 40)) { t = null; u.tgt = 0; }
+  if (t && (t.dead || !targetable(t) || S.t > u.tgtT || dist(u, t) > 360 || isStruct(t) && !exposed(S, t) || leash && !isStruct(t) && laneDist(L, t.x, t.y) > MIN_LEASH + 40 || t.k === 'mon' && hidden(S, u.team, t, u))) { t = null; u.tgt = 0; }
   if (!t && S.t % 8 === u.id % 8) { // minions before Pokémon, then the front structure
     let best = null, bd = 1e9;
-    for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.team === u.team || w.team === 2 || !targetable(w)) continue; const isS = isStruct(w); if (isS && !exposed(S, w)) continue; const d = dist(u, w) - w.r; if (d > 260) continue; if (leash && !isS && !leash(w)) continue; const sc = d + (w.k === 'mon' ? 160 : isS ? 60 : 0); if (sc < bd) { bd = sc; best = w; } }
+    for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.team === u.team || w.team === 2 || !targetable(w)) continue; const isS = isStruct(w); if (isS && !exposed(S, w)) continue; const d = dist(u, w) - w.r; if (d > 260) continue; if (leash && !isS && !leash(w)) continue; if (w.k === 'mon' && hidden(S, u.team, w, u)) continue; const sc = d + (w.k === 'mon' ? 160 : isS ? 60 : 0); if (sc < bd) { bd = sc; best = w; } }
     if (best) { t = best; u.tgt = best.id; u.tgtT = S.t + 600; }
   }
   if (t) {
@@ -1585,8 +1587,8 @@ function stepTower(S, u) {
   if (u.cd > 0) { u.cd--; return; }
   const R = towerRange(u);
   let t = u.tgt ? byId(S, u.tgt) : null;
-  if (t && (t.dead || !targetable(t) || dist(u, t) > R + t.r || (S.t > u.tgtT && t.k === 'mon' && hasMinionNear(S, u, R)))) { t = null; u.tgt = 0; }
-  if (!t) { let best = null, bd = 1e9; for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.team === u.team || w.team === 2 || isStruct(w)) continue; const ex = w.x - u.x, ey = w.y - u.y, rr = R + w.r; if (ex > rr || ex < -rr || ey > rr || ey < -rr || !targetable(w)) continue; const d = dist(u, w) - w.r; if (d > R) continue; const sc = d + (w.k === 'mon' ? 1000 : 0); if (sc < bd) { bd = sc; best = w; } } if (best) { t = best; u.tgt = best.id; u.tgtT = S.t + 60; } }
+  if (t && (t.dead || !targetable(t) || dist(u, t) > R + t.r || (S.t > u.tgtT && t.k === 'mon' && hasMinionNear(S, u, R)) || t.k === 'mon' && hidden(S, u.team, t, u))) { t = null; u.tgt = 0; } // a Pokémon gone into tall grass is lost
+  if (!t) { let best = null, bd = 1e9; for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.team === u.team || w.team === 2 || isStruct(w)) continue; const ex = w.x - u.x, ey = w.y - u.y, rr = R + w.r; if (ex > rr || ex < -rr || ey > rr || ey < -rr || !targetable(w)) continue; const d = dist(u, w) - w.r; if (d > R || w.k === 'mon' && hidden(S, u.team, w, u)) continue; const sc = d + (w.k === 'mon' ? 1000 : 0); if (sc < bd) { bd = sc; best = w; } } if (best) { t = best; u.tgt = best.id; u.tgtT = S.t + 60; } }
   if (!t) return;
   u.cd = 66; u.sn++;
   if (rift(S)) { u.heat = t.k === 'mon' && t.id === u.heatOn ? Math.min(RIFT.heatMax, u.heat + 1) : 0; u.heatOn = t.id; } // on the Rift, shots at the same Pokémon grow stronger
@@ -1624,7 +1626,7 @@ function stepWild(S, u) {
   }
   let t = u.tgt ? byId(S, u.tgt) : null;
   const home = Math.hypot(u.x - u.hx, u.y - u.hy);
-  if (t && (t.dead || !targetable(t) || S.t > u.tgtT || Math.hypot(t.x - u.hx, t.y - u.hy) > 420)) { t = null; u.tgt = 0; }
+  if (t && (t.dead || !targetable(t) || S.t > u.tgtT || Math.hypot(t.x - u.hx, t.y - u.hy) > 420 || t.k === 'mon' && hidden(S, 2, t, u))) { t = null; u.tgt = 0; } // lost in tall grass too
   const range = u.boss ? 70 : u.rng ? 250 : 52;
   if (t) { // chasing but held in place for a second and a half (shot at from across a thicket or the river): give up and go home
     if (dist(u, t) - t.r <= range || u.chT === undefined || Math.hypot(u.x - u.chX, u.y - u.chY) > 20) { u.chX = u.x; u.chY = u.y; u.chT = S.t; } else if (S.t - u.chT > 90) { t = null; u.tgt = 0; u.chT = undefined; u.calm = S.t + 180; } }

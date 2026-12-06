@@ -231,18 +231,50 @@ test('behind: a team well down plays safe whatever its personality; a Split-push
 });
 
 // ----- tall grass (phase 4) -----
-test('tall grass: a Pokémon in it is hidden from enemies outside it, seen by one inside or right beside it, and shown when it attacks', function () {
+test('tall grass: a Pokémon in it is hidden from enemies outside it, even right beside it, seen by one inside, and shown when it attacks', function () {
   const { G, S } = rift(1), hidden = G.get('hidden'), pick = G.get('pickTarget'), a = S.mons[0], b = S.mons[1], br = S.map.brush[0];
   const at = function (m, x, y) { m.x = x; m.y = y; m.brush = G.get('brushAt')(S.map, x, y); G.get('updateVision')(S); };
   S.t = 1000; at(b, br.x, br.y); at(a, br.x + br.rx + 200, br.y);
   assert.ok(hidden(S, 0, b), 'hidden from outside'); assert.ok(!hidden(S, 1, b), 'never from its own team');
   assert.strictEqual(pick(S, a, 400, true, true), null, 'cannot be targeted');
+  at(a, br.x + br.rx + 25, br.y); assert.ok(hidden(S, 0, b), 'not seen from right beside the grass (v58)');
   at(a, br.x, br.y + 10); assert.ok(!hidden(S, 0, b), 'seen from inside the same grass');
   at(a, br.x + br.rx + 200, br.y); b.seenT = S.t + 60; assert.ok(!hidden(S, 0, b), 'shown after attacking');
   S.t += 61; assert.ok(hidden(S, 0, b), 'hidden again a second later');
   // chosen by id (a tap, a CPU's gank): still not attacked while hidden
   a.x = b.x - 240; a.y = b.y; a.brush = -1; a.basicCd = 0; a.range = 600; S.intro = 0;
   assert.strictEqual(G.get('basicAttack')(S, a, b, 'pick'), false, 'no attack on a hidden Pokémon picked by id');
+});
+
+test('tall grass hides a Pokémon from towers, minions and wild Pokémon too, until it attacks (v58)', function () {
+  const { G, S } = rift(1), hidden = G.get('hidden'), at = function (m, x, y) { m.x = x; m.y = y; m.brush = G.get('brushAt')(S.map, x, y); };
+  while (!S.units.some(function (w) { return w.k === 'min' && !w.dead; }) || !S.units.some(function (w) { return w.k === 'wild' && !w.dead && !w.crab; })) G.step(S, {});
+  const b = S.mons.find(function (m) { return m.team === 1; }), br = S.map.brush.find(function (q) { return G.get('brushAt')(S.map, q.x, q.y) >= 0; });
+  S.mons.forEach(function (m) { if (m !== b) at(m, 100, 3500); }); // everyone else far away
+  S.units.forEach(function (w) { if (w.team === 1 && w.k === 'min') w.dead = true; });
+  at(b, br.x, br.y); b.seenT = 0; const reveal = function () { b.seenT = S.t + 60; }, hide = function () { b.seenT = 0; };
+  // a tower: nothing to shoot while it hides; it fires at once when the Pokémon attacks, and lets go when it hides again
+  const tw = S.structs.find(function (s) { return s.team === 0 && s.k === 'tow'; }), step = G.get('stepTower');
+  tw.x = br.x + 260; tw.y = br.y; tw.cd = 0; tw.tgt = 0; G.get('updateVision')(S);
+  assert.ok(G.get('towerRange')(tw) > 260 - b.r, 'in range');
+  step(S, tw); assert.strictEqual(tw.tgt, 0, 'the tower doesn\'t shoot into the grass');
+  reveal(); tw.cd = 0; step(S, tw); assert.strictEqual(tw.tgt, b.id, 'it attacked: the tower sees it');
+  hide(); tw.cd = 0; step(S, tw); assert.strictEqual(tw.tgt, 0, 'hidden again: the tower lets go');
+  tw.x = 100; tw.y = 100;
+  // a minion: the same
+  const mn = S.units.find(function (w) { return w.k === 'min' && w.team === 0 && !w.dead; }), sm = G.get('stepMinion'); mn.cd = 0;
+  mn.ln = S.map.lanes.reduce(function (bi, L, i) { return G.get('laneDist')(L, br.x, br.y) < G.get('laneDist')(S.map.lanes[bi], br.x, br.y) ? i : bi; }, 0);
+  const near = function () { const L = S.map.lanes[mn.ln], P = G.get('laneProject')(L, br.x, br.y); mn.x = P.px; mn.y = P.py; mn.tgt = 0; while (S.t % 8 !== mn.id % 8) S.t++; };
+  near(); sm(S, mn); assert.notStrictEqual(mn.tgt, b.id, 'a minion doesn\'t see into the grass');
+  near(); reveal(); sm(S, mn); assert.strictEqual(mn.tgt, b.id, 'it attacked: the minion goes for it');
+  hide(); sm(S, mn); assert.strictEqual(mn.tgt, 0, 'hidden again: the minion lets go');
+  // a wild Pokémon chasing it loses it in the grass, unless it is in the same patch
+  const w = S.units.find(function (x) { return x.k === 'wild' && !x.dead && !x.crab; }), sw = G.get('stepWild');
+  const chase = function (x, y) { w.x = x; w.y = y; w.hx = br.x; w.hy = br.y; w.tgt = b.id; w.tgtT = S.t + 300; w.chT = undefined; };
+  chase(br.x + br.rx + 40, br.y); sw(S, w); assert.strictEqual(w.tgt, 0, 'lost in the grass');
+  chase(br.x + br.rx + 40, br.y); reveal(); sw(S, w); assert.strictEqual(w.tgt, b.id, 'not while it is attacking'); hide();
+  chase(br.x + 10, br.y); sw(S, w); assert.strictEqual(w.tgt, b.id, 'a wild Pokémon in the same patch still sees it');
+  assert.ok(!hidden(S, 2, b, w) && hidden(S, 2, b), 'the wild have no fog, only the grass');
 });
 
 // ----- buff camps (phase 4) -----

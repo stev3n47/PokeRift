@@ -1067,6 +1067,13 @@ function drawFog(ix, iy) {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(fogC, 0, 0); ctx.setTransform(0.5, 0, 0, 0.5, -ix, -iy);
 }
 
+// The player's Pokémon in tall grass: an open eye while the other team can see it (it attacked in the last second, or one
+// of theirs is in the same patch), and the first time in tall grass a note on how it works.
+function grassEye(u, x, y) {
+  if (!st.grassTip) { st.grassTip = true; save(); toast('Tall grass hides you from enemies, towers and wild Pokémon outside it, until you attack', 300); }
+  if (hidden(S, 1 - u.team, u)) return;
+  ctx.fillStyle = '#101624'; pxOval(ctx, x, y, 9, 6); ctx.fillStyle = '#ffffff'; pxOval(ctx, x, y, 7, 4); ctx.fillStyle = '#e8483a'; pxOval(ctx, x, y, 3, 3);
+}
 // ----- events from the simulation: sound, effects and messages -----
 function seen(x, y, m) { return Math.abs(x - camX) < vw / 2 / zoom + (m || 120) && Math.abs(y - camY) < vh / 2 / zoom + (m || 120); }
 function unitById(id) { return byId(S, id); }
@@ -1215,9 +1222,9 @@ function drawDying(d, t) { const k = (t - d.t0) / DIE_T; if (k >= 1 || k < 0) re
   ctx.save(); ctx.globalAlpha = 1 - k * k; scDraw(ctx, d.set, 'Hurt', Math.min(t - d.t0, 20), d.row, d.x, d.y + 2 + Math.round(k * 10 / 2) * 2, d.px, k < 0.2 ? 'rgba(255,255,255,.75)' : null); ctx.restore(); ctx.globalAlpha = 1; }
 function drawUnit(u, t) {
   const A = u.air, x = Math.round(u.x / 2) * 2, y = Math.round(u.y / 2) * 2, foe = u.team !== 0, H = S.human;
-  let z = 0, hidden = false;
-  if (A) { const k = A.t / A.T; if (A.k === 'leap') z = 190 * k * (1 - k); else if (A.k === 'pad') z = 320 * k * (1 - k); else if (A.k === 'air') z = k < 0.25 ? 80 * k / 0.25 : k > 0.8 ? 80 * (1 - k) / 0.2 : 80; else hidden = A.t > 8 && A.t < A.T - 6; reticle(A.tx, A.ty, A.r || 34, k, foe, A.mv ? TCOL[A.mv.t] : TEAMC[u.team]); }
-  if (hidden) { gA.fillStyle = '#6a5030'; gA.globalAlpha = 0.85; pxOval(gA, x, y + 3, 10 + Math.round(Math.sin(t * 0.5)), 4); gA.globalAlpha = 1; if (!paused) emit('debris', x, y, 2, 1, { spd: 1.6, up: 2.6, life: 20, s: 3, jx: 20, c: '#8a6a44' }); return; }
+  let z = 0, under = false; // under: dug into the ground
+  if (A) { const k = A.t / A.T; if (A.k === 'leap') z = 190 * k * (1 - k); else if (A.k === 'pad') z = 320 * k * (1 - k); else if (A.k === 'air') z = k < 0.25 ? 80 * k / 0.25 : k > 0.8 ? 80 * (1 - k) / 0.2 : 80; else under = A.t > 8 && A.t < A.T - 6; reticle(A.tx, A.ty, A.r || 34, k, foe, A.mv ? TCOL[A.mv.t] : TEAMC[u.team]); }
+  if (under) { gA.fillStyle = '#6a5030'; gA.globalAlpha = 0.85; pxOval(gA, x, y + 3, 10 + Math.round(Math.sin(t * 0.5)), 4); gA.globalAlpha = 1; if (!paused) emit('debris', x, y, 2, 1, { spd: 1.6, up: 2.6, life: 20, s: 3, jx: 20, c: '#8a6a44' }); return; }
   const set = u === H && look.style ? scGet(u.M.dex, true, look.style) || scGet(u.M.dex, true) : scGet(u.M.dex, u.k === 'mon'), px = unitPx(u), time = animOf(u, t);
   // a shadow as wide as the body, and under a Pokémon a ring in its team's colour (yellow for you)
   const rx = Math.round(clamp((set ? set.h : 20) * 0.21 * px, 6, 30)), ry = Math.max(2, Math.round(rx * 0.4));
@@ -1254,7 +1261,7 @@ function drawUnit(u, t) {
     if (u.flash > 1 && !u.dead) lx += u.flash & 2 ? 2 : -2;
     const mo = maOff[u.id]; if (mo) { lx += mo.x; ly += mo.y - mo.h; } // moved by its move's animation
     const hz = u.M.lo === 'f' ? 6 + Math.sin(t * 0.12 + u.id) * 2 : u.M.lo === 'h' ? 4 + Math.sin(t * 0.07 + u.id) * 2.5 : 0;
-    ctx.save(); if (u.dead) ctx.globalAlpha = 0.4; if (u.recall) ctx.globalAlpha = 0.75 + 0.25 * Math.sin(t * 0.3); if (mo) ctx.globalAlpha *= mo.a; if (u.k === 'mon' && u.brush >= 0) ctx.globalAlpha *= 0.6; // in tall grass: see-through
+    ctx.save(); if (u.dead) ctx.globalAlpha = 0.4; if (u.recall) ctx.globalAlpha = 0.75 + 0.25 * Math.sin(t * 0.3); if (mo) ctx.globalAlpha *= mo.a; if (u.k === 'mon' && u.brush >= 0 && hidden(S, 1 - u.team, u)) ctx.globalAlpha *= 0.6; // hidden in tall grass: see-through (seen, it is drawn solid)
     const wade = !z && !hz && wading(u.x, u.y); if (wade) { ctx.beginPath(); ctx.rect(x - 400, y - 800, 800, 800 - 4); ctx.clip(); } // wading: the water hides its feet
     const md = u.lx === undefined ? 0 : Math.hypot(u.x - u.lx, u.y - u.ly); u.lx = u.x; u.ly = u.y; if (md < 30 && !paused) u.wph = (u.wph || 0) + Math.min(md / 2.3, 1.8);
     scDraw(ctx, set, u.an, u.an === 'Walk' ? u.wph || 0 : time, u.row, x + lx, y + 2 - z + ly - hz, px, wash);
@@ -1263,6 +1270,7 @@ function drawUnit(u, t) {
       if (u.moving && !paused && t % 12 === 0) emit('water', x, y - 2, 4, 2, { spd: 1.2, up: 1.6, life: 16, s: 3, c: '#e8f6ff' }); }
     u.top = y - z - hz - set.h * px - 6;
   } else { ctx.fillStyle = u.flash > 7 ? '#fff' : TCOL[u.ty[0] || 0]; pxOval(ctx, x, y - 14 - z, 7, 7); u.top = y - z - 34; }
+  if (u === H && !u.dead && u.brush >= 0) grassEye(u, x + 22, u.top + 12);
   if (u.shield > 0) { gA.globalAlpha = 0.22; gA.fillStyle = '#bfe6fa'; pxOval(gA, x, y - 16, 14, 15); gA.globalAlpha = 0.9; gA.fillStyle = (t >> 2) % 2 ? '#ffffff' : '#8fd0ff'; pxRing(gA, x, y - 16, 14, 15); gA.globalAlpha = 1; }
   if (!paused) {
     if (u.sts && anySt(u)) { const q = u.sts; // each status its own particles, so two at once both show
