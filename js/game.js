@@ -1061,8 +1061,12 @@ function sees(src, x, y) { for (let i = 0; i < src.length; i += 3) { const dx = 
 function updateVision(S) {
   visionSources(S, 0, VS[0]); visionSources(S, 1, VS[1]);
   for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || isStruct(w)) continue; const v = w.vis || (w.vis = [1, 1]);
-    for (let t = 0; t < 2; t++) v[t] = w.team === t || (w.rev && S.t < w.rev[t]) || sees(VS[t], w.x, w.y) ? 1 : 0; }
+    for (let t = 0; t < 2; t++) v[t] = w.team === t || (w.rev && S.t < w.rev[t]) || sees(VS[t], w.x, w.y) ? 1 : 0;
+    if (w.k === 'mon') { const ls = w.ls || (w.ls = [S.t, S.t]); if (v[0]) ls[0] = S.t; if (v[1]) ls[1] = S.t; } } // ls: the tick each team last saw it (v60)
 }
+// How many enemy Pokémon that are not knocked out team hasn't seen for `ticks` (v60): they may be anywhere. None where
+// there is no fog.
+function missing(S, team, ticks) { if (!S.fog) return 0; let n = 0; for (let i = 0; i < S.mons.length; i++) { const m = S.mons[i]; if (m.team !== team && !m.dead && S.t - (m.ls ? m.ls[team] : S.t) >= ticks) n++; } return n; }
 // Whether team can't see w: out of its sight in the fog (the Rift), or a Pokémon in tall grass with none of team's
 // Pokémon in the same patch or right beside it that has not attacked in the last second. Structures are always seen.
 function hidden(S, team, w) {
@@ -1791,7 +1795,8 @@ function separate(S) {
 // weighed by the team's personality (PERS), with a little noise on Normal and Hard. The personality and the noise come
 // from the match's seed (planNoise), without drawing from the game's random numbers, so a seed still replays the same.
 const CALL = { every: 30, pushFrom: 7 * 3600, party: 4, bossR: 3200, bossHp: 0.55, pushHp: 0.45, bossFor: 50 * 60, pushFor: 50 * 60, gankFor: 12 * 60, gankR: 1500, defendR: 2600,
-  noise: 0.16, min: 0.4, boss: { legend: 1.25, snorlax: 0.9, dragon: 0.8 }, splitFrom: 4 * 3600, afterBoss: 25 * 60, tradeFor: 30 * 60 };
+  noise: 0.16, min: 0.4, boss: { legend: 1.25, snorlax: 0.9, dragon: 0.8 }, splitFrom: 4 * 3600, afterBoss: 25 * 60, tradeFor: 30 * 60,
+  mia: 3, miaT: 10 * 60, denFor: 20 * 60, stage: 20 * 60 }; // v60: how many enemies out of sight, and for how long, make it careful; how long a lost den is left; how early it gathers for Rayquaza
 // How each personality weighs its choices. boss, push: candidate weights (early before 40% of the match, late after 60%);
 // lead: how many Pokémon up it must be to push; pushFrom: the minute from which it pushes on numbers; need: healthy
 // Pokémon fewer than usual it takes a boss with; engage: how readily its Pokémon take a fight; gankR, gankHp: how far its
@@ -1847,6 +1852,7 @@ function teamCalls(S) {
   for (let team = 0; team < 2; team++) {
     const mine = S.mons.filter(function (m) { return m.team === team && m.ai; }); if (!mine.length) continue;
     const foes = S.mons.filter(function (m) { return m.team !== team && !m.dead && !hidden(S, team, m); }), up = S.mons.filter(function (m) { return m.team === team && !m.dead; }).length;
+    const down2 = S.mons.filter(function (m) { return m.team !== team && !m.dead; }).length - up >= 2; // two or more Pokémon down, seen or not (v60)
     if (S.pseed) (S.behind || (S.behind = [false, false]))[team] = behindNow(S, team);
     let P = S.plan[team];
     // a new ping from a teammate replaces the plan
@@ -1857,29 +1863,48 @@ function teamCalls(S) {
       else if (G.k === 'go' && (!P || P.k === 'push' && !P.ping) && !mine.some(function (m) { return m.id === G.by; })) P = S.plan[team] = { k: 'go', x: G.x, y: G.y, until: S.t + PING.goFor, ping: true }; } // the player's "on my way": the nearest two come too
     // drop a plan whose reason is gone (one you pinged holds on against the odds)
     if (P && (S.t > P.until || up < 2 || (P.k === 'boss' && S.camps[P.camp].alive <= 0) || (P.k === 'defend' && byId(S, P.sid).dead) || (P.k === 'push' && ((!P.ping && foes.length > up + 1) || !frontOf(S, 1 - team, P.ln))))) P = S.plan[team] = null;
+    // since v60, also: a push, a boss or a gathering after a lost fight (two or more down, whether the other team is in
+    // sight or not; bestPlan below takes it up again only if it would choose it now, which a push for numbers is not),
+    // and a boss still above 40% with more enemies than teammates at its den (it is left alone for 20 s)
+    if (P && !P.ping && down2 && (P.k === 'push' || P.k === 'boss' || P.k === 'stage')) P = S.plan[team] = null;
+    if (P && !P.ping && P.k === 'boss' && denLost(S, team, P, foes)) { (S.den || (S.den = [null, null]))[team] = { camp: P.camp, until: S.t + CALL.denFor }; P = S.plan[team] = null; }
     if (!P) { const best = bestPlan(S, team, mine, foes, up); if (best) P = S.plan[team] = best; }
+    // Rayquaza lands within 20 s: a team with enough healthy Pokémon and nothing better to do gathers by its den (v60)
+    if (S.legendAt && S.t < S.legendAt && S.t >= S.legendAt - CALL.stage && !down2 && (!P || (P.k === 'push' && !P.ping && !(S.buff[team] > S.t)))) {
+      const den = S.camps.find(function (c) { return c.c.boss === 'legend'; }), b = MAP.bases[team];
+      if (den && mine.filter(function (m) { return healthy(m, CALL.bossHp); }).length >= Math.min(3, mine.length)) { const d = Math.hypot(b.x - den.c.x, b.y - den.c.y) || 1;
+        P = S.plan[team] = { k: 'stage', x: den.c.x + (b.x - den.c.x) / d * 240, y: den.c.y + (b.y - den.c.y) / d * 240, until: S.legendAt + 30 }; } }
     // jobs: the plan first, then defence, then the jungler's ganks
     mine.forEach(function (m) { m.ai.call = null; });
-    const T = persOf(S, team), sp = T.split ? splitter(S, team, mine, P) : null; // a Split-pushing team's side-laner keeps its lane
+    const T = persOf(S, team), sp = T.split ? splitter(S, team, mine, P, foes) : null; // a Split-pushing team's side-laner keeps its lane
     if (sp) sp.m.ai.call = { k: 'lane', ln: sp.ln, push: true, split: true };
     if (P && P.k === 'boss') { // the jungler and the nearest healthy teammates, up to CALL.party, so a lane is still held
       const d = function (m) { return m.ai.role === 'jungle' ? -1 : Math.hypot(m.x - P.x, m.y - P.y) + (m.ai.role === 'top' ? 1500 : 0); }; // top comes last: it holds the side lane
       mine.filter(function (m) { return !m.ai.call && healthy(m, CALL.bossHp) && d(m) < CALL.bossR + (m.ai.role === 'top' ? 1500 : 0); }).sort(function (a, b) { return d(a) - d(b) || a.id - b.id; }).slice(0, CALL.party).forEach(function (m) { m.ai.call = { k: 'boss', camp: P.camp }; }); }
     if (P && P.k === 'push') mine.filter(function (m) { return !m.ai.call && healthy(m, CALL.pushHp); }).forEach(function (m) { m.ai.call = { k: 'lane', ln: P.ln, push: true }; });
+    if (P && P.k === 'stage') mine.filter(function (m) { return !m.ai.call && healthy(m, CALL.bossHp); }).sort(function (a, b) { return Math.hypot(a.x - P.x, a.y - P.y) - Math.hypot(b.x - P.x, b.y - P.y) || a.id - b.id; }).slice(0, CALL.party).forEach(function (m) { m.ai.call = { k: 'go', x: P.x, y: P.y }; });
     if (P && P.k === 'go') mine.filter(function (m) { return healthy(m, 0.5); }).sort(function (a, b) { return Math.hypot(a.x - P.x, a.y - P.y) - Math.hypot(b.x - P.x, b.y - P.y) || a.id - b.id; }).slice(0, 2).forEach(function (m) { m.ai.call = { k: 'go', x: P.x, y: P.y }; });
     if (P && P.k === 'defend') mine.filter(function (m) { return healthy(m, 0.4); }).sort(function (a, b) { return Math.hypot(a.x - P.x, a.y - P.y) - Math.hypot(b.x - P.x, b.y - P.y) || a.id - b.id; }).slice(0, CALL.party).forEach(function (m) { m.ai.call = { k: 'lane', ln: P.ln }; }); // the nearest, so a lane is still held
+    const pf = P && P.k === 'push' ? frontOf(S, 1 - team, P.ln) : null; // what the team's push is on
     S.structs.forEach(function (s) {
-      if (s.team !== team || s.dead || s.ln === undefined || !exposed(S, s)) return;
+      if (s.team !== team || s.dead || !exposed(S, s)) return;
+      const ln = s.ln !== undefined ? s.ln : pushLane(S, 1 - team); if (!(ln >= 0)) return; // the nexus (v60): held from the lane the other team is furthest down
       const R = towerRange(s) + 150, n = foes.filter(function (m) { return dist(m, s) < R; }).length; if (!n) return;
-      if (n >= 3) { mine.forEach(function (m) { if (!(m.ai.call && m.ai.call.k === 'boss') && healthy(m, 0.4)) m.ai.call = { k: 'lane', ln: s.ln }; }); return; } // a siege: the whole team holds
-      // the nearest free teammate (two for a Patient team), unless enough of its own are already there
+      if (n >= 3) { mine.forEach(function (m) { if (!(m.ai.call && m.ai.call.k === 'boss') && healthy(m, 0.4)) m.ai.call = { k: 'lane', ln: ln }; }); return; } // a siege: the whole team holds
+      // the nearest free teammate (two for a Patient team), unless enough of its own are already there. Since v60 an inner
+      // tower, an inhibitor or the nexus is worth leaving a push for, unless that push is as far down the other team's side.
       const at = mine.filter(function (m) { return !m.dead && dist(m, s) < R; }).length; if (at >= T.def) return;
-      mine.filter(function (m) { return (!m.ai.call || m.ai.call.split) && healthy(m, 0.5) && dist(m, s) < CALL.defendR; }).sort(function (a, b) { return dist(a, s) - dist(b, s) || a.id - b.id; }).slice(0, T.def - at).forEach(function (m) { m.ai.call = { k: 'lane', ln: s.ln }; });
+      const leave = s.o >= 1 && !(pf && pf.o >= s.o);
+      mine.filter(function (m) { return (!m.ai.call || m.ai.call.split || (leave && m.ai.call.push)) && healthy(m, 0.5) && dist(m, s) < CALL.defendR; }).sort(function (a, b) { return dist(a, s) - dist(b, s) || a.id - b.id; }).slice(0, T.def - at).forEach(function (m) { m.ai.call = { k: 'lane', ln: ln }; });
     });
     // a laner whose lane is empty, its opponents knocked out or at their base, goes to make a 2 v 1 where a teammate is
     // fighting an enemy laner not under its tower, within the personality's reach (v55; not on Easy)
     if (S.dif[team] !== DIFF.easy) mine.forEach(function (m) {
       const A = m.ai; if (A.call || A.role === 'jungle' || A.role === 'support' || !healthy(m, 0.6)) return;
+      // the one it set out for is kept for CALL.gankFor, as the jungler's gank is (v60: it was chosen afresh every half second)
+      if (A.rot && S.t < A.rotT) { const t = S.mons.find(function (x) { return x.id === A.rot; });
+        if (t && !t.dead && !hidden(S, team, t) && dist(t, m) < T.rot + 400 && !S.structs.some(function (x) { return x.team === t.team && !x.dead && x.k !== 'inhib' && dist(x, t) < towerRange(x) + 40; })) { A.call = { k: 'gank', id: t.id, rot: true }; return; } }
+      A.rot = 0;
       const ln = A.ln || 0, opp = S.mons.filter(function (f) { return f.team !== team && f.role !== 'jungle' && ROLE_LANE[f.role] === ln; });
       if (!opp.length || opp.some(function (f) { return !f.dead && !inBase(f, f.team); })) return;
       let tgt = null, td = T.rot;
@@ -1887,7 +1912,7 @@ function teamCalls(S) {
         if (!S.mons.some(function (x) { return x.team === team && !x.dead && x !== m && dist(x, f) < 900; })) return;
         if (S.structs.some(function (x) { return x.team === f.team && !x.dead && x.k !== 'inhib' && dist(x, f) < towerRange(x) + 40; })) return;
         td = d; tgt = f; });
-      if (tgt) A.call = { k: 'gank', id: tgt.id, rot: true };
+      if (tgt) { A.rot = tgt.id; A.rotT = S.t + CALL.gankFor; A.call = { k: 'gank', id: tgt.id, rot: true }; }
     });
     mine.forEach(function (m) {
       const A = m.ai; if (A.role !== 'jungle' || A.call || !healthy(m, 0.5)) return;
@@ -1911,13 +1936,17 @@ function teamCalls(S) {
 // personality's minute), or, for the Objective-hungry, a boss it has just taken.
 function bestPlan(S, team, mine, foes, up) {
   const T = persOf(S, team), ph = S.t / S.end, late = ph > 0.6, lead = clamp(levelLead(S, team), -2, 2), cand = [], easy = S.dif[team] === DIFF.easy;
+  const foesUp = S.mons.filter(function (m) { return m.team !== team && !m.dead; }).length;
+  // a boss is not started with three or more of the other team out of sight for 10 s (v60: they may be on their way), nor
+  // one this team has just been driven from
+  const mia = missing(S, team, CALL.miaT) >= CALL.mia, off = S.den && S.den[team] && S.t < S.den[team].until ? S.den[team].camp : -1;
   const fit = mine.filter(function (m) { return healthy(m, CALL.bossHp); }), need = Math.max(Math.min(2, mine.length), Math.min(3, mine.length) - (T.need || 0));
   const phase = ph < 0.4 ? T.early || 1 : late ? T.late || 1 : 1;
   // a boss the other team holds (v55): seen at its den in more numbers than this team could take on. Not on Easy.
   let held = null;
   if (!easy) S.camps.forEach(function (cp) { if (held || cp.c.sz !== 'boss' || cp.alive <= 0) return; const n = foes.filter(function (m) { return Math.hypot(m.x - cp.c.x, m.y - cp.c.y) < 900; }).length; if (n >= 2 && n > Math.max(0, fit.length - 2)) held = cp; });
   S.camps.forEach(function (cp) {
-    if (cp.c.sz !== 'boss' || cp.alive <= 0) return;
+    if (cp.c.sz !== 'boss' || cp.alive <= 0 || mia || cp.i === off) return;
     const c = cp.c, guard = foes.filter(function (m) { return Math.hypot(m.x - c.x, m.y - c.y) < 900; }).length, nd = c.boss === 'legend' ? Math.max(need, Math.min(4, mine.length) - (T.need || 0)) : need;
     if (fit.length < nd || guard > Math.max(0, fit.length - 2)) return;
     const far = fit.reduce(function (a, m) { return a + Math.hypot(m.x - c.x, m.y - c.y); }, 0) / fit.length;
@@ -1926,7 +1955,7 @@ function bestPlan(S, team, mine, foes, up) {
   });
   // reasons to push: a buff, the final push, a boss just taken (Objective-hungry), the other team busy at a boss (a trade: the
   // lane furthest from it), enough Pokémon up (alive, seen or not), or a power spike (levels, items, Ultimates ready, dragons)
-  const from = S.t >= T.pushFrom * 3600, foesUp = S.mons.filter(function (m) { return m.team !== team && !m.dead; }).length;
+  const from = S.t >= T.pushFrom * 3600;
   const spike = !easy && from && up >= foesUp && teamPower(S, team, true) >= teamPower(S, 1 - team, false) * (late && T.lateSpike ? T.lateSpike : T.spike);
   const why = S.buff[team] > S.t || (S.legend && S.legend[team] > S.t) ? 1.15 : S.stretch ? 1 : T.afterBoss && S.lastBoss && S.t - S.lastBoss[team] < CALL.afterBoss ? 0.85
     : held ? 0.9 * T.trade : from && up - foesUp >= (late && T.lateLead ? T.lateLead : T.lead) ? 0.75 : spike ? 0.7 : 0;
@@ -1939,17 +1968,26 @@ function bestPlan(S, team, mine, foes, up) {
 }
 // A team's strength per Pokémon standing, for a power spike (v55): levels, item tiers, its own Ultimates that are ready (the
 // other team's it can't see: half of those unlocked count), and a share of its dragon stacks.
+// A boss this team is at that it should leave: still above 40%, with two or more enemies in sight at its den and more
+// of them than teammates within reach of it.
+function denLost(S, team, P, foes) {
+  const b = bossUnit(S, P.camp); if (!b || b.hp <= b.mhp * 0.4) return false;
+  const nf = foes.filter(function (m) { return Math.hypot(m.x - P.x, m.y - P.y) < 900; }).length;
+  return nf >= 2 && nf > S.mons.filter(function (m) { return m.team === team && !m.dead && Math.hypot(m.x - P.x, m.y - P.y) < 1400; }).length;
+}
 function teamPower(S, team, own) { let p = 0, n = 0; S.mons.forEach(function (m) { if (m.team !== team || m.dead) return; n++; p += m.lvl + 0.6 * m.items.reduce(function (a, h) { return a + h.l; }, 0) + (!m.ultOn ? 0 : own ? (m.ult >= 100 ? 1.5 : 0) : 0.75); }); return n ? p / n + 0.3 * (S.stacks[team] || 0) : 0; }
 // Levels ahead of the other team on average (negative when behind).
 function levelLead(S, team) { let a = 0, na = 0, b = 0, nb = 0; S.mons.forEach(function (m) { if (m.team === team) { a += m.lvl; na++; } else { b += m.lvl; nb++; } }); return (na ? a / na : 0) - (nb ? b / nb : 0); }
 // A Split-pushing team's side-laner: from CALL.splitFrom, the healthy top or bottom laner keeps pushing its side lane (the
 // one whose enemy structures are further gone) while the others take bosses or hold their lanes. When the team pushes
 // together (since v55), it comes too. Returns { m, ln } or null.
-function splitter(S, team, mine, P) {
+function splitter(S, team, mine, P, foes) {
   if (S.t < CALL.splitFrom || MAP.lanes.length < 3 || (P && P.k === 'push')) return null;
+  if (missing(S, team, CALL.miaT) >= CALL.mia) return null; // three of the other team out of sight: it may be walking into them (v60)
   let best = null, bs = -1e9;
   [0, 2].forEach(function (ln) { const f = frontOf(S, 1 - team, ln); if (!f) return;
     const m = mine.find(function (x) { return x.ai.role === (ln === 0 ? 'top' : 'bot') && healthy(x, 0.6); }); if (!m) return;
+    if (foes && foes.filter(function (e) { return dist(e, m) < 1100; }).length >= 2) return; // two enemies in sight near it: it leaves (v60)
     const sc = (f.k === 'core' ? 5 : f.o) * 2 - f.hp / f.mhp; if (sc > bs) { bs = sc; best = { m: m, ln: ln }; } });
   return best;
 }
@@ -2115,6 +2153,7 @@ function aiInput0(S, u) {
   // score: the riskier it is to keep carrying (low health, the final stretch, a buff to use), the less it waits for
   let want = A.scoreAt * (0.45 + 0.55 * hpF) * (S.stretch ? 0.6 : 1);
   if (buffed) want = Math.min(want, 6);
+  if (goalBounty(S, u.team) > 0) want *= 0.6; // a bounty on the enemy goal (the team is 20 points behind): score sooner (v60)
   if (tower && dist(u, tower) < 520) want = Math.min(want, 10);
   // a guarded goal is still worth a try with enough teammates alongside
   const guards = tower ? foes.filter(function (m) { return dist(m, tower) < 380; }).length : 0, open = buffed || !guards || (hpF > 0.6 && allies + 1 > guards);
@@ -2124,13 +2163,23 @@ function aiInput0(S, u) {
     if (dist(u, tower) < MAP.zoneR) { inp.mx = inp.my = 0; }
     lanePoke(S, u, inp); return inp;
   }
+  // a trip to the shop (the Rift, v60): out of danger, on no call, with the coins for its next item (and 400 at least,
+  // so not for a first tier alone), it recalls; and it stays in its base until they are spent. Before, a CPU shopped
+  // only when it was knocked out or came home hurt, and one that was doing well ended with its coins unspent.
+  if (rift(S) && !C && S.end - S.t > 45 * 60) { const cost = cpuNext(S, u);
+    if (cost && u.coin >= cost && inBase(u, u.team)) { inp.mx = inp.my = 0; return inp; }
+    if (cost && u.coin >= Math.max(cost, 400) && !foes.length && !buffed && S.t - u.lastHurt > 180 && (u.recall || S.t >= (A.shopT || 0)) && !towerAt(u.x, u.y, 0)) {
+      if (!u.recall) A.shopT = S.t + 600; // if it is stopped (a hit, an enemy coming into sight), not again for 10 s
+      inp.mx = inp.my = 0; inp.basic = false; A.recall = inp.recall = true; return inp; } }
+  // alone with three or more of the other team out of sight (the Rift's fog, v60): it keeps to its own half
+  const mia = rift(S) && !allies && !(C && C.push) && missing(S, u.team, CALL.miaT) >= CALL.mia, ownHalf = function (p) { return Math.hypot(p.x - home.x, p.y - home.y) <= Math.hypot(p.x - MAP.bases[1 - u.team].x, p.y - MAP.bases[1 - u.team].y); };
   // the jungler (on the Rift) clears camps, and helps a lane when none is up
-  if (A.role === 'jungle' && !C) { const c = nearestCamp(S, u, 1e9); if (c) { go(c.x, c.y, u.range * 0.7); inp.basic = true; inp.target = c.id; if (c.hp > c.mhp * 0.3) fightMoves(S, u, c, inp); return inp; } }
+  if (A.role === 'jungle' && !C) { const c = nearestCamp(S, u, 1e9); if (c && !(mia && !ownHalf(c))) { go(c.x, c.y, u.range * 0.7); inp.basic = true; inp.target = c.id; if (c.hp > c.mhp * 0.3) fightMoves(S, u, c, inp); return inp; } }
   // jungle when the lane is quiet
   const wave = frontMinion(S, u.team, ln);
   // On the Rift the camps are the jungler's: laners leave them alone unless their team has no jungler (3 v 3)
   const mine = !rift(S) || A.role === 'jungle' || !S.mons.some(function (m) { return m.team === u.team && m.role === 'jungle'; });
-  const camp = mine ? nearestCamp(S, u) : null, jungling = A.jungle > S.t; // A.jungle: the tick until which it keeps at a camp
+  const camp0 = mine ? nearestCamp(S, u) : null, camp = camp0 && mia && !ownHalf(camp0) ? null : camp0, jungling = A.jungle > S.t; // A.jungle: the tick until which it keeps at a camp
   if (camp && (dist(camp, u) < 520 || jungling) && (!wave || Math.abs(laneS(L, wave) - P.s) > 600 || jungling)) { if (!jungling) A.jungle = S.t + 420; go(camp.x, camp.y, u.range * 0.7); inp.basic = true; inp.target = camp.id; if (camp.hp > camp.mhp * 0.3) fightMoves(S, u, camp, inp); return inp; }
   if (pushTower(S, u, inp, go)) return inp;
   // farm the lane behind your own minions
@@ -2140,9 +2189,17 @@ function aiInput0(S, u) {
   else if (C && C.push && tower) px = ts - dir * (towerRange(tower) + 160); // pushing: wait for the next wave just outside the enemy tower
   else px = (myFront ? laneS(L, myFront) : laneS(L, home)) + dir * 120;
   if (tower && !hasMinionNear(S, tower, towerRange(tower)) && dir * (px - (ts - dir * (towerRange(tower) + 40))) > 0) px = ts - dir * (towerRange(tower) + 40); // never stand under the enemy tower alone
+  if (mia && dir * (px - L.len / 2) > -100) px = L.len / 2 - dir * 100; // not past the middle of its lane
   const at = lanePoint(L, px, A.side * 50); go(at.x, at.y, 24);
   lanePoke(S, u, inp);
   return inp;
+}
+// What a CPU would buy next at the shop (as cpuShop does), as its cost: 0 when there is nothing left to buy.
+function cpuNext(S, u) {
+  const B = u.ai.build || cpuBuild(u, S);
+  if (u.items.length < ITEM_SLOTS) { for (let i = 0; i < B.length; i++) if (!itemB(u, B[i])) return itemCost(u, B[i]); return 0; }
+  let lo = null; u.items.forEach(function (x) { if (x.l < 3 && (!lo || x.l < lo.l)) lo = x; });
+  return lo ? itemCost(u, lo.k) : 0;
 }
 function nearOrb(S, u, r) { let b = null, bd = r; if (u.energy >= EN_MAX) return null; for (let i = 0; i < S.orbs.length; i++) { const o = S.orbs[i], d = Math.hypot(o.x - u.x, o.y - u.y); if (d < bd && !inBase(o, 1 - u.team)) { bd = d; b = o; } } return b; }
 // Running home with enemies close: leap, dash or burrow towards home, or shield, speed up or heal.
@@ -2304,8 +2361,12 @@ function supportCast(S, u, inp) {
 }
 function lanePoke(S, u, inp) {
   // last-hit low minions, otherwise hit whatever is closest; use a move on a crowd now and then
-  let low = null, near = 0;
-  for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.team === u.team || w.k !== 'min') continue; const d = dist(u, w); if (d < u.range + 60) { near++; if (!low || w.hp < low.hp) low = w; } }
+  let low = null, near = 0, high = null;
+  for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.team === u.team || w.k !== 'min') continue; const d = dist(u, w); if (d < u.range + 60) { near++; if (!low || w.hp < low.hp) low = w; if (!high || w.hp > high.hp) high = w; } }
+  // On the Rift a support leaves the last hit to the laner beside it, as its coins go to whoever lands it (v60): it hits
+  // the healthiest minion, and none that its hit could finish.
+  if (low && rift(S) && u.ai && u.ai.role === 'support' && S.mons.some(function (m) { return m.team === u.team && !m.dead && m !== u && m.role !== 'support' && m.role !== 'jungle' && dist(m, u) < 600; })) {
+    low = high.hp > 1.6 * estDmg(S, u, high, { t: -1, sp: u.spa > u.atk, pow: 30 + 2.6 * (u.lvl - 1), kind: 'basic' }) ? high : null; if (!low) return; }
   if (low) { inp.basic = true; inp.target = low.id; if (near >= 3 && !u.scoring && inp.cast < 0 && rnd() < 0.2) { for (let s = 0; s < 2; s++) { const mv = u.mv[s]; if (mv && u.cds[s] <= 0 && moveRange(mv) < 5000 && mv.p > 0) { inp.cast = s; break; } } } }
   else { const f = frontOf(S, 1 - u.team, u.ai ? u.ai.ln : undefined); if (f && exposed(S, f) && dist(u, f) < u.range + f.r + 10) { inp.basic = true; inp.target = f.id; } }
 }

@@ -413,8 +413,11 @@ test('fog: CPUs only count the enemies they can see', function () {
   const c = S.camps.find(function (c) { return c.c.boss === 'snorlax'; }); S.camps.forEach(function (x) { x.alive = x === c ? 1 : 0; });
   team(S, 1).forEach(function (m) { m.x = c.c.x; m.y = c.c.y; });
   S.units.forEach(function (u) { if (u.k === 'min') u.dead = true; });
-  G.get('updateVision')(S); G.get('teamCalls')(S);
+  G.get('updateVision')(S); team(S, 1).forEach(function (m) { m.ls[0] = S.t - 120; }); G.get('teamCalls')(S); // blue saw them two seconds ago, elsewhere
   assert.strictEqual(S.plan[0] && S.plan[0].k, 'boss', 'the guard at the den is out of sight, so blue goes for it');
+  // since v60: with three or more of them out of sight for 10 s, it doesn't start a boss at all
+  S.plan[0] = null; team(S, 1).forEach(function (m) { m.ls[0] = S.t - 700; }); G.get('teamCalls')(S);
+  assert.ok(!S.plan[0] || S.plan[0].k !== 'boss', 'nobody has seen them for a while: not now');
 });
 
 test('fog: none on Skirmish, and off when a match asks', function () {

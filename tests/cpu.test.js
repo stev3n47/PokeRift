@@ -410,3 +410,153 @@ test('upgrade picks: a damaging move by the stat it uses and its type, and a hel
   sup.kit = { a: weak, b: weak, opts: [[heal, weak], [heal, weak]], ult: sup.kit.ult }; sup.mv[1] = X.get('mvObj')(weak); let n = 0; for (let i = 0; i < 200; i++) if (X.get('cpuPick')(sup, 0) === 0) n++;
   assert.ok(n > 150 && n < 200, 'the heal, with a little variety: ' + n + ' of 200');
 });
+
+// ----- team play on the Rift (v60) -----
+// A 5 v 5 on the Rift at minute 9 of 15 with everyone healthy at its base and both teams 'steady' (no personality); then
+// `setup` places what the test is about.
+function riftCalls(setup, opts) {
+  const G = load(), pk = picker(5), b = [], r = [];
+  for (let i = 0; i < 5; i++) { b.push(pk(G)); r.push(pk(G)); }
+  const S = G.newMatch(Object.assign({ blue: b, red: r, human: -1, minutes: 15, seed: 5, map: 'rift', fog: false, pers: ['steady', 'steady'], events: false }, opts || {})); S.intro = 0; S.t = 9 * 3600;
+  S.mons.forEach(function (m) { const q = S.map.bases[m.team]; m.x = q.x; m.y = q.y; m.hp = m.mhp; if (m.ls) m.ls = [S.t, S.t]; });
+  const X = { G: G, S: S, get: G.get, blue: S.mons.filter(function (m) { return m.team === 0; }), red: S.mons.filter(function (m) { return m.team === 1; }) };
+  X.role = function (t, r2) { return S.mons.find(function (m) { return m.team === t && m.role === r2; }); };
+  X.out = function (m) { m.dead = true; m.respawn = 1e9; };
+  X.calls = function () { G.get('teamCalls')(S); return S.plan[0]; };
+  X.job = function (m) { return m.ai.call ? m.ai.call.k + (m.ai.call.ln !== undefined ? m.ai.call.ln : '') : ''; };
+  X.tower = function (t, ln, o) { return S.structs.find(function (s) { return s.team === t && s.ln === ln && s.o === o; }); };
+  if (setup) setup(X);
+  return X;
+}
+
+test('the fog: how many of the other team have been out of sight, and for how long', function () {
+  const X = riftCalls(null, { fog: true }), S = X.S, missing = X.get('missing');
+  X.get('updateVision')(S); X.red.forEach(function (m) { assert.ok(m.ls, 'each Pokémon keeps when it was last seen'); m.ls = [S.t, S.t]; });
+  assert.strictEqual(missing(S, 0, 600), 0);
+  X.red[0].ls[0] = S.t - 700; X.red[1].ls[0] = S.t - 599; assert.strictEqual(missing(S, 0, 600), 1);
+  X.red[1].ls[0] = S.t - 900; X.red[2].ls[0] = S.t - 900; assert.strictEqual(missing(S, 0, 600), 3);
+  X.out(X.red[2]); assert.strictEqual(missing(S, 0, 600), 2, 'one that is knocked out is not missing');
+  assert.strictEqual(missing(S, 1, 600), 0, 'the other team\'s own count');
+  S.fog = false; assert.strictEqual(missing(S, 0, 600), 0, 'no fog: nobody is ever missing');
+  // seen again: the clock starts over
+  S.fog = true; const m = X.red[0], near = X.blue[0]; m.x = near.x + 100; m.y = near.y; X.get('updateVision')(S); assert.strictEqual(m.ls[0], S.t);
+});
+
+test('plans: with two or more of the team down, a push is dropped unless there is still a reason for it', function () {
+  const X = riftCalls(), S = X.S, sn = S.camps.find(function (c) { return c.c.boss === 'snorlax'; });
+  S.plan[0] = { k: 'push', ln: 1, until: S.t + 3000 }; assert.strictEqual(X.calls().k, 'push', 'five against five: the push goes on');
+  X.out(X.blue[0]); assert.strictEqual(X.calls().k, 'push', 'one down: still on');
+  X.out(X.blue[1]); assert.strictEqual(X.calls(), null, 'two down: dropped');
+  S.buff[0] = S.t + 1200; S.plan[0] = { k: 'push', ln: 1, until: S.t + 3000 }; assert.strictEqual(X.calls().k, 'push', 'with Snorlax\'s buff it is still worth it'); S.buff[0] = 0;
+  S.plan[0] = { k: 'push', ln: 1, until: S.t + 3000, ping: true }; assert.strictEqual(X.calls().k, 'push', 'one the player pinged holds on');
+});
+
+test('plans: no boss with three of the other team out of sight for 10 s, and a den they hold is left', function () {
+  const X = riftCalls(null, { fog: true }), S = X.S, sn = S.camps.find(function (c) { return c.c.boss === 'snorlax'; }), best = function () { return X.get('bestPlan')(S, 0, X.blue, [], 5); };
+  X.get('updateVision')(S); S.mons.forEach(function (m) { m.ls = [S.t, S.t]; });
+  sn.alive = 1; X.blue.forEach(function (m) { m.x = sn.c.x - 500; m.y = sn.c.y + 500; });
+  let P = best(); assert.ok(P && P.k === 'boss' && P.camp === sn.i, 'everyone in sight: the boss is on');
+  X.red.slice(0, 3).forEach(function (m) { m.ls[0] = S.t - 700; }); P = best(); assert.ok(!P || P.k !== 'boss', 'three unseen for 10 s: not now');
+  X.red.forEach(function (m) { m.ls[0] = S.t; }); assert.ok(best().k === 'boss');
+  // at the den with the boss still healthy and more of them than of us there: it is left, for 20 s
+  const boss = X.get('mkUnit')({ k: 'wild', team: 2, x: sn.c.x, y: sn.c.y, hp: 5000, mhp: 5000, camp: sn.i, boss: true, r: 30 }); S.units.push(boss);
+  const lost = X.get('denLost'), plan = { k: 'boss', camp: sn.i, x: sn.c.x, y: sn.c.y, until: S.t + 3000 }, at = function (m) { m.x = sn.c.x + 100; m.y = sn.c.y; return m; };
+  X.blue.forEach(function (m) { m.x = 300; m.y = 3300; }); at(X.blue[0]);
+  assert.ok(!lost(S, 0, plan, [at(X.red[0])]), 'one of them: no reason');
+  assert.ok(lost(S, 0, plan, [X.red[0], at(X.red[1])]), 'two of them against one of us');
+  at(X.blue[1]); assert.ok(!lost(S, 0, plan, [X.red[0], X.red[1]]), 'two against two: it stays');
+  X.blue[1].x = 300; X.blue[1].y = 3300; assert.ok(lost(S, 0, plan, [X.red[0], X.red[1]])); boss.hp = 1500; assert.ok(!lost(S, 0, plan, [X.red[0], X.red[1]]), 'the boss nearly down: it stays for the last hit');
+  boss.hp = 5000; S.fog = false; S.plan[0] = plan; X.calls(); assert.ok(!S.plan[0] || S.plan[0].k !== 'boss' || S.plan[0].camp !== sn.i, 'dropped, and not taken up again at once'); assert.strictEqual(S.den[0].camp, sn.i);
+});
+
+test('calls: a Pokémon leaves a push to defend an inner tower, unless the push is as deep on their side', function () {
+  const X = riftCalls(), S = X.S, mine = X.tower(0, 2, 1), outer = X.tower(0, 2, 0); outer.dead = true; // blue's bottom outer tower is down: the inner one is exposed
+  const place = function () { X.blue.forEach(function (m, i) { m.x = mine.x + 600 + i * 40; m.y = mine.y - 500; }); const e = X.red[0]; e.x = mine.x + 60; e.y = mine.y; };
+  place(); S.plan[0] = { k: 'push', ln: 0, until: S.t + 3000 }; X.calls();
+  assert.strictEqual(X.blue.filter(function (m) { return X.job(m) === 'lane2' && !m.ai.call.push; }).length, 1, 'the nearest one goes back');
+  assert.strictEqual(X.blue.filter(function (m) { return m.ai.call && m.ai.call.push; }).length, 4, 'the others push on');
+  // the push is already on their inner tower: nobody leaves it
+  X.tower(1, 0, 0).dead = true; place(); S.plan[0] = { k: 'push', ln: 0, until: S.t + 3000 }; X.calls();
+  assert.strictEqual(X.blue.filter(function (m) { return m.ai.call && m.ai.call.push; }).length, 5);
+  // an outer tower is not worth leaving a push for (as before)
+  outer.dead = false; X.tower(1, 0, 0).dead = false; X.blue.forEach(function (m, i) { m.x = outer.x - 600 - i * 40; m.y = outer.y - 400; }); X.red[0].x = outer.x + 60; X.red[0].y = outer.y;
+  S.plan[0] = { k: 'push', ln: 0, until: S.t + 3000 }; X.calls(); assert.strictEqual(X.blue.filter(function (m) { return m.ai.call && m.ai.call.push; }).length, 5);
+});
+
+test('calls: a split-pusher leaves its lane with two enemies near or three out of sight', function () {
+  const X = riftCalls(null, { fog: true, pers: ['splitter', 'steady'] }), S = X.S, splitter = X.get('splitter'), top = X.role(0, 'top'), bot = X.role(0, 'bot');
+  X.get('updateVision')(S); S.mons.forEach(function (m) { m.ls = [S.t, S.t]; });
+  const f = X.tower(1, 0, 0); top.x = f.x - 700; top.y = f.y; let sp = splitter(S, 0, X.blue, null, []); assert.ok(sp && (sp.m === top || sp.m === bot));
+  const who = sp.m, other = who === top ? bot : top;
+  sp = splitter(S, 0, X.blue, null, [{ x: who.x + 300, y: who.y }, { x: who.x - 300, y: who.y }]); assert.ok(!sp || sp.m === other, 'two enemies by it: not that one');
+  X.red.slice(0, 3).forEach(function (m) { m.ls[0] = S.t - 700; }); assert.strictEqual(splitter(S, 0, X.blue, null, []), null, 'three out of sight: nobody splits');
+});
+
+test('calls: a laner that set out to make a 2 v 1 keeps its target for a while', function () {
+  const X = riftCalls(), S = X.S, mid = X.role(0, 'mid'), bot = X.role(0, 'bot'), rmid = X.role(1, 'mid'), rbot = X.role(1, 'bot'), rsup = X.role(1, 'support');
+  X.out(rmid); // blue's mid has no opponent
+  mid.x = 1800; mid.y = 2000; bot.x = 2700; bot.y = 2900; rbot.x = 2800; rbot.y = 2800; rsup.x = 2900; rsup.y = 3000; // a fight in the open between bottom and mid
+  X.calls(); assert.ok(mid.ai.call && mid.ai.call.k === 'gank' && mid.ai.call.rot, 'it goes to help'); const first = mid.ai.call.id; assert.strictEqual(mid.ai.rot, first);
+  const o = first === rbot.id ? rsup : rbot, t = first === rbot.id ? rbot : rsup; o.x = mid.x + 200; o.y = mid.y + 200; t.x = 2800; t.y = 2800; // the other is now much nearer
+  S.t += 30; X.calls(); assert.strictEqual(mid.ai.call.id, first, 'the same one, half a second later');
+  S.t += X.get('CALL').gankFor + 30; X.calls(); assert.ok(!mid.ai.call || mid.ai.call.id !== first || mid.ai.rotT > S.t, 'chosen afresh once the time is up');
+});
+
+test('calls: 20 s before Rayquaza lands, a healthy team gathers by its den', function () {
+  const X = riftCalls(), S = X.S, den = S.camps.find(function (c) { return c.c.boss === 'legend'; }); assert.ok(den && S.legendAt > S.t);
+  S.t = S.legendAt - 30 * 60; assert.ok(!X.calls() || X.calls().k !== 'stage', 'half a minute before: not yet');
+  S.t = S.legendAt - 15 * 60; const P = X.calls(); assert.strictEqual(P.k, 'stage'); assert.ok(Math.hypot(P.x - den.c.x, P.y - den.c.y) < 300, 'by the den, on its own side');
+  assert.ok(Math.hypot(P.x - S.map.bases[0].x, P.y - S.map.bases[0].y) < Math.hypot(den.c.x - S.map.bases[0].x, den.c.y - S.map.bases[0].y));
+  assert.strictEqual(X.blue.filter(function (m) { return X.job(m) === 'go'; }).length, X.get('CALL').party, 'four come; one holds a lane');
+  X.out(X.blue[0]); X.out(X.blue[1]); assert.strictEqual(X.calls(), null, 'two down: no gathering');
+});
+
+test('a support leaves the last hit on a minion to the laner beside it', function () {
+  const X = riftCalls(), S = X.S, sup = X.role(0, 'support'), bot = X.role(0, 'bot'), poke = function (who) { const inp = X.get('idleInp')(); X.get('lanePoke')(S, who, inp); return inp; };
+  sup.x = 2000; sup.y = 3270; bot.x = 2050; bot.y = 3300;
+  const mk = function (hp, dx) { const w = X.get('mkUnit')({ k: 'min', team: 1, x: sup.x + 60 + dx, y: sup.y, hp: hp, mhp: 400, ln: 2 }); S.units.push(w); return w; };
+  const low = mk(10, 0), full = mk(400, 20);
+  assert.strictEqual(poke(sup).target, full.id, 'the healthiest, not the one about to fall'); assert.strictEqual(poke(bot).target, low.id, 'the laner takes the last hit');
+  full.hp = 12; assert.ok(!poke(sup).basic, 'both about to fall: it holds its attack');
+  bot.x = 300; bot.y = 300; assert.strictEqual(poke(sup).target, low.id, 'its laner away: it takes them itself');
+});
+
+test('a trip to the shop: with the coins for its next item and nothing near, a CPU on the Rift recalls, and waits at its base until they are spent', function () {
+  const X = riftCalls(), S = X.S, u = X.role(0, 'top'), next = X.get('cpuNext'), think = function () { u.ai.think = 0; return X.get('aiInput0')(S, u); };
+  X.calls(); u.ai.call = null; u.x = 330; u.y = 1500; u.coin = 0; u.items = []; u.ai.mode = 'lane';
+  assert.strictEqual(next(S, u), 200, 'its first item'); assert.ok(!think().recall, 'no coins: it stays');
+  u.coin = 250; assert.ok(!think().recall, 'not for one first tier'); u.coin = 450; let inp = think(); assert.ok(inp.recall && !inp.mx && !inp.my, 'enough for two: it recalls, standing still');
+  u.recall = { t: 30 }; inp = think(); assert.ok(inp.recall && !inp.mx && !inp.my, 'and keeps still for the three seconds it takes'); u.recall = null;
+  assert.ok(!think().recall, 'once stopped, not again for 10 s'); u.ai.shopT = 0; assert.ok(think().recall);
+  const e = X.red[0]; e.x = u.x + 300; e.y = u.y; u.ai.shopT = 0; assert.ok(!think().recall, 'an enemy in sight: not now'); e.x = S.map.bases[1].x; e.y = S.map.bases[1].y;
+  u.ai.shopT = 0; u.ai.call = { k: 'lane', ln: 0, push: true }; assert.ok(!think().recall, 'on a call: not now'); u.ai.call = null;
+  // played out: three seconds later it is at its base, and a second after that the coins are spent
+  { const Y = riftCalls(), T = Y.S, v = Y.role(0, 'top'); T.camps.forEach(function (c) { if (c.c.sz === 'boss') c.alive = 0; }); v.x = 330; v.y = 1500; v.coin = 450; v.items = [];
+    for (let i = 0; i < 330 && v.items.length < 2; i++) { Y.G.step(T, {}); T.ev.length = 0; }
+    assert.ok(v.items.length >= 2 && v.coin < 200, 'it went home and bought two (' + v.items.length + ' items, ' + v.coin + ' coins)'); }
+  // at its base it stays until the shop has taken its coins (cpuShop buys every half second there)
+  const b = S.map.bases[0]; u.x = b.x; u.y = b.y; inp = think(); assert.ok(!inp.mx && !inp.my && !inp.recall, 'it waits');
+  for (let i = 0; i < 4; i++) X.get('cpuShop')(S, u); assert.ok(u.items.length >= 2 && u.coin < 200, 'two first tiers bought'); assert.ok(next(S, u) > u.coin);
+  inp = think(); assert.ok(inp.mx || inp.my, 'and off it goes');
+  // cpuNext is what cpuShop buys: with every slot full, the lowest tier's next step; nothing once all are at the top
+  u.items = [{ k: u.ai.build[0], l: 2 }, { k: u.ai.build[1], l: 1 }, { k: u.ai.build[2], l: 3 }]; assert.strictEqual(next(S, u), 400);
+  u.items.forEach(function (h) { h.l = 3; }); assert.strictEqual(next(S, u), 0);
+});
+
+test('alone with three of the other team out of sight, a laner keeps to its own half of the lane', function () {
+  const X = riftCalls(null, { fog: true }), S = X.S, u = X.role(0, 'mid'), L = S.map.lanes[1], lp = X.get('laneProject');
+  X.get('updateVision')(S); S.mons.forEach(function (m) { m.ls = [S.t, S.t]; }); X.calls(); u.ai.call = null; u.coin = 0;
+  const run = function () { u.x = 1700; u.y = 1900; u.way = null; u.ai.mode = 'lane'; for (let i = 0; i < 240; i++) { u.ai.think = 0; const inp = X.get('aiInput0')(S, u), l = Math.hypot(inp.mx, inp.my); if (l > 0.05) { u.x += inp.mx / l * 3; u.y += inp.my / l * 3; } } return lp(L, u.x, u.y).s; };
+  const w = X.get('mkUnit')({ k: 'min', team: 0, x: 2050, y: 1550, hp: 400, mhp: 400, ln: 1 }); S.units.push(w); // its wave is past the middle
+  const far = run(); assert.ok(far > L.len / 2, 'everyone in sight: it follows its wave over the middle (' + far.toFixed(0) + ' of ' + L.len.toFixed(0) + ')');
+  X.red.slice(0, 3).forEach(function (m) { m.ls[0] = S.t - 700; });
+  const near = run(); assert.ok(near < L.len / 2, 'three out of sight: it stays on its half (' + near.toFixed(0) + ')');
+});
+
+test('Skirmish: a team with a bounty on the enemy goal scores with less energy', function () {
+  const go = function (bounty) { const X = stage(), u = X.mel, S = X.S, tw = X.tower(1); X.only(u); X.put(u, tw.x - 700, 500, 1); u.energy = 13; u.ai.scoreAt = 20; u.ai.side = 1;
+    if (bounty) { S.score = [0, 40]; assert.ok(X.get('goalBounty')(S, 0) > 0); } else assert.strictEqual(X.get('goalBounty')(S, 0), 0);
+    for (let i = 0; i < 200; i++) { u.ai.think = 0; const inp = X.get('aiInput0')(S, u), l = Math.hypot(inp.mx, inp.my); if (l > 0.05) { u.x += inp.mx / l * 3; u.y += inp.my / l * 3; } }
+    return Math.hypot(u.x - tw.x, u.y - tw.y); };
+  const zone = load().get('MAP').zoneR; assert.ok(go(true) < zone + 30, 'with the bounty, 13 energy is enough: it goes in to score'); assert.ok(go(false) > zone + 100, 'without it, it waits for more');
+});

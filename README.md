@@ -116,7 +116,7 @@ No dependencies: it uses Node's own test runner (Node 20 or later). It takes abo
 - **Whole matches and rules** (`tests/sim.test.js`): CPU matches end with no bad numbers and nobody stuck, plus the shop and coin catch-up.
 - **The Rift's rules** (`tests/rift.test.js`): gating per lane and the nexus, inhibitors rebuilding and super minions, no energy, the tie-break at the cap, roles, team calls, tall grass, fog of war, Rayquaza and the map events, buff camps, pings, the jungle (packs, Smite, the companion, crabs and shrines, laners leaving camps to the jungler), and 3 v 3 and 5 v 5 CPU matches. `tests/maps.test.js` also checks the jungle walls (symmetry, every open cell reachable, collision, paths).
 
-- **How the CPUs decide** (`tests/cpu.test.js`, since v57): each test stages a moment on the map, lets one CPU think once and reads the input it gives: whether it fights by the strength of everyone there, what it does outnumbered, when it dives or leaves an enemy tower, whom it hits, kiting, where it aims, what it does while retreating, that its path goes round an enemy tower's reach, (v58) which move it uses and when its Ultimate or a heal goes, and (v59) which battle item it carries, when it uses it and which upgrade it takes.
+- **How the CPUs decide** (`tests/cpu.test.js`, since v57): each test stages a moment on the map, lets one CPU think once and reads the input it gives: whether it fights by the strength of everyone there, what it does outnumbered, when it dives or leaves an enemy tower, whom it hits, kiting, where it aims, what it does while retreating, that its path goes round an enemy tower's reach, (v58) which move it uses and when its Ultimate or a heal goes, (v59) which battle item it carries, when it uses it and which upgrade it takes, and (v60) the Rift's team play: enemies out of sight, plans dropped after a lost fight or at a den the other team holds, defending while pushing, the split-pusher's and the 2 v 1's rules, gathering for Rayquaza, supports leaving last hits, and trips to the shop.
 - **Pokémon, moves and objectives** (`tests/roster.test.js`, `tests/kits.test.js`, `tests/status.test.js`, `tests/objectives.test.js`): the roster's data, abilities and move kinds, statuses, and Terrakion, berry bushes and launch pads.
 - **Survival, Duel and King of the hill** (`tests/modes.test.js`): each mode's waves, rounds or ring, how it ends, and a whole CPU match of each.
 - **Saving a match and surrendering** (`tests/save.test.js`): a match saved mid-way and restored in a fresh copy of the game plays on exactly as it would have, on both maps and in every mode; and when a team surrenders.
@@ -130,7 +130,7 @@ GitHub Actions runs the suite and `node tools/stamp.js --check` on every push. B
 node tools/sim.js [--map skirmish|rift] [--mode survival|duel|hill] [--metrics] [matches] [team size] [minutes] [easy|normal|hard] [red's difficulty]
 node tools/sim.js 20 3 10 normal
 node tools/sim.js --map rift 6        # 5 v 5, 15 minutes
-node tools/sim.js --metrics 12        # also how the CPUs played: where they were knocked out, unused Ultimates, unspent coins, how one-sided
+node tools/sim.js --metrics 12        # also how the CPUs played: where they were knocked out, unused Ultimates, coins held and unspent, how one-sided
 ```
 
 The sim prints each match's result (on the Rift, KOs, structures destroyed and what decided it) and when each structure fell, then how fast Pokémon reached levels 5, 9 and 15. With 6 matches or fewer it also prints every Pokémon's line and per-class totals.
