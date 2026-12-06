@@ -126,9 +126,10 @@ GitHub Actions runs the suite and `node tools/stamp.js --check` on every push. B
 ### Balance runs
 
 ```
-node tools/sim.js [--map skirmish|rift] [matches] [team size] [minutes] [easy|normal|hard] [red's difficulty]
+node tools/sim.js [--map skirmish|rift] [--mode survival|duel|hill] [--metrics] [matches] [team size] [minutes] [easy|normal|hard] [red's difficulty]
 node tools/sim.js 20 3 10 normal
 node tools/sim.js --map rift 6        # 5 v 5, 15 minutes
+node tools/sim.js --metrics 12        # also how the CPUs played: where they were knocked out, unused Ultimates, unspent coins
 ```
 
 The sim prints each match's result (on the Rift, KOs, structures destroyed and what decided it) and when each structure fell, then how fast Pokémon reached levels 5, 9 and 15. With 6 matches or fewer it also prints every Pokémon's line and per-class totals.
