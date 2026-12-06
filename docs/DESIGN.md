@@ -226,7 +226,7 @@ CPU Pokémon:
 - step out of the way of a move winding up at them, or out of a barrage or eruption about to land (Normal 30% of the time, Hard 70%);
 - finish a score that nobody can stop rather than walking away;
 - retreat or recall when hurt, sooner when carrying a lot of energy, near a much stronger Pokémon, or after losing 30% of their HP in two seconds; below half HP they think again every time they are hit; while retreating they leap, dash or burrow home (along their path around the thickets), shield or speed up, keep shooting back, and turn on a lone chaser that is weaker;
-- fight when they are stronger, but not under any enemy tower or nexus (unless the enemy is nearly out), and aim their moves and Ultimate at the Pokémon they are fighting;
+- fight when their side is stronger, but not under any enemy tower or nexus (see "Fights, since v57" below), and aim their moves and Ultimate at the Pokémon they are fighting;
 - as Supporters, heal a teammate below 60% close by, and use a team-heal Ultimate when two or more are below half;
 - on the Rift, take the open roles the way that suits their classes best overall (Supporter to support, Speedster to the jungle, Defender or All-Rounder to top, Attackers to mid and bottom), and CPU teams are drafted one Pokémon per role, of a class that suits it;
 - pick up energy orbs they can reach first;
@@ -236,6 +236,19 @@ CPU Pokémon:
 - take the stronger damaging option at move upgrades most of the time;
 - save their Ultimate for an enemy Pokémon below 70% HP or the boss, never minions or small camps;
 - don't start a move while scoring, which would cancel the score.
+
+**Fights, since v57** (all three difficulties; game.js `aiInput0`, `fight`, `fightMoves`, `route`):
+- **Fight or not, by everyone there.** A CPU adds up its own side within 600 (itself, plus three quarters of each teammate that isn't retreating) and every enemy it can see within 600. A Pokémon counts its health and shield (less what a burn or poison will still take), 10% more per level and 3% more per item tier, a fifth more with its Ultimate ready and 15% less with every move on cooldown (`fightPow`). Standing in its own tower's reach counts 40% more. It fights when its side, times its difficulty's and personality's nerve, is at least about 85% of theirs. (Until v57 it compared its own health with its target's alone, times a head count.)
+- **Outnumbered.** With the enemies there more than twice as strong, it gives ground to just behind its own nearest tower and shoots from there; with two or more of them close it runs home. It leaves a jungle camp or a split push for this. An enemy that dives it under its own tower is fought there.
+- **Weaker.** Below half health against a side 1.4 times as strong and close, it retreats. Next to one enemy that is a good deal healthier or stronger, it backs off along the lane, hitting back.
+- **Enemy towers.** A hit on an enemy Pokémon from inside a tower's reach turns the tower on the hitter, so it fights there only to finish an enemy already below 15% that the tower caught it with, or to dive: the enemy below a quarter, itself above half, the tower not yet aiming at it, and its own minions in the tower's reach. Once a tower aims at it, it walks out (unless the enemy is nearly out, it carries the boss's buff, or it has energy to score). It doesn't chase into a tower's reach or the enemy base, and a swing meant for a minion or the tower never lands on a Pokémon by accident.
+- **The way there.** A CPU's path goes round the reach of enemy towers and the enemy nexus when the way round is not much longer, and a straight line through one is not taken (`route` with `shy`; minions and wild Pokémon walk as before). This is what cut knock-outs under enemy towers the most: before, a retreat or a walk to a camp often led straight under one.
+- **Whom to hit.** The nearest and lowest on health, one it can finish with two basic attacks and its ready moves first, Supporters, Attackers and Speedsters before Defenders, an enemy under its tower last, and the one it is already fighting kept unless another is clearly better.
+- **Kiting.** A ranged Pokémon against one with a shorter reach stays at the end of its own, stepping away between shots (towards home if a wall, the map's edge or an enemy tower is behind it). While it gives ground it keeps its dash, leap, burrow and blink for getting away.
+- **Aim.** A move is aimed where a walking enemy will be when it lands (its wind-up plus the shot's flight). The difficulty's aim error still applies, so Easy still misses. A target that goes into tall grass or the fog is no longer homed on.
+- **Burns and poison.** Decisions to retreat, eat a berry or score use the health left after the burn and poison still to come.
+- **Dodging.** Not into an enemy tower's reach, a wall or off the map: it takes the other side.
+- **While retreating.** A berry or orb only if no enemy is nearer to it and no enemy tower covers it; it turns on a chaser only when that one is alone (no other enemy within 900), clearly weaker and not under its tower.
 
 **Team personalities (the Rift, since v54).** Each team's CPU Pokémon play one of four personalities, drawn from the match's seed and named on the VS screen and the scoreboard (game.js `PERS`):
 
@@ -254,7 +267,7 @@ Since v55 (Normal and Hard; Easy keeps it simple):
 - **2 v 1s:** a laner whose lane is empty (its opponents knocked out or at their base) goes to help a teammate fighting an enemy laner nearby that isn't under its tower (Aggressive from 3,000 away, Patient 2,000, the others 2,500).
 - **Playing safe when behind:** 1.5 levels down on average, three structures down or ten KOs down, a team takes fights no more readily than usual, pushes only two up, defends with two, ganks only laners below 55% and likes trades 20% more. The scoreboard says so.
 
-Difficulty applies to the enemy team only; your CPU teammates always play on Normal.
+Difficulty applies to every CPU Pokémon: since v57 your CPU teammates play at the difficulty you pick, as the enemy team does (they always played on Normal before). So on Easy your teammates also think slowly, deal 15% less and carry no battle item, and on Hard they are as sharp as the other side. In Survival, where the difficulty sets the hordes' strength and there is no enemy team, your teammates stay on Normal.
 
 | Difficulty | Changes |
 |---|---|
