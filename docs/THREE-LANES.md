@@ -73,7 +73,7 @@ Each phase ships on its own and leaves the game playable.
    - A map choice in the menu (Skirmish or the Rift), 3 v 3 to 5 v 5, 10 to 20 minutes, and your role.
    - Simple CPU lane assignment by role, so it is playable.
    - Rule tests (`tests/rift.test.js`) and balance runs (ADR-0001).
-3. **CPU roles** (done): laners hold their lane; team calls (`teamCalls` in `js/game.js`, twice a second a team) send the jungler and up to three teammates to a boss, group the team on its best lane with Snorlax's buff, in the final push or two Pokémon up from minute 7, pull one teammate (or, against three attackers, the whole team) to a structure under siege, and send the jungler to gank a hurt or overextended laner near it. Check, 12 CPU matches of 5 v 5 over 15 minutes:
+3. **CPU roles** (done): laners hold their lane; team calls (`teamCalls` in `js/game.js`, twice a second a team) send the jungler and up to three teammates to a boss, group the team on its best lane with Snorlax's buff, in the final push or two Pokémon up from minute 7, pull one teammate (or, against three attackers, the whole team) to a structure under siege, and send the jungler to gank a hurt or overextended laner near it. Since v54 the plan is the best-scoring candidate, weighed by the team's personality (docs/DESIGN.md, CPU Pokémon). Check, 12 CPU matches of 5 v 5 over 15 minutes:
 
    | | Without calls | With calls |
    |---|---|---|

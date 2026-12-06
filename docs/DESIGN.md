@@ -235,6 +235,17 @@ CPU Pokémon:
 - save their Ultimate for an enemy Pokémon below 70% HP or the boss, never minions or small camps;
 - don't start a move while scoring, which would cancel the score.
 
+**Team personalities (the Rift, since v54).** Each team's CPU Pokémon play one of four personalities, drawn from the match's seed and named on the VS screen and the scoreboard (game.js `PERS`):
+
+| Personality | How it plays |
+|---|---|
+| Aggressive | Its Pokémon take fights more readily (×1.15), its jungler ganks from further and on healthier laners, and it pushes as a team as soon as it is one Pokémon up, from minute 4. Bosses count for a little less. |
+| Patient | Takes fights a little less readily, sends two teammates to a tower under attack, pushes only two Pokémon up and from minute 9, and saves its strength for the late bosses (weighted 0.7 in the first 40% of the match, 1.3 after 60%). |
+| Split-pushing | From minute 4 its top or bottom laner keeps pushing its side lane (the one away from the team's push, or the one with the weaker enemy structures) while the others take bosses and group. |
+| Objective-hungry | Takes bosses early (×1.3, and ×1.15 in the first 40%), with one healthy Pokémon fewer than usual, and pushes for 25 s after any boss it takes. |
+
+How a team picks a plan (game.js `bestPlan`, twice a second when it has none): every boss that is up and that it can take (enough healthy Pokémon, the den not guarded by more than it can handle) and, when it has a reason to push, every lane, gets a score. A boss is worth Rayquaza 1.25, Snorlax 0.9, the dragon 0.8, less the further away and the more guarded it is, more with a levels lead. A push is worth 1.15 with Snorlax's or Rayquaza's buff, 1 in the final push, 0.85 just after a boss (Objective-hungry) and 0.75 when enough Pokémon up, more on a lane whose enemy structures are further gone. Then the personality's weights apply, plus a little noise on Normal and Hard (±0.08, none on Easy), and the best plan scoring 0.4 or more wins. The noise and personality come from the match's seed through a hash, not the game's random numbers, so a seed still replays exactly. Pings from the player still override the plan.
+
 Difficulty applies to the enemy team only; your CPU teammates always play on Normal.
 
 | Difficulty | Changes |

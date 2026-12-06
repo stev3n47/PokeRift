@@ -88,9 +88,10 @@ test('rift: roles fill the lanes, and your pick takes the role you chose', funct
 });
 
 // ----- team calls (phase 3) -----
-// A 5 v 5 match with every Pokémon placed by hand, then one round of calls.
-function calls(setup) {
-  const r = rift(5, { fog: false }), S = r.S, G = r.G; S.t = 9 * 3600; S.end = 15 * 3600; // the calls themselves; fog: its own tests
+// A 5 v 5 match with every Pokémon placed by hand, then one round of calls. Both teams play 'steady' (as before v54, with
+// no personality); personalities have tests of their own.
+function calls(setup, pers) {
+  const r = rift(5, { fog: false, pers: pers || ['steady', 'steady'] }), S = r.S, G = r.G; S.t = 9 * 3600; S.end = 15 * 3600; // the calls themselves; fog: its own tests
   S.mons.forEach(function (m) { const b = S.map.bases[m.team]; m.x = b.x; m.y = b.y; m.hp = m.mhp; });
   setup(S, r); G.get('teamCalls')(S);
   return r;
@@ -137,6 +138,52 @@ test('calls: the jungler ganks a hurt enemy laner near it, but not under its tow
     const j = team(S, 0).find(function (m) { return m.ai.role === 'jungle'; }), f = team(S, 1).find(function (m) { return m.ai.role === 'mid'; }), tw = S.structs.find(function (s) { return s.team === 1 && s.ln === 1 && s.o === 0; });
     f.x = tw.x + 60; f.y = tw.y + 60; f.hp = f.mhp * 0.4; j.x = f.x + 400; j.y = f.y + 400; });
   assert.notStrictEqual(job(team(r2.S, 0).find(function (m) { return m.ai.role === 'jungle'; })), 'gank');
+});
+
+// ----- team personalities (v54) -----
+test('personalities: each Rift team gets one from its seed, the same every time and without using the game\'s random numbers; a match can choose; Skirmish has none', function () {
+  const G = load(), seen = {}, mk = function (sd, o) { const pk = picker(sd), b = [], r = []; for (let i = 0; i < 5; i++) { b.push(pk(G)); r.push(pk(G)); } return G.newMatch(Object.assign({ blue: b, red: r, human: -1, minutes: 15, seed: sd, map: 'rift' }, o || {})); };
+  for (let sd = 1; sd <= 24; sd++) { const a = mk(sd), b = mk(sd); assert.deepStrictEqual(plain(a.pers), plain(b.pers)); a.pers.forEach(function (p) { seen[p] = 1; }); }
+  assert.deepStrictEqual(Object.keys(seen).sort(), ['aggro', 'objective', 'scaler', 'splitter']);
+  assert.deepStrictEqual(plain(mk(3, { pers: ['objective', 'aggro'] }).pers), ['objective', 'aggro']);
+  mk(3, { pers: ['aggro', 'aggro'] }); const n1 = G.get('rnd()'); mk(3, { pers: ['scaler', 'splitter'] }); const n2 = G.get('rnd()');
+  assert.strictEqual(n1, n2, 'the next random number is the same whatever the personalities');
+  const pk = picker(1); assert.ok(!G.newMatch({ blue: [pk(G)], red: [pk(G)], human: -1, minutes: 5, seed: 3 }).pers);
+  assert.ok(Object.keys(G.get('PERS')).every(function (k) { const T = G.get('PERS')[k]; return k === 'steady' || (T.n && T.d); }), 'each has a name and says how it plays');
+});
+
+test('personalities: a little noise breaks the fixed order (none on Easy), so the first boss is not always the same', function () {
+  const first = {};
+  for (let sd = 1; sd <= 30; sd++) {
+    const { S } = calls(function (S) { S.pseed = sd * 7919; S.camps.forEach(function (c) { c.alive = c.c.boss === 'snorlax' || c.c.boss === 'dragon' ? 1 : 0; }); });
+    const b = S.plan[0] && S.plan[0].k === 'boss' ? S.camps[S.plan[0].camp].c.boss : 'none'; first[b] = (first[b] || 0) + 1;
+  }
+  assert.ok(first.snorlax > first.dragon && first.dragon > 0, JSON.stringify(first));
+  const { S, G } = calls(function () {}), noise = G.get('planNoise');
+  assert.strictEqual(noise(S, 0, 1), noise(S, 0, 1), 'the same at the same moment');
+  assert.ok(Math.abs(noise(S, 0, 1)) <= G.get('CALL').noise / 2);
+  S.dif[0] = G.get('DIFF').easy; assert.strictEqual(noise(S, 0, 1), 0);
+});
+
+test('personalities: Aggressive pushes a Pokémon up, Objective-hungry takes a boss a Pokémon short, Patient sends two to a raided tower', function () {
+  const oneDown = function (S) { S.camps.forEach(function (c) { c.alive = 0; }); team(S, 1)[4].dead = true; };
+  assert.strictEqual(calls(oneDown, ['aggro', 'steady']).S.plan[0].k, 'push');
+  assert.ok(!calls(oneDown, ['steady', 'steady']).S.plan[0], 'steady waits to be two up');
+  const twoFit = function (S) { S.camps.forEach(function (c) { c.alive = c.c.boss === 'snorlax' ? 1 : 0; }); team(S, 0).slice(2).forEach(function (m) { m.hp = m.mhp * 0.3; }); };
+  const ob = calls(twoFit, ['objective', 'steady']).S; assert.strictEqual(ob.plan[0] && ob.plan[0].k, 'boss');
+  assert.ok(!calls(twoFit, ['steady', 'steady']).S.plan[0], 'steady wants three healthy');
+  const raid = function (S) { S.camps.forEach(function (c) { c.alive = 0; }); const t = S.structs.find(function (s) { return s.team === 0 && s.ln === 1 && s.o === 0; }); const m = team(S, 1)[0]; m.x = t.x; m.y = t.y - 100; };
+  assert.strictEqual(team(calls(raid, ['scaler', 'steady']).S, 0).filter(function (m) { return job(m) === 'lane1'; }).length, 2);
+  assert.strictEqual(team(calls(raid, ['steady', 'steady']).S, 0).filter(function (m) { return job(m) === 'lane1'; }).length, 1);
+});
+
+test('personalities: a Split-pushing team keeps its side-laner pushing while the rest take a boss', function () {
+  const { S } = calls(function (S) { S.camps.forEach(function (c) { c.alive = c.c.boss === 'snorlax' ? 1 : 0; }); }, ['splitter', 'steady']);
+  const side = team(S, 0).filter(function (m) { return m.ai.call && m.ai.call.split; });
+  assert.strictEqual(side.length, 1); assert.ok(['top', 'bot'].includes(side[0].ai.role)); assert.ok(side[0].ai.call.push);
+  assert.strictEqual(S.plan[0].k, 'boss'); assert.ok(team(S, 0).filter(function (m) { return job(m) === 'boss'; }).length >= 3);
+  const early = calls(function (S) { S.t = 2 * 3600; S.camps.forEach(function (c) { c.alive = 0; }); }, ['splitter', 'steady']).S;
+  assert.ok(team(early, 0).every(function (m) { return !(m.ai.call && m.ai.call.split); }), 'not while laning');
 });
 
 // ----- tall grass (phase 4) -----

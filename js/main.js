@@ -466,6 +466,7 @@ function vsScreen() {
   const v = $('vs'), H = S.human, t0 = performance.now(); v.textContent = ''; clearTimeout(vsT);
   const side = function (team) { const d = el('div', 'side'); S.mons.filter(function (m) { return m.team === team; }).forEach(function (m) { const c = el('div', m === H ? 'me' : ''); c.style.setProperty('--c', TEAMC[team]); c.appendChild(pimg(m.M.dex, true)); const tx = el('div'); tx.appendChild(el('b', '', m.M.name)); tx.appendChild(el('span', '', m === H ? 'You' + (S.brawl ? ' · ' + classOf(m.path) : '') : CLS[classOf(m.path)] ? classOf(m.path) : '')); c.appendChild(tx); d.appendChild(c); }); return d; };
   const mid = el('div', 'mid'); mid.appendChild(el('h3', '', 'VS')); mid.appendChild(el('span', '', matchKind(S)));
+  if (S.pers) [1, 0].forEach(function (t) { const T = PERS[S.pers[t]]; if (T && T.n) { const p = el('span', 'pers'); p.appendChild(el('b', t ? 'r' : 'b', (t ? 'Red team' : 'Your team') + ': ' + T.n + '.')); p.appendChild(document.createTextNode(' It ' + T.d + '.')); mid.appendChild(p); } }); // how each team plays (v54)
   if (S.mut) { const MU = MUTATORS[S.mut]; mid.appendChild(el('span', 'mut', 'Today: ' + MU.n + '. ' + MU.d)); }
   const l = el('span'); l.id = 'vsl'; mid.appendChild(l);
   const hordeSide = function () { const d = el('div', 'side'); [HORDE.boss[5], HORDE.boss[10]].forEach(function (dex, i) { const c = el('div'); c.style.setProperty('--c', TEAMC[1]); c.appendChild(pimg(dex, true)); const tx = el('div'); tx.appendChild(el('b', '', BYDEX[dex].name)); tx.appendChild(el('span', '', 'Wave ' + (i ? 10 : 5) + ' boss')); c.appendChild(tx); d.appendChild(c); }); return d; };
@@ -2061,7 +2062,8 @@ function drawBoard() {
   if (hc.board === key) return; hc.board = key; b.textContent = '';
   [0, 1].forEach(function (t) {
     const all = S.structs.filter(function (u) { return u.team === t; }), up = all.filter(function (u) { return !u.dead; }).length, rf = !!MAP.river;
-    b.appendChild(el('div', 't ' + (t ? 'r' : 'b'), (t ? 'Red' : 'Blue') + ' team · ' + S.score[t] + (rf ? ' KOs · ' : ' points · ') + up + ' of ' + all.length + ' standing'));
+    const T = S.pers && PERS[S.pers[t]], pn = T && T.n ? ' · ' + T.n : '';
+    b.appendChild(el('div', 't ' + (t ? 'r' : 'b'), (t ? 'Red' : 'Blue') + ' team' + pn + ' · ' + S.score[t] + (rf ? ' KOs · ' : ' points · ') + up + ' of ' + all.length + ' standing'));
     ['', 'Pokémon', 'KO / out / ast', rf ? 'Role' : '◆', rf ? 'Coins' : 'Scored', 'Damage'].forEach(function (h) { b.appendChild(el('span', 'h', h)); });
     S.mons.filter(function (m) { return m.team === t; }).forEach(function (m) {
       const c = (m === S.human ? 'me' : t ? 'r' : 'b') + (m.dead ? ' dd' : ''), im = pimg(m.M.dex, true); if (m.dead) im.className = 'dd'; b.appendChild(im);
