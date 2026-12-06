@@ -350,3 +350,63 @@ test('a move that would knock out an enemy in reach is used even when it isn\'t 
   const fin = function () { const i2 = X.get('idleInp')(); X.get('finisher')(S, u, a, i2); return i2.cast; };
   assert.strictEqual(fin(), 0); give(X, u, 0, 'dash', function (m) { return m.p > 0; }); X.put(a, u.x + 100, 500); a.hp = 1; assert.strictEqual(fin(), -1, 'not a dash');
 });
+
+// ----- battle items and upgrades (v59) -----
+test('a CPU\'s battle item: its class\'s, a Full Heal against a team of statuses, an X Speed for a melee All-Rounder that can\'t close in', function () {
+  const X = stage(), S = X.S, MOVES = X.get('MOVES'), cpuBi = X.get('cpuBi'), CARRY = X.get('CARRY'), ar = X.mel, at = X.rng;
+  const idx = function (ok) { const out = []; MOVES.forEach(function (m, i) { if (ok(m)) out.push(i); }); return out; };
+  const plain = idx(function (m) { return m.p > 0 && !m.ail && !CARRY[m.k] && m.k === 'melee'; }), ail = idx(function (m) { return m.ail > 0; }), dash = idx(function (m) { return m.k === 'dash'; });
+  const kit = function (m, a) { m.kit = { a: a[0], b: a[1], opts: [[a[2]], [a[3]]], ult: m.kit.ult }; };
+  assert.strictEqual(ar.cls, 'All-Rounder'); assert.strictEqual(at.cls, 'Attacker');
+  X.red.forEach(function (m) { kit(m, plain); }); kit(ar, dash.slice(0, 2).concat(plain.slice(0, 2)));
+  assert.strictEqual(cpuBi(S, ar), 'potion', 'no statuses to fear, and a dash to close in with');
+  kit(ar, plain); assert.strictEqual(cpuBi(S, ar), 'xspeed', 'melee with nothing to close in with');
+  assert.strictEqual(cpuBi(S, at), 'xattack', 'an Attacker keeps its own');
+  kit(X.red[0], ail); assert.strictEqual(cpuBi(S, ar), 'xspeed', 'one of three deals in statuses: not enough');
+  kit(X.red[1], ail); assert.strictEqual(cpuBi(S, ar), 'fullheal', 'two of three'); assert.strictEqual(cpuBi(S, at), 'xattack');
+  // a pick that names an item keeps it, and the player's own is theirs
+  const G = load(), pk = picker(4), b = [pk(G), pk(G), pk(G)], r = [pk(G), pk(G), pk(G)]; b[1] = Object.assign({}, b[1], { bi: 'balloon' }); b[0] = Object.assign({}, b[0], { bi: 'fullheal' });
+  const S2 = G.newMatch({ blue: b, red: r, human: 0, seed: 5 }); assert.strictEqual(S2.mons[0].bi, 'fullheal'); assert.strictEqual(S2.mons[1].bi, 'balloon');
+  S2.mons.forEach(function (m) { assert.ok(G.BITEMS[m.bi], m.M.name + ' has a battle item'); });
+});
+
+test('using a battle item: each at the moment it is for', function () {
+  const X = stage(), u = X.mel, a = X.red[0], S = X.S, MAP = X.get('MAP');
+  const use = function (k) { u.bi = k; u.biCd = 0; const inp = X.get('idleInp')(); inp.mx = u.imx || 0; inp.my = u.imy || 0; X.get('cpuItem')(S, u, inp); return inp; };
+  X.only(u, a); u.ultOn = false; u.ai.mode = 'lane'; u.lastHurt = -9999;
+  // a Potion: hurt with an enemy near, but not two seconds from its own base
+  X.put(u, 1600, 500, 0.4); X.put(a, 1800, 500, 1); assert.ok(use('potion').item);
+  X.put(u, MAP.bases[0].x + MAP.baseR + 60, 500, 0.4); X.put(a, u.x + 300, 500, 1); assert.ok(!use('potion').item, 'the base will heal it');
+  u.hp = Math.round(u.mhp * 0.15); u.lastHurt = S.t; assert.ok(use('potion').item, 'unless it is going down now'); u.lastHurt = -9999;
+  // an X Defense: before the hit
+  X.put(u, 1600, 500, 0.75); X.put(a, 1900, 500, 1); assert.ok(!use('xdefense').item, 'nothing coming');
+  a.cast = { s: 0, mv: { p: 80, k: 'shot', q: {} }, t: 5, t0: 8, ax: -1, ay: 0, tx: u.x, ty: u.y, tid: u.id }; assert.ok(!use('xdefense').item, 'a move winding up at it, at 75%: not worth it yet');
+  u.hp = Math.round(u.mhp * 0.55); assert.ok(use('xdefense').item, 'below 60%: before it lands'); u.hp = Math.round(u.mhp * 0.75);
+  a.cast.s = 2; assert.ok(use('xdefense').item, 'an Ultimate winding up at it'); a.cast = null;
+  const tw = X.tower(1); X.put(u, tw.x - 200, 500, 0.75); X.put(a, 2900, 500, 1); tw.tgt = u.id; assert.ok(use('xdefense').item, 'a tower aiming at it'); tw.tgt = 0;
+  // an X Attack: at the start of a fight it has taken up, with a move ready
+  X.put(u, 1600, 500, 1); X.put(a, 1660, 500, 1); u.cds[0] = 0; u.ai.fT = -999; assert.ok(!use('xattack').item, 'not fighting');
+  u.ai.fT = S.t; assert.ok(use('xattack').item); u.cds[0] = 999; if (u.mv[1]) u.cds[1] = 999; assert.ok(!use('xattack').item, 'no move ready'); u.cds[0] = 0;
+  // a Full Heal: for two statuses at once
+  u.ai.fT = -999; u.sts[4] = 100; assert.ok(!use('fullheal').item, 'a burn alone'); u.sts[5] = 100; assert.ok(use('fullheal').item); u.sts.fill(0);
+  // the Air Balloon: onto an enemy it can finish, landing where no enemy tower reaches
+  X.put(u, 1600, 500, 1); X.put(a, 1850, 500, 1); assert.ok(!use('balloon').item, 'a healthy enemy');
+  a.hp = 1; const hop = use('balloon'); assert.ok(hop.item && hop.mx > 0.9, 'one it can finish: the hop goes at it');
+  X.put(u, tw.x - 540, 500, 1); X.put(a, tw.x - 335, 500); a.hp = 1; assert.ok(!use('balloon').item, 'the hop would land under its tower');
+  X.put(u, tw.x - 640, 500, 1); X.put(a, tw.x - 435, 500); a.hp = 1; assert.ok(use('balloon').item, 'the same hop further out');
+});
+
+test('upgrade picks: a damaging move by the stat it uses and its type, and a helping move for what its class makes of it', function () {
+  const X = stage(), MOVES = X.get('MOVES'), worth = X.get('moveWorth'), u = X.mel, sup = X.rng;
+  const idx = function (ok) { return MOVES.findIndex(ok); }, phys = idx(function (m) { return m.p === 80 && !m.sp && m.k !== 'hex' && u.ty.indexOf(m.t) < 0; }), spec = idx(function (m) { return m.p === 90 && m.sp && m.k !== 'hex' && u.ty.indexOf(m.t) < 0; });
+  u.atk = 120; u.spa = 60; assert.ok(worth(u, phys) > worth(u, spec), 'a physical attacker takes the physical move over a stronger special one');
+  u.atk = 60; u.spa = 120; assert.ok(worth(u, spec) > worth(u, phys));
+  const own = idx(function (m) { return m.p === 80 && !m.sp && m.k !== 'hex' && m.t === u.ty[0]; }); if (own >= 0) { u.atk = 120; u.spa = 60; assert.ok(Math.abs(worth(u, own) / worth(u, phys) - 1.2) < 1e-9, 'a fifth more for its own type'); }
+  const heal = idx(function (m) { return m.k === 'heal'; }), weak = idx(function (m) { return m.p === 60 && m.k === 'shot'; });
+  sup.cls = 'Supporter'; sup.atk = sup.spa = 100; assert.ok(worth(sup, heal) > worth(sup, weak) * 1.2, 'a Supporter takes the heal');
+  sup.cls = 'Attacker'; const strong = idx(function (m) { return m.p >= 90 && m.k === 'shot'; }); assert.ok(worth(sup, strong) > worth(sup, heal), 'an Attacker takes the damage');
+  sup.cls = 'Supporter'; const guard = X.get('mvObj')(idx(function (m) { return m.k === 'guard'; })); assert.ok(Math.abs(worth(sup, heal, guard) - worth(sup, heal) / 2) < 1e-9, 'not a second move that does no damage, if it can help it');
+  // cpuPick takes the better of the two most of the time
+  sup.kit = { a: weak, b: weak, opts: [[heal, weak], [heal, weak]], ult: sup.kit.ult }; sup.mv[1] = X.get('mvObj')(weak); let n = 0; for (let i = 0; i < 200; i++) if (X.get('cpuPick')(sup, 0) === 0) n++;
+  assert.ok(n > 150 && n < 200, 'the heal, with a little variety: ' + n + ' of 200');
+});

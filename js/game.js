@@ -413,11 +413,13 @@ function newMatch(opts) {
     xpK: 1.3 * Math.pow(10 / m, 1.05), respK: 0.7 + 0.03 * m, brawl: !!opts.brawl && MAP.rules !== 'rift' && !MODES[opts.mode], mut: '', mk: mutK(''),
     mode: MAP.rules !== 'rift' && MODES[opts.mode] ? opts.mode : '', mercy: opts.mercy !== false, vote: null };
   if (S.brawl && MUTATORS[opts.mut]) { S.mut = opts.mut; S.mk = mutK(opts.mut); }
+  const auto = []; // the CPUs whose pick names no battle item: theirs is chosen once both teams are known (cpuBi)
   [0, 1].forEach(function (team) {
     if (S.mode === 'duel' || S.mode === 'survival' && team === 1) return void (team ? opts.red : opts.blue).forEach(function (p, i) { const u = mkMon(S, team, p, team === 0 && i === opts.human ? 'human' : 'cpu'); S.mons.push(u); S.units.push(u); if (u.ctl === 'human') S.human = u; }); // no towers: a duel's, or the horde's side
     MAP.structDefs[team].forEach(function (d) { const s = mkUnit({ k: d.k, team: team, x: d.x, y: d.y, ln: d.ln, s: d.s, heat: 0, back: 0, r: d.k === 'core' ? 46 : d.k === 'inhib' ? 30 : 34, hp: d.hp, mhp: d.hp, o: d.o, def: 100, sdf: 100 }); S.structs.push(s); S.units.push(s); });
-    (team ? opts.red : opts.blue).forEach(function (p, i) { const u = mkMon(S, team, p, team === 0 && i === opts.human ? 'human' : 'cpu'); S.mons.push(u); S.units.push(u); if (u.ctl === 'human') S.human = u; });
+    (team ? opts.red : opts.blue).forEach(function (p, i) { const u = mkMon(S, team, p, team === 0 && i === opts.human ? 'human' : 'cpu'); S.mons.push(u); S.units.push(u); if (u.ctl === 'human') S.human = u; else if (!BITEMS[p.bi]) auto.push(u); });
   });
+  auto.forEach(function (u) { u.bi = cpuBi(S, u); });
   if (MAP.rules === 'rift') { assignRoles(S, opts.role);
     // each team's personality (v54): the match's choice, or one drawn from its seed (hashed, so rnd's numbers are untouched)
     S.pseed = hash32((seed ^ 0x9e3779b9) >>> 0) || 1; S.lastBoss = [-1e9, -1e9]; S.behind = [false, false];
@@ -742,19 +744,40 @@ function useItem(S, u, inp) {
   u.biCd = B.cd * 60; ev(S, { t: 'item', id: u.id, k: k, x: u.x, y: u.y }); txt(S, u.x, u.y - (u.r + 44), B.n, '#9fe0ff');
   return true;
 }
+// The battle item of a CPU whose pick names none (v59): its class's (BI_CLS), unless the match-up calls for another.
+// Against a team that deals in statuses (half of it or more, and two where there are that many: foeRead), one that
+// would carry a Potion carries a Full Heal; and a melee All-Rounder with no move to close in with (CARRY) carries an
+// X Speed. Until v59 no CPU carried either.
+function cpuBi(S, u) {
+  const R = foeRead(S, u.team), def = BI_CLS[u.cls] || 'potion';
+  if (def === 'potion' && R.n > 0 && R.sts >= Math.max(Math.min(2, R.n), R.n / 2)) return 'fullheal';
+  if (u.cls === 'All-Rounder' && u.range <= 100 && !u.kit.opts[0].concat(u.kit.opts[1], [u.kit.a, u.kit.b]).some(function (i) { return CARRY[MOVES[i].k]; })) return 'xspeed';
+  return def;
+}
 // When a CPU uses its battle item: each looks for the moment its item is for. Checked every tick, as Smite is.
+// Since v59: a Potion not when its base is two seconds' walk away (the base heals), unless it is being hit below a
+// fifth; an X Defense also before the hit (an enemy tower aiming at it below 80%, an enemy's Ultimate winding up at
+// it, or a move below 60%); an X Attack at the start of a fight it has taken up with a move ready, whatever the
+// enemy's health; a Full Heal also for two statuses at once; and the Air Balloon's hop only to where no enemy tower
+// reaches, onto an enemy it can finish.
 function cpuItem(S, u, inp) {
   inp.item = false; const A = u.ai; if (!u.bi || u.biCd > 0 || S.intro > 0 || A.D.item === false || inBase(u, u.team)) return;
-  let near = null, nd = 1e9; for (let i = 0; i < S.mons.length; i++) { const m = S.mons[i]; if (m.team === u.team || m.dead || hidden(S, u.team, m)) continue; const d = dist(m, u); if (d < nd) { nd = d; near = m; } }
+  const k = u.bi, hpF = effHp(u) / u.mhp, hit = S.t - u.lastHurt < 30, fleeing = A.mode === 'back';
+  if (k === 'xdefense' && hpF < 0.8 && S.structs.some(function (s) { return !s.dead && s.team !== u.team && s.tgt === u.id && dist(s, u) < towerRange(s) + 30; })) { inp.item = true; return; }
+  let near = null, nd = 1e9, aimed = 0; // aimed: a damaging move winding up at it (2: an Ultimate)
+  for (let i = 0; i < S.mons.length; i++) { const m = S.mons[i]; if (m.team === u.team || m.dead || hidden(S, u.team, m)) continue; const d = dist(m, u); if (d < nd) { nd = d; near = m; }
+    const C = m.cast; if (C && C.mv.p > 0 && (C.tid === u.id || Math.hypot(C.tx - u.x, C.ty - u.y) < 80)) aimed = Math.max(aimed, C.s === 2 ? 2 : 1); }
   if (!near || nd > 700) return;
-  const k = u.bi, hpF = u.hp / u.mhp, hit = S.t - u.lastHurt < 30, fleeing = A.mode === 'back';
-  const chase = !fleeing && near.hp < near.mhp * 0.25 && nd > u.range + near.r + 40 && nd < 330 && hpF > 0.35 && !towerNear(S, u, near);
-  inp.item = k === 'potion' ? hpF < 0.45 && (hit || nd < 450)
-    : k === 'xdefense' ? hpF < 0.6 && hit && nd < 450
-    : k === 'xattack' ? !fleeing && nd < u.range + near.r + 120 && near.hp < near.mhp * 0.75 && hpF > 0.3
+  const home = MAP.bases[u.team], soon = dist(u, home) - MAP.baseR < walkSpeed(S, u) * 120; // its base, which heals, is two seconds away
+  const lands = function (ax, ay) { return !towerNear(S, u, { x: u.x + ax * 220, y: u.y + ay * 220 }); }, ml = Math.hypot(inp.mx, inp.my);
+  const chase = !fleeing && effHp(near) + (near.shield || 0) < burst(S, u, near) && nd > u.range + near.r + 40 && nd < 330 && hpF > 0.35 && !towerNear(S, u, near) && lands((near.x - u.x) / nd, (near.y - u.y) / nd);
+  const ready = (u.mv[0] && u.cds[0] <= 0) || (u.mv[1] && u.cds[1] <= 0) || (u.ultOn && u.ult >= 100), sts = (u.sts[1] > 0) + (u.sts[2] > 0) + (u.sts[3] > 0) + (u.sts[4] > 0) + (u.sts[5] > 0);
+  inp.item = k === 'potion' ? hpF < 0.45 && (hit || nd < 450) && (!soon || (hit && hpF < 0.2))
+    : k === 'xdefense' ? (hpF < 0.6 && (hit || aimed) && nd < 450) || (hpF < 0.9 && aimed === 2)
+    : k === 'xattack' ? !fleeing && nd < u.range + near.r + 120 && hpF > 0.3 && (near.hp < near.mhp * 0.75 || (S.t - (A.fT || -999) < 30 && ready))
     : k === 'xspeed' ? (fleeing && nd < 450 && hpF < 0.5) || (!fleeing && nd < 500 && near.hp < near.mhp * 0.3 && hpF > 0.4)
-    : k === 'fullheal' ? (stunned(u) || u.sts[1] > 0) && nd < 500
-    : k === 'balloon' ? !u.cast && !u.dash && !u.air && (fleeing ? nd < 280 && hpF < 0.4 && Math.hypot(inp.mx, inp.my) > 0.5 : chase) : false;
+    : k === 'fullheal' ? ((stunned(u) || u.sts[1] > 0) && nd < 500) || sts >= 2
+    : k === 'balloon' ? !u.cast && !u.dash && !u.air && (fleeing ? nd < 280 && hpF < 0.4 && ml > 0.5 && lands(inp.mx / ml, inp.my / ml) : chase) : false;
   if (inp.item && k === 'balloon' && !fleeing) { inp.mx = (near.x - u.x) / nd; inp.my = (near.y - u.y) / nd; } // a hop onto an enemy that is getting away
 }
 function towerNear(S, u, p) { for (let i = 0; i < S.structs.length; i++) { const s = S.structs[i]; if (!s.dead && s.team !== u.team && s.k !== 'inhib' && Math.hypot(s.x - p.x, s.y - p.y) < towerRange(s) + 20) return true; } return false; } // not into a tower's reach
@@ -827,8 +850,20 @@ function pickUpgrade(S, u, s, o) {
   u.mv[s] = mvObj(i, plus); u.up[s] = plus ? 2 : 1; u.cds[s] = 0; u.pend = u.pend.filter(function (x) { return x !== s; });
   ev(S, { t: 'upg', id: u.id, s: s, n: u.mv[s].n + (plus ? '+' : '') });
 }
-// A CPU takes the stronger damaging option, with a little variety.
-function cpuPick(u, s) { const o = u.kit.opts[s], v = function (i) { return MOVES[i].p > 0 ? MOVES[i].p : 0; }; return v(o[0]) === v(o[1]) || rnd() < 0.2 ? (rnd() * 2) | 0 : v(o[0]) > v(o[1]) ? 0 : 1; }
+// What a move is worth to u as an upgrade (v59). A damaging move: its power, a fifth more for one of its own types,
+// scaled by the attack stat it uses against its better one, so a physical attacker doesn't take a special move for
+// its power alone. A move that does no damage: what its class makes of it (UTIL; they counted for nothing until v59,
+// so a CPU Supporter never took a heal), less when its other move does no damage either.
+const UTIL = { heal: { Supporter: 125, Defender: 95, '': 70 }, guard: { Defender: 105, Supporter: 100, 'All-Rounder': 85, '': 65 }, haste: { Supporter: 95, Speedster: 90, '': 65 },
+  power: { Attacker: 100, 'All-Rounder': 95, Speedster: 95, '': 70 }, hex: { Supporter: 110, '': 85 }, blink: { Speedster: 95, '': 70 }, wall: { Defender: 95, Supporter: 90, '': 70 } };
+function moveWorth(u, i, other) {
+  const m = MOVES[i];
+  if (m.p > 0 && m.k !== 'hex') return m.p * (u.ty.indexOf(m.t) >= 0 ? 1.2 : 1) * ((m.sp ? u.spa : u.atk) / Math.max(u.atk, u.spa, 1));
+  const t = UTIL[m.k] || {}, v = t[u.cls] || t[''] || 60;
+  return other && !(other.p > 0 && other.k !== 'hex') ? v * 0.5 : v;
+}
+// A CPU takes the option worth more to it, with a little variety.
+function cpuPick(u, s) { const o = u.kit.opts[s], other = u.mv[1 - s], a = moveWorth(u, o[0], other), b = moveWorth(u, o[1], other); return a === b || rnd() < 0.2 ? (rnd() * 2) | 0 : a > b ? 0 : 1; }
 function plusMove(S, u, s) { const m = u.mv[s]; if (!m || m.plus) return; u.mv[s] = mvObj(m.i, true); u.up[s] = 2; ev(S, { t: 'upg', id: u.id, s: s, n: u.mv[s].n + '+' }); }
 
 // ----- defeats -----
@@ -2152,6 +2187,7 @@ function dodge(S, u, A, foes, inp) {
 function fightAt(u, foe) { return u.range <= 100 ? 40 : foe.k === 'mon' && foe.range < u.range - 40 ? u.range + foe.r - 4 : u.range - 30; }
 function fight(S, u, foe, inp, go) {
   const d = dist(u, foe), want = fightAt(u, foe), kite = u.range > 100 && want > u.range;
+  if (foe.k === 'mon') u.ai.fT = S.t; // the last time it took up a fight with an enemy Pokémon (cpuItem's X Attack)
   if (d > want) go(foe.x, foe.y);
   else if (u.range > 100 && d < want - (kite ? 30 : 80)) { // too close: step away from it, or towards home when that way is a wall, the map's edge or an enemy tower
     const l = d || 1, home = MAP.bases[u.team], hd = Math.hypot(home.x - u.x, home.y - u.y) || 1; let x = u.x + (u.x - foe.x) / l * 120, y = u.y + (u.y - foe.y) / l * 120;
