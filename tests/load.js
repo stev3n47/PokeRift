@@ -4,7 +4,7 @@
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const ROOT = path.join(__dirname, '..');
 // The scripts the simulation needs, in the order index.html loads them.
-const SIM_FILES = ['js/data.js'].concat(fs.existsSync(path.join(ROOT, 'js/maps.js')) ? ['js/maps.js'] : [], ['js/game.js']);
+const SIM_FILES = ['js/data.js'].concat(fs.existsSync(path.join(ROOT, 'js/abilities.js')) ? ['js/abilities.js'] : [], fs.existsSync(path.join(ROOT, 'js/maps.js')) ? ['js/maps.js'] : [], ['js/game.js']);
 function load(files) {
   const ctx = { console: console, Math: Math, Object: Object, JSON: JSON, Set: Set, Map: Map, module: { exports: {} } };
   vm.createContext(ctx);

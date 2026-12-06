@@ -4,7 +4,7 @@
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const ctx = { console: console, Math: Math, Object: Object, JSON: JSON, Set: Set, module: { exports: {} } };
 vm.createContext(ctx);
-['data.js', 'maps.js', 'game.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), ctx, { filename: f }));
+['data.js', 'abilities.js', 'maps.js', 'game.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), ctx, { filename: f }));
 const G = ctx.module.exports;
 const argv = process.argv.slice(2), mi = argv.indexOf('--map'), map = mi >= 0 ? argv.splice(mi, 2)[1] : 'skirmish';
 if (!ctx.module.exports || !vm.runInContext('MAPS', ctx)[map]) { console.error('unknown map: ' + map); process.exit(1); }

@@ -66,7 +66,7 @@ const SUP_K = { heal: 1, guard: 1, haste: 1, hex: 1, power: 1 }, AID_K = { heal:
 // helps its team: it knows a move that heals, shields or speeds up, or it is built like Blissey (all HP, no attack). A hard
 // hitter that is just bulky (Snorlax) is a Defender instead.
 function classOf(path) {
-  const m = BYDEX[path[path.length - 1][0]], s = m.st, tot = m.bst, k = m.mv.map(function (i) { return MOVES[i].k; });
+  const m = BYDEX[path[path.length - 1][0]], s = m.st, tot = m.bst, k = m.mv.map(function (i) { return MOVES[i].k0; });
   const bulk = (s[0] + s[2] + s[4]) / tot, sup = k.filter(function (x) { return SUP_K[x]; }).length, ranged = k.filter(function (x) { return RANGED_K[x]; }).length;
   const aid = k.some(function (x) { return AID_K[x]; }), nurse = Math.max(s[1], s[3]) <= 80 && s[0] >= 100 && s[4] >= 90, brute = s[1] >= 100 && bulk >= 0.56;
   if (nurse || (aid && !brute && (sup >= 2 || s[4] >= Math.max(s[1], s[3])))) return 'Supporter';
@@ -99,6 +99,9 @@ function mp(m) {
     case 'nova': return { wind: 24, cd: (p >= 120 ? 12 : 10) * s, r: 145, range: 130 };
     case 'air': return { wind: 10, cd: 11 * s, T: 60, r: 115, reach: 330, range: 320 };
     case 'leap': return { wind: 10, cd: 7 * s, T: 26, r: 95, reach: 270, range: 260 };
+    case 'hook': return { wind: 10, cd: 8 * s, spd: 13, r: 14, life: 31, range: 400, pull: 10 };
+    case 'wall': return { wind: 12, cd: 10 * s, n: 5, gap: 30, r: 18, T: 180, reach: 300, range: 280 };
+    case 'blink': return { wind: 4, cd: (p > 0 ? 8 : 10) * s, r: 90, reach: 260, range: 240 };
     case 'burrow': return { wind: 8, cd: 9 * s, T: 52, r: 110, reach: 290, range: 280 };
     case 'hex': return { wind: 12, cd: 9 * s, spd: 7, r: 11, life: 66, range: 430 };
     case 'heal': return { wind: 16, cd: 14 * s, range: 9999 };
@@ -107,6 +110,12 @@ function mp(m) {
     default: return { wind: 10, cd: 15 * s, t: 300, range: 9999 }; // power up
   }
 }
+// Three kinds the data doesn't have, given by name: a hook pulls the first enemy it hits to you, a wall raises a line of rocks
+// that blocks enemies and their moves for 3 s, a blink takes you to the spot at once (and strikes there, if it has power).
+// k0 keeps the data's own kind, which classes and Ultimates still go by.
+const NEWK = { hook: ['Vine Whip', 'Whirlpool', 'Dragon Tail', 'Smack Down', 'Leaf Tornado'], wall: ['Rock Tomb', 'Rock Slide', 'Ancient Power'], blink: ['Shadow Sneak', 'Feint Attack', 'Feint', 'Teleport'] };
+MOVES.forEach(function (m) { m.k0 = m.k; });
+Object.keys(NEWK).forEach(function (k) { NEWK[k].forEach(function (n) { MOVES.forEach(function (m) { if (m.n === n) m.k = k; }); }); });
 MOVES.forEach(function (m) { m.q = mp(m); });
 // Ultimates: each line's final form's biggest move at full scale. Some famous moves fall from the sky or race along the ground.
 const USTYLE = { 'Thunder': 'rain', 'Draco Meteor': 'rain', 'Origin Pulse': 'rain', 'Rock Slide': 'rain', 'Ancient Power': 'rain', 'Meteor Beam': 'rain', 'Make It Rain': 'rain', 'Wildbolt Storm': 'rain', 'Doom Desire': 'rain', 'Future Sight': 'rain', 'Icicle Crash': 'rain', 'Star Assault': 'rain', 'Diamond Storm': 'rain', 'Rock Wrecker': 'rain', 'Seed Flare': 'rain', 'Judgment': 'rain', 'Thunderbolt': 'rain', 'Hurricane': 'rain', 'Power Gem': 'rain', 'Blizzard': 'rain',
@@ -121,7 +130,7 @@ function ultOf(m, pool, force) {
     const all = [bi].concat(pool || []).filter(function (i) { return MOVES[i].p > 0; }), own = all.filter(function (i) { return m.ty.indexOf(MOVES[i].t) >= 0; });
     (own.length ? own : all).forEach(function (i) { const x = MOVES[i], v = x.p * (x.t === m.ty[0] ? 1.2 : 1) * (x.t === 0 && m.ty.indexOf(0) < 0 ? 0.8 : 1); if (v > bv) { bv = v; bi = i; } }); }
   const b = MOVES[bi];
-  const k = SUP_K[b.k] && b.k !== 'hex' ? 'rally' : USTYLE[b.n] || (b.k === 'melee' ? 'flurry' : b.k === 'multi' || b.k === 'hex' ? 'shot' : UQ[b.k] ? b.k : 'nova');
+  const bk = b.k0 || b.k, k = SUP_K[bk] && bk !== 'hex' ? 'rally' : USTYLE[b.n] || (bk === 'melee' ? 'flurry' : bk === 'multi' || bk === 'hex' ? 'shot' : UQ[bk] ? bk : 'nova');
   return { n: b.n, t: b.t, p: k === 'rally' ? 90 : Math.min(240, Math.max(110, b.p) * 1.6), k: k, sp: b.sp, drain: b.drain, ail: b.ail, ch: b.ch, ult: true, q: UQ[k] };
 }
 // A line's moves: the weakest attack of its own types and the weakest other move to start with, the strongest offered as
@@ -236,10 +245,11 @@ function cpuShop(S, u) {
 // several at once, each on its own timer (u.sts[k], ticks left), but only one stun: sleep and freeze don't stack, and for 2 s
 // after one ends no new one takes. Burn also weakens physical hits; poison cuts the healing you get, as the Poison Barb does.
 const STAT = { 1: { n: 'PAR', f: 'Paralysed', c: '#e8b818', t: 180 }, 2: { n: 'SLP', f: 'Asleep', c: '#b4b8e0', t: 70 }, 3: { n: 'FRZ', f: 'Frozen', c: '#70c8d8', t: 50 },
-  4: { n: 'BRN', f: 'Burned', c: '#f07828', t: 240 }, 5: { n: 'PSN', f: 'Poisoned', c: '#b060c0', t: 300 } };
+  4: { n: 'BRN', f: 'Burned', c: '#f07828', t: 240 }, 5: { n: 'PSN', f: 'Poisoned', c: '#b060c0', t: 300 }, 6: { n: 'SLW', f: 'Slowed', c: '#8fb8d8', t: 90 } };
+const NST = 6; // statuses 1..NST; 6, slowed (by Ice and Ground hits), takes 30% off move speed
 const STATUS = { burnK: 0.8, cutK: 0.6, cut: { n: 'CUT', f: 'Heal cut', c: '#e05080' } };
-function anySt(u) { const q = u.sts; return q[1] > 0 || q[2] > 0 || q[3] > 0 || q[4] > 0 || q[5] > 0; }
-function clearSts(u) { if (u.sts) for (let k = 1; k <= 5; k++) u.sts[k] = 0; }
+function anySt(u) { const q = u.sts; return q[1] > 0 || q[2] > 0 || q[3] > 0 || q[4] > 0 || q[5] > 0 || q[6] > 0; }
+function clearSts(u) { if (u.sts) for (let k = 1; k <= NST; k++) u.sts[k] = 0; }
 // The share of a heal that lands: less while poisoned or cut by a Poison Barb.
 function healK(S, u) { return u.sts[5] > 0 || u.cutT > S.t ? STATUS.cutK : 1; }
 const STIMM = { 1: [T_ELEC], 3: [T_ICE], 4: [T_FIRE], 5: [T_POISON, T_STEEL] };
@@ -249,7 +259,7 @@ function typeMul(t, ty) { let e = 1; for (let i = 0; i < ty.length; i++) e *= EF
 let UID = 1;
 function mkUnit(o) {
   return Object.assign({ id: UID++, x: 0, y: 0, r: 16, hp: 1, mhp: 1, dead: false, team: 2, ty: [], atk: 50, spa: 50, def: 50, sdf: 50, spd: 2, fx: 1, fy: 0, moving: false,
-    sts: [0, 0, 0, 0, 0, 0], cutT: 0, ccImm: 0, shield: 0, shieldT: 0, lastHurt: -9999, flash: 0, tgt: 0, tgtT: 0, cd: 0, sn: 0, sk: '', an: '', at0: 0, row: 2, once: false, alen: 30 }, o);
+    sts: [0, 0, 0, 0, 0, 0, 0], cutT: 0, ccImm: 0, shield: 0, shieldT: 0, lastHurt: -9999, flash: 0, tgt: 0, tgtT: 0, cd: 0, sn: 0, sk: '', an: '', at0: 0, row: 2, once: false, alen: 30 }, o);
 }
 // Difficulty applies to the enemy team only; your CPU teammates always play on Normal. Easy also hits softer and comes back slower.
 const DIFF = {
@@ -304,7 +314,7 @@ function newMatch(opts) {
   UID = 1;
   MAP = MAPS[opts.map] || MAPS.skirmish;
   const mm = +opts.minutes, m = mm > 0 && mm < 1000 ? mm : 10, dB = DIFF[opts.diff] || DIFF.normal, human = opts.human !== undefined && opts.human >= 0;
-  const S = { map: MAP, rules: MAP.rules, kills: [0, 0], fell: [0, 0], stacks: [0, 0], t: 0, end: Math.round(m * 3600), diff: dB, dif: human ? [DIFF.normal, dB] : [dB, DIFF[opts.diffRed] || dB], units: [], mons: [], structs: [], proj: [], zones: [], ev: [], score: [0, 0], feed: [],
+  const S = { map: MAP, rules: MAP.rules, kills: [0, 0], fell: [0, 0], stacks: [0, 0], t: 0, end: Math.round(m * 3600), diff: dB, dif: human ? [DIFF.normal, dB] : [dB, DIFF[opts.diffRed] || dB], units: [], mons: [], structs: [], proj: [], zones: [], rocks: [], ev: [], score: [0, 0], feed: [],
     over: null, wave: 0, nextWave: MAP.rules === 'rift' ? RIFT.firstWave : FIRST_WAVE, camps: [], plan: [null, null], ping: [null, null], shrines: [], stretch: false, intro: 120, human: null, mins: m,
     orbs: [], oid: 0, buff: [0, 0], breach: [0, 0], gb: [0, 0], firstKO: false,
     // Levelling keeps pace with the match: the Ultimate (level 9) comes at about 40% of it and level 15 at about 85%.
@@ -385,6 +395,8 @@ function hurt(S, src, tgt, o) {
   tgt.hg = 0; if (src) src.hg = 0; // a hit ends the speed from base
   if (src && src.k === 'mon' && o.kind !== 'burn') src.seenT = S.t + 60; // attacking shows you for a second, even from tall grass
   if (S.fog && src && src.k === 'mon' && (tgt.team === 0 || tgt.team === 1) && tgt.team !== src.team) { const r = src.rev || (src.rev = [0, 0]); r[tgt.team] = S.t + VISION.rev; if (src.vis) src.vis[tgt.team] = 1; } // and, out of the fog, to those you hit
+  const sa = ab(src), ta = ab(tgt);
+  if (ta && ((o.kind === 'basic' && ta.e === 'dodge' && rnd() < ta.p) || (o.kind === 'burn' && ta.e === 'magic'))) { if (o.kind === 'basic') txt(S, tgt.x, tgt.y - 40, 'miss', '#bfe6fa'); return 0; } // Sand Veil, Magic Guard
   let dmg;
   if (o.flat) dmg = o.flat;
   else {
@@ -397,7 +409,21 @@ function hurt(S, src, tgt, o) {
     if (isStruct(src) && tgt.k === 'mon' && tgt.items.length) dmg *= (1 + itemB(tgt, o.sp ? 'vest' : 'helmet')) * (1 + itemB(tgt, 'weight'));
     if (src.ai) dmg *= src.ai.D.dmg;
     if (src.k === 'mon') dmg *= S.mk.dmg;
-    if (src.sts && src.sts[4] > 0 && !o.sp) dmg *= STATUS.burnK; // a burn weakens physical hits
+    if (src.sts && src.sts[4] > 0 && !o.sp && !(sa && sa.e === 'guts')) dmg *= STATUS.burnK; // a burn weakens physical hits (not with Guts)
+    if (sa) { // the attacker's ability
+      if (sa.e === 'pinch') { if (o.t === sa.t && src.hp < src.mhp / 3) dmg *= 1.3; }
+      else if (sa.e === 'guts') { if (anySt(src)) dmg *= 1.3; }
+      else if (sa.e === 'power') { if (!o.sp) dmg *= 1 + sa.k; }
+      else if (sa.e === 'adapt') { if (stab > 1) dmg *= 1.4 / 1.2; }
+      else if (sa.e === 'sheer') { if (o.ail) dmg *= 1.25; }
+      else if (sa.e === 'boost' && o.mn && (sa.re ? sa.re.test(o.mn) : sa.bp ? o.bp > 0 && o.bp <= sa.bp : sa.mk.indexOf(o.mvk) >= 0)) dmg *= 1 + sa.k; }
+    if (ta) { // the target's
+      if (ta.e === 'resist') { if (ta.t.indexOf(o.t) >= 0) dmg *= ta.k; }
+      else if (ta.e === 'scale') { if (tgt.hp > tgt.mhp * 0.9) dmg *= 0.7; }
+      else if (ta.e === 'filter') { if (eff > 1.05) dmg *= 0.75; } }
+    if (src.k === 'mon' && !o.sp && intimidated(S, src)) dmg *= 0.9;
+    if (src.weakT > S.t) dmg *= 0.85; // a fairy's boosted hit
+    if (o.boost && src.k === 'mon') { const R = RIDE[src.ty[0]]; dmg *= (R.k || 1) * (isS && R.ks || 1) * ((tgt.k === 'wild' || tgt.k === 'min') && R.kw || 1) * (tgt.hp < tgt.mhp * 0.4 && R.kl || 1); }
     if (rift(S) && src.team < 2) { // the bosses' buffs
       if (src.k === 'mon') dmg *= (1 + RIFT.dragonK * S.stacks[src.team]) * (S.buff[src.team] > S.t ? 1.15 : 1);
       else if (src.k === 'min' && isS && S.buff[src.team] > S.t) dmg *= 1.5;
@@ -411,11 +437,14 @@ function hurt(S, src, tgt, o) {
     if (src.k === 'mon' && !isS && src.items.length) { // held items that change damage
       const lo = itemB(src, 'orb'); if (lo && (o.kind === 'move' || o.kind === 'ult')) dmg *= 1 + lo;
       const eb = itemB(src, 'belt'); if (eb && eff > 1.05) dmg *= 1 + eb;
-      const sc = itemB(src, 'scope'); if (sc && rnd() < sc) { dmg *= 1.5; o.crit = true; } }
+    }
+    if (src.k === 'mon' && !isS && !(ta && ta.e === 'armor')) { // critical hits: the Scope Lens and abilities
+      const ca = sa && sa.e === 'crit' ? sa : null, cc = (src.items.length ? itemB(src, 'scope') : 0) + (ca ? ca.p : 0);
+      if (cc && rnd() < cc) { dmg *= ca && ca.x || 1.5; o.crit = true; } }
     if (o.eff !== undefined) o.eff = eff;
   }
   dmg = Math.max(1, Math.round(dmg));
-  if (tgt.shield > 0) { const a = Math.min(tgt.shield, dmg); tgt.shield -= a; dmg = Math.round(dmg - a); if (dmg <= 0) { txt(S, tgt.x, tgt.y - 40, 'block', '#bfe6fa'); return 0; } }
+  if (tgt.shield > 0 && !(sa && sa.e === 'infil')) { const a = Math.min(tgt.shield, dmg); tgt.shield -= a; dmg = Math.round(dmg - a); if (dmg <= 0) { txt(S, tgt.x, tgt.y - 40, 'block', '#bfe6fa'); return 0; } }
   tgt.hp -= dmg; tgt.lastHurt = S.t; tgt.flash = Math.max(tgt.flash, o.kind === 'basic' || o.kind === 'minion' ? 4 : 10);
   if (tgt.k === 'mon') { tgt.taken += dmg; hitLog(S, tgt, src.k === 'mon' ? src.id : 0, src.k === 'mon' ? src.M.name : isStruct(src) ? 'Tower' : src.k === 'min' ? 'Minions' : src.M ? src.M.name : 'Wild', o.kind === 'basic' ? 'Attack' : o.mn || '', dmg); }
   if (src.k === 'mon' && tgt.k === 'mon' && src.cls === 'Supporter' && tgt.team !== src.team && S.t >= (src.aidT || 0)) aid(S, src);
@@ -432,7 +461,12 @@ function hurt(S, src, tgt, o) {
     if (rift(S) && tgt.camp !== undefined) for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w !== tgt && !w.dead && w.k === 'wild' && w.camp === tgt.camp && !(w.tgtT > S.t)) { w.tgt = src.id; w.tgtT = S.t + 300; } } } // on the Rift the whole camp fights back
   if (o.drain && src.k === 'mon') src.hp = Math.min(src.mhp, src.hp + dmg * o.drain / 100 * healK(S, src));
   if (src.k === 'mon' && !src.dead && src.items.length) { const sb = itemB(src, 'bell'); if (sb) src.hp = Math.min(src.mhp, src.hp + dmg * sb * (tgt.k === 'mon' ? 1 : isS ? 0 : 0.5) * healK(S, src)); } // Shell Bell: half as much from minions and wild Pokémon, nothing from towers
-  if (o.ail && !isStruct(tgt) && (o.kind === 'hex' || rnd() * 100 < (o.ch || 30))) applyStatus(S, tgt, o.ail);
+  if (o.ail && !isStruct(tgt) && !(sa && sa.e === 'sheer') && !(ta && ta.e === 'dust' && o.kind !== 'hex') && (o.kind === 'hex' || rnd() * 100 < (o.ch || 30) * (sa && sa.e === 'luck' ? sa.x : 1))) applyStatus(S, tgt, o.ail);
+  if (src.k === 'mon' && tgt.k === 'mon' && src.team !== tgt.team && ((o.kind === 'basic' && src.range <= 100) || o.mvk === 'melee' || o.mvk === 'flurry' || o.mvk === 'dash')) { // up close
+    if (ta && ta.e === 'contact' && rnd() < ta.p) applyStatus(S, src, ta.s || [1, 2, 5][Math.floor(rnd() * 3)]);
+    if (ta && ta.e === 'rough' && !src.dead) src.hp = Math.max(1, src.hp - dmg * ta.k);
+    if (sa && sa.e === 'touch' && rnd() < sa.p) applyStatus(S, tgt, sa.s); }
+  if (o.boost && src.k === 'mon' && !isS && tgt.hp > 0) ride(S, src, tgt, dmg);
   if (o.kind === 'basic' && src.rb > S.t && !isStruct(tgt)) { tgt.rbT = S.t + RIFT.camp.burnT; tgt.rbBy = src.id; } // the red buff
   const show = src === S.human || tgt === S.human || (src.k === 'mon' && tgt.k === 'mon'); // like LoL: your own numbers, and fights between Pokémon
   const big = o.kind === 'ult' || (tgt.k === 'mon' && dmg > tgt.mhp * 0.2);
@@ -441,17 +475,153 @@ function hurt(S, src, tgt, o) {
   if (tgt.k === 'mon' && tgt.items.length) {
     const fs = itemB(tgt, 'sash'); if (fs && tgt.hp <= 0 && !(tgt.sashT > S.t)) { tgt.hp = 1; tgt.sashT = S.t + fs * 60; txt(S, tgt.x, tgt.y - (tgt.r + 44), 'Focus Sash!', '#f08848'); ev(S, { t: 'snd', n: 'block', x: tgt.x, y: tgt.y }); }
     const ej = itemB(tgt, 'eject'); if (ej && tgt.hp > 0 && tgt.hp < tgt.mhp * 0.3 && tgt.hp + dmg >= tgt.mhp * 0.3 && !(tgt.ejT > S.t)) { tgt.haste = Math.max(tgt.haste, Math.round(ej * 60)); tgt.ejT = S.t + 40 * 60; txt(S, tgt.x, tgt.y - (tgt.r + 44), 'Eject!', '#e84848'); } }
+  if (tgt.hp <= 0 && ta && ta.e === 'sturdy' && tgt.hp + dmg >= tgt.mhp * 0.8 && !(tgt.sturdyT > S.t)) { tgt.hp = 1; tgt.sturdyT = S.t + 3600; txt(S, tgt.x, tgt.y - (tgt.r + 44), 'Sturdy!', '#d8c070'); ev(S, { t: 'snd', n: 'block', x: tgt.x, y: tgt.y }); }
   if (tgt.hp <= 0) kill(S, tgt, src);
   return dmg;
 }
-function applyStatus(S, u, k) {
+// dur: how long, if not the status's usual time (the short ones from boosted attacks)
+function applyStatus(S, u, k, dur) {
   if (u.dead || isStruct(u)) return;
   const im = STIMM[k]; if (im && u.ty.some(function (t) { return im.indexOf(t) >= 0; })) return;
+  const a = ab(u); if (a && a.e === 'immune' && a.s.indexOf(k) >= 0) return;
   if ((k === 2 || k === 3) && (u.ccImm > 0 || stunned(u) || (u.cast && u.cast.s === 2))) return; // no stun chains, and an Ultimate's wind-up can't be stopped
-  const ten = k <= 3 && u.CL && u.CL.ten || 0, t = Math.round(STAT[k].t * (u.k === 'wild' && u.boss ? 0.5 : 1) * (1 - itemB(u, 'cloak')) * (1 - ten));
+  const cc = k <= 3 || k === 6, ten = cc ? (u.CL && u.CL.ten || 0) + (a && a.e === 'tenacity' ? a.k : 0) : 0;
+  const t = Math.round((dur || STAT[k].t) * (u.k === 'wild' && u.boss ? 0.5 : 1) * (1 - itemB(u, 'cloak')) * (1 - ten));
   if (u.sts[k] >= t) return; // already has it, as long
-  if (!(u.sts[k] > 0)) ev(S, { t: 'snd', n: 'status', x: u.x, y: u.y });
+  if (!(u.sts[k] > 0)) { ev(S, { t: 'snd', n: 'status', x: u.x, y: u.y }); if (a && a.e === 'defiant') u.power = Math.max(u.power, 180); }
   u.sts[k] = t;
+}
+// ----- abilities -----
+// Each Pokémon has one ability, from its real ones (js/abilities.js, from PokéAPI): the first the game knows, its normal
+// abilities before its hidden one. A Pokémon with none the game knows takes its first type's (TYPE_AB). Evolving brings the
+// new form's ability. e: what it does (hurt, applyStatus, tickStatus, abSpeed, kill, useItem); d: what its page says.
+const ABIL = {
+  'Overgrow': { e: 'pinch', t: T_GRASS, d: 'Grass moves do 30% more below a third of your HP.' },
+  'Blaze': { e: 'pinch', t: T_FIRE, d: 'Fire moves do 30% more below a third of your HP.' },
+  'Torrent': { e: 'pinch', t: T_WATER, d: 'Water moves do 30% more below a third of your HP.' },
+  'Swarm': { e: 'pinch', t: 6, d: 'Bug moves do 30% more below a third of your HP.' },
+  'Keen Eye': { e: 'crit', p: 0.1, d: 'A 10% chance of a critical hit (1.5x damage).' },
+  'Sniper': { e: 'crit', p: 0.05, x: 2, d: 'A 5% chance of a critical hit, and yours do 2x damage.' },
+  'Shell Armor': { e: 'armor', d: 'Critical hits on you are normal hits.' },
+  'Sturdy': { e: 'sturdy', d: 'From above 80% HP, a knockout blow leaves you at 1 HP (once a minute).' },
+  'Swift Swim': { e: 'speed', w: 'rain', d: 'Move speed +6%, and +20% in the rain.' },
+  'Chlorophyll': { e: 'speed', w: 'sun', d: 'Move speed +6%, and +20% in harsh sunlight.' },
+  'Sand Rush': { e: 'speed', w: 'sand', d: 'Move speed +6%, and +20% in a sandstorm.' },
+  'Speed Boost': { e: 'speed', k: 0.1, d: 'Move speed +10%.' },
+  'Quick Feet': { e: 'quick', d: 'Move speed +25% while you have a status.' },
+  'Run Away': { e: 'runaway', d: 'Move speed +15% below 40% HP.' },
+  'Levitate': { e: 'resist', t: [4], k: 0.5, d: 'Ground moves do half damage to you.' },
+  'Thick Fat': { e: 'resist', t: [T_FIRE, T_ICE], k: 0.6, d: 'Fire and Ice moves do 40% less to you.' },
+  'Flash Fire': { e: 'resist', t: [T_FIRE], k: 0.5, d: 'Fire moves do half damage to you.' },
+  'Water Absorb': { e: 'resist', t: [T_WATER], k: 0.5, d: 'Water moves do half damage to you.' },
+  'Volt Absorb': { e: 'resist', t: [T_ELEC], k: 0.5, d: 'Electric moves do half damage to you.' },
+  'Sap Sipper': { e: 'resist', t: [T_GRASS], k: 0.5, d: 'Grass moves do half damage to you.' },
+  'Intimidate': { e: 'intimidate', d: 'Enemy Pokémon near you deal 10% less physical damage.' },
+  'Inner Focus': { e: 'tenacity', k: 0.25, d: 'Sleep, freeze, paralysis and slows on you are 25% shorter.' },
+  'Insomnia': { e: 'immune', s: [2], d: 'You can\'t fall asleep.' },
+  'Limber': { e: 'immune', s: [1], d: 'You can\'t be paralysed.' },
+  'Water Veil': { e: 'immune', s: [4], d: 'You can\'t be burned.' },
+  'Immunity': { e: 'immune', s: [5], d: 'You can\'t be poisoned.' },
+  'Magma Armor': { e: 'immune', s: [3], d: 'You can\'t be frozen.' },
+  'Shed Skin': { e: 'shed', d: 'Statuses on you wear off twice as fast.' },
+  'Static': { e: 'contact', s: 1, p: 0.3, d: 'A Pokémon that hits you up close may be paralysed (30%).' },
+  'Flame Body': { e: 'contact', s: 4, p: 0.3, d: 'A Pokémon that hits you up close may be burned (30%).' },
+  'Poison Point': { e: 'contact', s: 5, p: 0.3, d: 'A Pokémon that hits you up close may be poisoned (30%).' },
+  'Effect Spore': { e: 'contact', s: 0, p: 0.25, d: 'A Pokémon that hits you up close may be poisoned, paralysed or put to sleep (25%).' },
+  'Cute Charm': { e: 'contact', s: 6, p: 0.3, d: 'A Pokémon that hits you up close may be slowed (30%).' },
+  'Poison Touch': { e: 'touch', s: 5, p: 0.25, d: 'Your hits up close may poison (25%).' },
+  'Guts': { e: 'guts', d: 'With a status you deal 30% more damage, and a burn doesn\'t weaken you.' },
+  'Sand Veil': { e: 'dodge', p: 0.1, d: 'A 10% chance to dodge a basic attack.' },
+  'Shield Dust': { e: 'dust', d: 'Moves\' added effects (burns, freezes...) don\'t affect you.' },
+  'Serene Grace': { e: 'luck', x: 2, d: 'Your moves\' added effects are twice as likely.' },
+  'Compound Eyes': { e: 'luck', x: 1.5, d: 'Your moves\' added effects are 50% more likely.' },
+  'Hustle': { e: 'power', k: 0.1, d: 'Physical damage +10%.' },
+  'Huge Power': { e: 'power', k: 0.3, d: 'Physical damage +30%.' },
+  'Ice Body': { e: 'regen', k: 0.004, d: '0.4% of max HP back each second.' },
+  'Regenerator': { e: 'regen', k: 0.01, idle: 240, d: '1% of max HP back each second when not hit for 4 s.' },
+  'Moxie': { e: 'moxie', d: 'Knocking out a Pokémon powers you up for 4 s.' },
+  'Sheer Force': { e: 'sheer', d: 'Moves with an added effect do 25% more, without the effect.' },
+  'Unburden': { e: 'unburden', d: 'Using your battle item gives you 4 s of speed.' },
+  'Infiltrator': { e: 'infil', d: 'Your hits go through shields.' },
+  'Strong Jaw': { e: 'boost', re: /Bite|Crunch|Fang|Jaw/, k: 0.3, d: 'Biting moves do 30% more.' },
+  'Iron Fist': { e: 'boost', re: /Punch|Hammer Arm|Plasma Fists/, k: 0.25, d: 'Punches do 25% more.' },
+  'Sharpness': { e: 'boost', re: /Slash|Cut|Blade|Scissor|Razor|Cleave|Cross Poison/, k: 0.3, d: 'Slicing moves do 30% more.' },
+  'Mega Launcher': { e: 'boost', re: /Pulse|Aura Sphere/, k: 0.3, d: 'Pulse and aura moves do 30% more.' },
+  'Technician': { e: 'boost', bp: 60, k: 0.4, d: 'Moves of power 60 or less do 40% more.' },
+  'Tough Claws': { e: 'boost', mk: ['melee', 'flurry', 'dash'], k: 0.2, d: 'Moves up close do 20% more.' },
+  'Skill Link': { e: 'boost', mk: ['multi', 'flurry'], k: 0.3, d: 'Multi-hit moves do 30% more.' },
+  'Reckless': { e: 'boost', mk: ['dash'], k: 0.2, d: 'Charges do 20% more.' },
+  'Magic Guard': { e: 'magic', d: 'Only attacks hurt you: no damage from burns, poison, the red buff or the Life Orb.' },
+  'Defiant': { e: 'defiant', d: 'A status on you powers you up for 3 s.' },
+  'Rough Skin': { e: 'rough', k: 0.12, d: 'A Pokémon that hits you up close takes 12% of the damage back.' },
+  'Multiscale': { e: 'scale', d: 'Above 90% HP you take 30% less damage.' },
+  'Filter': { e: 'filter', d: 'Super-effective hits do 25% less to you.' },
+  'Adaptability': { e: 'adapt', d: 'Moves of your own types do 40% more instead of 20%.' }
+};
+// abilities that work like another
+const ABIL_AS = { 'Super Luck': 'Keen Eye', 'Battle Armor': 'Shell Armor', 'Heatproof': 'Flash Fire', 'Storm Drain': 'Water Absorb', 'Dry Skin': 'Water Absorb', 'Lightning Rod': 'Volt Absorb', 'Motor Drive': 'Volt Absorb',
+  'Own Tempo': 'Inner Focus', 'Oblivious': 'Inner Focus', 'Leaf Guard': 'Inner Focus', 'Clear Body': 'Inner Focus', 'White Smoke': 'Inner Focus', 'Steadfast': 'Inner Focus', 'Full Metal Body': 'Inner Focus',
+  'Vital Spirit': 'Insomnia', 'Sweet Veil': 'Insomnia', 'Water Bubble': 'Water Veil', 'Pastel Veil': 'Immunity', 'Natural Cure': 'Shed Skin', 'Hydration': 'Shed Skin',
+  'Snow Cloak': 'Sand Veil', 'Pure Power': 'Huge Power', 'Rain Dish': 'Ice Body', 'Beast Boost': 'Moxie', 'Competitive': 'Defiant', 'Iron Barbs': 'Rough Skin', 'Shadow Shield': 'Multiscale',
+  'Solid Rock': 'Filter', 'Prism Armor': 'Filter', 'Slush Rush': 'Sand Rush' };
+Object.keys(ABIL_AS).forEach(function (n) { ABIL[n] = ABIL[ABIL_AS[n]]; });
+const TYPE_AB = ['Hustle', 'Guts', 'Keen Eye', 'Poison Point', 'Sand Veil', 'Sturdy', 'Swarm', 'Infiltrator', 'Inner Focus', 'Blaze', 'Torrent', 'Overgrow', 'Static', 'Inner Focus', 'Ice Body', 'Rough Skin', 'Moxie', 'Shed Skin'];
+const AB_OF = {};
+MONS.forEach(function (m) {
+  const real = typeof ABILITY !== 'undefined' && ABILITY[m.dex] ? ABILITY[m.dex].map(function (i) { return AB_NAMES[i]; }) : [];
+  const n = real.filter(function (x) { return ABIL[x]; })[0] || TYPE_AB[m.ty[0]];
+  AB_OF[m.dex] = Object.assign({ n: n, own: real.indexOf(n) >= 0 }, ABIL[n]);
+});
+function ab(u) { return u && u.k === 'mon' && u.M ? AB_OF[u.M.dex] : null; }
+function abSpeed(S, u) {
+  const a = ab(u); if (!a) return 1;
+  if (a.e === 'speed') return 1 + (a.k || (S.event && S.event.on && S.event.k === a.w ? 0.2 : 0.06));
+  if (a.e === 'quick') return anySt(u) ? 1.25 : 1;
+  if (a.e === 'runaway') return u.hp < u.mhp * 0.4 ? 1.15 : 1;
+  return 1;
+}
+function intimidated(S, u) { for (let i = 0; i < S.mons.length; i++) { const m = S.mons[i]; if (m.team !== u.team && !m.dead && AB_OF[m.M.dex].e === 'intimidate' && dist(m, u) < 300) return true; } return false; }
+// Boosted attacks (every third basic attack) carry the attacker's first type: k, ks (towers), kw (minions and wild Pokémon)
+// and kl (a target below 40% HP) multiply the damage; s gives a short status for t ticks; f does something else.
+const RIDE = [
+  { d: '10% more damage', k: 1.1 }, // normal
+  { d: '15% more damage', k: 1.15 }, // fighting
+  { d: 'a burst of speed for 1 s', f: 'haste', t: 60 }, // flying
+  { d: 'poisons for 2 s', s: 5, t: 120 }, // poison
+  { d: 'slows for 1.5 s', s: 6, t: 90 }, // ground
+  { d: '30% more damage to towers', ks: 1.3 }, // rock
+  { d: '30% more damage to minions and wild Pokémon', kw: 1.3 }, // bug
+  { d: 'cuts the target\'s healing by 40% for 2 s', f: 'cut', t: 120 }, // ghost
+  { d: 'shields you for 6% of max HP for 2 s', f: 'shield', k2: 0.06, t: 120 }, // steel
+  { d: 'burns for 1.5 s', s: 4, t: 90 }, // fire
+  { d: 'knocks the target back', f: 'push', r: 50 }, // water
+  { d: 'heals you by 30% of the damage', f: 'drain', k2: 0.3 }, // grass
+  { d: 'paralyses for 1 s', s: 1, t: 60 }, // electric
+  { d: 'adds 0.5 s to the target\'s cooldowns', f: 'cd', t: 30 }, // psychic
+  { d: 'slows for 1.5 s', s: 6, t: 90 }, // ice
+  { d: '15% more damage', k: 1.15 }, // dragon
+  { d: '25% more damage to a target below 40% HP', kl: 1.25 }, // dark
+  { d: 'weakens the target\'s hits by 15% for 2 s', f: 'weak', t: 120 } // fairy
+];
+function ride(S, u, w, dmg) {
+  const R = RIDE[u.ty[0]];
+  if (R.s) applyStatus(S, w, R.s, R.t);
+  else if (R.f === 'haste') u.haste = Math.max(u.haste, R.t);
+  else if (R.f === 'cut') { if (w.k === 'mon') w.cutT = Math.max(w.cutT, S.t + R.t); }
+  else if (R.f === 'shield') { u.shield = Math.max(u.shield, u.mhp * R.k2); u.shieldT = Math.max(u.shieldT, R.t); }
+  else if (R.f === 'push') { if (!w.boss) { const d = dist(u, w) || 1; moveUnit(S, w, (w.x - u.x) / d * R.r, (w.y - u.y) / d * R.r); } }
+  else if (R.f === 'drain') u.hp = Math.min(u.mhp, u.hp + dmg * R.k2 * healK(S, u));
+  else if (R.f === 'cd') { if (w.cds) for (let i = 0; i < 2; i++) if (w.cds[i] > 0) w.cds[i] += R.t; }
+  else if (R.f === 'weak') w.weakT = Math.max(w.weakT || 0, S.t + R.t);
+}
+// A hook's catch: pulled to just in front of the one who threw it over `T` ticks, unable to act on the way.
+function pull(S, u, w, T, ty) {
+  const dx = u.x - w.x, dy = u.y - w.y, d = Math.hypot(dx, dy) || 1, go = d - (u.r + w.r + 24); if (go < 6) return;
+  w.pull = { t: T, dx: dx / d * go / T, dy: dy / d * go / T }; ev(S, { t: 'hook', id: u.id, to: w.id, T: T, ty: ty });
+}
+// Rocks from a wall: enemies (and wild Pokémon) can't walk through them; allies can.
+function rockPush(S, u) {
+  for (let i = 0; i < S.rocks.length; i++) { const s = S.rocks[i]; if (s.team === u.team) continue; const ex = u.x - s.x, ey = u.y - s.y, m = s.r + u.r; if (ex > m || ex < -m || ey > m || ey < -m) continue; const d = Math.hypot(ex, ey); if (d < m) { if (d < 0.01) u.y += m; else { u.x = s.x + ex / d * m; u.y = s.y + ey / d * m; } } }
 }
 // A battle item: what it does, then its cooldown. Air Balloon needs to be free to move; the rest work any time.
 function useItem(S, u, inp) {
@@ -464,6 +634,7 @@ function useItem(S, u, inp) {
   else if (k === 'xattack') u.power = Math.max(u.power, 300);
   else if (k === 'xdefense') { u.shield = Math.max(u.shield, u.mhp * 0.16); u.shieldT = Math.max(u.shieldT, 180); }
   else if (k === 'fullheal') { clearSts(u); u.cutT = 0; u.ccImm = Math.max(u.ccImm, 120); }
+  if (ab(u).e === 'unburden') u.haste = Math.max(u.haste, 240);
   u.biCd = B.cd * 60; ev(S, { t: 'item', id: u.id, k: k, x: u.x, y: u.y }); txt(S, u.x, u.y - (u.r + 44), B.n, '#9fe0ff');
   return true;
 }
@@ -657,7 +828,7 @@ function giveBuff(S, u, k, t) {
 }
 function nearAllies(S, team, x, y, r) { return S.mons.filter(function (m) { return m.team === team && !m.dead && Math.hypot(m.x - x, m.y - y) < r; }); }
 function kill(S, u, src) {
-  u.dead = true; u.hp = 0; u.cast = u.dash = u.beam = u.flurry = u.air = u.scoring = u.recall = null; clearSts(u); u.cutT = 0; u.rbT = 0; u.smSlow = 0;
+  u.dead = true; u.hp = 0; u.cast = u.dash = u.beam = u.flurry = u.air = u.scoring = u.recall = u.pull = null; clearSts(u); u.cutT = 0; u.rbT = 0; u.smSlow = 0;
   let by = src && src.k === 'mon' ? src : null;
   if (!by && u.k === 'mon') { let bt = -1; S.mons.forEach(function (m) { const h = u.hitBy[m.id]; if (m.team !== u.team && h && S.t - h < 600 && h > bt) { bt = h; by = m; } }); }
   const team = by ? by.team : src ? src.team : u.k === 'mon' ? 1 - u.team : 2;
@@ -667,6 +838,7 @@ function kill(S, u, src) {
     u.deaths++; u.respawn = Math.round((4 + 0.9 * u.lvl) * 60 * S.respK * (1 + clamp(lead / 200, -0.15, 0.15)) * (u.ai ? u.ai.D.resp : 1));
     const drop = u.energy; u.energy = 0; dropOrbs(S, u.x, u.y, Math.ceil(drop / 2)); // half falls as orbs, the rest is lost
     u.ko = { t: S.t, by: by ? by.id : 0, n: by ? by.M.name : !src ? 'Enemy base' : isStruct(src) ? 'Tower' : src.k === 'min' ? 'Minions' : 'Wild', lost: drop, wait: u.respawn };
+    if (by && ab(by).e === 'moxie') by.power = Math.max(by.power, 240);
     const xp = 110 + 22 * u.lvl;
     const helpers = S.mons.filter(function (m) { return m.team !== u.team && !m.dead && m !== by && u.hitBy[m.id] && S.t - u.hitBy[m.id] < 600; });
     if (by) { by.kos++; gainXp(S, by, xp * gapXp(u.lvl - by.lvl)); gainEn(S, by, KO_EN + shut); gainCoin(S, by, rift(S) ? RIFT.coin.ko + bty : 45 + 6 * shut, true); by.streak = (by.streak || 0) + 1; if (rift(S)) { S.score[by.team]++; S.kills[by.team]++; } if (shut) txt(S, u.x, u.y - 64, 'Shutdown +' + shut + '◆', '#ffd23f', true); }
@@ -767,7 +939,7 @@ function byId(S, id) { for (let i = 0; i < S.units.length; i++) if (S.units[i].i
 // ----- using moves -----
 function moveRange(mv) { return mv.q.range || 300; }
 function canCast(u, s) { if (u.dead || u.cast || u.dash || u.beam || u.flurry || u.air || stunned(u)) return false; if (s === 2) return u.ultOn && u.ult >= 100 && !!u.ultMv; return !!u.mv[s] && u.cds[s] <= 0; }
-function stunned(u) { return u.sts[2] > 0 || u.sts[3] > 0; }
+function stunned(u) { return u.sts[2] > 0 || u.sts[3] > 0 || !!u.pull; }
 function startCast(S, u, s, aim) {
   if (!canCast(u, s)) return false;
   const mv = s === 2 ? u.ultMv : u.mv[s], q = mv.q, rng = moveRange(mv), self = rng > 5000;
@@ -781,12 +953,12 @@ function startCast(S, u, s, aim) {
   if (u.ai && u.ai.D.err) { // a CPU's aim is off by up to its difficulty's error: the direction, and the spot it aims at with it
     const e = (rnd() - 0.5) * u.ai.D.err, c = Math.cos(e), sn = Math.sin(e), nx = ax * c - ay * sn; ay = ax * sn + ay * c; ax = nx;
     const ox = tx - u.x, oy = ty - u.y; tx = u.x + ox * c - oy * sn; ty = u.y + ox * sn + oy * c; }
-  if (mv.k === 'air' || mv.k === 'leap' || mv.k === 'burrow') { const L = landAt(u, tx, ty, q.reach); tx = L.x; ty = L.y; } // where it will really land: the warning circle and dodging use it
+  if (mv.k === 'air' || mv.k === 'leap' || mv.k === 'burrow' || mv.k === 'blink' || mv.k === 'wall') { const L = landAt(u, tx, ty, q.reach); tx = L.x; ty = L.y; } // where it will really land: the warning circle and dodging use it
   u.cast = { s: s, mv: mv, t: q.wind, t0: q.wind, ax: ax, ay: ay, tx: tx, ty: ty, tid: tgt ? tgt.id : 0 }; // tid: what a never-miss shot homes on
   ev(S, { t: 'cast', id: u.id, mn: mv.n, k: mv.k, ax: ax, ay: ay, tx: tx, ty: ty, tg: tgt ? tgt.id : 0, w: q.wind }); // for the move's animation
   u.fx = u.ax = ax; u.fy = u.ay = ay; // ax, ay: which way it faces while the move plays, whichever way it then walks
   if (s === 2) { u.ult = 0; ev(S, { t: 'ultgo', id: u.id }); } else u.cds[s] = Math.round(q.cd * (mv.plus ? 0.85 : 1) * (1 - itemB(u, 'herb')) * S.mk.cd);
-  if (mv.p > 0 && itemB(u, 'orb')) u.hp = Math.max(1, u.hp - u.mhp * 0.03); // Life Orb's cost: never a knockout
+  if (mv.p > 0 && itemB(u, 'orb') && ab(u).e !== 'magic') u.hp = Math.max(1, u.hp - u.mhp * 0.03); // Life Orb's cost: never a knockout
   u.scoring = null; u.recall = null;
   ev(S, { t: 'snd', n: s === 2 ? 'ult' : 'charge0', ty: mv.t, mn: mv.n, x: u.x, y: u.y });
   return true;
@@ -802,7 +974,7 @@ function landAt(u, tx, ty, reach) {
   return p;
 }
 function mvPow(u, mv) { return mv.p > 0 ? mv.p : 40; }
-function hitOpts(u, mv, frac, kind) { return { t: mv.t, sp: mv.sp, pow: mvPow(u, mv) * (frac || 1), kind: kind || (mv.ult ? 'ult' : 'move'), mn: mv.n, ail: mv.ail, ch: mv.ch, drain: mv.drain, eff: 1 }; }
+function hitOpts(u, mv, frac, kind) { return { t: mv.t, sp: mv.sp, pow: mvPow(u, mv) * (frac || 1), kind: kind || (mv.ult ? 'ult' : 'move'), mn: mv.n, ail: mv.ail, ch: mv.ch, drain: mv.drain, eff: 1, mvk: mv.k, bp: mv.p }; }
 function enemiesIn(S, u, x, y, r) { const out = []; for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.team === u.team || isStruct(w) || !targetable(w)) continue; if (Math.hypot(w.x - x, w.y - y) < r + w.r) out.push(w); } return out; }
 function inArc(u, w, range, ax, ay, half) { const dx = w.x - u.x, dy = w.y - u.y, d = Math.hypot(dx, dy); if (d > range + w.r) return false; if (d < u.r + w.r) return true; return Math.acos(clamp((dx * ax + dy * ay) / d, -1, 1)) < half; }
 function fire(S, u, C) {
@@ -812,9 +984,9 @@ function fire(S, u, C) {
     if (k === 'flurry') { u.flurry = { mv: mv, n: q.hits, gap: q.gap, t: 0, ax: ax, ay: ay }; return; }
     swing(S, u, mv, ax, ay, q.range, q.arc, 1);
   } else if (k === 'dash') { u.dash = { mv: mv, t: q.t, dx: ax * q.spd, dy: ay * q.spd, hit: {} }; ev(S, { t: 'snd', n: 'dash', ty: mv.t, mn: mv.n, x: u.x, y: u.y }); }
-  else if (k === 'shot' || k === 'multi' || k === 'hex') {
+  else if (k === 'shot' || k === 'multi' || k === 'hex' || k === 'hook') {
     const n = k === 'multi' ? q.count : 1;
-    for (let i = 0; i < n; i++) { const a = Math.atan2(ay, ax) + (n > 1 ? (i - (n - 1) / 2) * 0.17 : 0); S.pid = (S.pid | 0) + 1; S.proj.push({ id: S.pid, x: u.x + Math.cos(a) * 20, y: u.y - 14 + Math.sin(a) * 20, vx: Math.cos(a) * q.spd, vy: Math.sin(a) * q.spd, r: q.r, life: q.life, src: u, team: u.team, mv: mv, hex: k === 'hex', small: k === 'multi', home: mv.hm ? C.tid || 0 : 0, frac: k === 'multi' ? 0.6 : 1 }); }
+    for (let i = 0; i < n; i++) { const a = Math.atan2(ay, ax) + (n > 1 ? (i - (n - 1) / 2) * 0.17 : 0); S.pid = (S.pid | 0) + 1; S.proj.push({ id: S.pid, x: u.x + Math.cos(a) * 20, y: u.y - 14 + Math.sin(a) * 20, vx: Math.cos(a) * q.spd, vy: Math.sin(a) * q.spd, r: q.r, life: q.life, src: u, team: u.team, mv: mv, hex: k === 'hex', hook: k === 'hook', small: k === 'multi', home: mv.hm ? C.tid || 0 : 0, frac: k === 'multi' ? 0.6 : 1 }); }
     ev(S, { t: 'shot', id: u.id, pid: S.pid - (n - 1 >> 1), spd: q.spd }); // the middle shot, for the move's animation
     ev(S, { t: 'snd', n: k === 'multi' ? 'pew' : 'shot', ty: mv.t, mn: mv.n, x: u.x, y: u.y });
   } else if (k === 'beam') { u.beam = { mv: mv, t: q.dur, ax: ax, ay: ay, len: q.len, w: q.w, every: q.every, hit: {} }; ev(S, { t: 'snd', n: 'beam', ty: mv.t, mn: mv.n, x: u.x, y: u.y }); }
@@ -824,6 +996,16 @@ function fire(S, u, C) {
   } else if (k === 'nova') {
     enemiesIn(S, u, u.x, u.y, q.r).forEach(function (w) { hurt(S, u, w, hitOpts(u, mv)); });
     ev(S, { t: 'nova', x: u.x, y: u.y, r: q.r, ty: mv.t, ult: !!mv.ult, mn: mv.n }); ev(S, { t: 'snd', n: 'boom', ty: mv.t, mn: mv.n, x: u.x, y: u.y });
+  } else if (k === 'blink') { // there at once, striking what is around the spot if the move has power
+    const L = landAt(u, C.tx, C.ty, q.reach); ev(S, { t: 'blink', id: u.id, x: u.x, y: u.y, tx: L.x, ty: L.y, ty2: mv.t });
+    u.x = L.x; u.y = L.y; settle(S, u);
+    if (mv.p > 0) { let n = 0; enemiesIn(S, u, u.x, u.y, q.r).forEach(function (w) { if (n++ < 3) { hurt(S, u, w, hitOpts(u, mv)); ev(S, { t: 'burst', ty: mv.t, x: w.x, y: w.y, n: 8 }); } }); }
+    ev(S, { t: 'snd', n: 'swap', ty: mv.t, mn: mv.n, x: u.x, y: u.y });
+  } else if (k === 'wall') { // a line of rocks across the way it was aimed, hurting what is under it
+    const L = landAt(u, C.tx, C.ty, q.reach), half = (q.n - 1) / 2 * q.gap;
+    for (let i = 0; i < q.n; i++) { const o = (i - (q.n - 1) / 2) * q.gap; S.rocks.push({ x: L.x - ay * o, y: L.y + ax * o, r: q.r, team: u.team, t: q.T, T: q.T, i: i, rk: 1 }); }
+    enemiesIn(S, u, L.x, L.y, half + q.r + 20).forEach(function (w) { if (Math.abs((w.x - L.x) * ax + (w.y - L.y) * ay) < q.r + w.r + 6) hurt(S, u, w, hitOpts(u, mv)); });
+    ev(S, { t: 'wall', x: L.x, y: L.y, ax: ax, ay: ay, ty: mv.t, mn: mv.n, n: q.n, gap: q.gap }); ev(S, { t: 'snd', n: 'boom', ty: mv.t, mn: mv.n, x: L.x, y: L.y });
   } else if (k === 'air' || k === 'leap' || k === 'burrow') {
     const land = landAt(u, C.tx, C.ty, q.reach); // it lands where it can stand (worked out at the cast; again here, as the caster may have been pushed)
     u.air = { mv: mv, k: k, t: 0, T: q.T, sx: u.x, sy: u.y, tx: land.x, ty: land.y, r: q.r };
@@ -864,7 +1046,7 @@ function basicAttack(S, u, prefer, only) {
   const d = dist(u, t) || 1; u.fx = (t.x - u.x) / d; u.fy = (t.y - u.y) / d; u.ax = u.fx; u.ay = u.fy; u.basicCd = u.bint; u.sn++; u.sk = u.range > 100 ? 'shot' : 'melee';
   u.recall = null;
   if (u.range > 100) S.proj.push({ x: u.x + u.fx * 18, y: u.y - 14, vx: u.fx * 10, vy: u.fy * 10, r: boost ? 7 : 5, life: 80, src: u, team: u.team, basic: true, home: t.id, pow: pow, boost: boost, ty: u.ty[0], sp: sp });
-  else { hurt(S, u, t, { t: -1, sp: sp, pow: pow, kind: 'basic' }); ev(S, { t: 'burst', ty: boost ? u.ty[0] : 0, x: t.x, y: t.y, n: boost ? 8 : 3 }); ev(S, { t: 'snd', n: boost ? 'hit' : 'swing', ty: boost ? u.ty[0] : -1, x: u.x, y: u.y }); }
+  else { hurt(S, u, t, { t: -1, sp: sp, pow: pow, kind: 'basic', boost: boost }); ev(S, { t: 'burst', ty: boost ? u.ty[0] : 0, x: t.x, y: t.y, n: boost ? 8 : 3 }); ev(S, { t: 'snd', n: boost ? 'hit' : 'swing', ty: boost ? u.ty[0] : -1, x: u.x, y: u.y }); }
   return true;
 }
 
@@ -886,6 +1068,7 @@ function step(S, inputs) {
   for (let j = 0; j < (rev ? nm : S.mons.length); j++) { const u = S.mons[rev ? nm - 1 - j : j]; stepMon(S, u, u.ctl === 'human' ? inputs.human || idleInp() : aiInput(S, u)); }
   for (let j = 0; j < (rev ? nu : S.units.length); j++) { const u = S.units[rev ? nu - 1 - j : j]; if (u.dead) continue; if (u.k === 'min') stepMinion(S, u); else if (u.k === 'wild') stepWild(S, u); else if (isStruct(u)) stepTower(S, u); tickStatus(S, u); }
   stepProj(S); stepZones(S); stepOrbs(S); separate(S);
+  for (let i = S.rocks.length - 1; i >= 0; i--) if (--S.rocks[i].t <= 0) S.rocks.splice(i, 1);
   if (S.fog && S.t % VISION.every === 0) updateVision(S);
   if (S.t % 300 === 0) S.units = S.units.filter(function (u) { return !u.dead || u.k === 'mon' || isStruct(u); });
 }
@@ -901,16 +1084,18 @@ function tickStatus(S, u) {
   if (u.shieldT > 0 && --u.shieldT === 0) u.shield = 0;
   if (u.haste > 0) u.haste--; if (u.power > 0) u.power--;
   if (anySt(u)) { const q = u.sts;
-    if (S.t % 30 === 0) [4, 5].forEach(function (k) { if (!(q[k] > 0)) return; const d = u.mhp * (k === 4 ? 0.0075 : 0.01); u.hp -= d; u.lastHurt = S.t; if (u.k === 'mon') hitLog(S, u, 0, k === 4 ? 'Burn' : 'Poison', '', d); });
+    const sa = ab(u), sh = sa && sa.e === 'shed' ? 2 : 1;
+    if (S.t % 30 === 0 && !(sa && sa.e === 'magic')) [4, 5].forEach(function (k) { if (!(q[k] > 0)) return; const d = u.mhp * (k === 4 ? 0.0075 : 0.01); u.hp -= d; u.lastHurt = S.t; if (u.k === 'mon') hitLog(S, u, 0, k === 4 ? 'Burn' : 'Poison', '', d); });
     if (u.hp <= 0) { u.hp = 1; }
-    for (let k = 1; k <= 5; k++) if (q[k] > 0 && --q[k] <= 0) { q[k] = 0; if (k === 2 || k === 3) u.ccImm = 120; } }
+    for (let k = 1; k <= NST; k++) if (q[k] > 0 && (q[k] -= sh) <= 0) { q[k] = 0; if (k === 2 || k === 3) u.ccImm = 120; } }
+  if (u.pull) { moveUnit(S, u, u.pull.dx, u.pull.dy); if (--u.pull.t <= 0) u.pull = null; }
   if (u.rbT > S.t && S.t % 30 === 0) { const s = byId(S, u.rbBy); if (s) hurt(S, s, u, { flat: Math.round(RIFT.camp.burn + RIFT.camp.burnLv * s.lvl), kind: 'burn', mn: 'Red buff' }); } // the red buff's burn, twice a second
 }
 function moveUnit(S, u, dx, dy) { u.x += dx; u.y += dy; settle(S, u); }
 // Puts a unit where it may stand: out of structures, solid props and walls (unless it is in the air), and on the map.
 function settle(S, u) {
   for (let i = 0; i < S.structs.length; i++) { const s = S.structs[i]; if (s.dead) continue; const ex = u.x - s.x, ey = u.y - s.y, m = s.r + u.r; if (ex > m || ex < -m || ey > m || ey < -m) continue; const d = Math.hypot(ex, ey); if (d < m) { if (d < 0.01) { u.y += m; } else { u.x = s.x + ex / d * m; u.y = s.y + ey / d * m; } } }
-  if (!u.air) { solidPush(u); if (MAP.walls) wallPush(MAP.walls, u); }
+  if (!u.air) { solidPush(u); if (S.rocks && S.rocks.length) rockPush(S, u); if (MAP.walls) wallPush(MAP.walls, u); }
   u.x = clamp(u.x, 30, MAP.W - 30); u.y = clamp(u.y, 46, MAP.H - 30);
 }
 // Keeps a unit out of the solid props: fire totems, lanterns, the dens' standing stones (js/maps.js buildProps).
@@ -1004,7 +1189,8 @@ function stepMon(S, u, inp) {
   if (inBase(u, u.team)) { if (u.hp < u.mhp) u.hp = Math.min(u.mhp, u.hp + u.mhp * BASE_HEAL); }
   else if (inBase(u, 1 - u.team) && S.t % 10 === 0) { u.hp -= u.mhp * 0.03; u.lastHurt = S.t; hitLog(S, u, 0, 'Enemy base', '', u.mhp * 0.03); if (u.hp <= 0) kill(S, u, null); if (u.dead) return; }
   if (S.t - u.lastHurt > 300 && u.hp < u.mhp) u.hp = Math.min(u.mhp, u.hp + u.mhp * 0.00018);
-  if (S.t % 60 === 0 && u.hp < u.mhp) { const lf = itemB(u, 'left'); if (lf) u.hp = Math.min(u.mhp, u.hp + u.mhp * lf * healK(S, u)); } // Leftovers
+  if (S.t % 60 === 0 && u.hp < u.mhp) { const lf = itemB(u, 'left'); if (lf) u.hp = Math.min(u.mhp, u.hp + u.mhp * lf * healK(S, u));
+    const ra = ab(u); if (ra && ra.e === 'regen' && (!ra.idle || S.t - u.lastHurt > ra.idle)) u.hp = Math.min(u.mhp, u.hp + u.mhp * ra.k * healK(S, u)); } // Leftovers
   if (S.intro > 0) return;
   if (inp.item) useItem(S, u, inp); // a battle item works mid-move and, for Full Heal, while stunned
   // moves in progress
@@ -1023,7 +1209,7 @@ function stepMon(S, u, inp) {
   const mx = inp.mx, my = inp.my, ml = Math.hypot(mx, my);
   u.moving = ml > 0.08;
   if (u.moving) { // a half-pushed stick walks at half speed
-    const sp = u.spd * (u.haste > 0 ? 1.3 : 1) * (u.sts[1] > 0 ? 0.6 : 1) * (u.rbT > S.t ? RIFT.camp.slow : 1) * (u.smSlow > S.t ? SMITE.slowK : 1) * Math.max(inBase(u, u.team) ? 1.4 : 1, u.hg > S.t ? HOMEGUARD.k : 1) * S.mk.spd * Math.min(1, ml);
+    const sp = u.spd * (u.haste > 0 ? 1.3 : 1) * (u.sts[1] > 0 ? 0.6 : 1) * (u.sts[6] > 0 ? 0.7 : 1) * abSpeed(S, u) * (u.rbT > S.t ? RIFT.camp.slow : 1) * (u.smSlow > S.t ? SMITE.slowK : 1) * Math.max(inBase(u, u.team) ? 1.4 : 1, u.hg > S.t ? HOMEGUARD.k : 1) * S.mk.spd * Math.min(1, ml);
     u.fx = mx / ml; u.fy = my / ml; moveUnit(S, u, u.fx * sp, u.fy * sp); u.recall = null;
   }
   // recall: three seconds standing still, then home
@@ -1216,13 +1402,14 @@ function stepProj(S) {
     const p = S.proj[i];
     if (p.home) { const t = byId(S, p.home); if (t && !t.dead && targetable(t)) { const dx = t.x - p.x, dy = t.y - 14 - p.y, d = Math.hypot(dx, dy) || 1, sp = Math.hypot(p.vx, p.vy); if (p.basic) { p.vx = dx / d * sp; p.vy = dy / d * sp; } else { const k = 0.14; p.vx += (dx / d * sp - p.vx) * k; p.vy += (dy / d * sp - p.vy) * k; } } else if (p.basic) { S.proj.splice(i, 1); continue; } }
     p.x += p.vx; p.y += p.vy;
+    if (!p.basic && S.rocks.length && S.rocks.some(function (r) { return r.team !== p.team && Math.hypot(r.x - p.x, r.y - 14 - p.y) < r.r + p.r; })) { ev(S, { t: 'impact', x: p.x, y: p.y, ty: p.mv ? p.mv.t : p.ty, vx: p.vx, vy: p.vy, big: false, mn: '', pid: p.id }); S.proj.splice(i, 1); continue; } // a wall stops enemy moves
     let hit = null;
     if (p.basic) { const t = byId(S, p.home); if (t && Math.hypot(t.x - p.x, t.y - 14 - p.y) < t.r + p.r + 4) hit = t; }
     else for (let j = 0; j < S.units.length; j++) { const w = S.units[j]; if (w.dead || w.team === p.team || isStruct(w) || !targetable(w)) continue; if (Math.hypot(w.x - p.x, w.y - 14 - p.y) < w.r + p.r) { hit = w; break; } }
     if (hit) {
       if (p.tower) hurt(S, p.src, hit, { flat: p.flat, kind: 'tower' });
-      else if (p.basic) hurt(S, p.src, hit, { t: -1, sp: p.sp !== false, pow: p.pow, kind: p.minion ? 'minion' : 'basic' });
-      else { const o = hitOpts(p.src, p.mv, p.frac); if (p.hex) { o.pow = 24; o.kind = 'hex'; if (!o.ail) applyStatus(S, hit, 1); } hurt(S, p.src, hit, o); }
+      else if (p.basic) hurt(S, p.src, hit, { t: -1, sp: p.sp !== false, pow: p.pow, kind: p.minion ? 'minion' : 'basic', boost: !p.minion && p.boost });
+      else { const o = hitOpts(p.src, p.mv, p.frac); if (p.hex) { o.pow = 24; o.kind = 'hex'; if (!o.ail) applyStatus(S, hit, 1); } hurt(S, p.src, hit, o); if (p.hook && !hit.dead && !hit.boss && !p.src.dead) pull(S, p.src, hit, p.mv.q.pull, p.mv.t); }
       ev(S, { t: 'impact', x: p.x, y: p.y, ty: p.mv ? p.mv.t : p.ty, vx: p.vx, vy: p.vy, big: !p.basic && !p.small, mn: p.mv ? p.mv.n : '', small: p.basic && !p.boost, tw: p.tower ? p.team + 1 : 0, pid: p.id });
       if (!p.basic && p.mv && p.mv.ult && p.mv.k === 'shot') { enemiesIn(S, p.src, p.x, p.y, 90).forEach(function (w) { if (w !== hit) hurt(S, p.src, w, hitOpts(p.src, p.mv, 0.8)); }); }
       S.proj.splice(i, 1); continue;
@@ -1470,7 +1657,8 @@ function escape(S, u, inp, near, home) {
   const d = Math.hypot(home.x - u.x, home.y - u.y) || 1, wl = Math.hypot(inp.mx, inp.my), dx = MAP.walls && wl ? inp.mx / wl : (home.x - u.x) / d, dy = MAP.walls && wl ? inp.my / wl : (home.y - u.y) / d; // the way it is walking home, around the thickets
   for (let s = 0; s < 2; s++) {
     const mv = u.mv[s]; if (!mv || u.cds[s] > 0) continue; const k = mv.k;
-    if (k === 'leap' || k === 'air' || k === 'burrow') { inp.cast = s; inp.aim = { x: dx, y: dy, d: Math.min(mv.q.reach, d) }; return; }
+    if (k === 'leap' || k === 'air' || k === 'burrow' || k === 'blink') { inp.cast = s; inp.aim = { x: dx, y: dy, d: Math.min(mv.q.reach, d) }; return; }
+    if (k === 'wall') { let c = null, cd = 1e9; near.forEach(function (m) { const e = dist(m, u); if (e < cd) { cd = e; c = m; } }); if (c && cd < 320) { inp.cast = s; inp.aim = { x: (c.x - u.x) / cd, y: (c.y - u.y) / cd, d: cd / 2 }; return; } }
     if (k === 'dash') { inp.cast = s; inp.aim = { x: dx, y: dy }; return; }
     if (k === 'guard' || k === 'haste' || (k === 'heal' && u.hp < u.mhp * 0.7)) { inp.cast = s; return; }
   }
@@ -1482,7 +1670,7 @@ function dodge(S, u, A, foes, inp) {
     const m = foes[i], C = m.cast; if (!C || C.t < 4 || A.dseen === C) continue;
     A.dseen = C; if (rnd() >= A.D.dodge) continue;
     const q = C.mv.q, k = C.mv.k; let px = 0, py = 0;
-    if (k === 'air' || k === 'leap' || k === 'burrow' || k === 'rain') { const dx = u.x - C.tx, dy = u.y - C.ty, d = Math.hypot(dx, dy); if (d > (q.r || 100) + u.r + 12) continue; px = d ? dx / d : 1; py = d ? dy / d : 0; }
+    if (k === 'air' || k === 'leap' || k === 'burrow' || k === 'rain' || k === 'blink' || k === 'wall') { const dx = u.x - C.tx, dy = u.y - C.ty, d = Math.hypot(dx, dy); if (d > (q.r || 100) + u.r + 12) continue; px = d ? dx / d : 1; py = d ? dy / d : 0; }
     else if (k === 'nova' || k === 'rally' || k === 'melee' || k === 'flurry' || k === 'cone') { const dx = u.x - m.x, dy = u.y - m.y, d = Math.hypot(dx, dy); if (d > (k === 'nova' || k === 'rally' ? q.r : q.range) + u.r + 12) continue; px = d ? dx / d : 1; py = d ? dy / d : 0; }
     else { const dx = u.x - m.x, dy = u.y - m.y, along = dx * C.ax + dy * C.ay, side = dx * C.ay - dy * C.ax, reach = k === 'beam' ? q.len : k === 'dash' ? q.spd * q.t : k === 'erupt' ? 60 + q.n * 64 : q.range;
       if (along < 0 || along > reach + 40 || Math.abs(side) > (q.w || q.r || 20) + u.r + 16) continue;
@@ -1538,4 +1726,4 @@ function frontMinion(S, team, ln) { let f = null, fs = 0; const dir = team ? -1 
 function laneS(L, w) { return w.s !== undefined && w.ln !== undefined && MAP.lanes[w.ln] === L ? w.s : laneProject(L, w.x, w.y).s; }
 function nearestCamp(S, u, max) { let b = null, bd = 1e9; for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.k !== 'wild') continue; if (w.boss && S.mons.filter(function (m) { return m.team === u.team && !m.dead && dist(m, w) < 500; }).length < 2 && u.lvl < 9) continue; const d = dist(u, w); if (d < bd) { bd = d; b = w; } } return b && bd < (max || 1100) ? b : null; }
 
-if (typeof module !== 'undefined') module.exports = { STATUS: STATUS, ROLE_FIT: ROLE_FIT, ROLE_ORDER: ROLE_ORDER, AID: AID, BRAWL: BRAWL, MUTATORS: MUTATORS, BITEMS: BITEMS, BI_CLS: BI_CLS, useItem: useItem, newMatch: newMatch, step: step, scoreNeed: scoreNeed, goalBounty: goalBounty, BASES: BASES, linePaths: linePaths, classOf: classOf, makeKit: makeKit, BYDEX: BYDEX, MOVES: MOVES, CLS: CLS, XP_AT: XP_AT };
+if (typeof module !== 'undefined') module.exports = { ABIL: ABIL, AB_OF: AB_OF, RIDE: RIDE, NEWK: NEWK, STATUS: STATUS, ROLE_FIT: ROLE_FIT, ROLE_ORDER: ROLE_ORDER, AID: AID, BRAWL: BRAWL, MUTATORS: MUTATORS, BITEMS: BITEMS, BI_CLS: BI_CLS, useItem: useItem, newMatch: newMatch, step: step, scoreNeed: scoreNeed, goalBounty: goalBounty, BASES: BASES, linePaths: linePaths, classOf: classOf, makeKit: makeKit, BYDEX: BYDEX, MOVES: MOVES, CLS: CLS, XP_AT: XP_AT };

@@ -138,7 +138,12 @@ Wherever a move is shown (the pick screen, a Pokémon's page, the upgrade choice
   - It charges from damage dealt and needs a full gauge.
 - A move upgrade picked after level 11 or 13 keeps its +.
 - A move interrupted by sleep or freeze during its wind-up is refunded: its cooldown (or the Ultimate's gauge) comes back.
-- Every move has a shape: strike, combo, charge, shot, volley, beam, spray, blast, fly, leap, burrow, status, heal, shield, speed up or power up.
+- Every move has a shape: strike, combo, charge, shot, volley, beam, spray, blast, fly, leap, burrow, status, heal, shield, speed up or power up, and since v46 hook, wall or blink.
+  - **Hook** (Vine Whip, Whirlpool, Dragon Tail, Smack Down, Leaf Tornado): a shot that pulls the first enemy it hits to just in front of you over 1/6 s, unable to act on the way (bosses aren't moved).
+  - **Wall** (Rock Tomb, Rock Slide, Ancient Power): five rocks in a line across where it's aimed, for 3 s. Enemies (and wild Pokémon) can't walk through them and their moves stop at them; allies walk through. It hits enemies under the line.
+  - **Blink** (Shadow Sneak, Feint Attack, Feint, Teleport): you're at the spot at once; with power, it hits up to three enemies there.
+  - These kinds are given by the move's name. A Pokémon's class and its Ultimate still come from the data's own kind, so no line changed class.
+  - CPUs use a blink to get away, as they do leaps, and drop a wall between themselves and whoever chases them.
   - On a phone, tapping a move's button casts it at the nearest enemy when the finger lifts. Dragging off the button aims it instead, as in Wild Rift: an arrow, cone or circle on the map shows where it will go, and lifting the finger casts it there. For leaps, flying, burrowing and moves that land on a spot, how far you drag is how far it goes, up to its reach, so a leap can also be used to get away. Dragging back onto the button cancels it.
   - On a computer, the mouse aims, and leaps and moves that land on a spot go to where it points.
 - **What your attack hits** (as in Wild Rift, whose fixes were mostly about attacks going to the wrong target):
@@ -153,6 +158,23 @@ Wherever a move is shown (the pick screen, a Pokémon's page, the upgrade choice
   - Defenders shake off sleep, freeze and paralysis 30% sooner. An Ultimate's wind-up can't be stopped by sleep or freeze.
   - A healing move or a team-heal Ultimate cleanses the allies it heals. Full Heal clears everything, healing cuts included.
   - Each status shows as a chip over the Pokémon's health bar, side by side, and by name (with its seconds left) above your own buttons.
+  - v46 adds **slowed** (SLW): 30% off move speed, 1.5 s, from Ice and Ground boosted attacks. Like paralysis it is shortened by tenacity.
+- **Boosted attacks** (every third basic attack, 1.7 times as strong) carry an effect of the attacker's first type (since v46): Normal 10% more damage; Fighting and Dragon 15% more; Flying 1 s of speed; Poison 2 s of poison; Ground and Ice slow 1.5 s; Rock 30% more to towers; Bug 30% more to minions and wild Pokémon; Ghost cuts healing 2 s; Steel shields you for 6% of max HP for 2 s; Fire burns 1.5 s; Water knocks back; Grass heals you 30% of the damage; Electric paralyses 1 s; Psychic adds 0.5 s to the target's cooldowns; Dark 25% more to a target below 40% HP; Fairy weakens the target's hits by 15% for 2 s. A Pokémon's page says which.
+- **Abilities** (since v46): every Pokémon has one, shown on its page. It is the first of its real abilities (normal ones before hidden, from PokéAPI, in `js/abilities.js`) that the game knows; 816 of 995 Pokémon have one of their own. The rest take their first type's (Normal Hustle, Fighting Guts, Flying Keen Eye, Poison Poison Point, Ground Sand Veil, Rock Sturdy, Bug Swarm, Ghost Infiltrator, Steel and Psychic Inner Focus, Fire Blaze, Water Torrent, Grass Overgrow, Electric Static, Ice Ice Body, Dragon Rough Skin, Dark Moxie, Fairy Shed Skin). Evolving brings the new form's ability. The game knows 61 abilities, and 30 more work like one of them (Super Luck as Keen Eye, Natural Cure as Shed Skin...):
+  - Overgrow, Blaze, Torrent, Swarm: moves of that type do 30% more below a third of your HP.
+  - Keen Eye, Super Luck: 10% chance of a critical hit (1.5x); Sniper: 5%, and yours do 2x. Shell Armor, Battle Armor: no critical hits on you.
+  - Sturdy: from above 80% HP, a knockout blow leaves you at 1 HP, once a minute.
+  - Swift Swim, Chlorophyll, Sand Rush: 6% faster, 20% in their weather; Speed Boost 10%; Quick Feet 25% with a status; Run Away 15% below 40% HP.
+  - Levitate, Flash Fire, Water Absorb, Volt Absorb, Sap Sipper (and look-alikes): half damage from that type. Thick Fat: 40% less from Fire and Ice.
+  - Intimidate: enemy Pokémon within 300 deal 10% less physical damage.
+  - Inner Focus, Own Tempo, Clear Body and more: sleep, freeze, paralysis and slows 25% shorter. Insomnia, Limber, Water Veil, Immunity, Magma Armor (and look-alikes): immune to one status. Shed Skin, Natural Cure, Hydration: statuses wear off twice as fast.
+  - Static, Flame Body, Poison Point, Cute Charm: 30% chance to paralyse, burn, poison or slow a Pokémon that hits you up close; Effect Spore 25%, one of three; Poison Touch: your hits up close may poison (25%).
+  - Guts: 30% more damage with a status, and a burn doesn't weaken you. Hustle +10% and Huge Power, Pure Power +30% physical damage.
+  - Sand Veil, Snow Cloak: dodge 10% of basic attacks. Shield Dust: moves' added effects don't affect you. Serene Grace, Compound Eyes: your moves' added effects 2x and 1.5x as likely. Sheer Force: moves with an added effect do 25% more, without it.
+  - Ice Body, Rain Dish: 0.4% of max HP a second; Regenerator: 1% a second after 4 s unhit. Moxie, Beast Boost: a KO powers you up for 4 s. Defiant, Competitive: a status powers you up for 3 s. Unburden: your battle item gives you 4 s of speed.
+  - Infiltrator: your hits go through shields. Magic Guard: no damage from burns, poison, the red buff or the Life Orb.
+  - Strong Jaw, Iron Fist, Sharpness, Mega Launcher: biting, punching, slicing and pulse moves do 25–30% more; Technician: moves of power 60 or less 40% more; Tough Claws: moves up close 20% more; Skill Link: multi-hit moves 30% more; Reckless: charges 20% more.
+  - Rough Skin, Iron Barbs: a Pokémon that hits you up close takes 12% of the damage back (never a knockout). Multiscale, Shadow Shield: 30% less damage above 90% HP. Filter, Solid Rock, Prism Armor: super-effective hits do 25% less. Adaptability: own-type moves do 40% more instead of 20%.
 
 ## Classes
 
@@ -183,6 +205,8 @@ In v35's CPU test matches Defenders won 60% of Skirmish matches and Speedsters 3
 v44's stricter Supporter rule left 35 Supporters, sturdier ones with healing moves, which won 58% of Skirmish matches and 65–67% of duels, so their HP, defenses and healing came down (from ×1.02, ×1.06 and ×1.2). In 186 Skirmish CPU matches after that, every class wins 44–57%; in 38 Rift matches just before it, 36–57% (fewer matches, so less certain). Speedsters are still the lowest.
 
 With v45's statuses (several at once, burn and poison weakening hits and heals, healing moves cleansing), in 268 Skirmish matches every class wins 47–55%; in 76 Rift matches, 39–62%, Speedsters lowest and Supporters highest.
+
+With v46's abilities, boosted-attack effects, hooks, walls and blinks, against v45 on the same seeds: in 275 Skirmish matches every class wins 46–58% (Supporters 53% to 58%, the most any class moved); in 41 Rift matches, 39–63%; 1 v 1 duels by class moved 4 points at most. Matches last as long as before (5.9 minutes on Skirmish, 11.9 on the Rift), and 80% of Rift matches end at a nexus (73% before). No numbers were changed for it.
 
 A basic attack, melee or ranged, uses whichever of Attack and Sp. Atk is higher, against the matching defense. (Ranged ones used Sp. Atk until v36, which left 84 physical ranged lines weak.)
 

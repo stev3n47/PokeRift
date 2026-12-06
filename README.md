@@ -37,6 +37,7 @@ Left-handed controls, and attacking the weakest Pokémon in reach instead of the
 |---|---|
 | `index.html`, `css/style.css` | The page |
 | `js/data.js` | Pokémon, moves, types and evolution levels (generated, see below) |
+| `js/abilities.js` | Each Pokémon's real abilities (generated, see below). What each does is in `js/game.js` |
 | `js/maps.js` | The maps as data (lanes, bases, structures, camps) and the lane geometry. See [docs/adr/0003-map-as-data.md](docs/adr/0003-map-as-data.md) |
 | `js/game.js` | The rules engine. No page code, so it also runs in Node |
 | `js/progress.js` | Trainer XP and levels, and the styles and trails they unlock. No page code |
@@ -51,6 +52,7 @@ Left-handed controls, and attacking the weakest Pokémon in reach instead of the
 | `img/` | Map, tower and effect art, cut from free itch.io packs. [img/CREDITS.md](img/CREDITS.md) lists each file's pack and author |
 | `img/fx/` | Pokémon Showdown's effect pictures for the move animations (CC0) |
 | `tools/build-data.js` | Builds `js/data.js` |
+| `tools/build-abilities.js` | Builds `js/abilities.js` |
 | `tools/build-art.py` | Builds the images in `img/` from the downloaded packs |
 | `tools/build-moveanims.js` | Builds `js/moveanims.js` and `img/fx/` from the Pokémon Showdown client |
 | `tools/sim.js` | Runs CPU-only matches in Node for balance checks |
@@ -71,6 +73,12 @@ Run `node tools/stamp.js` before each commit that changes the game (`node tools/
 
 ```
 node tools/build-data.js path/to/pokemon-arena/index.html path/to/pokeapi/data/v2/csv path/to/SpriteCollab/tracker.json
+```
+
+`js/abilities.js` comes from the same CSV folder's `pokemon_abilities` and `ability_names`:
+
+```
+node tools/build-abilities.js path/to/pokeapi/data/v2/csv
 ```
 
 The CSV folder is `data/v2/csv` in https://github.com/PokeAPI/pokeapi and needs `pokemon`, `pokemon_species`, `pokemon_species_names`, `pokemon_evolution`, `pokemon_types`, `pokemon_stats`, `pokemon_moves` and `moves`. `tracker.json` is at the root of https://github.com/PMDCollab/SpriteCollab.
@@ -119,7 +127,7 @@ The sim prints each match's result (on the Rift, KOs, structures destroyed and w
 - **Sprites and portraits:** load live from the [PMD Sprite Collab](https://sprites.pmdcollab.org) ([GitHub](https://github.com/PMDCollab/SpriteCollab)), CC BY-NC 4.0. Each Pokémon's page in the game names its sprite artists.
 - **Map, towers and effects:** free itch.io packs by LimeZu (Serene Village), Cainos (Pixel Art Top Down - Basic), Darlingames (the mage towers), dotPLAYS (Bastion Road effects), CreativeKind (Fire Totem), Free Game Assets (banners and move slashes), King Master (Blazing and Tidal Arsenal fire and water spells), Foozle (Spire wind and leaves) and IceMaan (Pixel VFX Essentials: hit sparks, flames, smoke and pickups). [img/CREDITS.md](img/CREDITS.md) has the links and which file came from where. These images are part of the game only and are not licensed for reuse; get them from their own pages.
 - **Move animations:** from [Pokémon Showdown](https://pokemonshowdown.com)'s client ([GitHub](https://github.com/smogon/pokemon-showdown-client)), by Guangcong Luo and Showdown's contributors. The animations and the pictures in `img/fx/` are CC0; the effect table is MIT. A few pictures under GPL or CC BY-SA (by Clint Bellanger and Gilad) are not in this repository; the game downloads them from Showdown's.
-- **Data:** names, types, stats, moves and evolutions from [PokéAPI](https://pokeapi.co).
+- **Data:** names, types, stats, moves, abilities and evolutions from [PokéAPI](https://pokeapi.co).
 - **Cries:** from the [PokéAPI cries archive](https://github.com/PokeAPI/cries).
 - **Move sounds:** from the [PMD Origins asset archive](https://github.com/audinowho/DumpAsset).
 - **Rights:** cries and move sounds are official game audio. Pokémon and all related names © Nintendo, Creatures Inc. and GAME FREAK inc.

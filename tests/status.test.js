@@ -14,6 +14,7 @@ function setup() {
   };
   const atk = find('Attacker', []), ar = find('All-Rounder', [atk.base]), def = find('Defender', [atk.base, ar.base]);
   const S = G.newMatch({ blue: [atk, ar], red: [ar, def], human: -1, minutes: 5, seed: 3 }); S.intro = 0;
+  if (G.AB_OF) S.mons.forEach(function (m) { m.M = Object.assign({}, m.M, { dex: 90000 + m.id }); G.AB_OF[m.M.dex] = { n: '', e: '' }; }); // no abilities: these are the statuses' own rules
   const T = function (t) { return S.mons.filter(function (m) { return m.team === t; }); };
   return { G: G, S: S, a: T(0)[0], b: T(0)[1], c: T(1)[0], d: T(1)[1], ap: G.get('applyStatus'), STAT: G.get('STAT') };
 }

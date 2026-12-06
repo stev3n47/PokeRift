@@ -19,7 +19,7 @@ let saveWarned = false;
 function save() { try { localStorage.setItem(SAVE, JSON.stringify(st)); } catch (e) { if (!saveWarned) { saveWarned = true; setTimeout(function () { if (typeof toast === 'function') toast('Your progress could not be saved on this device', 240); }, 0); } } }
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { } // ask the browser not to clear the save
 function el(tag, cls, txt) { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; }
-const KLABEL = { melee: 'strike', flurry: 'combo', dash: 'charge', shot: 'shot', multi: 'volley', beam: 'beam', cone: 'spray', nova: 'blast', air: 'fly', leap: 'leap', burrow: 'burrow', rain: 'barrage', erupt: 'eruption', hex: 'status', heal: 'heal', guard: 'shield', haste: 'speed up', power: 'power up', rally: 'team heal' };
+const KLABEL = { melee: 'strike', flurry: 'combo', dash: 'charge', shot: 'shot', multi: 'volley', beam: 'beam', cone: 'spray', nova: 'blast', air: 'fly', leap: 'leap', burrow: 'burrow', rain: 'barrage', erupt: 'eruption', hex: 'status', heal: 'heal', guard: 'shield', haste: 'speed up', power: 'power up', rally: 'team heal', hook: 'hook', wall: 'wall', blink: 'blink' };
 const TEAMC = ['#4aa8ff', '#ff5a5a'], TEAMRGB = ['74,168,255', '255,90,90'];
 const CLASSES = Object.keys(CLS);
 const LINES = BASES.map(function (m) { const paths = linePaths(m.dex); return { m: m, paths: paths, cls: classOf(paths[0]) }; });
@@ -247,6 +247,9 @@ function moveInfo(mv) {
   if (q.range && q.range < 9000 && !SUP_TXT[mv.k]) p.push('reach ' + q.range);
   if (mv.ail) p.push((mv.k === 'hex' ? 'sure ' : (mv.ch || 30) + '% chance ') + AIL_TXT[mv.ail]); else if (mv.k === 'hex') p.push('slows');
   if (mv.drain) p.push('heals you ' + mv.drain + '% of the damage');
+  if (mv.k === 'hook') p.push('pulls the first enemy it hits to you');
+  else if (mv.k === 'wall') p.push('raises rocks enemies can\'t pass for 3 s');
+  else if (mv.k === 'blink') p.push('takes you there at once');
   return p.join(' · ');
 }
 function moveCard(mv, note) {
@@ -336,6 +339,10 @@ function openDetail(L, pi, from) {
   path.forEach(function (e, i) { if (i) ev.appendChild(el('i', '', '→')); const d = el('div'); d.appendChild(pimg(e[0], true)); d.appendChild(el('b', '', BYDEX[e[0]].name)); d.appendChild(el('span', '', i ? 'level ' + e[1] : 'start')); ev.appendChild(d); });
   if (path.length === 1) ev.appendChild(el('span', '', 'Starts a little weaker and catches up by level 9.'));
   box.appendChild(ev);
+  const A = AB_OF[fin.dex], ab2 = el('div', 'mvl abl');
+  [[A.n, A.d + (A.own ? '' : ' (' + fin.name + '\'s own abilities aren\'t in the game, so it has its type\'s.)')], ['Boosted attack', 'Every third attack hits harder and ' + RIDE[fin.ty[0]].d + ' (' + TY[fin.ty[0]].charAt(0).toUpperCase() + TY[fin.ty[0]].slice(1) + ' type).']].forEach(function (r, i) {
+    const d = el('div'); d.style.setProperty('--c', i ? TCOL[fin.ty[0]] : '#d8c070'); d.appendChild(el('b', '', r[0])); d.appendChild(el('span', '', r[1])); ab2.appendChild(d); });
+  box.appendChild(el('div', 'sub', 'Ability')); box.appendChild(ab2);
   box.appendChild(el('div', 'sub', 'Moves'));
   const ml = el('div', 'mvl');
   ml.appendChild(moveCard(MOVES[kit.a], 'move 1')); ml.appendChild(moveCard(MOVES[kit.b], 'move 2, level 2'));
@@ -777,7 +784,7 @@ function bindAim(i) {
 }
 function aimMove(i) { const H = S && S.human; return !H ? null : i === 2 ? (H.ultOn ? H.ultMv : null) : H.mv[i]; }
 // How far a dragged move goes: moves that land on a spot go as far as the drag says, up to their reach; the rest only need a direction.
-function aimDist(i, k) { const mv = aimMove(i); if (!mv) return 0; const q = mv.q, P = mv.k === 'leap' || mv.k === 'air' || mv.k === 'burrow' || mv.k === 'rain'; return P ? Math.max(40, k * (q.reach || q.range)) : 0; }
+function aimDist(i, k) { const mv = aimMove(i); if (!mv) return 0; const q = mv.q, P = mv.k === 'leap' || mv.k === 'air' || mv.k === 'burrow' || mv.k === 'rain' || mv.k === 'blink' || mv.k === 'wall'; return P ? Math.max(40, k * (q.reach || q.range)) : 0; }
 // The aim being dragged, drawn on the map with a dark pixel shadow so it shows on any ground: red while it would be cancelled.
 function drawAim() {
   if (!aimUI || S.human.dead) return; const mv = aimMove(aimUI.s); if (!mv) return;
@@ -786,7 +793,12 @@ function drawAim() {
   const shape = function (x, y, fill) {
     if (q.range > 5000 || k === 'rally') pxCircle(ctx, x, y + 2, 44, 2, [8, 6, S.t]); // on itself
     else if (k === 'nova') { pxCircle(ctx, x, y, q.r, 2, [8, 6, S.t]); if (fill) { ctx.globalAlpha = 0.14; pxOval(ctx, x, y, Math.round(q.r / 2), Math.round(q.r / 2)); } }
-    else if (k === 'leap' || k === 'air' || k === 'burrow' || k === 'rain') {
+    else if (k === 'wall') { // a row of rocks across the aim
+      const tx = x + ax * D, ty = y + ay * D, al = ctx.globalAlpha;
+      ctx.globalAlpha = al * 0.45; pxCircle(ctx, x, y, q.reach, 1, [4, 10]); ctx.globalAlpha = al; pxLine(ctx, x, y - 8, tx, ty, 2, [6, 6]);
+      for (let i = 0; i < q.n; i++) { const o = (i - (q.n - 1) / 2) * q.gap; pxCircle(ctx, tx - ay * o, ty + ax * o, q.r, 2); }
+    }
+    else if (k === 'leap' || k === 'air' || k === 'burrow' || k === 'rain' || k === 'blink') {
       const tx = x + ax * D, ty = y + ay * D, al = ctx.globalAlpha;
       ctx.globalAlpha = al * 0.45; pxCircle(ctx, x, y, q.reach || q.range, 1, [4, 10]); ctx.globalAlpha = al;
       pxLine(ctx, x, y - 8, tx, ty, 2, [6, 6]); pxCircle(ctx, tx, ty, r, 2); if (fill) { ctx.globalAlpha = 0.18; pxOval(ctx, tx, ty, Math.round(r / 2), Math.round(r / 2)); }
@@ -982,6 +994,9 @@ function drainEvents() {
       case 'cast': if (vis || (!S.fog && seen(e.tx, e.ty))) maCast(e); break; // in the fog, only casts you can see the caster of
       case 'shot': maShot(e); break;
       case 'rally': if (vis) { rallyFx(e); healCrosses(e); } break;
+      case 'hook': { tethers.push({ id: e.id, to: e.to, T: e.T, t0: S.t, c: TCOL[e.ty] }); const b = unitById(e.to); if (b && seen(b.x, b.y) && !fogged(b.x, b.y)) { sfx('dash'); emit('dust', b.x, b.y, 2, 6, { spd: 1.4, up: 0.3, life: 16, s: 4 }); } break; }
+      case 'blink': if (vis || seen(e.tx, e.ty)) { emit('magic', e.x, e.y, 14, 12, { spd: 1.8, up: 0.8, life: 18, s: 4, jx: 20, ty: e.ty2 }); emit('magic', e.tx, e.ty, 14, 12, { spd: 2.4, up: 1, life: 16, s: 4, jx: 16, ty: e.ty2 }); spr('sparkle', e.tx, e.ty + 8, 1); } break;
+      case 'wall': if (vis) { for (let i = 0; i < e.n; i++) { const o = (i - (e.n - 1) / 2) * e.gap; emit('debris', e.x - e.ay * o, e.y + e.ax * o, 4, 3, { spd: 2, up: 3, life: 26, s: 4, jx: 20, c: OBC[i % 3] }); } spr('v_rocks', e.x, e.y - 24, 3); trauma = Math.min(1, trauma + 0.15); } break;
       case 'aid': { const a = unitById(e.to); if (a && !a.dead && seen(a.x, a.y)) { spr('v_heal', a.x + (Math.random() - 0.5) * 12, a.y - 34, 1.6); } break; }
       case 'txt': if (vis && texts.length < 70) { let y = e.y; for (let i = 0; i < texts.length; i++) { const f = texts[i]; if (f.life > 33 && Math.abs(f.x - e.x) < 34 && Math.abs(f.y - y) < 16) y = f.y - 16; } texts.push({ x: e.x, y: y, s: e.s, c: e.c, big: e.big, life: 45 }); } break; // stacked above any number just shown there
       case 'die': dieFx(e); if (vis) { emit('dust', e.x, e.y, 2, e.big ? 14 : 6, { spd: 1.6, up: 0.4, life: 20, s: 5 }); emit('spark', e.x, e.y, 14, 5, { spd: 3, up: 2, life: 12 }); } break;
@@ -1120,7 +1135,8 @@ function drawUnit(u, t) {
     else if (mv.k === 'beam' || mv.k === 'erupt') { ctx.globalAlpha = 0.3 + 0.5 * k; ctx.fillStyle = warn; const L = mv.k === 'beam' ? q.len : 60 + q.n * 64; pxLine(ctx, x, y - 12, x + C.ax * L, y - 12 + C.ay * L, 2, [10, 8]); }
     else if (mv.k === 'dash') { ctx.globalAlpha = 0.3 + 0.5 * k; ctx.fillStyle = warn; pxLine(ctx, x, y, x + C.ax * q.spd * q.t, y + C.ay * q.spd * q.t, 2, [6, 6]); }
     else if (mv.k === 'rain') reticle(C.tx, C.ty, 130, k, foe, tc);
-    else if (mv.k === 'leap' || mv.k === 'air' || mv.k === 'burrow') { let tx = C.tx, ty = C.ty; const d = Math.hypot(tx - x, ty - y); if (d > q.reach) { tx = x + (tx - x) / d * q.reach; ty = y + (ty - y) / d * q.reach; } reticle(tx, ty, q.r, k, foe, tc); }
+    else if (mv.k === 'wall') { let tx = C.tx, ty = C.ty; const d = Math.hypot(tx - x, ty - y); if (d > q.reach) { tx = x + (tx - x) / d * q.reach; ty = y + (ty - y) / d * q.reach; } ctx.globalAlpha = 0.3 + 0.5 * k; ctx.fillStyle = warn; const h = (q.n - 1) / 2 * q.gap + q.r; pxLine(ctx, tx - C.ay * h, ty + C.ax * h, tx + C.ay * h, ty - C.ax * h, 3, [8, 6]); }
+    else if (mv.k === 'leap' || mv.k === 'air' || mv.k === 'burrow' || mv.k === 'blink') { let tx = C.tx, ty = C.ty; const d = Math.hypot(tx - x, ty - y); if (d > q.reach) { tx = x + (tx - x) / d * q.reach; ty = y + (ty - y) / d * q.reach; } reticle(tx, ty, q.r, k, foe, tc); }
     const R = Math.round((4 + k * (mv.ult ? 14 : 8)) / 2); ctx.globalAlpha = 0.35 + 0.4 * k; ctx.fillStyle = tc; pxOval(ctx, x + C.ax * 16, y - 14 + C.ay * 16, R, R); ctx.globalAlpha = 1;
     if (!paused && mv.ult) light(x, y, 60 + k * 80, '255,210,63', 0.2 + 0.3 * k); }
   if (u === tgtMark) { // your attack's target: red corner brackets round its feet
@@ -1150,7 +1166,8 @@ function drawUnit(u, t) {
       if (q[5] > 0 && t % 8 === 0) emit('magic', x, y, 14, 1, { spd: 0.2, up: 0.5, life: 22, s: 4, jx: 20, jz: 16, ty: T_POISON });
       if (q[1] > 0 && t % 5 === 0) emit('elec', x, y, 6, 1, { spd: 0.5, life: 6, s: 3, jx: 26, jz: 28 });
       if (q[3] > 0 && t % 6 === 0) emit('ice', x, y, 20, 1, { spd: 0.6, up: 0.5, life: 16, s: 3, jx: 22 });
-      if (q[2] > 0 && t % 18 === 0) emit('magic', x + 10, y, 40, 1, { spd: 0.15, up: 0.6, life: 30, s: 3, jx: 8 }); }
+      if (q[2] > 0 && t % 18 === 0) emit('magic', x + 10, y, 40, 1, { spd: 0.15, up: 0.6, life: 30, s: 3, jx: 8 });
+      if (q[6] > 0 && t % 7 === 0) emit('spark', x, y + 2, 2, 1, { spd: 0.3, up: 0.1, life: 14, s: 3, jx: 24, c: '#8fb8d8' }); }
     if ((u.haste > 0 || u.hg > S.t) && u.moving && t % 2 === 0) emit('wind', x - u.fx * 14, y, 4 + Math.random() * 26, 1, { dir: Math.atan2(-u.fy, -u.fx), arc: 0.2, spd: 3, life: 9 });
     if (u.dash && u.dash.mv) { const dt2 = u.dash.mv.t; for (let q = 0; q < 3; q++) trail(PKIND[TSTY[dt2]], dt2, x + (Math.random() - 0.5) * 22, y, 6 + Math.random() * 26, u.dash.dx * 4, u.dash.dy * 4); }
     else if (u.dash) emit('wind', x - u.dash.dx * 2, y, 4 + Math.random() * 24, 2, { dir: Math.atan2(-u.dash.dy, -u.dash.dx), arc: 0.5, spd: 2.5, life: 10 });
@@ -1374,7 +1391,7 @@ function drawBars(list) {
       pxBox(g, OX, Y - 3, bw + 2, 9, '#101624'); pxBox(g, OX + 1, Y - 2, bw, 7, u === H ? '#3a4a20' : '#26365a'); ptext(g, lv, (OX + 2) * 2, (Y + 1) * 2, '#ffffff', 5, null, 1, -1);
       if (u.energy > 0) ptext(g, '◆' + u.energy, u.x, (Y - 7) * 2, '#8fe3ff', 5, '#101624');
       if (u.sts) { let cx = X + w + 1; const chip = function (q) { pxBox(g, cx, Y - 2, 13, 7, q.c); ptext(g, q.n, (cx + 1) * 2, (Y + 1) * 2, '#16203a', 5, null, 1, -1); cx += 14; }; // a chip a status, side by side
-        for (let k = 1; k <= 5; k++) if (u.sts[k] > 0) chip(STAT[k]); if (u.cutT > S.t) chip(STATUS.cut); }
+        for (let k = 1; k <= NST; k++) if (u.sts[k] > 0) chip(STAT[k]); if (u.cutT > S.t) chip(STATUS.cut); }
     }
   }
 }
@@ -1408,8 +1425,25 @@ function drawTexts() {
   }
   ctx.globalAlpha = 1;
 }
+// A hook's chain: dark links with the move's colour on them.
+function chain(x0, y0, x1, y1, c) { ctx.globalAlpha = 0.9; ctx.fillStyle = '#16203a'; pxLine(ctx, x0, y0 + 2, x1, y1 + 2, 2, [4, 2]); ctx.fillStyle = c; pxLine(ctx, x0, y0, x1, y1, 1, [4, 2]); ctx.globalAlpha = 1; }
+// What a hook caught, dragged in on its chain, and the rocks of a wall: rising out of the ground, then crumbling.
+let tethers = [];
+function drawTethers() {
+  tethers = tethers.filter(function (h) { return S.t - h.t0 < h.T; });
+  tethers.forEach(function (h) { const a = unitById(h.id), b = unitById(h.to); if (a && b && !a.dead && !b.dead && (seen(b.x, b.y) || seen(a.x, a.y))) chain(a.x, a.y - 14, b.x, b.y - 14, h.c); });
+}
+const ROCKR = [SVR.big[0], SVR.rocks[2], SVR.big[1], SVR.rocks[3]];
+function drawRock(r) {
+  const up = Math.min(1, (r.T - r.t) / 8), dn = Math.min(1, r.t / 16), k = up * dn, x = Math.round(r.x / 2) * 2, y = Math.round(r.y / 2) * 2;
+  ctx.globalAlpha = 0.35 * k; ctx.fillStyle = '#0c1424'; pxOval(ctx, x, y + 2, 15, 6); ctx.globalAlpha = dn;
+  if (ART.sv.ok) { const q = ROCKR[r.i % 4], h = Math.round(q[3] * up); ctx.drawImage(ART.sv, q[0], q[1], q[2], h, x - q[2], y - h * 2 + 6, q[2] * 2, h * 2); }
+  else { ctx.fillStyle = '#4a4038'; pxOval(ctx, x, y - 9 * up, 10, Math.max(1, Math.round(9 * up))); ctx.fillStyle = '#9a8a74'; pxOval(ctx, x, y - 10 * up, 9, Math.max(1, Math.round(8 * up))); } // no art yet: plain boulders
+  ctx.globalAlpha = 1;
+}
 function drawProj(p, t) {
   if (p.mv && maTracks(p.id)) { gA.globalAlpha = 0.35; gA.fillStyle = TCOL[p.mv.t]; disc(gA, p.x, p.y, Math.max(4, p.r * 0.6)); gA.globalAlpha = 1; return; } // the move's own animation draws it
+  if (p.hook && p.src && !p.src.dead) chain(p.src.x, p.src.y - 14, p.x, p.y, TCOL[p.mv.t]);
   if (p.mv) { if (p.hex && !p.c) p.c = TCOL[p.mv.t]; drawShot(p, t); return; }
   const col = p.tower ? (p.team ? '#ff6a4a' : '#5ab8ff') : TCOL[p.ty || 0], r = p.tower ? 8 : p.r;
   light(p.x, p.y + 12, r * 5, p.tower ? TEAMRGB[p.team] : TRGB[p.ty || 0], p.tower ? 0.4 : 0.18);
@@ -1517,11 +1551,12 @@ function render() {
   const list = [];
   for (let i = 0; i < S.units.length; i++) { const u = S.units[i]; if ((u.dead && !isStruct(u)) || !seen(u.x, u.y, 200) || hidden(S, H.team, u)) continue; list.push(u); } // not enemies hidden in tall grass
   for (let i = 0; i < DECOR.length; i++) if (seen(DECOR[i].x, DECOR[i].y, 160)) list.push(DECOR[i]);
+  for (let i = 0; i < S.rocks.length; i++) { const r = S.rocks[i]; if (seen(r.x, r.y, 60) && (r.team === H.team || !fogged(r.x, r.y))) list.push(r); }
   dying = dying.filter(function (d) { return t - d.t0 < DIE_T && t >= d.t0; }); for (let i = 0; i < dying.length; i++) list.push(dying[i]);
   list.sort(function (a, b) { return a.y - b.y; });
-  for (let i = 0; i < list.length; i++) { const u = list[i]; if (u.dy) drawDying(u, t); else if (u.dec) drawDecor(u, t); else if (isStruct(u)) drawStruct(u, t); else drawUnit(u, t); }
+  for (let i = 0; i < list.length; i++) { const u = list[i]; if (u.dy) drawDying(u, t); else if (u.rk) drawRock(u); else if (u.dec) drawDecor(u, t); else if (isStruct(u)) drawStruct(u, t); else drawUnit(u, t); }
   for (let i = 0; i < S.zones.length; i++) { const z = S.zones[i]; if (z.team === H.team || !fogged(z.x, z.y)) drawZone(z); }
-  drawOrbs(t); drawLoot(t);
+  drawOrbs(t); drawLoot(t); drawTethers();
   for (let i = 0; i < S.proj.length; i++) { const p = S.proj[i]; if (seen(p.x, p.y, 60) && !fogged(p.x, p.y)) drawProj(p, t); }
   drawAim();
   drawAmbient(); drawSlashes(); drawMoveAnims(); drawSprites(); drawVfx(); drawParts();
@@ -1735,8 +1770,9 @@ function goalPtr(H) {
 // Timed effects on the player, each with its seconds left.
 function drawBuffs(H) {
   const b = [];
-  for (let k = 1; k <= 5; k++) if (H.sts[k] > 0) b.push([STAT[k].f, STAT[k].c, H.sts[k]]);
+  for (let k = 1; k <= NST; k++) if (H.sts[k] > 0) b.push([STAT[k].f, STAT[k].c, H.sts[k]]);
   if (H.cutT > S.t) b.push([STATUS.cut.f, STATUS.cut.c, H.cutT - S.t]);
+  if (H.weakT > S.t) b.push(['Weakened', '#f0a8d0', H.weakT - S.t]);
   if (H.shield > 0 && H.shieldT > 0) b.push(['Shield', '#e8f2ff', H.shieldT]);
   if (H.haste > 0) b.push(['Speed', '#7ce0a0', H.haste]);
   else if (H.hg > S.t && !H.dead) b.push(['Speed', '#7ce0a0', H.hg - S.t]); // out of base after a respawn or recall
