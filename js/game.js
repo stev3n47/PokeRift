@@ -758,12 +758,13 @@ function cpuItem(S, u, inp) {
   if (inp.item && k === 'balloon' && !fleeing) { inp.mx = (near.x - u.x) / nd; inp.my = (near.y - u.y) / nd; } // a hop onto an enemy that is getting away
 }
 function towerNear(S, u, p) { for (let i = 0; i < S.structs.length; i++) { const s = S.structs[i]; if (!s.dead && s.team !== u.team && s.k !== 'inhib' && Math.hypot(s.x - p.x, s.y - p.y) < towerRange(s) + 20) return true; } return false; } // not into a tower's reach
-// Aid, every Supporter's passive: a hit on an enemy Pokémon heals the most-hurt ally within r (not the Supporter itself) by k of
+// Aid, every Supporter's passive: a hit on an enemy Pokémon heals the most-hurt ally within r (not the Supporter itself; since
+// v58 the one lowest once its burn and poison have run, rather than lowest now) by k of
 // that ally's max HP (more with the class's heal bonus), at most once every `every` ticks.
 const AID = { r: 340, k: 0.025, every: 60 };
 function aid(S, u) {
   let best = null, bf = 0.999;
-  for (let i = 0; i < S.mons.length; i++) { const m = S.mons[i]; if (m === u || m.dead || m.team !== u.team || dist(m, u) > AID.r) continue; const f = m.hp / m.mhp; if (f < bf) { bf = f; best = m; } }
+  for (let i = 0; i < S.mons.length; i++) { const m = S.mons[i]; if (m === u || m.dead || m.team !== u.team || dist(m, u) > AID.r || m.hp >= m.mhp) continue; const f = effHp(m) / m.mhp; if (f < bf) { bf = f; best = m; } }
   if (!best) return; u.aidT = S.t + AID.every; heal(S, best, best.mhp * AID.k * u.CL.heal); ev(S, { t: 'aid', id: u.id, to: best.id });
 }
 function heal(S, u, n) { if (u.dead) return; const a = Math.min(u.mhp - u.hp, n * healK(S, u)); if (a < 1) return; u.hp += a; txt(S, u.x, u.y - (u.r + 26), '+' + Math.round(a), '#6ae08a'); }
@@ -2058,7 +2059,7 @@ function aiInput0(S, u) {
   if (foe && !ownTw && dist(foe, u) < Math.max(foe.range, 120) + 180 && (eF(foe) > hpF + 0.2 || fightPow(S, foe) > fightPow(S, u) * 1.15)) {
     go(u.x - P.tx * dir * 300, u.y - P.ty * dir * 300); inp.basic = true; inp.target = foe.id; inp.only = 'mon'; fightMoves(S, u, foe, inp, true); return inp; }
   // not fighting it, but it is within reach while this one goes about its lane: swing at it (not from under an enemy tower, which would turn on it)
-  if (foe && dist(foe, u) - foe.r < u.range + 8 && !towerAt(u.x, u.y, SHY.pad)) { inp.basic = true; inp.target = foe.id; }
+  if (foe && !towerAt(u.x, u.y, SHY.pad)) { if (dist(foe, u) - foe.r < u.range + 8) { inp.basic = true; inp.target = foe.id; } finisher(S, u, foe, inp); }
   // a duel: find the enemy; Survival: the nearest of the horde, or wait in front of the front tower (below)
   if (S.mode === 'duel') { const e = S.mons.find(function (m) { return m.team !== u.team && !m.dead; }); if (e) { go(e.x, e.y, Math.max(60, u.range * 0.8)); fightMoves(S, u, e, inp); return inp; } }
   if (S.mode === 'survival') { let w = null, wd = 950; for (let i = 0; i < S.units.length; i++) { const o = S.units[i]; if (!o.horde || o.dead) continue; const d = dist(o, u); if (d < wd) { wd = d; w = o; } }
@@ -2161,23 +2162,109 @@ function fight(S, u, foe, inp, go) {
 }
 // The moves to use on foe now. hold: not one that would carry it to foe (while it backs away).
 const CARRY = { dash: 1, leap: 1, air: 1, burrow: 1, blink: 1 };
+// The cast of move s (2: the Ultimate) at foe: at where a walking enemy Pokémon will be when the move is out, or at the
+// spot (px, py) if one is given.
+function aimAt(S, u, foe, s, inp, px, py) {
+  const mv = s === 2 ? u.ultMv : u.mv[s], q = mv.q, k = mv.k, d = dist(u, foe); let tx = foe.x, ty = foe.y;
+  if (px !== undefined) { tx = px; ty = py; }
+  else if (foe.k === 'mon' && foe.moving && !foe.dash && !foe.air && !foe.cast && !stunned(foe)) {
+    const T = Math.min(40, (q.wind || 0) + (k === 'shot' || k === 'multi' || k === 'hex' || k === 'hook' ? d / (q.spd || 10) : k === 'rain' ? 18 : k === 'air' || k === 'leap' || k === 'burrow' ? q.T * 0.6 : 0)), sp = walkSpeed(S, foe) * 0.8;
+    tx += foe.fx * sp * T; ty += foe.fy * sp * T; }
+  const dx = tx - u.x, dy = ty - u.y, l = Math.hypot(dx, dy) || 1; inp.cast = s; inp.aim = { x: dx / l, y: dy / l, d: l, id: foe.id };
+}
+// Whether tgt can be given status k now: it doesn't have it, and its types and ability let it (as applyStatus has it).
+function canAil(tgt, k) {
+  if (isStruct(tgt) || tgt.sts[k] > 0) return false;
+  const im = STIMM[k]; if (im && tgt.ty.some(function (t) { return im.indexOf(t) >= 0; })) return false;
+  const a = ab(tgt); if (a && a.e === 'immune' && a.s.indexOf(k) >= 0) return false;
+  return !((k === 2 || k === 3) && (tgt.ccImm > 0 || stunned(tgt)));
+}
+// About how many full hits a move of each kind lands on the one it is aimed at: a flurry's swings, a beam's ticks, a
+// volley's shots and an Ultimate's falling or erupting patches don't all connect.
+const HITS = { flurry: 1.5, beam: 1.2, multi: 0.9 }, ULT_HITS = { flurry: 1.4, beam: 1.2, rain: 1.1, erupt: 1.2 };
+function mvEst(S, u, m, mv) { return estDmg(S, u, m, hitOpts(u, mv)) * ((mv.ult ? ULT_HITS : HITS)[mv.k] || 1); }
+// How many enemy Pokémon its Ultimate would catch aimed at foe, and the spot to aim at: one that falls on a spot goes
+// between foe and the nearest other it can reach both of; the rest go at foe.
+function ultCatch(S, u, foe) {
+  const q = u.ultMv.q, k = u.ultMv.k, R = k === 'rain' ? 120 : k === 'air' || k === 'leap' || k === 'burrow' ? q.r : 0;
+  const rest = S.mons.filter(function (m) { return m.team !== u.team && !m.dead && m !== foe && !m.air && !hidden(S, u.team, m); });
+  if (R) { let o = null, od = R * 1.6; rest.forEach(function (m) { const e = dist(m, foe); if (e < od) { od = e; o = m; } });
+    const x = o ? (foe.x + o.x) / 2 : foe.x, y = o ? (foe.y + o.y) / 2 : foe.y;
+    return { x: x, y: y, spot: !!o, n: 1 + rest.filter(function (m) { return Math.hypot(m.x - x, m.y - y) < R + m.r; }).length }; }
+  if (k === 'nova' || k === 'rally') return { n: 1 + rest.filter(function (m) { return dist(m, u) < q.r + m.r; }).length };
+  if (k === 'shot') return { n: 1 }; // stops at the first it hits
+  const dx = foe.x - u.x, dy = foe.y - u.y, l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l, reach = k === 'beam' ? q.len : k === 'dash' ? q.spd * q.t : k === 'erupt' ? 60 + q.n * 64 : q.range, w = k === 'beam' ? q.w : k === 'erupt' ? q.r : 24;
+  return { n: 1 + rest.filter(function (m) { if (k === 'cone' || k === 'flurry') return inArc(u, m, q.range, ux, uy, k === 'cone' ? q.half : q.arc);
+    const px = m.x - u.x, py = m.y - u.y, along = px * ux + py * uy; return along > 0 && along < reach && Math.abs(px * uy - py * ux) < w + m.r; }).length };
+}
+// Whether to use its damaging Ultimate on foe now, and where (v58). It recharges in a minute or so, so it is for any
+// fight that matters, by what it would do (mvEst): it would knock foe out; it catches two or more enemy Pokémon; foe is
+// below 70% and it takes a fifth of what foe has left; or it takes 30% of what a healthier foe has left, in a fight it
+// has taken up (not while it backs away: hold) or when it is about to go down anyway. A boss in reach gets it, as
+// before. Never minions or small camps, an enemy in the air or under ground or out of sight, nor one whose shield
+// would soak it all.
+function ultNow(S, u, foe, hold) {
+  const mv = u.ultMv, q = mv.q, d = dist(u, foe);
+  if (mv.k === 'rally' || d >= q.range || (hold && CARRY[mv.k])) return null; // the team heal goes by supportCast's rule
+  if (foe.k !== 'mon') return foe.boss ? {} : null;
+  if (foe.air || hidden(S, u.team, foe)) return null;
+  const est = mvEst(S, u, foe, mv), sh = foe.shield || 0, left = effHp(foe) + sh, C = ultCatch(S, u, foe), aim = C.spot ? { x: C.x, y: C.y } : {};
+  if (C.n >= 2) return aim;
+  if (sh >= est) return null;
+  if (est >= left * 0.9) return {};
+  if (effHp(foe) < foe.mhp * 0.7 && est >= left * 0.2) return {};
+  return est >= left * 0.3 && (!hold || effHp(u) < u.mhp * 0.25) ? {} : null;
+}
+// Whether something can hit it now: an enemy Pokémon within its own reach of it, the wild Pokémon it is fighting, or an
+// enemy tower aiming at it.
+function underFire(S, u, foe) {
+  if (foe.k !== 'mon' && !isStruct(foe) && dist(foe, u) < (foe.range || 80) + u.r + 50) return true;
+  for (let i = 0; i < S.mons.length; i++) { const m = S.mons[i]; if (m.team !== u.team && !m.dead && dist(m, u) < m.range + u.r + 50 && !hidden(S, u.team, m)) return true; }
+  return S.structs.some(function (s) { return !s.dead && s.team !== u.team && s.tgt === u.id; });
+}
+// The moves to use on foe now. hold: not one that would carry it to foe, or pull foe to it (while it backs away).
+// Since v58 each ready move is weighed by what it is for, and the best is used (they went by slot before): a heal when it
+// is below 70% (or to shake off a status); a shield when something can hit it; a status move on one that can take the
+// status and doesn't have it; a power-up when its hits are about to land, a speed-up to close in or get away; and a
+// damaging move by what it would do, most of all if it would knock foe out.
 function fightMoves(S, u, foe, inp, hold) {
   if (inp.cast >= 0) return;
-  // at the one it is fighting, not whatever is nearest; and at where a walking enemy Pokémon will be when the move is out
-  const d = dist(u, foe), at = function (s) { const mv = s === 2 ? u.ultMv : u.mv[s], q = mv.q, k = mv.k; let tx = foe.x, ty = foe.y;
-    if (foe.k === 'mon' && foe.moving && !foe.dash && !foe.air && !foe.cast && !stunned(foe)) {
-      const T = Math.min(40, (q.wind || 0) + (k === 'shot' || k === 'multi' || k === 'hex' || k === 'hook' ? d / (q.spd || 10) : k === 'rain' ? 18 : k === 'air' || k === 'leap' || k === 'burrow' ? q.T * 0.6 : 0)), sp = walkSpeed(S, foe) * 0.8;
-      tx += foe.fx * sp * T; ty += foe.fy * sp * T; }
-    const dx = tx - u.x, dy = ty - u.y, l = Math.hypot(dx, dy) || 1; inp.cast = s; inp.aim = { x: dx / l, y: dy / l, d: l, id: foe.id }; };
-  if (u.ultOn && u.ult >= 100 && !(hold && CARRY[u.ultMv.k]) && rnd() < u.ai.D.ult) { const q = u.ultMv.q, worth = foe.k === 'mon' || foe.boss; // never on minions or small camps
-    if (worth && (q.range > 5000 ? u.hp < u.mhp * 0.5 || foe.hp < foe.mhp * 0.6 : d < q.range && (foe.hp / foe.mhp < 0.7 || foe.boss))) { at(2); return; } }
-  for (let s = 0; s < 2; s++) { const mv = u.mv[s]; if (!mv || u.cds[s] > 0 || (hold && CARRY[mv.k])) continue; const r = moveRange(mv); if (r > 5000 ? (mv.k === 'heal' ? u.hp < u.mhp * 0.7 : true) : d < r) { if (r > 5000) inp.cast = s; else at(s); return; } }
+  const d = dist(u, foe);
+  if (u.ultOn && u.ult >= 100 && u.ultMv.k !== 'rally' && !(hold && CARRY[u.ultMv.k]) && rnd() < u.ai.D.ult) { const U = ultNow(S, u, foe, hold); if (U) { aimAt(S, u, foe, 2, inp, U.x, U.y); return; } }
+  const hpF = effHp(u) / u.mhp, left = effHp(foe) + (foe.shield || 0), mon = foe.k === 'mon'; let bs = 0, bi = -1, shot = null;
+  for (let s = 0; s < 2; s++) { const mv = u.mv[s]; if (!mv || u.cds[s] > 0 || (hold && (CARRY[mv.k] || mv.k === 'hook'))) continue;
+    const r = moveRange(mv), k = mv.k; let v = 0;
+    if (k === 'heal') v = hpF < 0.7 || (hpF < 0.9 && (u.sts[1] > 0 || u.sts[4] > 0 || u.sts[5] > 0)) ? 3 : 0;
+    else if (k === 'guard') { if (shot === null) shot = underFire(S, u, foe); v = shot ? 2.6 : 0; }
+    else if (k === 'haste') v = hold ? 2.4 : d > u.range + foe.r + 30 ? 2 : 0;
+    else if (r > 5000) v = !hold && d < Math.max(u.range, 150) + foe.r + 90 ? 2.2 : 0; // a power-up
+    else if (d >= r || (mon && foe.air)) v = 0;
+    else if (k === 'hex') v = mon || foe.boss ? (canAil(foe, mv.ail || 1) ? 2.4 : 0) : 0.8;
+    else if (k === 'blink' && !(mv.p > 0)) v = d > u.range + foe.r + 40 ? 1 : 0;
+    else { const e = mvEst(S, u, foe, mv); v = e >= left ? 3.5 : 1 + Math.min(1, e / Math.max(1, left)); }
+    if (v > bs) { bs = v; bi = s; } }
+  if (bi < 0) return;
+  if (moveRange(u.mv[bi]) > 5000) inp.cast = bi; else aimAt(S, u, foe, bi, inp);
 }
-// A Supporter's heal for a teammate below 60% close by, and a team-heal ultimate when two or more are low.
+// An enemy in reach that it isn't fighting (it is the weaker, or about its lane): a move or the Ultimate that would
+// knock it out is still used, from where it stands.
+function finisher(S, u, foe, inp) {
+  if (inp.cast >= 0 || foe.k !== 'mon' || foe.air || hidden(S, u.team, foe)) return;
+  const d = dist(u, foe), left = effHp(foe) + (foe.shield || 0);
+  for (let s = 0; s < 2; s++) { const mv = u.mv[s]; if (!mv || u.cds[s] > 0 || !(mv.p > 0) || CARRY[mv.k] || mv.k === 'hook' || d >= moveRange(mv)) continue;
+    if (mvEst(S, u, foe, mv) >= left) { aimAt(S, u, foe, s, inp); return; } }
+  if (u.ultOn && u.ult >= 100 && u.ultMv.k !== 'rally' && !CARRY[u.ultMv.k] && d < u.ultMv.q.range && mvEst(S, u, foe, u.ultMv) * 0.9 >= left && rnd() < u.ai.D.ult) aimAt(S, u, foe, 2, inp);
+}
+// A heal for teammates close by: one below 60% (counting the burn and poison still to come), or one asleep, frozen or
+// paralysed with an enemy near it, as a heal also cleanses. And the team-heal Ultimate when two or more of the team
+// are below half within its reach (itself included), or to save itself below 30% with an enemy near. This is the only
+// rule the team heal goes by: an enemy being hurt is no reason for it (it was one until v58).
 function supportCast(S, u, inp) {
-  const low = function (r, k) { return S.mons.filter(function (m) { return m.team === u.team && !m.dead && m.hp < m.mhp * k && Math.hypot(m.x - u.x, m.y - u.y) < r; }); };
-  for (let s = 0; s < 2; s++) { const mv = u.mv[s]; if (mv && mv.k === 'heal' && u.cds[s] <= 0 && low(240, 0.6).some(function (m) { return m !== u; })) { inp.cast = s; return; } }
-  if (u.ultOn && u.ult >= 100 && u.ultMv && u.ultMv.k === 'rally' && low(u.ultMv.q.ally, 0.5).length >= 2) inp.cast = 2;
+  const by = function (m, r) { return m.team === u.team && !m.dead && dist(m, u) < r; }, foeBy = function (m) { return S.mons.some(function (e) { return e.team !== u.team && !e.dead && dist(e, m) < 420 && !hidden(S, u.team, e); }); };
+  const low = function (r, k) { return S.mons.filter(function (m) { return by(m, r) && effHp(m) < m.mhp * k; }); };
+  for (let s = 0; s < 2; s++) { const mv = u.mv[s]; if (!mv || mv.k !== 'heal' || u.cds[s] > 0) continue;
+    if (low(240, 0.6).some(function (m) { return m !== u; }) || S.mons.some(function (m) { return m !== u && by(m, 240) && (m.sts[1] > 0 || m.sts[2] > 0 || m.sts[3] > 0) && foeBy(m); })) { inp.cast = s; return; } }
+  if (u.ultOn && u.ult >= 100 && u.ultMv && u.ultMv.k === 'rally' && (low(u.ultMv.q.ally, 0.5).length >= 2 || (effHp(u) < u.mhp * 0.3 && foeBy(u)))) inp.cast = 2;
 }
 function lanePoke(S, u, inp) {
   // last-hit low minions, otherwise hit whatever is closest; use a move on a crowd now and then

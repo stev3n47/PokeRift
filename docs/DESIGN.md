@@ -227,14 +227,14 @@ CPU Pokémon:
 - finish a score that nobody can stop rather than walking away;
 - retreat or recall when hurt, sooner when carrying a lot of energy, near a much stronger Pokémon, or after losing 30% of their HP in two seconds; below half HP they think again every time they are hit; while retreating they leap, dash or burrow home (along their path around the thickets), shield or speed up, keep shooting back, and turn on a lone chaser that is weaker;
 - fight when their side is stronger, but not under any enemy tower or nexus (see "Fights, since v57" below), and aim their moves and Ultimate at the Pokémon they are fighting;
-- as Supporters, heal a teammate below 60% close by, and use a team-heal Ultimate when two or more are below half;
+- as Supporters, heal a teammate below 60% close by, and use a team-heal Ultimate when two or more are below half (see "Moves and Ultimates, since v58" below);
 - on the Rift, take the open roles the way that suits their classes best overall (Supporter to support, Speedster to the jungle, Defender or All-Rounder to top, Attackers to mid and bottom), and CPU teams are drafted one Pokémon per role, of a class that suits it;
 - pick up energy orbs they can reach first;
 - score when they carry enough energy: less the lower their health, in the final stretch and with the boss's buff, and even at a guarded goal when they have more teammates there than it has guards;
 - push towers while their minions tank;
 - farm behind their wave and take jungle camps when the lane is quiet, for about 7 s at a time before checking the lane again;
 - take the stronger damaging option at move upgrades most of the time;
-- save their Ultimate for an enemy Pokémon below 70% HP or the boss, never minions or small camps;
+- save their Ultimate for enemy Pokémon and bosses, never minions or small camps (when exactly: "Moves and Ultimates, since v58" below);
 - don't start a move while scoring, which would cancel the score.
 
 **Fights, since v57** (all three difficulties; game.js `aiInput0`, `fight`, `fightMoves`, `route`):
@@ -249,6 +249,15 @@ CPU Pokémon:
 - **Burns and poison.** Decisions to retreat, eat a berry or score use the health left after the burn and poison still to come.
 - **Dodging.** Not into an enemy tower's reach, a wall or off the map: it takes the other side.
 - **While retreating.** A berry or orb only if no enemy is nearer to it and no enemy tower covers it; it turns on a chaser only when that one is alone (no other enemy within 900), clearly weaker and not under its tower.
+
+**Moves and Ultimates, since v58** (all three difficulties; game.js `fightMoves`, `ultNow`, `supportCast`, `finisher`):
+- **What a hit would do.** A CPU reckons a move's damage as the game does, without the random spread (`estDmg`, `mvEst`): attack against defense, same-type bonus, type match-up, burn, items and the Rift's buffs. A flurry, a beam, a volley and an Ultimate's falling or erupting patches count for the hits that usually land.
+- **A damaging Ultimate** (it recharges in a minute or so) is used on an enemy Pokémon in reach when it would knock it out, when it would catch two or more (one that falls on a spot is aimed between them), when the enemy is below 70% and it takes a fifth of what is left, or, in a fight the CPU has taken up, when it takes 30% of what a healthier enemy has left. While it backs away it keeps it, unless it is about to go down anyway (below a quarter). A boss in reach gets it. Never minions or small camps, an enemy in the air, under ground or out of sight, nor one whose shield would soak it all. (Until v58: any enemy below 70%.) The difficulty's hesitation still applies (Easy 40% of its chances, Normal 75%, Hard all).
+- **The team-heal Ultimate** goes only when two or more of the team are below half within its reach (the caster included), or to save the caster below 30% with an enemy near. Until v58 it was also used whenever the enemy being fought was below 60%, which wasted most of them.
+- **Which move.** Each ready move is weighed by what it is for and the best is used (they went by slot before): a knock-out first; a heal below 70% or to shake off a status; a shield when something can hit it (an enemy Pokémon within its reach, the wild Pokémon it fights, a tower aiming at it); a status move on an enemy that can take the status and doesn't have it; a power-up when its hits are about to land; a speed-up to close in or get away; otherwise the damaging move that does the most. While it backs away it uses nothing that would carry it to the enemy or pull the enemy to it.
+- **A finishing shot.** An enemy in reach that it isn't fighting (it is the weaker side, or the enemy stands under its tower) still gets a move or Ultimate that would knock it out, from where the CPU stands, never from inside an enemy tower's reach.
+- **Supporters.** The heal counts a teammate's health after its burn and poison have run, and is also used to wake or free a teammate that is asleep, frozen or paralysed with an enemy near (a heal cleanses). Aid, the Supporter passive, goes to the teammate that will be lowest, for players' Supporters too.
+- Measured in CPU matches: about 20% of the time on Skirmish and 35% on the Rift an unlocked Ultimate is ready and unused, as before. Most of that time (58% of it on Skirmish, 78% on the Rift) no enemy Pokémon is within 600, and the rule above leaves it unused then.
 
 **Team personalities (the Rift, since v54).** Each team's CPU Pokémon play one of four personalities, drawn from the match's seed and named on the VS screen and the scoreboard (game.js `PERS`):
 

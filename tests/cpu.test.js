@@ -1,4 +1,4 @@
-// How the CPUs decide (v57): each test stages a moment on the map, lets one CPU think once, and reads the input it gives.
+// How the CPUs decide (since v57): each test stages a moment on the map, lets one CPU think once, and reads the input it gives.
 'use strict';
 const test = require('node:test'), assert = require('node:assert');
 const { load, picker } = require('./load');
@@ -246,4 +246,107 @@ test('the way there: a CPU Pokémon goes round an enemy tower\'s reach, where mi
   const cuts = X.get('cuts'), D = [1000, 1000, 300];
   assert.ok(cuts(D, 500, 1000, 1500, 1000)); assert.ok(!cuts(D, 500, 1400, 1500, 1400)); assert.ok(!cuts(D, 900, 1000, 1500, 1000), 'starting inside: out by the short way');
   assert.ok(!cuts(D, 500, 1000, 1100, 1000), 'ending inside'); assert.ok(!cuts(D, 500, 1000, 600, 1000), 'a short step nowhere near');
+});
+
+// ----- moves and Ultimates (v58) -----
+// Gives u a move of kind k in slot s (the first in the game's list that `ok` accepts), ready to use.
+function give(X, u, s, k, ok) {
+  const MOVES = X.get('MOVES'), i = MOVES.findIndex(function (m) { return m.k === k && (!ok || ok(m)); }); assert.ok(i >= 0, 'a ' + k + ' move');
+  u.mv[s] = X.get('mvObj')(i); u.cds[s] = 0; return u.mv[s];
+}
+// Gives u an Ultimate of kind k, charged. Hard never holds one back by chance, so what it does is the rule alone.
+function giveUlt(X, u, k, p) {
+  u.ultMv = { n: 'Test', t: 0, p: p || 180, k: k, sp: false, drain: 0, ail: 0, ch: 0, ult: true, q: X.get('UQ')[k] }; u.ultOn = true; u.ult = 100; u.ai.D = X.get('DIFF').hard; return u.ultMv;
+}
+function moves(X, u, foe, hold) { const inp = X.get('idleInp')(); X.get('fightMoves')(X.S, u, foe, inp, hold); return inp; }
+
+test('the team-heal Ultimate: for two or more hurt teammates or to save itself, never because an enemy is hurt', function () {
+  const X = stage(), u = X.rng, mate = X.mel, a = X.red[0], S = X.S, sup = function () { const inp = X.get('idleInp')(); X.get('supportCast')(S, u, inp); return inp.cast; };
+  X.only(u, mate, a); X.put(u, 1600, 500, 1); X.put(mate, 1650, 560, 1); X.put(a, 1750, 500, 0.3); giveUlt(X, u, 'rally', 90); u.mv[1] = null;
+  give(X, u, 0, 'shot', function (m) { return m.p > 0; });
+  assert.notStrictEqual(moves(X, u, a).cast, 2, 'an enemy at 30% is no reason'); assert.strictEqual(sup(), -1);
+  X.put(u, 1600, 500, 0.45); assert.strictEqual(sup(), -1, 'one hurt: not yet');
+  X.put(mate, 1650, 560, 0.45); assert.strictEqual(sup(), 2, 'two below half');
+  X.put(mate, 1650, 560, 1); X.put(u, 1600, 500, 0.25); assert.strictEqual(sup(), 2, 'to save itself, with an enemy on it');
+  X.put(a, 2600, 500, 0.3); assert.strictEqual(sup(), -1, 'nobody near: it keeps it');
+});
+
+test('a damaging Ultimate: by what it would do', function () {
+  const X = stage(), u = X.rng, a = X.red[0], b = X.red[1], S = X.S, ultNow = X.get('ultNow'), est = X.get('mvEst');
+  X.only(u, a); X.put(u, 1600, 500, 1); X.put(a, 1800, 500, 1); giveUlt(X, u, 'shot'); u.mv[0] = u.mv[1] = null;
+  const e = est(S, u, a, u.ultMv); assert.ok(e > 20);
+  const hp = function (left, max) { a.mhp = max; a.hp = left; a.shield = 0; a.sts.fill(0); };
+  hp(e * 10, e * 10); assert.strictEqual(ultNow(S, u, a), null, 'a healthy enemy it would barely scratch, one against one');
+  assert.strictEqual(moves(X, u, a).cast, -1);
+  hp(e * 0.9, e * 10); assert.ok(ultNow(S, u, a), 'it would knock it out'); assert.strictEqual(moves(X, u, a).cast, 2);
+  hp(e * 4, e * 10); assert.ok(ultNow(S, u, a), 'below 70%, and a fifth of what is left');
+  hp(e * 6, e * 10); assert.strictEqual(ultNow(S, u, a), null, 'below 70%, but too little of what is left');
+  hp(e * 3, e * 3); assert.ok(ultNow(S, u, a), 'a healthy enemy in a fight it has taken up: a third of its health at once');
+  assert.strictEqual(ultNow(S, u, a, true), null, 'but not while it backs away');
+  u.hp = Math.round(u.mhp * 0.2); assert.ok(ultNow(S, u, a, true), 'unless it is about to go down: use it'); u.hp = u.mhp;
+  hp(e * 4, e * 4); assert.strictEqual(ultNow(S, u, a), null, 'a quarter of a healthy enemy: kept for later');
+  hp(e * 0.9, e * 10); a.shield = e * 1.2; assert.strictEqual(ultNow(S, u, a), null, 'a shield that would soak it all');
+  a.shield = 0; a.air = { t: 0, T: 30 }; assert.strictEqual(ultNow(S, u, a), null, 'in the air'); a.air = null;
+  S.fog = true; a.vis = [0, 1]; assert.strictEqual(ultNow(S, u, a), null, 'out of sight'); S.fog = false;
+  X.put(a, 2300, 500); assert.strictEqual(ultNow(S, u, a), null, 'out of reach'); X.put(a, 1800, 500);
+  const w = X.minion(1, 1700, 500); assert.strictEqual(ultNow(S, u, w), null, 'never on a minion');
+  // one that would carry it to the enemy is kept while it backs away
+  giveUlt(X, u, 'dash'); X.put(a, 1700, 500); hp(1, e * 10); assert.ok(ultNow(S, u, a)); assert.strictEqual(ultNow(S, u, a, true), null);
+  // two enemies together: one that falls on a spot goes between them
+  giveUlt(X, u, 'rain'); X.only(u, a, b); X.put(a, 1800, 460); hp(e * 10, e * 10); X.put(b, 1800, 560, 1);
+  const U = ultNow(S, u, a); assert.ok(U && Math.abs(U.x - 1800) < 1 && Math.abs(U.y - 510) < 1, 'aimed between the two');
+  const inp = moves(X, u, a); assert.strictEqual(inp.cast, 2); assert.ok(Math.abs(inp.aim.y - 10 / Math.hypot(200, 10)) < 1e-6);
+  assert.strictEqual(X.get('ultCatch')(S, u, a).n, 2); X.put(b, 1800, 900); assert.strictEqual(X.get('ultCatch')(S, u, a).n, 1);
+});
+
+test('move choice: by what each move is for, not by its slot', function () {
+  const X = stage(), u = X.mel, a = X.red[2], S = X.S, canAil = X.get('canAil');
+  X.only(u, a); X.put(u, 1600, 500, 1); X.put(a, 1640, 500, 1); a.mhp = a.hp = 50000; u.ultOn = false;
+  // a status move goes on one that can take it and doesn't have it
+  give(X, u, 0, 'melee', function (m) { return m.p > 0 && !m.ail; }); const hex = give(X, u, 1, 'hex', function (m) { return m.ail === 1; });
+  assert.ok(canAil(a, 1)); assert.strictEqual(moves(X, u, a).cast, 1, 'the status first');
+  a.sts[1] = 100; assert.ok(!canAil(a, 1)); assert.strictEqual(moves(X, u, a).cast, 0, 'it already has it: the damage');
+  a.sts[1] = 0; const ty = a.ty; a.ty = [X.get('T_ELEC')]; assert.ok(!canAil(a, hex.ail)); assert.strictEqual(moves(X, u, a).cast, 0, 'it can\'t be paralysed: the damage'); a.ty = ty;
+  a.hp = 1; assert.strictEqual(moves(X, u, a).cast, 0, 'a knock-out comes before anything'); a.hp = a.mhp;
+  // a shield only when something can hit it
+  give(X, u, 1, 'guard'); u.cds[0] = 999; assert.strictEqual(moves(X, u, a).cast, 1, 'an enemy on it');
+  X.put(a, 2100, 500); assert.strictEqual(moves(X, u, a).cast, -1, 'nothing can hit it: kept');
+  // a power-up when its hits are about to land, a speed-up to close in or get away
+  give(X, u, 1, 'power'); assert.strictEqual(moves(X, u, a).cast, -1, 'too far to hit'); X.put(a, 1700, 500); assert.strictEqual(moves(X, u, a).cast, 1);
+  assert.strictEqual(moves(X, u, a, true).cast, -1, 'not while backing away');
+  give(X, u, 1, 'haste'); X.put(a, 1640, 500); assert.strictEqual(moves(X, u, a).cast, -1, 'already on it'); X.put(a, 1900, 500); assert.strictEqual(moves(X, u, a).cast, 1, 'to close in');
+  X.put(a, 1640, 500); assert.strictEqual(moves(X, u, a, true).cast, 1, 'to get away');
+  // a heal below 70%, or to shake off a status
+  give(X, u, 1, 'heal'); assert.strictEqual(moves(X, u, a).cast, -1); u.hp = Math.round(u.mhp * 0.6); assert.strictEqual(moves(X, u, a).cast, 1);
+  u.hp = Math.round(u.mhp * 0.85); assert.strictEqual(moves(X, u, a).cast, -1); u.sts[1] = 100; assert.strictEqual(moves(X, u, a).cast, 1, 'paralysed: the heal cleanses');
+  // of two damaging moves, the one that does more
+  u.sts[1] = 0; u.hp = u.mhp; const weak = give(X, u, 0, 'melee', function (m) { return m.p > 0 && m.p <= 40; }), strong = give(X, u, 1, 'melee', function (m) { return m.p >= 80; });
+  const est = X.get('mvEst'), e0 = est(S, u, a, weak), e1 = est(S, u, a, strong); assert.ok(e0 !== e1); assert.strictEqual(moves(X, u, a).cast, e1 > e0 ? 1 : 0);
+  u.mv[0] = strong; u.mv[1] = weak; assert.strictEqual(moves(X, u, a).cast, e1 > e0 ? 0 : 1, 'whichever slot it is in');
+  // while it backs away it doesn't pull the enemy to it
+  give(X, u, 1, 'hook'); u.cds[0] = 999; X.put(a, 1800, 500); assert.strictEqual(moves(X, u, a).cast, 1); assert.strictEqual(moves(X, u, a, true).cast, -1);
+});
+
+test('Supporters: a heal for a teammate low once its poison has run, or held by sleep with an enemy near; Aid goes to the same one', function () {
+  const X = stage(), u = X.rng, mate = X.mel, other = X.blue[1], a = X.red[0], S = X.S, sup = function () { const inp = X.get('idleInp')(); X.get('supportCast')(S, u, inp); return inp.cast; };
+  X.only(u, mate, other, a); X.put(u, 1500, 500, 1); X.put(mate, 1560, 500, 0.64); X.put(other, 1500, 440, 0.62); X.put(a, 2600, 500, 1); give(X, u, 0, 'heal'); u.mv[1] = null; u.ultOn = false;
+  assert.strictEqual(sup(), -1, 'both above 60%');
+  mate.sts[5] = 300; assert.ok(X.get('effHp')(mate) < mate.mhp * 0.6); assert.strictEqual(sup(), 0, 'the poison will take it below');
+  // Aid: the one that will be lowest, not the one lowest now
+  let healed = null; const hp0 = [mate.hp, other.hp]; X.get('aid')(S, u); healed = mate.hp > hp0[0] ? mate : other.hp > hp0[1] ? other : null; assert.strictEqual(healed, mate);
+  mate.sts[5] = 0; X.put(mate, 1560, 500, 1); X.put(other, 1500, 440, 1); assert.strictEqual(sup(), -1);
+  mate.sts[2] = 60; assert.strictEqual(sup(), -1, 'asleep, but nobody near it'); X.put(a, 1800, 500); assert.strictEqual(sup(), 0, 'asleep with an enemy near: the heal wakes it');
+});
+
+test('a move that would knock out an enemy in reach is used even when it isn\'t fighting it', function () {
+  // an enemy under its own tower, which it won't go in for: a shot from outside the tower's reach still finishes it
+  const X = stage(), u = X.rng, a = X.red[0], S = X.S, tw = X.tower(1);
+  X.only(u, a); X.put(u, tw.x - 370, 500, 1); X.put(a, tw.x - 50, 500, 1); u.ultOn = false; u.mv[1] = null;
+  const mv = give(X, u, 0, 'shot', function (m) { return m.p >= 60; }); assert.ok(X.get('moveRange')(mv) > 330);
+  let inp = X.think(u); assert.strictEqual(inp.cast, -1, 'a healthy enemy under its tower: left alone');
+  a.hp = 1; inp = X.think(u); assert.strictEqual(inp.cast, 0, 'nearly out and in reach'); assert.strictEqual(inp.aim.id, a.id);
+  assert.ok(Math.hypot(u.x - tw.x, u.y - tw.y) > X.get('towerRange')(tw), 'from outside the tower\'s reach');
+  // and nothing that would carry it in
+  const fin = function () { const i2 = X.get('idleInp')(); X.get('finisher')(S, u, a, i2); return i2.cast; };
+  assert.strictEqual(fin(), 0); give(X, u, 0, 'dash', function (m) { return m.p > 0; }); X.put(a, u.x + 100, 500); a.hp = 1; assert.strictEqual(fin(), -1, 'not a dash');
 });

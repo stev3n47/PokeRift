@@ -1,7 +1,8 @@
 // Plays CPU-only matches in Node and prints how they went:
 //   node tools/sim.js [--map skirmish|rift] [--mode survival|duel|hill] [--metrics] [matches] [team size] [minutes] [difficulty] [red's difficulty]
 // --metrics adds how the CPUs played over all the matches: where knock-outs happened (under an enemy tower, alone against
-// two or more, outnumbered by two or more), how long a ready Ultimate went unused, the coins left unspent, the time
+// two or more, outnumbered by two or more), how long a ready Ultimate went unused and what team heals were used for, the
+// coins left unspent, the time
 // spent retreating, in their own base and (King of the hill) on the ring, and how one-sided the matches were (the
 // winner's share of the knock-outs, the gap in levels at the end, matches over in under 55% of the time). Run it before
 // and after a change to the CPUs.
@@ -23,7 +24,7 @@ let s0 = 7; const r = () => { s0 = (s0 * 16807) % 2147483647; return s0 / 214748
 const LV = {};
 const tally = { blue: 0, red: 0, draw: 0, core: 0 }, cls = {};
 // how the CPUs played, summed over the matches
-const M = { ko: 0, tower: 0, alone: 0, outnum: 0, ultOn: 0, ultFull: 0, ultCast: 0, heal: 0, healWaste: 0, alive: 0, back: 0, base: 0, hill: 0, coin: 0, tiers: 0, mons: 0, share: 0, shareN: 0, gap: 0, short: 0 };
+const M = { ko: 0, tower: 0, alone: 0, outnum: 0, ultOn: 0, ultFull: 0, ultCast: 0, heal: 0, healWaste: 0, healSelf: 0, alive: 0, back: 0, base: 0, hill: 0, coin: 0, tiers: 0, mons: 0, share: 0, shareN: 0, gap: 0, short: 0 };
 const towerRange = get('towerRange'), far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 function watch(S, MAP) {
   for (let i = 0; i < S.ev.length; i++) { const e = S.ev[i];
@@ -32,7 +33,7 @@ function watch(S, MAP) {
       if (!mates && foes >= 2) M.alone++; if (foes - (mates + 1) >= 2) M.outnum++;
       if (S.structs.some(s => !s.dead && s.team !== v.team && s.k !== 'inhib' && far(s, v) < towerRange(s) + 30)) M.tower++; }
     else if (e.t === 'ultgo') { const u = S.mons.find(m => m.id === e.id); M.ultCast++;
-      if (u && u.ultMv.k === 'rally') { M.heal++; if (S.mons.filter(m => m.team === u.team && !m.dead && m.hp < m.mhp * 0.6 && far(m, u) < u.ultMv.q.ally).length < 2) M.healWaste++; } } }
+      if (u && u.ultMv.k === 'rally') { M.heal++; if (u.hp < u.mhp * 0.35) M.healSelf++; else if (S.mons.filter(m => m.team === u.team && !m.dead && m.hp < m.mhp * 0.6 && far(m, u) < u.ultMv.q.ally).length < 2) M.healWaste++; } } }
   if (S.t % 30) return;
   for (let i = 0; i < S.mons.length; i++) { const m = S.mons[i]; if (m.dead) continue; M.alive++;
     if (m.ultOn) { M.ultOn++; if (m.ult >= 100) M.ultFull++; }
@@ -63,7 +64,7 @@ if (metrics) {
   const pc = (a, b) => b ? Math.round(100 * a / b) + '%' : '-';
   console.log(`how the CPUs played (${N} match${N === 1 ? '' : 'es'}, ${diff}${diffRed ? ' v ' + diffRed : ''}):`);
   console.log(`  knock-outs: ${(M.ko / N).toFixed(1)} a match; under an enemy tower ${pc(M.tower, M.ko)}, alone against two or more ${pc(M.alone, M.ko)}, outnumbered by two or more ${pc(M.outnum, M.ko)}`);
-  console.log(`  Ultimates: ready but unused ${pc(M.ultFull, M.ultOn)} of the time alive; ${(M.ultCast / N).toFixed(1)} used a match; team heals with fewer than two hurt teammates ${M.healWaste} of ${M.heal}`);
+  console.log(`  Ultimates: ready but unused ${pc(M.ultFull, M.ultOn)} of the time alive; ${(M.ultCast / N).toFixed(1)} used a match; team heals: ${M.heal}, of which ${M.healSelf} to save a caster below 35% and ${M.healWaste} with fewer than two hurt teammates`);
   console.log(`  coins unspent at the end: ${Math.round(M.coin / M.mons)} a Pokémon; item tiers ${(M.tiers / M.mons).toFixed(1)} of 9`);
   console.log(`  time: retreating ${pc(M.back, M.alive)}, in its own base ${pc(M.base, M.alive)}${mode === 'hill' ? ', on the ring ' + pc(M.hill, M.alive) : ''}`);
   if (M.shareN) console.log(`  one-sided: the side with more knock-outs had ${pc(M.share, M.shareN)} of them; ${(M.gap / M.shareN).toFixed(1)} levels apart at the end; ${M.short} of ${N} over in under 55% of the time`);
