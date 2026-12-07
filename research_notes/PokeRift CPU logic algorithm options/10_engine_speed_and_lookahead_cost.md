@@ -1,6 +1,7 @@
 # Engine speed and the cost of lookahead (measured on this game's engine)
 
-Status: measurements complete except where a line says "not measured". Phone factors are an assumption, labelled as such.
+Status: measurements complete except where a line says "not measured". The phone factors are an assumption, labelled as
+such; the published scores beside them are native benchmarks read from search-result summaries, not JavaScript scores.
 
 How to read this file
 - "Measured" = run here on 2026-12-06/07 with the scratch scripts in `/tmp/claude-0/s/211508069339/scratchpad/dr/perf/`
@@ -19,15 +20,16 @@ How to read this file
   Residual noise (cache disturbance from other processes, shared memory bandwidth) is still in the numbers: treat any
   single figure as good to about plus or minus 15%, ratios as better than that.
 - Matches are the ones `tools/sim.js` would play (`seed: 1000 + n`, same team picker), all Pokémon CPU-controlled.
-- Total computing used: about 200 s of CPU (about 280 s of wall time) in node processes, one at a time, longest single run 111 s.
+- Total computing used: about 210 s of CPU (about 295 s of wall time) in node processes, one at a time, longest single run 111 s.
 
 ## 1. How long does `G.step(S, {})` take per tick, and how many matches a minute can one core simulate?
 
 ### Takeaway
-On this server core a Skirmish 3 v 3 tick costs about 0.11 to 0.13 ms on average (99th percentile about 0.4 to 0.5 ms)
+On this server core a Skirmish 3 v 3 tick costs about 0.105 ms (quiet machine) to 0.135 ms (loaded) on average (99th
+percentile about 0.4 to 0.5 ms)
 and a Rift 5 v 5 tick about 0.57 to 0.68 ms on average (99th percentile about 1.2 to 2.0 ms): the Rift is five times
 heavier (about 95 units against 22). One core simulates about 14 full Skirmish matches or 1.7 full-length Rift matches
-a minute.
+a minute (15.8 Skirmish matches on a quiet machine).
 
 ### Cited Findings
 Per tick, microseconds, on-core. "CPU/tick" is main-thread CPU time for the whole match divided by ticks. "clean" columns
@@ -61,6 +63,19 @@ use only ticks with no run-queue wait (84% to 97% of ticks).
 - First measurement, before the machine was loaded (load average 1.7), wall time with one timer round the whole match:
   Skirmish #0 170 µs a tick (first match in the process, includes compiling), #1 136 µs a tick
   (`node bench_tick.js skirmish 3 10 normal plain 2`, first lines of `out_tick.txt`). It agrees with the on-core numbers.
+- **Check on a quiet machine with nothing instrumented** (load average 0.9, the last run): Skirmish Normal #1 took 3.79 s
+  of main-thread CPU, **105.3 µs a tick, 15.8 matches per CPU-minute** (wall 112.7 µs a tick; whole process 6.0 s of CPU).
+  Command: `node bench_tick.js skirmish 3 10 normal plain 1 1` (last line of `out_tick.txt`). The same match in the
+  table above reads 122.5: the table's figures, taken under load and with per-tick timing, are about 10% to 16% high.
+  No quiet, uninstrumented Rift match was run; with the sampling profiler attached on the quiet machine 6,000 Rift ticks
+  from minute 7 of #0 cost 650 µs a tick and 9,000 Skirmish ticks from minute 5 cost 111 µs a tick (next bullet).
+- Where a tick goes (V8 sampling profiler, share of the time under `step`, inclusive of callees).
+  Rift, 6,000 ticks from minute 7 of #0: `stepMinion` 33.9%, `settle` 12.9%, `aiInput` 12.7%, `moveUnit` 10.9%,
+  `separate` 10.6%, `stepMon` 10.3%, `stepTower` 8.4%, `wallPush` 6.2%, `route` 4.9%, `laneProject` 4.2%; `updateVision`
+  1.2% (self). Skirmish, 9,000 ticks from minute 5 of #0: `stepMinion` 26.7%, `aiInput` 23.7%, `route` 22.3%.
+  Commands: `node --cpu-prof --cpu-prof-dir=prof --cpu-prof-name=rift.cpuprofile bench_prof.js snap_rift_0_m7.json 6000`
+  then `node prof_report.js prof/rift.cpuprofile 24`; the same with `sk.cpuprofile` and `snap_skirmish_0_m5.json 9000`
+  (`out_prof_rift.txt`, `out_prof_sk.txt`). The shares overlap (a function's callees are counted in it).
 
 ### Inferences
 - The Rift tick is dominated by things that scale with the number of units (about 95, mostly minions, towers and wild
@@ -115,7 +130,11 @@ Skirmish matches with the first version of the script gave 24.6%, 23.9%, 21.6% (
   1% of the tick). The share is a ratio of two times measured the same way in the same process, so load affects both
   alike; the "all" and "clean" columns differ by at most 1.4 points. The three matches per mode span 3 points. I would
   quote "about a quarter in Skirmish, about a sixth on the Rift, a third on Hard in Skirmish".
-- Cross-check by sampling profiler: see the last lines of this section if present; otherwise not done.
+- **Cross-check by a second method** (V8's sampling profiler on unwrapped code, quiet machine; commands in question 1):
+  Rift, 6,000 ticks from minute 7 of #0: `aiInput` 12.7% + `teamCalls` 0.6% = **13.3%** of the time under `step`
+  (wrapping gave 14.6% to 15.3% for that match). Skirmish, 9,000 ticks from minute 5 of #0: `aiInput` **23.7%**, `skCalls`
+  0.1%, `cpuShop` 0.1% (wrapping gave 23.8% to 25.2%). The two methods agree to within 2 points; wrapping reads slightly
+  higher, as expected from its own overhead.
 
 ### Inferences
 - All CPU thinking in a Rift match costs about 90 µs of a 620 µs tick. Doubling the cost of every think (for example a
@@ -278,7 +297,9 @@ the tables: one `snapshot` (Rift 2.5, Skirmish 0.7 to 1.4) + K x `restore` (Rift
 ### Takeaway
 ASSUMPTION, not a measurement: relative to this server core I take a recent iPhone as 0.6 to 1.2 times the time, a
 mid-range Android phone as 1.5 to 3 times, a low-end Android phone as 4 to 8 times, and I take 4 to 8 ms of each frame
-as available for game logic. On those assumptions no phone can run even one 1-second Rift rollout inside a frame; a
+as available for game logic. (Published native single-core scores put an iPhone 16 at about 3 times a mid-range
+Android and 8 times a low-end one; how this server compares with any of them I could not source, so the ranges are
+deliberately cautious.) On those assumptions no phone can run even one 1-second Rift rollout inside a frame; a
 mid-range Android can spend 1 to 8 extra Rift ticks a frame on lookahead, so one "3 options x 3 seconds" question would
 take 1 to 9 seconds to answer. The current CPU logic itself is cheap everywhere (0.1 to 0.7 ms a Rift tick on a
 low-end phone); on a low-end phone it is the simulation of the Rift (2.3 to 5.4 ms a tick) that strains the frame.
@@ -291,8 +312,30 @@ low-end phone); on a low-end phone it is the simulation of the Rift (2.3 to 5.4 
 - Server-side inputs (questions 1, 2, 4): Rift tick mean 0.57 to 0.68 ms, p99 1.2 to 2.0 ms; Skirmish tick mean 0.11 to
   0.135 ms (Hard 0.16 to 0.17), p99 0.32 to 0.47 (Hard 0.56 to 0.65); CPU logic per tick mean 0.087 to 0.099 ms (Rift)
   and 0.024 to 0.027 ms (Skirmish Normal), p99 0.35 to 0.44 and 0.17 to 0.20.
-- Published benchmark figures for the phone factors: see "Sources for the phone factor" at the end of this section if
-  present. Where it is absent, the factors are my conservative guess and nothing more.
+- Published: a page has about 10 ms of each 16 ms frame for its own work, because the browser needs about 6 ms to render
+  the frame. [web.dev, "Measure performance with the RAIL model"](https://web.dev/articles/rail) (read from the search
+  result's summary of the page, not opened in full).
+- Published single-core scores (Geekbench 6, a native benchmark, not JavaScript; all taken from search-result summaries,
+  the pages themselves were not opened, so treat them as approximate):
+  - iPhone 16: 3,264 single-core. [PhoneArena](https://phonearena.com/news/iphone-16-pro-a18-pro-chipset-performance-tested_id162878).
+    Apple A18: 3,409. [Tom's Hardware](https://www.tomshardware.com/pc-components/cpus/apples-a18-delivers-solid-performance-gains-challenges-ryzen-9-9950x-in-single-core-geekbench)
+  - Mid-range Android, Galaxy A55 (Exynos 1480): about 1,063 to 1,159 in user-submitted runs, 1,180 in a pre-launch leak.
+    [nanoreview](https://nanoreview.net/en/benchmark-ranking/samsung-exynos-1480)
+  - Lower mid-range, Galaxy A15 4G (Helio G99): about 720. [nanoreview](https://nanoreview.net/en/benchmark-ranking/mediatek-helio-g99)
+  - Low-end, Galaxy A05s: 410 in one Geekbench browser entry; a Helio G85 phone "about 400" in an unverified reader
+    comment. [GSMArena](https://www.gsmarena.com/samsung_galaxy_a05_does_geekbench_6_with_a_helio_g85_chipset-news-59475.php)
+  - This server's processor family (cpu family 6 model 173 is Intel's Granite Rapids Xeon 6): the only published
+    single-core figure I found is 1,021 for a pre-production Xeon 6900P held at its 1.8 GHz base clock, which the
+    article itself calls no guide to real performance.
+    [Tom's Hardware](https://www.tomshardware.com/pc-components/cpus/intel-granite-rapids-cpu-breaks-cover-with-120-p-cores-in-new-benchmark)
+  - **I found no Speedometer or JetStream (JavaScript) scores for these phones, and no benchmark score of any kind for
+    this VM.** So the link from "this server" to "a phone" remains an assumption.
+- What those scores would imply if this vCPU (reported as 2.30 GHz) scored somewhere between 1,021 and about 2,000
+  (the upper figure is my guess for the same core with turbo): time factors of 0.3 to 0.6 for an iPhone 16, 0.9 to 1.8
+  for a Galaxy A55, 1.4 to 2.8 for a Galaxy A15, 2.5 to 4.9 for a Galaxy A05s. My working ranges below (0.6 to 1.2, 1.5
+  to 3, 4 to 8) are about 1.5 to 2 times more pessimistic than that, on purpose: a browser's JavaScript on a phone that
+  has been drawing a game for ten minutes is not a short native benchmark on a cool phone. Read the table as the
+  cautious case; the hopeful case is about half of each time.
 
 Budget table (all derived: server number x factor; "spare" = logic budget of 4 to 8 ms less the live tick's mean;
 "extra ticks a frame" = spare / tick mean, low end pairs the small budget with the slow end of the factor).
@@ -300,17 +343,17 @@ Budget table (all derived: server number x factor; "spare" = logic budget of 4 t
 | | recent iPhone (x0.6 to x1.2) | mid-range Android (x1.5 to x3) | low-end Android (x4 to x8) |
 |---|---|---|---|
 | Rift tick, mean | 0.34 to 0.82 ms | 0.86 to 2.0 ms | 2.3 to 5.4 ms |
-| Rift tick, p99 | 0.7 to 2.4 ms | 1.7 to 6.0 ms | 4.6 to 16 ms |
+| Rift tick, p99 | 0.7 to 2.4 ms | 1.8 to 6.0 ms | 4.8 to 16 ms |
 | Rift CPU logic per tick, mean (p99) | 0.05 to 0.12 (0.2 to 0.5) ms | 0.13 to 0.30 (0.5 to 1.3) ms | 0.35 to 0.79 (1.4 to 3.5) ms |
 | Rift: extra ticks a frame for lookahead | 4 to 22 | 1 to 8 | 0 to 2 |
-| Rift: one 1 s rollout (60 ticks) takes | 3 to 15 frames | 7 to 60 frames | 30 frames to never |
+| Rift: one 1 s rollout (60 ticks) takes | 3 to 15 frames | 7 to 62 frames | 30 frames to never |
 | Rift: K = 3, T = 3 s (540 ticks) takes | 0.4 to 2.3 s | 1.1 to 9 s | 4.5 s to never |
 | Rift `snapshot(S)` (autosave today) | 1.4 to 3.4 ms | 3.5 to 8.4 ms | 9 to 22 ms |
 | Skirmish tick, mean (Normal) | 0.07 to 0.16 ms | 0.17 to 0.41 ms | 0.45 to 1.1 ms |
 | Skirmish tick, p99 | 0.2 to 0.6 ms | 0.5 to 1.4 ms | 1.3 to 3.8 ms |
-| Skirmish: extra ticks a frame for lookahead | 24 to 113 | 9 to 46 | 3 to 17 |
+| Skirmish: extra ticks a frame for lookahead | 24 to 117 | 9 to 46 | 3 to 17 |
 | Skirmish: one 1 s rollout takes | 1 to 3 frames | 2 to 7 frames | 4 to 23 frames |
-| Skirmish: K = 3, T = 3 s takes | 0.08 to 0.4 s | 0.2 to 1.0 s | 0.5 to 3.5 s |
+| Skirmish: K = 3, T = 3 s takes | 0.08 to 0.4 s | 0.2 to 1.0 s | 0.5 to 3.3 s |
 
 - "How many forward simulations can one CPU decision afford inside one 16.7 ms frame that also draws?" On the Rift:
   none of 1 second or longer on any phone class (best case, an iPhone at x0.6 with 8 ms of logic budget: 22 ticks, a
@@ -322,9 +365,11 @@ Budget table (all derived: server number x factor; "spare" = logic budget of 4 t
   Android: ten of them fit where one tenth of a 1-second rollout fits.
 
 ### Inferences
-- The frame split (4 to 8 ms for logic) is a guess from the usual advice that a page has about 10 ms of a 16.7 ms frame
-  for its own work once the browser has taken its share, less this game's canvas drawing of about 100 units and the HUD,
-  which I could not measure here (no browser).
+- The frame split (4 to 8 ms for logic) is my guess: the published 10 ms a page has for its own work (web.dev, above),
+  less this game's canvas drawing of about 100 units and the HUD, which I could not measure here (no browser). If
+  drawing takes 2 to 6 ms, 4 to 8 ms is left.
+- Minions are a third of the Rift tick (`stepMinion` 33.9%, question 1). A rollout that left the minions out would be
+  at most about a third cheaper and would no longer be the real game: not a way to make Rift lookahead affordable.
 - Phones also slow down when hot and in battery-saver mode, and Android's scheduler may put the tab on a small core;
   the top end of each range is meant to cover this, but a 2x worse case on a hot low-end phone is plausible.
 - Since the loop catches up to 4 ticks a frame, a lookahead that makes frames run long would also make the game take
@@ -332,8 +377,11 @@ Budget table (all derived: server number x factor; "spare" = logic budget of 4 t
   hard cap in ticks per frame, not "whatever is left".
 
 ### Gaps
-- No measurement on any phone or in any browser. The single most valuable follow-up is to run `bench_tick.js`'s loop
-  (60 lines) in the page on two real phones and read the on-core tick mean; it would replace the assumed factors.
+- No measurement on any phone or in any browser, and no JavaScript benchmark (Speedometer, JetStream) score was found
+  for the phone classes or run on this server. The single most valuable follow-up is to time 3,000 `step` calls of a
+  CPU-only Rift match in the page on two real phones (a dozen lines in the console) and read the mean: it would replace
+  the assumed factors with a measured one.
+- The published scores were read from search-result summaries; the pages were not opened.
 - Drawing time per frame was not measured.
 
 ## 6. Can lookaheads be spread over frames or run in a Web Worker without breaking determinism? What breaks exact replay?
