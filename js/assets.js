@@ -65,8 +65,11 @@ const scTmp = document.createElement('canvas'), scTG = scTmp.getContext('2d', { 
 // SPRITE (data.js) points a few Pokémon elsewhere: Pyroar's sprites are under its female form, and an evolution the
 // Sprite Collab has no sprites for is drawn as its previous stage, a size bigger.
 function spSrc(dex) { return SPRITE[dex]; }
-function spDir(dex) { const sp = spSrc(dex); return SC_BASE + 'sprite/' + pad4(sp ? sp[0] : dex) + '/' + (sp && sp[1] ? sp[1] + '/' : ''); }
-function portrait(dex) { const sp = spSrc(dex); return SC_BASE + 'portrait/' + pad4(sp && sp[3] ? sp[0] : dex) + '/Normal.png'; }
+// Crossover fighters' files are in cross/ (tools/cross/build.py), laid out the same way; their addresses carry a hash of the
+// files (CROSS_V) so a rebuilt sheet replaces the kept copy.
+function spV(dex) { return XO[dex] ? '?v=' + CROSS_V : ''; }
+function spDir(dex) { if (XO[dex]) return 'cross/sprite/' + dex + '/'; const sp = spSrc(dex); return SC_BASE + 'sprite/' + pad4(sp ? sp[0] : dex) + '/' + (sp && sp[1] ? sp[1] + '/' : ''); }
+function portrait(dex) { if (XO[dex]) return 'cross/portrait/' + dex + '/Normal.png' + spV(dex); const sp = spSrc(dex); return SC_BASE + 'portrait/' + pad4(sp && sp[3] ? sp[0] : dex) + '/Normal.png'; }
 // A set is keyed by dex, or dex:style for a style of progress.js (only the player's own Pokémon has one).
 function scKey(dex, style) { return style ? dex + ':' + style : String(dex); }
 function scGet(dex, urgent, style) {
@@ -84,7 +87,7 @@ function shinyDir(dex) { const sp = spSrc(dex), f = (sp && sp[1] ? sp[1] : '0000
 function scFetch(key) {
   const set = SC[key], ks = String(key).split(':'), dex = +ks[0], style = ks[1] || '';
   const done = function (ok, e) { set.st = ok ? 1 : -1; scBusy--; scPump(); if (!ok && !(e && e.missing)) setTimeout(function () { if (SC[key] === set) delete SC[key]; }, 20000); };
-  const p = style === 'shiny' ? scLoad(set, dex, shinyDir(dex), '').catch(function (e) { if (!e || !e.missing) throw e; set.an = {}; return scLoad(set, dex, spDir(dex), 'hue'); }) : scLoad(set, dex, spDir(dex), style);
+  const p = style === 'shiny' && XO[dex] ? scLoad(set, dex, spDir(dex), 'hue') : style === 'shiny' ? scLoad(set, dex, shinyDir(dex), '').catch(function (e) { if (!e || !e.missing) throw e; set.an = {}; return scLoad(set, dex, spDir(dex), 'hue'); }) : scLoad(set, dex, spDir(dex), style);
   p.then(function () { if (!set.an.Walk && !set.an.Idle) throw new Error('no sheets'); scMeasure(set, dex); done(true); }).catch(function (e) { done(false, e); });
 }
 function scMeta(xml) {
@@ -102,12 +105,13 @@ function scSheet(meta, name) { // the sheet an animation is drawn from (CopyOf f
   return m && m.fw && m.fh && m.dur.length ? { file: file, m: m } : null;
 }
 function scLoad(set, dex, dir, tint) {
-  return scAsset(dir + 'AnimData.xml').then(function (r) { return r.text(); }).then(function (xml) {
+  const v = spV(dex);
+  return scAsset(dir + 'AnimData.xml' + v).then(function (r) { return r.text(); }).then(function (xml) {
     const meta = scMeta(xml);
     return Promise.all(SC_ANIMS.map(function (name) {
       const sh = scSheet(meta, name); if (!sh) return null;
       const file = sh.file, m = sh.m;
-      return scAsset(dir + file + '-Anim.png').then(function (r) { return r.blob(); }).then(function (b) {
+      return scAsset(dir + file + '-Anim.png' + v).then(function (r) { return r.blob(); }).then(function (b) {
         return new Promise(function (res) {
           const im = new Image(), u = URL.createObjectURL(b);
           im.onload = function () { URL.revokeObjectURL(u); let tot = 0; for (let j = 0; j < m.dur.length; j++) tot += m.dur[j]; const sp = SPRITE[dex], z = sp && sp[2] !== 1 ? scScale(im, m.fw, m.fh, sp[2]) : null, img = z ? z.c : im; set.an[name] = { img: tint ? scTint(img, tint) : img, fw: z ? z.fw : m.fw, fh: z ? z.fh : m.fh, dur: m.dur, tot: tot }; res(); };
@@ -188,15 +192,16 @@ function scDraw(g, set, name, time, row, x, y, sc, wash) {
 }
 // Keep a Pokémon's files (its sheets and portrait) in the cache without drawing them: Settings, Keep every Pokémon.
 function scKeep(dex) {
-  const dir = spDir(dex), got = function (r) { return r.arrayBuffer(); };
-  return scAsset(dir + 'AnimData.xml').then(function (r) { return r.text(); }).then(function (xml) {
+  const dir = spDir(dex), v = spV(dex), got = function (r) { return r.arrayBuffer(); };
+  return scAsset(dir + 'AnimData.xml' + v).then(function (r) { return r.text(); }).then(function (xml) {
     const meta = scMeta(xml), files = {};
     SC_ANIMS.forEach(function (name) { const sh = scSheet(meta, name); if (sh) files[sh.file] = 1; });
-    return Promise.all(Object.keys(files).map(function (f) { return scAsset(dir + f + '-Anim.png').then(got); }));
+    return Promise.all(Object.keys(files).map(function (f) { return scAsset(dir + f + '-Anim.png' + v).then(got); }));
   }).then(function () { return scAsset(portrait(dex)).then(got); });
 }
 let credNames = null;
 function scCredit(dex) {
+  if (XO[dex]) return Promise.resolve([]); // their credit is in CROSS (main.js openDetail)
   const get = function (u) { return scAsset(u).then(function (r) { return r.text(); }).catch(function () { return ''; }); };
   if (!credNames) credNames = get(SC_BASE + 'credit_names.txt').then(function (txt) { const n = {}; txt.split('\n').forEach(function (ln) { const c = ln.split('\t'); if (c.length >= 2) n[c[1].trim()] = c[0].trim(); }); return n; });
   return Promise.all([credNames, get(spDir(dex) + 'credits.txt')]).then(function (r) {

@@ -1,0 +1,223 @@
+{
+  "_": "Crossover fighters, built by tools/cross/build.py. row: [id, name, types, stats (hp atk def spa spd spe), 4 moves, 1, height in decimetres, Ultimate, locomotion], the same as a Pokemon's row; ids start at 20001 and move numbers index the games' shared move table. sheets: source sheets under assets/roster/, by key. anims: each animation's poses, numbered as tools/cross/cutframes.py cuts them from sheet a in reading order (a list that starts with another key takes them from that sheet); python3 tools/cross/contact.py <sheet> <out.png> draws them numbered. px: how many art pixels tall the first idle pose stands (Pokemon stand about 22-30); keep: a sheet already within this share of px keeps its own size. face: the portrait square as [share of the body's height, nudge right, nudge down]. dur: how many 1/60 s ticks each pose shows. tag: the short series label on the pick screen.",
+  "defaults": {"px": 32, "keep": 0.25, "dur": {"Idle": 10, "Walk": 6, "Attack": 4, "Shoot": 5, "Charge": 6, "Hurt": 10}, "face": [0.36, 0, 0]},
+  "credits": {
+    "Jump Ultimate Stars": "Jump Ultimate Stars (Ganbarion / Nintendo) sprites, ripped for The Spriters Resource",
+    "Sonic Battle": "Sonic Battle (Sonic Team / SEGA) sprites, ripped for The Spriters Resource",
+    "Mega Man: The Power Fighters": "Mega Man: The Power Fighters (Capcom) sprites, from Sprites INC",
+    "Mega Man Zero": "Mega Man Zero (Inti Creates / Capcom) sprites, from Sprites INC",
+    "Street Fighter Alpha 3": "Street Fighter Alpha 3 (Capcom) sprites, ripped for The Spriters Resource"
+  },
+  "fighters": [
+    {
+      "row": [20001, "Goku", [1, 0], [85, 115, 75, 110, 75, 110], [91, 233, 110, 122], 1, 17, 47, "w"],
+      "from": "Dragon Ball",
+      "tag": "Dragon Ball",
+      "game": "Jump Ultimate Stars",
+      "sheets": {"a": "anime/jump-ultimate-stars/Goku.png"},
+      "anims": {
+        "Idle": [0, 1, 2, 3],
+        "Walk": [4, 5, 6, 7],
+        "Attack": [70, 71, 72, 73],
+        "Shoot": [122, 123, 124, 125, 126],
+        "Charge": [60, 61, 62],
+        "Hurt": [20, 21]
+      },
+      "face": [0.42, 0, 0.15]
+    },
+    {
+      "row": [20002, "Vegeta", [1, 16], [80, 125, 80, 110, 70, 100], [109, 84, 123, 190], 1, 16, 246, "w"],
+      "from": "Dragon Ball",
+      "tag": "Dragon Ball",
+      "game": "Jump Ultimate Stars",
+      "sheets": {"a": "anime/jump-ultimate-stars/Vegeta.png"},
+      "anims": {
+        "Idle": [0, 1, 2, 3],
+        "Walk": [4, 5, 6, 7],
+        "Attack": [80, 81, 82, 83],
+        "Shoot": [120, 121, 122, 123],
+        "Charge": [152, 153],
+        "Hurt": [20, 21]
+      },
+      "face": [0.42, 0, 0.15]
+    },
+    {
+      "row": [20003, "Naruto", [1, 2], [90, 105, 75, 95, 70, 105], [289, 307, 233, 259], 1, 15, 36, "w"],
+      "from": "Naruto",
+      "tag": "Naruto",
+      "game": "Jump Ultimate Stars",
+      "sheets": {"a": "anime/jump-ultimate-stars/Naruto Uzumaki.png"},
+      "anims": {
+        "Idle": [0, 1, 2, 3],
+        "Walk": [4, 5, 6, 7, 8, 9, 10, 11],
+        "Attack": [113, 114, 115, 116],
+        "Shoot": [126, 127, 128, 129],
+        "Charge": [136, 137, 138],
+        "Hurt": [20, 21]
+      }
+    },
+    {
+      "row": [20004, "Sasuke", [12, 16], [75, 115, 70, 110, 70, 115], [258, 16, 341, 103], 1, 15, 64, "w"],
+      "from": "Naruto",
+      "tag": "Naruto",
+      "game": "Jump Ultimate Stars",
+      "sheets": {"a": "anime/jump-ultimate-stars/Sasuke Uchiha.png"},
+      "anims": {
+        "Idle": [0, 1, 2, 3],
+        "Walk": [4, 5, 6, 7, 8, 9],
+        "Attack": [84, 85, 86, 87, 88],
+        "Shoot": [79, 80, 81, 82, 83],
+        "Charge": [60, 61, 62, 63],
+        "Hurt": [27, 28]
+      },
+      "face": [0.36, 0, 0.15]
+    },
+    {
+      "row": [20005, "Luffy", [0, 1], [100, 120, 85, 60, 70, 100], [289, 123, 122, 278], 1, 17, 40, "w"],
+      "from": "One Piece",
+      "tag": "One Piece",
+      "game": "Jump Ultimate Stars",
+      "sheets": {"a": "anime/jump-ultimate-stars/Monkey D. Luffy.png"},
+      "anims": {
+        "Idle": [0, 1, 2, 3],
+        "Walk": [4, 5, 6, 7, 8, 9],
+        "Attack": [83, 84, 85],
+        "Shoot": [69, 70, 71, 72],
+        "Charge": [64, 65, 66, 67],
+        "Hurt": [25, 26]
+      },
+      "face": [0.4, -0.15, 0]
+    },
+    {
+      "row": [20006, "Ichigo", [16, 7], [85, 125, 75, 95, 70, 110], [258, 213, 323, 69], 1, 18, 285, "w"],
+      "from": "Bleach",
+      "tag": "Bleach",
+      "game": "Jump Ultimate Stars",
+      "sheets": {"a": "anime/jump-ultimate-stars/Ichigo Kurosaki.png"},
+      "anims": {
+        "Idle": [0, 1, 2, 3],
+        "Walk": [4, 5, 6, 7, 8, 9],
+        "Attack": [66, 67, 68, 69],
+        "Shoot": [190, 191, 192, 193, 194],
+        "Charge": [168, 169, 170],
+        "Hurt": [28, 29]
+      }
+    },
+    {
+      "row": [20007, "Sonic", [0], [70, 100, 70, 80, 70, 150], [91, 253, 35, 103], 1, 10, 40, "w"],
+      "from": "Sonic the Hedgehog",
+      "tag": "Sonic",
+      "game": "Sonic Battle",
+      "px": 26,
+      "sheets": {"a": "sega/sonic-battle/Sonic the Hedgehog.png"},
+      "anims": {
+        "Idle": [0, 1, 2, 3, 4, 5],
+        "Walk": [9, 10, 11, 12, 13, 14, 15, 16],
+        "Attack": [66, 67, 68, 69],
+        "Shoot": [110, 111, 112, 113, 114, 115],
+        "Charge": [146, 147, 148, 149, 150, 151, 152, 153],
+        "Hurt": [238, 239]
+      },
+      "face": [0.55, 0, 0]
+    },
+    {
+      "row": [20008, "Shadow", [16, 13], [75, 105, 75, 105, 70, 140], [91, 323, 303, 259], 1, 10, 268, "w"],
+      "from": "Sonic the Hedgehog",
+      "tag": "Sonic",
+      "game": "Sonic Battle",
+      "px": 26,
+      "sheets": {"a": "sega/sonic-battle/Shadow the Hedgehog.png"},
+      "anims": {
+        "Idle": [0, 1, 2, 3, 4, 5],
+        "Walk": [10, 11, 12, 13, 14, 15, 16, 17],
+        "Attack": [120, 121, 122, 123, 124, 125, 126],
+        "Shoot": [172, 173, 174, 175, 176],
+        "Charge": [210, 211, 212, 213],
+        "Hurt": [256, 257]
+      },
+      "face": [0.55, 0, 0]
+    },
+    {
+      "row": [20009, "Knuckles", [4, 1], [95, 125, 95, 55, 70, 90], [109, 67, 290, 122], 1, 11, 28, "w"],
+      "from": "Sonic the Hedgehog",
+      "tag": "Sonic",
+      "game": "Sonic Battle",
+      "px": 27,
+      "sheets": {"a": "sega/sonic-battle/Knuckles the Echidna.png"},
+      "anims": {
+        "Idle": [0, 1, 2, 3, 4, 5, 6, 7],
+        "Walk": [10, 11, 12, 13, 14, 15, 16, 17],
+        "Attack": [66, 67, 68, 69, 70],
+        "Shoot": [86, 87, 88, 89],
+        "Charge": [120, 121, 122, 123],
+        "Hurt": [47, 48]
+      },
+      "face": [0.55, 0, 0]
+    },
+    {
+      "row": [20010, "Mega Man", [8], [80, 90, 90, 110, 80, 100], [136, 301, 16, 206], 1, 13, 262, "w"],
+      "from": "Mega Man",
+      "tag": "Mega Man",
+      "game": "Mega Man: The Power Fighters",
+      "px": 28,
+      "sheets": {"a": "capcom/megaman/Classic/Megaman/MMPF/megamanpowerfighterssheet.gif"},
+      "anims": {
+        "Idle": [6, 7, 8, 9],
+        "Walk": [10, 11, 12, 13, 14, 15, 16, 17, 18, 19],
+        "Attack": [62, 63, 64, 65],
+        "Shoot": [23, 22, 20, 20],
+        "Charge": [34, 35, 36, 37],
+        "Hurt": [85, 86]
+      },
+      "face": [0.42, 0, 0]
+    },
+    {
+      "row": [20011, "Zero", [8, 1], [80, 130, 80, 90, 70, 120], [337, 221, 136, 69], 1, 17, 335, "w"],
+      "from": "Mega Man Zero",
+      "tag": "Mega Man",
+      "game": "Mega Man Zero",
+      "sheets": {"a": "capcom/megaman/Zero/Zero/Standard/zero_z1standardframes.gif", "s": "capcom/megaman/Zero/Zero/Saber/zero_z1sabresheet.gif"},
+      "anims": {
+        "Idle": [0, 1, 2, 3, 4, 5],
+        "Walk": [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+        "Attack": ["s", 7, 8, 9, 10],
+        "Shoot": ["s", 115, 116, 117, 118],
+        "Charge": ["s", 106, 107, 108],
+        "Hurt": [74, 75]
+      },
+      "face": [0.36, 0.1, 0.3]
+    },
+    {
+      "row": [20012, "Ryu", [1], [90, 115, 85, 100, 80, 90], [233, 219, 62, 122], 1, 17, 246, "w"],
+      "from": "Street Fighter",
+      "tag": "Street Fighter",
+      "game": "Street Fighter Alpha 3",
+      "sheets": {"a": "capcom/street-fighter-alpha-3/Ryu.png"},
+      "anims": {
+        "Idle": [0, 1, 2, 3, 4, 5],
+        "Walk": [40, 41, 42, 43, 44, 45, 46, 47],
+        "Attack": [77, 78, 79, 78],
+        "Shoot": [179, 180, 181, 182, 183, 184],
+        "Charge": [179, 180, 181],
+        "Hurt": [246, 247]
+      },
+      "face": [0.3, 0, 0]
+    },
+    {
+      "row": [20013, "Chun-Li", [1], [80, 105, 75, 95, 85, 125], [62, 233, 253, 364], 1, 17, 160, "w"],
+      "from": "Street Fighter",
+      "tag": "Street Fighter",
+      "game": "Street Fighter Alpha 3",
+      "sheets": {"a": "capcom/street-fighter-alpha-3/Chun-Li.png"},
+      "anims": {
+        "Idle": [0, 1, 2, 3, 4],
+        "Walk": [6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+        "Attack": [166, 167, 168, 169],
+        "Shoot": [199, 200, 201],
+        "Charge": [195, 196, 197],
+        "Hurt": [233, 234]
+      },
+      "face": [0.3, 0, 0]
+    }
+  ]
+}

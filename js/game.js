@@ -6,6 +6,10 @@
 const TY = DATA.types, EFF = DATA.eff;
 const MOVES = DATA.moves.map(function (m) { return { n: m[0], t: m[1], p: m[2], k: m[3], sp: !!m[4], drain: m[5] ? 50 : 0, ail: m[6] || 0, ch: m[7] || 0 }; });
 (DATA.hom || []).forEach(function (i) { if (MOVES[i]) MOVES[i].hm = true; }); // never-miss moves (Swift, Aura Sphere...) home in
+// Crossover fighters (js/cross.js, built by tools/cross/build.py): fighters from other games, numbered from 20001, picked
+// and played like any Pokémon. The tests and tools/sim.js leave js/cross.js out, so their rosters are Pokémon only.
+const XO = typeof CROSS === 'undefined' ? {} : CROSS;
+if (typeof CROSS_MONS !== 'undefined') CROSS_MONS.forEach(function (r) { DATA.mons.push(r); });
 const MONS = DATA.mons.map(function (m, i) { return { i: i, dex: m[0], name: m[1], ty: m[2], st: m[3], mv: m[4], h: m[6] || 10, ult: m[7], lo: m[8] || 'w', bst: m[3].reduce(function (a, b) { return a + b; }, 0) }; });
 const BYDEX = {}; MONS.forEach(function (m) { BYDEX[m.dex] = m; });
 // Evolutions only a regional form makes (Galarian Meowth into Perrserker, Paldean Wooper into Clodsire...). The game has the

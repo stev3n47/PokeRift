@@ -2,12 +2,15 @@
 
 Non-Pokémon fighters, sound effects and League of Legends UI art for the
 multiverse crossover roster. The same folder is kept in both **pokemon-arena**
-and **PokeRift**. Nothing here is used by either game yet.
+and **PokeRift**. Neither game loads anything from here directly.
 
-Most sprite sheets still have their source's solid background colour and
-text labels (Sonic Battle is on teal with "Idle", "Running" and so on), so
-they need the background keyed out and the frames sliced before a game can
-draw them.
+The sheets still have their source's solid background colour and text labels
+(Sonic Battle is on teal with "Idle", "Running" and so on).
+`tools/cross/build.py` keys the background out, cuts the frames and writes the
+13 playable crossover fighters (Goku, Vegeta, Naruto, Sasuke, Luffy, Ichigo,
+Sonic, Shadow, Knuckles, Mega Man, Zero, Ryu and Chun-Li) to `cross/`, which
+is what the games draw. `tools/cross/cross.json` says which sheet and frames
+each fighter uses. Everything else here is still unused.
 
 ## What's here
 
@@ -100,5 +103,6 @@ under Riot's Legal Jibber Jabber policy.
 
 That is a change from the CC0 / CC-BY art the rest of each repository uses
 (listed in `docs/HOSTING.md` in pokemon-arena, and in `img/CREDITS.md` and
-`sc/README.md` in PokeRift). Update those credits, and the top-level README,
-before shipping a release that uses any of this.
+`sc/README.md` in PokeRift). The credits and READMEs of both games name the
+sheets the crossover fighters use; update them when adding a fighter from
+another sheet.
