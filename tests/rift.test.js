@@ -615,6 +615,21 @@ test('v67 callSafe: a gank call is not walked into more enemies than its side br
   assert.strictEqual(go(false, 2), 'gank'); assert.notStrictEqual(go(true, 2), 'gank'); assert.strictEqual(go(true, 1), 'gank');
 });
 
+test('v69 band: a CPU team ahead in levels thinks, aims and dodges worse, one behind better; never the player\'s team', function () {
+  const at = function (lead, you) { const X = lone(true, { band: 1 }), S = X.S, u = X.u; if (you) S.human = u;
+    S.mons.forEach(function (m) { m.lvl = m.team === 0 ? 5 + Math.max(0, lead) : 5 - Math.min(0, lead); });
+    X.think(); return { b: X.G.get('bandOf')(S, u), d: X.G.get('dodgeOf')(S, u), t: u.ai.think, red: X.G.get('bandOf')(S, X.reds[0]) }; };
+  const up = at(2), down = at(-2), level = at(0), you = at(-2, true);
+  assert.strictEqual(up.b, -1); assert.strictEqual(up.d, 0); assert.ok(up.t >= 21, 'thinks as seldom as Easy: ' + up.t);
+  assert.strictEqual(down.b, 1); assert.strictEqual(down.d, 0.7); assert.ok(down.t <= 12, 'thinks more often: ' + down.t);
+  assert.strictEqual(level.b, 0); assert.strictEqual(level.d, 0.3);
+  assert.strictEqual(you.b, 0, 'the player\'s own team is never changed');
+  assert.strictEqual(up.red, 2, 'the other side, behind, at its table\'s band');
+  const X = lone(true, { band: 1, simple: true }); X.S.mons.forEach(function (m) { m.lvl = m.team === 0 ? 5 : 7; });
+  assert.strictEqual(X.G.get('bandOf')(X.S, X.u), 0, 'Easy behind: not sharper');
+  const D = X.G.get('DIFF'); ['easy', 'normal', 'hard'].forEach(function (k) { assert.strictEqual(D[k].band, 2, k); });
+});
+
 test('v68: both rules on at every difficulty', function () {
   const { G } = rift(5), D = G.get('DIFF');
   ['easy', 'normal', 'hard'].forEach(function (k) { assert.strictEqual(D[k].padSafe, 1, k); assert.strictEqual(D[k].callSafe, 1, k); });

@@ -337,14 +337,15 @@ function mkUnit(o) {
 // Difficulty applies to every CPU in the match: the enemy team and, since v57, your CPU teammates (who always played on
 // Normal before). Easy also hits softer and comes back slower.
 const DIFF = {
-  easy: { think: 22, err: 0.35, engage: 0.75, scoreAt: 30, ult: 0.4, dodge: 0, dmg: 0.85, resp: 1.25, item: false, counter: 0, simple: true, wave: 0.8, padSafe: 1, callSafe: 1 }, // Easy CPUs leave their battle items alone
-  normal: { think: 12, err: 0.15, engage: 1, scoreAt: 20, ult: 0.75, dodge: 0.3, dmg: 1, resp: 1, counter: 1, wave: 1, padSafe: 1, callSafe: 1 },
-  hard: { think: 5, err: 0.03, engage: 1.15, scoreAt: 14, ult: 1, dodge: 0.7, dmg: 1, resp: 1, counter: 2, wave: 1.25, padSafe: 1, callSafe: 1 } // counter: CPU builds answer the other team (cpuBuild)
+  easy: { think: 22, err: 0.35, engage: 0.75, scoreAt: 30, ult: 0.4, dodge: 0, dmg: 0.85, resp: 1.25, item: false, counter: 0, simple: true, wave: 0.8, padSafe: 1, callSafe: 1, band: 2 }, // Easy CPUs leave their battle items alone
+  normal: { think: 12, err: 0.15, engage: 1, scoreAt: 20, ult: 0.75, dodge: 0.3, dmg: 1, resp: 1, counter: 1, wave: 1, padSafe: 1, callSafe: 1, band: 2 },
+  hard: { think: 5, err: 0.03, engage: 1.15, scoreAt: 14, ult: 1, dodge: 0.7, dmg: 1, resp: 1, counter: 2, wave: 1.25, padSafe: 1, callSafe: 1, band: 2 } // counter: CPU builds answer the other team (cpuBuild)
 };
 // simple: Easy's team play (no plan noise, no 2 v 1 rotations, bosses or power spikes); wave: Survival's waves against that
 // difficulty. Two rules against lone knock-outs on the Rift (v67, on at every difficulty since v68), each a 0/1 switch so
 // it can be compared on one team (tools/ab.js, opts.tune): padSafe, a launch pad's landing spot; callSafe, a gank target
-// or a boss den ahead of the team. Both on the Rift only (team calls are the Rift's; Skirmish's pad is left as measured). See DESIGN.md, "What was measured".
+// or a boss den ahead of the team. Both on the Rift only (team calls are the Rift's; Skirmish's pad is left as measured).
+// band: the rubber band on the Rift (bandOf, v69). See DESIGN.md, "What was measured".
 // Fields, not tests of which table it is, so a tuned copy of a table (opts.tune, below) plays as the table.
 // Brawl: a quick match on the one lane, 3 v 3 for 6 minutes with random Pokémon. Everyone starts at level 3 with ₽450 to
 // spend before leaving base, and comes back 40% sooner. Each day brings one twist from MUTATORS (main.js picks it by date).
@@ -1150,7 +1151,7 @@ function startCast(S, u, s, aim) {
   if (aim && aim.d > 0) { tx = u.x + ax * aim.d; ty = u.y + ay * aim.d; } // dragged or clicked to a spot
   else if (tgt && !aim) { tx = tgt.x; ty = tgt.y; } else { tx = u.x + ax * Math.min(rng, 260); ty = u.y + ay * Math.min(rng, 260); }
   if (u.ai && u.ai.D.err) { // a CPU's aim is off by up to its difficulty's error: the direction, and the spot it aims at with it
-    const e = (rnd() - 0.5) * u.ai.D.err, c = Math.cos(e), sn = Math.sin(e), nx = ax * c - ay * sn; ay = ax * sn + ay * c; ax = nx;
+    const b = bandOf(S, u), e = (rnd() - 0.5) * (b < 0 ? u.ai.D.err * (1 - 1.3 * b) : Math.max(Math.min(u.ai.D.err, 0.03), u.ai.D.err * (1 - 0.6 * b))), c = Math.cos(e), sn = Math.sin(e), nx = ax * c - ay * sn; ay = ax * sn + ay * c; ax = nx;
     const ox = tx - u.x, oy = ty - u.y; tx = u.x + ox * c - oy * sn; ty = u.y + ox * sn + oy * c; }
   if (mv.k === 'air' || mv.k === 'leap' || mv.k === 'burrow' || mv.k === 'blink' || mv.k === 'wall') { const L = landAt(u, tx, ty, q.reach); tx = L.x; ty = L.y; } // where it will really land: the warning circle and dodging use it
   u.cast = { s: s, mv: mv, t: q.wind, t0: q.wind, ax: ax, ay: ay, tx: tx, ty: ty, tid: tgt ? tgt.id : 0 }; // tid: what a never-miss shot homes on
@@ -2041,6 +2042,13 @@ function denLost(S, team, P, foes) {
 }
 function teamPower(S, team, own) { let p = 0, n = 0; S.mons.forEach(function (m) { if (m.team !== team || m.dead) return; n++; p += m.lvl + 0.6 * m.items.reduce(function (a, h) { return a + h.l; }, 0) + (!m.ultOn ? 0 : own ? (m.ult >= 100 ? 1.5 : 0) : 0.75); }); return n ? p / n + 0.3 * (S.stacks[team] || 0) : 0; }
 // Levels ahead of the other team on average (negative when behind).
+// The rubber band (v69), as racing games and Left 4 Dead's director keep a match close: how much better (above 0) or
+// worse (below 0) a CPU plays for its team's place in levels, from 0 within half a level to the table's `band` at two
+// levels or more. The side ahead thinks less often, aims wider and stops dodging; the side behind thinks, aims and dodges
+// better, never beyond Hard (and on Easy not at all: Easy stays easy). The Rift only, and never the player's own team.
+function dodgeOf(S, u) { const d = u.ai.D.dodge, b = bandOf(S, u); return b < 0 ? d * (1 + b) : d + Math.max(0, 0.7 - d) * b; } // Hard's 0.7 at most
+function bandOf(S, u) { const D = u.ai && u.ai.D; if (!D || !D.band || !rift(S) || (S.human && S.human.team === u.team)) return 0;
+  const l = levelLead(S, u.team), k = Math.max(0, Math.min(1, (Math.abs(l) - 0.5) / 1.5)) * D.band; return l > 0 ? -k : D.simple ? 0 : k; }
 function levelLead(S, team) { let a = 0, na = 0, b = 0, nb = 0; S.mons.forEach(function (m) { if (m.team === team) { a += m.lvl; na++; } else { b += m.lvl; nb++; } }); return (na ? a / na : 0) - (nb ? b / nb : 0); }
 // A Split-pushing team's side-laner: from CALL.splitFrom, the healthy top or bottom laner keeps pushing its side lane (the
 // one whose enemy structures are further gone) while the others take bosses or hold their lanes. When the team pushes
@@ -2097,7 +2105,7 @@ function aiInput0(S, u) {
   const sm = u.pet && !(u.smiteCd > 0) ? cpuSmite(S, u) : 0; // checked every tick, to win a race for a boss
   const urgent = u.hp < u.mhp * 0.5 && A.mode !== 'back' && S.t - u.lastHurt < 2; // hit while below half: think again at once
   if (--A.think > 0 && !urgent) { const keep = A.inp; keep.cast = -1; keep.aim = null; keep.recall = A.recall; keep.smite = sm; return keep; }
-  A.think = D.think + ((rnd() * 6) | 0);
+  const bd = bandOf(S, u); A.think = Math.round(bd < 0 ? D.think * (1 - 0.8 * bd) : Math.max(Math.min(D.think, 5), D.think * (1 - 0.4 * bd))) + ((rnd() * 6) | 0);
   const inp = A.inp = idleInp(); A.recall = false; inp.smite = sm;
   const out = function (k, r) { A.why = k; return r || inp; }; // which rule decided this think (A.why: read only by tools, such as tools/metrics.js)
   if (u.pend.length) inp.pick = [u.pend[0], cpuPick(u, u.pend[0])];
@@ -2305,7 +2313,7 @@ function dodge(S, u, A, foes, inp) {
   const way = function (px, py, line) { if (!bad(px, py)) return [px, py]; if (line) return bad(-px, -py) ? [px, py] : [-px, -py]; return !bad(-py, px) ? [-py, px] : !bad(py, -px) ? [py, -px] : [px, py]; };
   for (let i = 0; i < foes.length; i++) {
     const m = foes[i], C = m.cast; if (!C || C.t < 4 || A.dseen === C) continue;
-    A.dseen = C; if (rnd() >= A.D.dodge) continue;
+    A.dseen = C; if (rnd() >= dodgeOf(S, u)) continue;
     const q = C.mv.q, k = C.mv.k; let px = 0, py = 0, line = false;
     if (k === 'air' || k === 'leap' || k === 'burrow' || k === 'rain' || k === 'blink' || k === 'wall') { const dx = u.x - C.tx, dy = u.y - C.ty, d = Math.hypot(dx, dy); if (d > (q.r || 100) + u.r + 12) continue; px = d ? dx / d : 1; py = d ? dy / d : 0; }
     else if (k === 'nova' || k === 'rally' || k === 'melee' || k === 'flurry' || k === 'cone') { const dx = u.x - m.x, dy = u.y - m.y, d = Math.hypot(dx, dy); if (d > (k === 'nova' || k === 'rally' ? q.r : q.range) + u.r + 12) continue; px = d ? dx / d : 1; py = d ? dy / d : 0; }
@@ -2316,7 +2324,7 @@ function dodge(S, u, A, foes, inp) {
   }
   for (let i = 0; i < S.zones.length; i++) { // a barrage or eruption about to land on it: step out of the circle
     const z = S.zones[i]; if (z.team === u.team || z.t < 4) continue; const dx = u.x - z.x, dy = u.y - z.y, d = Math.hypot(dx, dy); if (d > z.r + u.r + 8) continue;
-    const seen = z.dg || (z.dg = {}); if (seen[u.id]) continue; seen[u.id] = 1; if (rnd() >= A.D.dodge) continue;
+    const seen = z.dg || (z.dg = {}); if (seen[u.id]) continue; seen[u.id] = 1; if (rnd() >= dodgeOf(S, u)) continue;
     const w = way(d ? dx / d : 1, d ? dy / d : 0, false); inp.mx = w[0]; inp.my = w[1]; A.think = Math.min(z.t, 20) + 2; return true;
   }
   return false;
