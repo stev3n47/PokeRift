@@ -37,6 +37,10 @@ test('cross: every crossover fighter is a pickable line of one, with a class, an
     assert.strictEqual(kit.ult.n, MOVES[heal === undefined ? f.row[7] : heal].n, m.name + '\'s Ultimate is the one its row names (the strongest of its own types), or its team heal');
     assert.ok(m.ty.indexOf(MOVES[kit.a].t) >= 0, m.name + ' starts with a move of its own type');
   });
+  // names are what the pick screen's search and the scoreboard show, so no two fighters may share one
+  // (Street Fighter's Sakura is "Sakura Kasugano" beside Naruto's Sakura)
+  const seen = {};
+  G.get('MONS').forEach(function (m) { assert.ok(!seen[m.name], m.name + ' is named once'); seen[m.name] = 1; });
 });
 
 test('cross: their art is in cross/: six sheets with a column per frame and eight direction rows, a portrait and credits', function () {

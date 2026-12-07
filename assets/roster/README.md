@@ -7,11 +7,16 @@ and **PokeRift**. Neither game loads anything from here directly.
 The sheets still have their source's solid background colour and text labels
 (Sonic Battle is on teal with "Idle", "Running" and so on).
 `tools/cross/build.py` keys the background out, cuts the frames and writes the
-playable crossover fighters to `cross/`, which is what the games draw: 71 from
-`anime/jump-ultimate-stars/` (every playable sheet except Dragon Shiryū and
-Phoenix Ikki, whose assist-only sheets do not cut into frames), Sonic, Shadow
-and Knuckles, Mega Man, Zero, Ryu and Chun-Li. `tools/cross/cross.json` says
-which sheet and frames each fighter uses. Everything else here is still unused.
+playable crossover fighters to `cross/`, which is what the games draw (115 in
+all): 71 from `anime/jump-ultimate-stars/` (every playable sheet except Dragon
+Shiryū and Phoenix Ikki, whose assist-only sheets do not cut into frames); all
+eleven `sega/sonic-battle/` characters (Emerl from `Emerl/`); Mega Man, Proto
+Man, Bass and Duo from the Power Fighters sheets in `capcom/megaman/Classic/`
+and Zero from `capcom/megaman/Zero/`; and the 28 `capcom/street-fighter-alpha-3/`
+fighters (all but the Chun-Li X-ism, Cody knife and Sodom X-Ism variants).
+Several Street Fighter sheets face left, and the build mirrors them.
+`tools/cross/cross.json` says which sheet and frames each fighter uses.
+Everything else here is still unused.
 
 ## What's here
 

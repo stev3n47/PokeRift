@@ -1,5 +1,5 @@
 {
-  "_": "Crossover fighters, built by tools/cross/build.py. row: [id, name, types, stats (hp atk def spa spd spe), 4 moves, 1, height in decimetres, Ultimate, locomotion], the same as a Pokemon's row; ids start at 20001 and move numbers index the games' shared move table. sheets: source sheets under assets/roster/, by key. anims: each animation's poses, numbered as tools/cross/cutframes.py cuts them from sheet a in reading order (a list that starts with another key takes them from that sheet); python3 tools/cross/contact.py <sheet> <out.png> draws them numbered. px: how many art pixels tall the first idle pose stands (Pokemon stand about 22-30); keep: a sheet already within this share of px keeps its own size. face: the portrait square as [share of the body's height, nudge right, nudge down]. scale: a fixed scale instead of px (the Jump Ultimate Stars fighters share one, so their sizes stay relative to each other). dur: how many 1/60 s ticks each pose shows. tag: the short series label on the pick screen. sets: the pick screen's franchise chip for each source game (a fighter's own set overrides it); credits: each source game's credit line.",
+  "_": "Crossover fighters, built by tools/cross/build.py. row: [id, name, types, stats (hp atk def spa spd spe), 4 moves, 1, height in decimetres, Ultimate, locomotion], the same as a Pokemon's row; ids start at 20001 and move numbers index the games' shared move table. sheets: source sheets under assets/roster/, by key. anims: each animation's poses, numbered as tools/cross/cutframes.py cuts them from sheet a in reading order (a list that starts with another key takes them from that sheet); python3 tools/cross/contact.py <sheet> <out.png> draws them numbered. px: how many art pixels tall the first idle pose stands (Pokemon stand about 22-30); keep: a sheet already within this share of px keeps its own size. face: the portrait square as [share of the body's height, nudge right, nudge down]. scale: a fixed scale instead of px (each source game's fighters share one, so their sizes stay relative to each other). flip: mirror every pose, for a sheet drawn facing left. apart: keep poses drawn in separate boxes apart even where the boxes touch. dur: how many 1/60 s ticks each pose shows. tag: the short series label on the pick screen. sets: the pick screen's franchise chip for each source game (a fighter's own set overrides it); credits: each source game's credit line.",
   "defaults": {"px": 32, "keep": 0.25, "dur": {"Idle": 10, "Walk": 6, "Attack": 4, "Shoot": 5, "Charge": 6, "Hurt": 10}, "face": [0.36, 0, 0]},
   "credits": {
     "Jump Ultimate Stars": "Jump Ultimate Stars (Ganbarion / Nintendo) sprites, ripped for The Spriters Resource",
@@ -109,7 +109,7 @@
       "from": "Sonic the Hedgehog",
       "tag": "Sonic",
       "game": "Sonic Battle",
-      "px": 26,
+      "scale": 0.8,
       "sheets": {"a": "sega/sonic-battle/Sonic the Hedgehog.png"},
       "anims": {
         "Idle": [0, 1, 2, 3, 4, 5],
@@ -126,7 +126,7 @@
       "from": "Sonic the Hedgehog",
       "tag": "Sonic",
       "game": "Sonic Battle",
-      "px": 26,
+      "scale": 0.8,
       "sheets": {"a": "sega/sonic-battle/Shadow the Hedgehog.png"},
       "anims": {
         "Idle": [0, 1, 2, 3, 4, 5],
@@ -143,7 +143,7 @@
       "from": "Sonic the Hedgehog",
       "tag": "Sonic",
       "game": "Sonic Battle",
-      "px": 27,
+      "scale": 0.8,
       "sheets": {"a": "sega/sonic-battle/Knuckles the Echidna.png"},
       "anims": {
         "Idle": [0, 1, 2, 3, 4, 5, 6, 7],
@@ -194,6 +194,7 @@
       "tag": "Street Fighter",
       "game": "Street Fighter Alpha 3",
       "sheets": {"a": "capcom/street-fighter-alpha-3/Ryu.png"},
+      "flip": true,
       "anims": {
         "Idle": [0, 1, 2, 3, 4, 5],
         "Walk": [40, 41, 42, 43, 44, 45, 46, 47],
@@ -210,8 +211,10 @@
       "tag": "Street Fighter",
       "game": "Street Fighter Alpha 3",
       "sheets": {"a": "capcom/street-fighter-alpha-3/Chun-Li.png"},
+      "scale": 0.344,
+      "flip": true,
       "anims": {
-        "Idle": [0, 1, 2, 3, 4],
+        "Idle": [0, 1, 2, 3],
         "Walk": [6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
         "Attack": [166, 167, 168, 169],
         "Shoot": [199, 200, 201],
@@ -1324,6 +1327,649 @@
         "Hurt": [26, 27]
       },
       "face": [0.42, 0.05, 0.3]
+    },
+    {
+      "row": [20079, "Tails", [2, 8], [70, 75, 70, 105, 80, 115], [274, 35, 136, 275], 1, 8, 36, "w"],
+      "from": "Sonic the Hedgehog",
+      "tag": "Sonic",
+      "game": "Sonic Battle",
+      "sheets": {"a": "sega/sonic-battle/Miles _Tails_ Prower.png"},
+      "scale": 0.8,
+      "anims": {
+        "Idle": [0, 1, 2, 3, 4, 5],
+        "Walk": [12, 13, 14, 15, 16, 17, 18, 19],
+        "Attack": [61, 62, 63, 64, 65],
+        "Shoot": [164, 165, 166, 167, 168, 169],
+        "Charge": [52, 53, 54],
+        "Hurt": [265, 266]
+      },
+      "face": [0.6, -0.1, 0]
+    },
+    {
+      "row": [20080, "Amy", [17, 8], [80, 115, 80, 70, 80, 100], [199, 228, 88, 178], 1, 9, 371, "w"],
+      "from": "Sonic the Hedgehog",
+      "tag": "Sonic",
+      "game": "Sonic Battle",
+      "sheets": {"a": "sega/sonic-battle/Amy Rose.png"},
+      "scale": 0.8,
+      "anims": {
+        "Idle": [0, 1, 2, 3, 4, 5],
+        "Walk": [12, 13, 14, 15, 16, 17, 18, 19],
+        "Attack": [127, 128, 130, 131, 132],
+        "Shoot": [137, 138, 139, 140, 141, 142],
+        "Charge": [51, 52, 53],
+        "Hurt": [207, 208]
+      },
+      "face": [0.6, 0.1, 0]
+    },
+    {
+      "row": [20081, "Cream", [17, 0], [75, 60, 75, 100, 95, 100], [201, 137, 76, 204], 1, 7, 77, "w"],
+      "from": "Sonic the Hedgehog",
+      "tag": "Sonic",
+      "game": "Sonic Battle",
+      "sheets": {"a": "sega/sonic-battle/Cream the Rabbit.png"},
+      "scale": 0.8,
+      "anims": {
+        "Idle": [0, 1, 2, 3, 4, 5],
+        "Walk": [12, 13, 14, 15, 16, 17, 18, 19],
+        "Attack": [65, 66, 67, 68, 69],
+        "Shoot": [87, 89, 90, 91, 98],
+        "Charge": [54, 55, 56],
+        "Hurt": [134, 135]
+      },
+      "face": [0.65, 0.1, 0.15]
+    },
+    {
+      "row": [20082, "Rouge", [16, 2], [75, 105, 70, 80, 75, 120], [82, 92, 258, 224], 1, 10, 212, "w"],
+      "from": "Sonic the Hedgehog",
+      "tag": "Sonic",
+      "game": "Sonic Battle",
+      "sheets": {"a": "sega/sonic-battle/Rouge the Bat.png"},
+      "scale": 0.8,
+      "anims": {
+        "Idle": [0, 1, 2, 3, 4, 5],
+        "Walk": [10, 11, 12, 13, 14, 15, 16, 17, 18],
+        "Attack": [71, 72, 73, 74],
+        "Shoot": [124, 125, 126, 127, 128],
+        "Charge": [47, 48, 49],
+        "Hurt": [166, 167]
+      },
+      "face": [0.5, 0, 0.1]
+    },
+    {
+      "row": [20083, "Dr. Eggman", [8, 16], [85, 70, 95, 115, 90, 60], [299, 273, 136, 190], 1, 18, 267, "h"],
+      "from": "Sonic the Hedgehog",
+      "tag": "Sonic",
+      "game": "Sonic Battle",
+      "sheets": {"a": "sega/sonic-battle/Dr. Eggman.png"},
+      "scale": 0.8,
+      "anims": {
+        "Idle": [0, 0, 0, 0],
+        "Walk": [0, 0, 0, 0],
+        "Attack": [0, 10, 9, 7],
+        "Shoot": [0, 6, 8, 6],
+        "Charge": [1, 2, 1],
+        "Hurt": [4, 5]
+      },
+      "face": [0.42, 0, 0]
+    },
+    {
+      "row": [20084, "Chaos", [10], [85, 90, 80, 100, 95, 90], [22, 107, 235, 334], 1, 10, 27, "w"],
+      "from": "Sonic the Hedgehog",
+      "tag": "Sonic",
+      "game": "Sonic Battle",
+      "sheets": {"a": "sega/sonic-battle/Chaos 0.png"},
+      "scale": 0.8,
+      "anims": {
+        "Idle": [0, 1, 2, 3, 4, 5],
+        "Walk": [10, 11, 12, 13, 14, 15, 16, 17],
+        "Attack": [56, 57, 58, 59, 60],
+        "Shoot": [132, 133, 134, 135, 136, 137],
+        "Charge": [47, 48, 49],
+        "Hurt": [195, 196]
+      },
+      "face": [0.55, 0.2, 0.2]
+    },
+    {
+      "row": [20085, "E-102 Gamma", [8, 9], [90, 80, 100, 115, 80, 70], [299, 12, 136, 206], 1, 20, 262, "w"],
+      "from": "Sonic the Hedgehog",
+      "tag": "Sonic",
+      "game": "Sonic Battle",
+      "sheets": {"a": "sega/sonic-battle/Chaos Gamma.png"},
+      "scale": 0.8,
+      "anims": {
+        "Idle": [0, 1, 2, 3, 4, 5],
+        "Walk": [12, 13, 14, 15, 16, 17, 18, 19],
+        "Attack": [74, 75, 76, 77],
+        "Shoot": [210, 215, 217, 219, 225, 227],
+        "Charge": [59, 60, 61],
+        "Hurt": [316, 317]
+      },
+      "face": [0.4, 0.1, 0.05]
+    },
+    {
+      "row": [20086, "Emerl", [0, 8], [85, 105, 85, 105, 80, 105], [137, 243, 181, 306], 1, 10, 331, "w"],
+      "from": "Sonic the Hedgehog",
+      "tag": "Sonic",
+      "game": "Sonic Battle",
+      "sheets": {"a": "sega/sonic-battle/Emerl/emerl_eme-son-ult.png", "b": "sega/sonic-battle/Emerl/emerl_sha.png"},
+      "scale": 0.8,
+      "anims": {
+        "Idle": [1, 2, 3, 4, 5, 6],
+        "Walk": [11, 12, 13, 14, 15, 16, 17, 18],
+        "Attack": [78, 79, 80, 81],
+        "Shoot": ["b", 192, 194, 195, 196, 197, 199],
+        "Charge": [396, 397, 398],
+        "Hurt": [407, 408]
+      },
+      "face": [0.6, 0.05, 0.15]
+    },
+    {
+      "row": [20087, "Proto Man", [8, 1], [80, 100, 100, 100, 85, 95], [299, 233, 136, 206], 1, 13, 262, "w"],
+      "from": "Mega Man",
+      "tag": "Mega Man",
+      "game": "Mega Man: The Power Fighters",
+      "sheets": {"a": "capcom/megaman/Classic/Protoman/PBF/protomanpowerfighterssheet.gif"},
+      "scale": 0.7,
+      "anims": {
+        "Idle": [6, 7, 8, 9, 10],
+        "Walk": [12, 14, 15, 16, 17, 18, 19, 20],
+        "Attack": [56, 55, 54, 55],
+        "Shoot": [21, 25, 26, 25],
+        "Charge": [73, 76],
+        "Hurt": [86, 89]
+      },
+      "face": [0.42, 0.1, 0.05]
+    },
+    {
+      "row": [20088, "Bass", [8, 16], [80, 100, 75, 115, 75, 110], [299, 84, 136, 190], 1, 13, 267, "w"],
+      "from": "Mega Man",
+      "tag": "Mega Man",
+      "game": "Mega Man: The Power Fighters",
+      "sheets": {"a": "capcom/megaman/Classic/Bass/BFPF/basspfsheet.gif"},
+      "scale": 0.7,
+      "anims": {
+        "Idle": [6, 7, 9, 10, 11],
+        "Walk": [13, 14, 15, 16, 17, 18, 19, 20, 21, 22],
+        "Attack": [52, 53, 48, 48],
+        "Shoot": [27, 28, 27, 28],
+        "Charge": [89, 90, 91, 92],
+        "Hurt": [72, 65]
+      },
+      "face": [0.5, 0.03, 0.15]
+    },
+    {
+      "row": [20089, "Duo", [8, 1], [105, 120, 105, 85, 85, 75], [221, 109, 228, 122], 1, 20, 342, "w"],
+      "from": "Mega Man",
+      "tag": "Mega Man",
+      "game": "Mega Man: The Power Fighters",
+      "sheets": {"a": "capcom/megaman/Classic/Duo/duopfsheet.gif"},
+      "scale": 0.7,
+      "anims": {
+        "Idle": [4, 5, 6, 7, 8],
+        "Walk": [10, 11, 12, 13, 14, 15, 16, 17],
+        "Attack": [36, 37, 41, 40],
+        "Shoot": [22, 20, 21, 25],
+        "Charge": [85, 86, 89, 90],
+        "Hurt": [56, 110]
+      },
+      "face": [0.4, 0, -0.05]
+    },
+    {
+      "row": [20090, "Ken", [1, 9], [85, 120, 80, 95, 75, 100], [233, 175, 219, 122], 1, 17, 15, "w"],
+      "from": "Street Fighter",
+      "tag": "Street Fighter",
+      "game": "Street Fighter Alpha 3",
+      "sheets": {"a": "capcom/street-fighter-alpha-3/Ken Masters.png"},
+      "scale": 0.344,
+      "anims": {
+        "Idle": [0, 1, 2, 3, 4, 5],
+        "Walk": [9, 10, 11, 12, 13, 14],
+        "Attack": [232, 233, 234, 235],
+        "Shoot": [219, 220, 221, 222, 223],
+        "Charge": [218, 219, 220],
+        "Hurt": [306, 307]
+      },
+      "face": [0.3, 0.08, -0.12]
+    },
+    {
+      "row": [20091, "Akuma", [1, 16], [85, 130, 80, 110, 75, 105], [233, 84, 219, 190], 1, 18, 246, "w"],
+      "from": "Street Fighter",
+      "tag": "Street Fighter",
+      "game": "Street Fighter Alpha 3",
+      "sheets": {"a": "capcom/street-fighter-alpha-3/Akuma.png"},
+      "scale": 0.344,
+      "flip": true,
+      "anims": {
+        "Idle": [0, 1, 2, 3],
+        "Walk": [6, 7, 8, 9, 10],
+        "Attack": [73, 74, 75, 74],
+        "Shoot": [61, 62, 63, 64, 65],
+        "Charge": [169, 171, 173, 175],
+        "Hurt": [29, 30]
+      },
+      "face": [0.3, 0, 0.05]
+    },
+    {
+      "row": [20092, "Sagat", [1], [100, 125, 90, 100, 85, 80], [233, 109, 219, 122], 1, 22, 160, "w"],
+      "from": "Street Fighter",
+      "tag": "Street Fighter",
+      "game": "Street Fighter Alpha 3",
+      "sheets": {"a": "capcom/street-fighter-alpha-3/Sagat.png"},
+      "scale": 0.344,
+      "anims": {
+        "Idle": [5, 6, 7, 8, 9, 10],
+        "Walk": [19, 20, 21, 22, 23, 24],
+        "Attack": [34, 35, 36, 37],
+        "Shoot": [130, 131, 133, 134, 135, 135],
+        "Charge": [121, 122, 123, 124],
+        "Hurt": [222, 223]
+      },
+      "face": [0.3, 0.2, 0.05]
+    },
+    {
+      "row": [20093, "M. Bison", [13, 16], [90, 115, 85, 120, 85, 105], [323, 84, 116, 190], 1, 18, 268, "w"],
+      "from": "Street Fighter",
+      "tag": "Street Fighter",
+      "game": "Street Fighter Alpha 3",
+      "sheets": {"a": "capcom/street-fighter-alpha-3/M. Bison.png"},
+      "scale": 0.344,
+      "anims": {
+        "Idle": [44, 45, 46, 47],
+        "Walk": [60, 61, 60, 61],
+        "Attack": [92, 93, 94, 95],
+        "Shoot": [369, 371, 373, 76, 76],
+        "Charge": [371, 369, 371, 370],
+        "Hurt": [251, 252]
+      },
+      "face": [0.3, 0.4, 0]
+    },
+    {
+      "row": [20094, "Guy", [1, 16], [80, 115, 75, 70, 75, 130], [82, 62, 258, 103], 1, 18, 110, "w"],
+      "from": "Street Fighter",
+      "tag": "Street Fighter",
+      "game": "Street Fighter Alpha 3",
+      "sheets": {"a": "capcom/street-fighter-alpha-3/Guy.png"},
+      "scale": 0.344,
+      "anims": {
+        "Idle": [1, 3, 5, 7, 5, 3],
+        "Walk": [20, 21, 22, 23, 24, 25, 26, 27, 28, 29],
+        "Attack": [65, 66, 67, 68],
+        "Shoot": [179, 180, 181, 182, 183, 184],
+        "Charge": [16, 17],
+        "Hurt": [233, 234]
+      },
+      "face": [0.3, 0.1, 0]
+    },
+    {
+      "row": [20095, "Cammy", [1, 2], [75, 115, 75, 60, 75, 130], [62, 218, 139, 103], 1, 16, 160, "w"],
+      "from": "Street Fighter",
+      "tag": "Street Fighter",
+      "game": "Street Fighter Alpha 3",
+      "sheets": {"a": "capcom/street-fighter-alpha-3/Cammy White.png"},
+      "scale": 0.344,
+      "anims": {
+        "Idle": [11, 12, 13, 14],
+        "Walk": [22, 24, 26, 28, 30, 32],
+        "Attack": [78, 79, 80, 81],
+        "Shoot": [299, 300, 301, 302, 303],
+        "Charge": [309, 310],
+        "Hurt": [322, 323]
+      },
+      "face": [0.3, -0.15, 0.05]
+    },
+    {
+      "row": [20096, "Zangief", [1, 0], [120, 135, 100, 50, 80, 60], [120, 51, 112, 122], 1, 21, 73, "w"],
+      "from": "Street Fighter",
+      "tag": "Street Fighter",
+      "game": "Street Fighter Alpha 3",
+      "sheets": {"a": "capcom/street-fighter-alpha-3/Zangief.png"},
+      "scale": 0.344,
+      "flip": true,
+      "anims": {
+        "Idle": [0, 1, 2, 3],
+        "Walk": [11, 12, 13, 14, 15, 16, 17, 18, 19],
+        "Attack": [122, 123, 124, 127],
+        "Shoot": [247, 248, 249, 250, 251, 252],
+        "Charge": [210, 211],
+        "Hurt": [313, 314]
+      },
+      "face": [0.3, 0.65, 0.1]
+    },
+    {
+      "row": [20097, "Dhalsim", [9, 13], [80, 70, 75, 115, 95, 75], [11, 200, 12, 179], 1, 18, 18, "w"],
+      "from": "Street Fighter",
+      "tag": "Street Fighter",
+      "game": "Street Fighter Alpha 3",
+      "sheets": {"a": "capcom/street-fighter-alpha-3/Dhalsim.png"},
+      "scale": 0.344,
+      "anims": {
+        "Idle": [10, 11, 12, 13, 14, 15],
+        "Walk": [20, 21, 22, 23, 24, 25, 26, 27],
+        "Attack": [37, 38, 39, 40],
+        "Shoot": [315, 318, 328, 328],
+        "Charge": [365, 366],
+        "Hurt": [382, 383]
+      },
+      "face": [0.3, 0.25, 0.2]
+    },
+    {
+      "row": [20098, "Sakura Kasugano", [1, 0], [80, 105, 75, 95, 80, 105], [233, 62, 219, 178], 1, 16, 123, "w"],
+      "from": "Street Fighter",
+      "tag": "Street Fighter",
+      "game": "Street Fighter Alpha 3",
+      "sheets": {"a": "capcom/street-fighter-alpha-3/Sakura.png"},
+      "scale": 0.344,
+      "flip": true,
+      "anims": {
+        "Idle": [0, 1, 2, 3, 4, 5],
+        "Walk": [14, 15, 16, 17, 18, 19],
+        "Attack": [272, 273, 274, 275],
+        "Shoot": [243, 244, 245, 185, 185],
+        "Charge": [244, 245],
+        "Hurt": [286, 320]
+      },
+      "face": [0.3, 0.1, 0.05]
+    },
+    {
+      "row": [20099, "Vega", [16, 8], [75, 115, 70, 60, 75, 130], [243, 258, 337, 69], 1, 19, 335, "w"],
+      "from": "Street Fighter",
+      "tag": "Street Fighter",
+      "game": "Street Fighter Alpha 3",
+      "sheets": {"a": "capcom/street-fighter-alpha-3/Vega (Mask and Claw).png"},
+      "scale": 0.344,
+      "anims": {
+        "Idle": [12, 13, 14, 15, 14, 13],
+        "Walk": [31, 32, 33, 34],
+        "Attack": [12, 49, 50, 49],
+        "Shoot": [113, 114, 115, 116, 145],
+        "Charge": [186, 187],
+        "Hurt": [204, 205]
+      },
+      "face": [0.3, -0.55, 0.12]
+    },
+    {
+      "row": [20100, "Balrog", [1, 16], [105, 130, 90, 50, 70, 95], [289, 214, 123, 122], 1, 20, 110, "w"],
+      "from": "Street Fighter",
+      "tag": "Street Fighter",
+      "game": "Street Fighter Alpha 3",
+      "sheets": {"a": "capcom/street-fighter-alpha-3/Balrog.png"},
+      "scale": 0.344,
+      "flip": true,
+      "anims": {
+        "Idle": [0, 1, 2, 3, 2, 1],
+        "Walk": [7, 8, 9, 10, 11],
+        "Attack": [68, 66, 67, 68],
+        "Shoot": [60, 82, 84, 62, 84],
+        "Charge": [23, 24],
+        "Hurt": [97, 99]
+      },
+      "face": [0.3, 0.32, 0.05]
+    },
+    {
+      "row": [20101, "Blanka", [12, 0], [95, 110, 85, 90, 80, 105], [155, 198, 133, 154], 1, 19, 65, "w"],
+      "from": "Street Fighter",
+      "tag": "Street Fighter",
+      "game": "Street Fighter Alpha 3",
+      "sheets": {"a": "capcom/street-fighter-alpha-3/Blanka.png"},
+      "scale": 0.344,
+      "flip": true,
+      "anims": {
+        "Idle": [0, 1, 2, 3],
+        "Walk": [12, 13, 14, 15, 16, 17],
+        "Attack": [124, 121, 125, 121],
+        "Shoot": [151, 153, 154, 155, 64],
+        "Charge": [162, 163],
+        "Hurt": [143, 145]
+      },
+      "face": [0.36, 0.82, 0.42]
+    },
+    {
+      "row": [20102, "E. Honda", [1, 0], [120, 120, 100, 60, 85, 65], [289, 51, 133, 122], 1, 18, 73, "w"],
+      "from": "Street Fighter",
+      "tag": "Street Fighter",
+      "game": "Street Fighter Alpha 3",
+      "sheets": {"a": "capcom/street-fighter-alpha-3/E. Honda.png"},
+      "scale": 0.344,
+      "anims": {
+        "Idle": [12, 14, 16, 18],
+        "Walk": [24, 26, 28, 30, 32, 34, 36],
+        "Attack": [183, 189, 183, 189],
+        "Shoot": [191, 193, 194, 194],
+        "Charge": [216, 217],
+        "Hurt": [230, 231]
+      },
+      "face": [0.33, 0.12, 0.05]
+    },
+    {
+      "row": [20103, "Rose", [13, 7], [80, 70, 80, 115, 100, 90], [200, 126, 80, 179], 1, 17, 189, "w"],
+      "from": "Street Fighter",
+      "tag": "Street Fighter",
+      "game": "Street Fighter Alpha 3",
+      "sheets": {"a": "capcom/street-fighter-alpha-3/Rose.png"},
+      "scale": 0.344,
+      "flip": true,
+      "anims": {
+        "Idle": [0, 1, 2, 3, 4, 5],
+        "Walk": [17, 18, 19, 20, 21, 22, 23, 24, 25],
+        "Attack": [119, 120, 121, 122],
+        "Shoot": [173, 174, 176, 177, 178],
+        "Charge": [161, 162, 163],
+        "Hurt": [191, 193]
+      },
+      "face": [0.3, 0.3, 0.12]
+    },
+    {
+      "row": [20104, "Gen", [3, 1], [80, 115, 75, 70, 85, 110], [56, 289, 90, 39], 1, 17, 59, "w"],
+      "from": "Street Fighter",
+      "tag": "Street Fighter",
+      "game": "Street Fighter Alpha 3",
+      "sheets": {"a": "capcom/street-fighter-alpha-3/Gen.png"},
+      "scale": 0.344,
+      "flip": true,
+      "anims": {
+        "Idle": [0, 2, 4, 6],
+        "Walk": [11, 13, 14, 15, 16, 17, 18, 19, 20, 21],
+        "Attack": [79, 80, 81, 80],
+        "Shoot": [83, 87, 88, 87, 88],
+        "Charge": [280, 288],
+        "Hurt": [222, 224]
+      },
+      "face": [0.32, 0.15, 0.02]
+    },
+    {
+      "row": [20105, "Rolento", [1, 8], [85, 115, 85, 80, 75, 105], [289, 337, 109, 69], 1, 19, 110, "w"],
+      "from": "Street Fighter",
+      "tag": "Street Fighter",
+      "game": "Street Fighter Alpha 3",
+      "sheets": {"a": "capcom/street-fighter-alpha-3/Rolento.png"},
+      "scale": 0.344,
+      "flip": true,
+      "anims": {
+        "Idle": [0, 2, 4, 6, 8, 10],
+        "Walk": [19, 20, 21, 22, 23, 24, 25, 26],
+        "Attack": [197, 198, 200, 200],
+        "Shoot": [191, 194, 193, 193],
+        "Charge": [129, 130, 131, 132],
+        "Hurt": [204, 206]
+      },
+      "face": [0.3, 0.38, 0.05]
+    },
+    {
+      "row": [20106, "Cody", [1, 5], [95, 120, 85, 70, 75, 95], [279, 289, 219, 122], 1, 18, 110, "w"],
+      "from": "Street Fighter",
+      "tag": "Street Fighter",
+      "game": "Street Fighter Alpha 3",
+      "sheets": {"a": "capcom/street-fighter-alpha-3/Cody Travers.png"},
+      "scale": 0.344,
+      "anims": {
+        "Idle": [22, 24, 26, 28, 30, 32],
+        "Walk": [36, 37, 38, 39, 40, 41, 42, 43, 44, 45],
+        "Attack": [66, 67, 68, 69, 70],
+        "Shoot": [260, 261, 262, 263, 264],
+        "Charge": [259, 260, 261],
+        "Hurt": [369, 370]
+      },
+      "face": [0.3, 0.3, -0.06]
+    },
+    {
+      "row": [20107, "Dan", [1, 0], [80, 95, 75, 85, 70, 90], [233, 139, 219, 178], 1, 17, 246, "w"],
+      "from": "Street Fighter",
+      "tag": "Street Fighter",
+      "game": "Street Fighter Alpha 3",
+      "sheets": {"a": "capcom/street-fighter-alpha-3/Dan Hibiki.png"},
+      "scale": 0.344,
+      "anims": {
+        "Idle": [0, 1, 2, 3, 4, 5],
+        "Walk": [10, 12, 13, 14],
+        "Attack": [24, 25, 26, 27, 28],
+        "Shoot": [134, 135, 135, 135],
+        "Charge": [134, 134],
+        "Hurt": [173, 174]
+      },
+      "face": [0.3, 0.03, -0.08]
+    },
+    {
+      "row": [20108, "Juli", [1, 13], [80, 110, 75, 90, 80, 115], [62, 323, 139, 103], 1, 17, 160, "w"],
+      "from": "Street Fighter",
+      "tag": "Street Fighter",
+      "game": "Street Fighter Alpha 3",
+      "sheets": {"a": "capcom/street-fighter-alpha-3/Juli.png"},
+      "scale": 0.344,
+      "flip": true,
+      "anims": {
+        "Idle": [0, 1, 2, 3],
+        "Walk": [11, 13, 15, 17, 19, 21],
+        "Attack": [102, 103, 104, 105],
+        "Shoot": [220, 221, 222, 223],
+        "Charge": [221, 222, 223],
+        "Hurt": [265, 266]
+      },
+      "face": [0.3, 0, 0]
+    },
+    {
+      "row": [20109, "Juni", [1, 13], [80, 115, 75, 85, 80, 115], [289, 106, 219, 103], 1, 16, 110, "w"],
+      "from": "Street Fighter",
+      "tag": "Street Fighter",
+      "game": "Street Fighter Alpha 3",
+      "sheets": {"a": "capcom/street-fighter-alpha-3/Juni.png"},
+      "scale": 0.344,
+      "flip": true,
+      "anims": {
+        "Idle": [0, 1, 2, 3],
+        "Walk": [11, 13, 15, 17, 19, 21],
+        "Attack": [97, 98, 99, 100],
+        "Shoot": [206, 207, 210, 211],
+        "Charge": [205, 206, 207],
+        "Hurt": [261, 262]
+      },
+      "face": [0.3, 0, 0]
+    },
+    {
+      "row": [20110, "Charlie", [1, 0], [90, 110, 90, 90, 80, 90], [41, 62, 109, 39], 1, 18, 160, "w"],
+      "from": "Street Fighter",
+      "tag": "Street Fighter",
+      "game": "Street Fighter Alpha 3",
+      "sheets": {"a": "capcom/street-fighter-alpha-3/Charlie.png"},
+      "scale": 0.344,
+      "flip": true,
+      "apart": true,
+      "anims": {
+        "Idle": [0, 1, 2, 3, 4],
+        "Walk": [7, 8, 9, 10, 11, 12],
+        "Attack": [85, 86, 87, 88, 89],
+        "Shoot": [196, 197, 198, 199, 199],
+        "Charge": [196, 197, 196],
+        "Hurt": [216, 217]
+      },
+      "face": [0.36, -0.15, 0.1]
+    },
+    {
+      "row": [20111, "Karin", [1, 17], [80, 115, 80, 70, 85, 110], [280, 199, 88, 178], 1, 16, 110, "w"],
+      "from": "Street Fighter",
+      "tag": "Street Fighter",
+      "game": "Street Fighter Alpha 3",
+      "sheets": {"a": "capcom/street-fighter-alpha-3/Karin Kanzuki.png"},
+      "scale": 0.344,
+      "anims": {
+        "Idle": [0, 2, 4, 6],
+        "Walk": [11, 13, 15, 17, 19, 21],
+        "Attack": [42, 43, 44, 45, 47],
+        "Shoot": [281, 282, 283, 284, 286],
+        "Charge": [392, 393],
+        "Hurt": [405, 406]
+      },
+      "face": [0.26, 0.2, 0]
+    },
+    {
+      "row": [20112, "Adon", [1, 16], [80, 125, 70, 60, 70, 120], [62, 82, 139, 224], 1, 17, 160, "w"],
+      "from": "Street Fighter",
+      "tag": "Street Fighter",
+      "game": "Street Fighter Alpha 3",
+      "sheets": {"a": "capcom/street-fighter-alpha-3/Adon.png"},
+      "scale": 0.344,
+      "flip": true,
+      "anims": {
+        "Idle": [0, 1, 2, 3, 4],
+        "Walk": [8, 10, 11, 12],
+        "Attack": [66, 67, 68, 69],
+        "Shoot": [88, 86, 87, 87],
+        "Charge": [96, 104],
+        "Hurt": [97, 100]
+      },
+      "face": [0.3, -0.25, 0.15]
+    },
+    {
+      "row": [20113, "Birdie", [0, 16], [115, 125, 95, 55, 75, 70], [133, 167, 51, 122], 1, 21, 105, "w"],
+      "from": "Street Fighter",
+      "tag": "Street Fighter",
+      "game": "Street Fighter Alpha 3",
+      "sheets": {"a": "capcom/street-fighter-alpha-3/Birdie.png"},
+      "scale": 0.344,
+      "anims": {
+        "Idle": [10, 11, 12, 13],
+        "Walk": [17, 18, 19, 20, 21, 22, 23, 24],
+        "Attack": [25, 26, 27, 28],
+        "Shoot": [179, 180, 181, 182, 183],
+        "Charge": [217, 218],
+        "Hurt": [231, 232]
+      },
+      "face": [0.28, 0.5, 0.2]
+    },
+    {
+      "row": [20114, "R. Mika", [1, 17], [95, 120, 90, 60, 80, 95], [120, 199, 295, 122], 1, 16, 364, "w"],
+      "from": "Street Fighter",
+      "tag": "Street Fighter",
+      "game": "Street Fighter Alpha 3",
+      "sheets": {"a": "capcom/street-fighter-alpha-3/R. Mika.png"},
+      "scale": 0.344,
+      "flip": true,
+      "anims": {
+        "Idle": [0, 2, 1, 2],
+        "Walk": [148, 149, 150, 151, 152, 153, 154, 155, 156],
+        "Attack": [43, 45, 46, 47],
+        "Shoot": [98, 99, 100, 101, 102],
+        "Charge": [30, 31, 32],
+        "Hurt": [72, 73]
+      },
+      "face": [0.26, 0.12, 0]
+    },
+    {
+      "row": [20115, "Sodom", [8, 1], [100, 120, 105, 60, 80, 70], [337, 120, 228, 206], 1, 21, 342, "w"],
+      "from": "Street Fighter",
+      "tag": "Street Fighter",
+      "game": "Street Fighter Alpha 3",
+      "sheets": {"a": "capcom/street-fighter-alpha-3/Sodom.png"},
+      "scale": 0.344,
+      "anims": {
+        "Idle": [4, 5, 6, 7, 8, 9],
+        "Walk": [13, 14, 15, 16, 17, 18],
+        "Attack": [25, 27, 28, 29],
+        "Shoot": [198, 200, 201, 202, 203, 204],
+        "Charge": [228, 229],
+        "Hurt": [243, 244]
+      },
+      "face": [0.3, 0.2, 0.1]
     }
   ]
 }
