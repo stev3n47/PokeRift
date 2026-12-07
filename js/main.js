@@ -4,7 +4,7 @@
 // current one. At most once a minute, so a tab that was sent back to an old page later still recovers, and nothing can loop.
 if (!window.PR_BUILD && location.protocol !== 'file:') { try { if (Date.now() - (+sessionStorage.getItem('pr-old') || 0) > 60000) { sessionStorage.setItem('pr-old', String(Date.now())); location.replace(location.pathname + '?b=' + Date.now().toString(36)); } } catch (e) { } }
 const SAVE = 'pokerift-v1';
-let st = { pick: null, map: 'skirmish', smode: '', size: 3, rsize: 5, role: 'mid', diff: 'normal', mins: 10, rmins: 15, snd: true, quiet: false, cries: true, shake: true, left: false, weak: false, big: false, thin: false, calm: false, seen: false, rec: { w: 0, l: 0, d: 0 }, tr: null };
+let st = { pick: null, map: 'skirmish', smode: '', size: 3, rsize: 5, role: 'mid', diff: 'normal', mins: 10, rmins: 15, snd: true, quiet: false, cries: true, music: true, mquiet: false, shake: true, left: false, weak: false, big: false, thin: false, calm: false, seen: false, rec: { w: 0, l: 0, d: 0 }, tr: null };
 try { if (!localStorage.getItem(SAVE)) { st.diff = 'easy'; st.easyStart = true; } } catch (e) { } // a new player starts on Easy
 try { const raw = localStorage.getItem(SAVE); let o = null; try { o = JSON.parse(raw || 'null'); } catch (e) { try { localStorage.setItem(SAVE + '-bad', raw); } catch (e2) { } } if (o && typeof o === 'object') st = Object.assign(st, o); } catch (e) { } // a save that can't be read is kept aside, never just overwritten
 (function () { // a save edited by hand, or from an old or broken version: anything out of range goes back to its default
@@ -29,7 +29,7 @@ if (!(Number.isInteger(st.pick.path) && st.pick.path >= 0 && st.pick.path < LBYD
 const finalOf = function (path) { return BYDEX[path[path.length - 1][0]]; };
 
 // ----- menu -----
-let fCls = '', fQ = '';
+let fCls = '', fSet = '', fQ = '';
 const cards = {};
 function segRow(id, items, key, then) {
   const row = $(id); row.textContent = '';
@@ -66,11 +66,14 @@ function buildMenu() {
   matchRows();
   segRow('diffrow', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], 'diff');
   const chips = $('chips');
-  [''].concat(CLASSES).forEach(function (c) { const b = el('button', 'chip' + (c === fCls ? ' on' : ''), c || 'All'); b.type = 'button'; if (c) b.style.setProperty('--c', CLS[c].c); b.onclick = function () { fCls = c; chips.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); filter(); }; chips.appendChild(b); });
+  // series row: Pokémon or one crossover franchise; it combines with the class chips below it
+  const sets = $('sets');
+  ['', 'Pokémon'].concat(XSETS).forEach(function (c) { const b = el('button', 'chip' + (c === fSet ? ' on' : ''), c || 'All series'); b.type = 'button'; b.onclick = function () { fSet = c; sets.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); filter(); }; sets.appendChild(b); });
+  [''].concat(CLASSES).forEach(function (c) { const b = el('button', 'chip' + (c === fCls ? ' on' : ''), c || 'All classes'); b.type = 'button'; if (c && CLS[c]) b.style.setProperty('--c', CLS[c].c); b.onclick = function () { fCls = c; chips.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); filter(); }; chips.appendChild(b); });
   const grid = $('grid');
   LINES.forEach(function (L) {
     const c = el('div', 'card'), m = L.m; c.style.setProperty('--c', TCOL[m.ty[0]]);
-    c.appendChild(el('em', '', '#' + m.dex)); c.appendChild(pimg(m.dex)); c.appendChild(el('span', '', m.name));
+    c.appendChild(el('em', '', XO[m.dex] ? XO[m.dex].tag : '#' + m.dex)); c.appendChild(pimg(m.dex)); c.appendChild(el('span', '', m.name));
     const tg = el('i', 'ctag', L.cls); tg.style.setProperty('--c', CLS[L.cls].c); c.appendChild(tg);
     c.onclick = function () { openDetail(L, st.pick.base === m.dex ? st.pick.path : 0); };
     cards[m.dex] = c; grid.appendChild(c);
@@ -88,7 +91,7 @@ function buildMenu() {
   $('tipsb').onclick = function () { st.seen = false; st.seenRift = false; save(); $('tipsb').textContent = 'Tips will show at your next match'; };
   $('bakb').onclick = function () { swapSheet('settings', 'backup'); bkReset(); }; buildBackup();
   $('howx').onclick = function () { closeSheet('how'); }; $('credx').onclick = function () { closeSheet('credits'); };
-  setPills($('setrow')); setPills($('ppills'));
+  setPills($('setrow')); setPills($('ppills')); musicInit();
   filter(); drawPick();
 }
 // The version (tools/stamp.js numbers each release): shown in Settings and the pause menu. Opening Settings checks
@@ -154,15 +157,15 @@ function checkVersion() {
   }, function () { drawVersion('Couldn\'t check (offline?)'); });
 }
 function loadBuild(b) { const q = new URLSearchParams(location.search); q.set('b', b); location.replace(location.pathname + '?' + q + location.hash); }
-// Sound, shake, handedness and targeting: switches in Settings and in the pause menu, which redraw each other.
+// Sound, music, shake, handedness and targeting: switches in Settings and in the pause menu, which redraw each other.
 const pills = [];
 function setPills(row) {
-  [['snd', 'Sound'], ['quiet', 'Quieter sound', 'Half the volume'], ['cries', 'Pokémon cries'], ['shake', 'Screen shake'], ['left', 'Left-handed controls', 'Stick on the right, buttons on the left'], ['weak', 'Attack the weakest Pokémon', 'Instead of the nearest one in reach'],
+  [['snd', 'Sound'], ['quiet', 'Quieter sound', 'Half the volume'], ['cries', 'Pokémon cries'], ['music', 'Music', 'Original music by Marllon Silva (xDeviruchi)'], ['mquiet', 'Quieter music', 'Half the music\'s volume'], ['shake', 'Screen shake'], ['left', 'Left-handed controls', 'Stick on the right, buttons on the left'], ['weak', 'Attack the weakest Pokémon', 'Instead of the nearest one in reach'],
     ['big', 'Bigger buttons', 'Larger battle buttons, for big thumbs or a tablet'], ['thin', 'See-through buttons', 'See more of the battle behind them'], ['calm', 'Fewer effects', 'Fewer particles, and no slow motion or Ultimate flashes']].forEach(function (d) {
     const key = d[0], b = el('button', 'sw'); b.type = 'button'; b.setAttribute('role', 'switch');
     const tx = el('span', 'swt'); tx.appendChild(el('b', '', d[1])); if (d[2]) tx.appendChild(el('small', '', d[2])); b.appendChild(tx); b.appendChild(el('i', 'swk'));
     b.draw = function () { b.setAttribute('aria-checked', st[key] ? 'true' : 'false'); };
-    b.onclick = function () { st[key] = !st[key]; save(); pills.forEach(function (x) { x.draw(); }); if (key === 'snd') audio(); if (key === 'quiet' || key === 'cries') mixSet(); if (key === 'left' || key === 'big' || key === 'thin') { applyLook(); if (S) layoutZone(); } };
+    b.onclick = function () { st[key] = !st[key]; save(); pills.forEach(function (x) { x.draw(); }); if (key === 'snd') audio(); if (key === 'quiet' || key === 'cries') mixSet(); if (key === 'snd' || key === 'music' || key === 'mquiet') musicSet(); if (key === 'left' || key === 'big' || key === 'thin') { applyLook(); if (S) layoutZone(); } };
     b.draw(); pills.push(b); row.appendChild(b);
   });
 }
@@ -172,10 +175,11 @@ function filter() {
   let n = 0;
   LINES.forEach(function (L) {
     let ok = !fCls || L.paths.some(function (p) { return classOf(p) === fCls; });
-    if (ok && fQ) ok = L.paths.some(function (p) { return p.some(function (e) { const m = BYDEX[e[0]]; return m.name.toLowerCase().indexOf(fQ) >= 0 || m.ty.some(function (t) { return TY[t] === fQ; }); }); }) || String(L.m.dex) === fQ;
+    if (ok && fSet) ok = fSet === 'Pokémon' ? !XO[L.m.dex] : !!XO[L.m.dex] && XO[L.m.dex].set === fSet;
+    if (ok && fQ) ok = L.paths.some(function (p) { return p.some(function (e) { const m = BYDEX[e[0]]; return m.name.toLowerCase().indexOf(fQ) >= 0 || m.ty.some(function (t) { return TY[t] === fQ; }); }); }) || String(L.m.dex) === fQ || (!!XO[L.m.dex] && ('crossover ' + XO[L.m.dex].from).toLowerCase().indexOf(fQ) >= 0);
     cards[L.m.dex].classList.toggle('hid', !ok); if (ok) n++;
   });
-  $('count').textContent = n + ' of ' + LINES.length + ' Pokémon lines';
+  $('count').textContent = n + ' of ' + LINES.length + (fSet && fSet !== 'Pokémon' ? ' fighters' : ' Pokémon lines');
 }
 function drawPick() {
   if (mode().brawl) { drawBrawl(); return; }
@@ -390,7 +394,8 @@ function openDetail(L, pi, from) {
   ['HP', 'Attack', 'Defense', 'Sp. Atk', 'Sp. Def', 'Speed'].forEach(function (n, i) { const r = el('div', 'stat'); r.appendChild(el('span', '', n)); const bar = el('i'); const f = el('u'); f.style.width = Math.min(100, fin.st[i] / 1.6) + '%'; bar.appendChild(f); r.appendChild(bar); r.appendChild(el('b', '', fin.st[i])); sw.appendChild(r); });
   box.appendChild(sw);
   const cr = el('p', '', 'Sprites: loading credits…'); box.appendChild(cr);
-  scCredit(L.m.dex).then(function (n) { cr.textContent = n.length ? 'Sprites by ' + n.join(', ') + ' (PMD Sprite Collab)' : ''; });
+  if (XO[L.m.dex]) cr.textContent = XO[L.m.dex].from + ' crossover fighter. ' + XO[L.m.dex].credit + '.';
+  else scCredit(L.m.dex).then(function (n) { cr.textContent = n.length ? 'Sprites by ' + n.join(', ') + ' (PMD Sprite Collab)' : ''; });
   const acts = el('div', 'acts'), go = el('button', 'btn primary', 'Choose ' + L.m.name + (L.paths.length > 1 ? ' → ' + fin.name : '')); go.type = 'button';
   go.onclick = function () { st.pick = { base: L.m.dex, path: pi }; save(); drawPick(); closeSheet('detail'); };
   acts.appendChild(go); box.appendChild(acts);
@@ -1051,6 +1056,13 @@ function drawFog(ix, iy) {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(fogC, 0, 0); ctx.setTransform(0.5, 0, 0, 0.5, -ix, -iy);
 }
 
+// The player's Pokémon in tall grass: an open eye while the other team can see it (it attacked in the last second, or one
+// of theirs is in the same patch), and the first time in tall grass a note on how it works.
+function grassEye(u, x, y) {
+  if (!st.grassTip) { st.grassTip = true; save(); toast('Tall grass hides you from enemies, towers and wild Pokémon outside it, until you attack', 300); }
+  if (hidden(S, 1 - u.team, u)) return;
+  ctx.fillStyle = '#101624'; pxOval(ctx, x, y, 9, 6); ctx.fillStyle = '#ffffff'; pxOval(ctx, x, y, 7, 4); ctx.fillStyle = '#e8483a'; pxOval(ctx, x, y, 3, 3);
+}
 // ----- events from the simulation: sound, effects and messages -----
 function seen(x, y, m) { return Math.abs(x - camX) < vw / 2 / zoom + (m || 120) && Math.abs(y - camY) < vh / 2 / zoom + (m || 120); }
 function unitById(id) { return byId(S, id); }
@@ -1199,9 +1211,9 @@ function drawDying(d, t) { const k = (t - d.t0) / DIE_T; if (k >= 1 || k < 0) re
   ctx.save(); ctx.globalAlpha = 1 - k * k; scDraw(ctx, d.set, 'Hurt', Math.min(t - d.t0, 20), d.row, d.x, d.y + 2 + Math.round(k * 10 / 2) * 2, d.px, k < 0.2 ? 'rgba(255,255,255,.75)' : null); ctx.restore(); ctx.globalAlpha = 1; }
 function drawUnit(u, t) {
   const A = u.air, x = Math.round(u.x / 2) * 2, y = Math.round(u.y / 2) * 2, foe = u.team !== 0, H = S.human;
-  let z = 0, hidden = false;
-  if (A) { const k = A.t / A.T; if (A.k === 'leap') z = 190 * k * (1 - k); else if (A.k === 'pad') z = 320 * k * (1 - k); else if (A.k === 'air') z = k < 0.25 ? 80 * k / 0.25 : k > 0.8 ? 80 * (1 - k) / 0.2 : 80; else hidden = A.t > 8 && A.t < A.T - 6; reticle(A.tx, A.ty, A.r || 34, k, foe, A.mv ? TCOL[A.mv.t] : TEAMC[u.team]); }
-  if (hidden) { gA.fillStyle = '#6a5030'; gA.globalAlpha = 0.85; pxOval(gA, x, y + 3, 10 + Math.round(Math.sin(t * 0.5)), 4); gA.globalAlpha = 1; if (!paused) emit('debris', x, y, 2, 1, { spd: 1.6, up: 2.6, life: 20, s: 3, jx: 20, c: '#8a6a44' }); return; }
+  let z = 0, under = false; // under: dug into the ground
+  if (A) { const k = A.t / A.T; if (A.k === 'leap') z = 190 * k * (1 - k); else if (A.k === 'pad') z = 320 * k * (1 - k); else if (A.k === 'air') z = k < 0.25 ? 80 * k / 0.25 : k > 0.8 ? 80 * (1 - k) / 0.2 : 80; else under = A.t > 8 && A.t < A.T - 6; reticle(A.tx, A.ty, A.r || 34, k, foe, A.mv ? TCOL[A.mv.t] : TEAMC[u.team]); }
+  if (under) { gA.fillStyle = '#6a5030'; gA.globalAlpha = 0.85; pxOval(gA, x, y + 3, 10 + Math.round(Math.sin(t * 0.5)), 4); gA.globalAlpha = 1; if (!paused) emit('debris', x, y, 2, 1, { spd: 1.6, up: 2.6, life: 20, s: 3, jx: 20, c: '#8a6a44' }); return; }
   const set = u === H && look.style ? scGet(u.M.dex, true, look.style) || scGet(u.M.dex, true) : scGet(u.M.dex, u.k === 'mon'), px = unitPx(u), time = animOf(u, t);
   // a shadow as wide as the body, and under a Pokémon a ring in its team's colour (yellow for you)
   const rx = Math.round(clamp((set ? set.h : 20) * 0.21 * px, 6, 30)), ry = Math.max(2, Math.round(rx * 0.4));
@@ -1238,7 +1250,7 @@ function drawUnit(u, t) {
     if (u.flash > 1 && !u.dead) lx += u.flash & 2 ? 2 : -2;
     const mo = maOff[u.id]; if (mo) { lx += mo.x; ly += mo.y - mo.h; } // moved by its move's animation
     const hz = u.M.lo === 'f' ? 6 + Math.sin(t * 0.12 + u.id) * 2 : u.M.lo === 'h' ? 4 + Math.sin(t * 0.07 + u.id) * 2.5 : 0;
-    ctx.save(); if (u.dead) ctx.globalAlpha = 0.4; if (u.recall) ctx.globalAlpha = 0.75 + 0.25 * Math.sin(t * 0.3); if (mo) ctx.globalAlpha *= mo.a; if (u.k === 'mon' && u.brush >= 0) ctx.globalAlpha *= 0.6; // in tall grass: see-through
+    ctx.save(); if (u.dead) ctx.globalAlpha = 0.4; if (u.recall) ctx.globalAlpha = 0.75 + 0.25 * Math.sin(t * 0.3); if (mo) ctx.globalAlpha *= mo.a; if (u.k === 'mon' && u.brush >= 0 && hidden(S, 1 - u.team, u)) ctx.globalAlpha *= 0.6; // hidden in tall grass: see-through (seen, it is drawn solid)
     const wade = !z && !hz && wading(u.x, u.y); if (wade) { ctx.beginPath(); ctx.rect(x - 400, y - 800, 800, 800 - 4); ctx.clip(); } // wading: the water hides its feet
     const md = u.lx === undefined ? 0 : Math.hypot(u.x - u.lx, u.y - u.ly); u.lx = u.x; u.ly = u.y; if (md < 30 && !paused) u.wph = (u.wph || 0) + Math.min(md / 2.3, 1.8);
     scDraw(ctx, set, u.an, u.an === 'Walk' ? u.wph || 0 : time, u.row, x + lx, y + 2 - z + ly - hz, px, wash);
@@ -1247,6 +1259,7 @@ function drawUnit(u, t) {
       if (u.moving && !paused && t % 12 === 0) emit('water', x, y - 2, 4, 2, { spd: 1.2, up: 1.6, life: 16, s: 3, c: '#e8f6ff' }); }
     u.top = y - z - hz - set.h * px - 6;
   } else { ctx.fillStyle = u.flash > 7 ? '#fff' : TCOL[u.ty[0] || 0]; pxOval(ctx, x, y - 14 - z, 7, 7); u.top = y - z - 34; }
+  if (u === H && !u.dead && u.brush >= 0) grassEye(u, x + 22, u.top + 12);
   if (u.shield > 0) { gA.globalAlpha = 0.22; gA.fillStyle = '#bfe6fa'; pxOval(gA, x, y - 16, 14, 15); gA.globalAlpha = 0.9; gA.fillStyle = (t >> 2) % 2 ? '#ffffff' : '#8fd0ff'; pxRing(gA, x, y - 16, 14, 15); gA.globalAlpha = 1; }
   if (!paused) {
     if (u.sts && anySt(u)) { const q = u.sts; // each status its own particles, so two at once both show
@@ -2071,7 +2084,7 @@ function showOver() {
   const H = S.human, w = S.over.win, win = w === 0, draw = w === -1;
   const core = S.over.why === 'core' ? S.structs.filter(function (s) { return s.k === 'core' && s.dead; })[0] : null;
   endT = 0; endAt = core ? { x: core.x, y: core.y } : null; $('battle').classList.add('ending'); if ($('cutin')) $('cutin').className = '';
-  if (S.over.why !== 'ff') { crestNow = crestNext = null; crest(draw ? 'DRAW' : win ? 'VICTORY!' : 'DEFEAT', draw ? '#ffffff' : win ? '#ffd23f' : '#ff8a8a', core ? 150 : 110, 3, core ? 36 : 0, 56); setTimeout(function () { sfx(draw ? 'tick' : win ? 'win' : 'lose'); }, core ? 600 : 0); }
+  if (S.over.why !== 'ff') { crestNow = crestNext = null; crest(draw ? 'DRAW' : win ? 'VICTORY!' : 'DEFEAT', draw ? '#ffffff' : win ? '#ffd23f' : '#ff8a8a', core ? 150 : 110, 3, core ? 36 : 0, 56); if (!musicEnd(win)) setTimeout(function () { sfx(draw ? 'tick' : win ? 'win' : 'lose'); }, core ? 600 : 0); } // the end music has its own fanfare
   $('dead').classList.add('hid'); $('battle').classList.remove('ko'); $('board').classList.add('hid'); wasDead = false; $('shop').classList.add('hid');
   $('ot').textContent = draw ? 'Draw' : win ? 'Victory!' : 'Defeat'; $('ot').style.color = draw ? '#fff' : win ? '#ffd23f' : '#ff8a8a';
   if (!st.rec) st.rec = { w: 0, l: 0, d: 0 }; if (draw) st.rec.d = (st.rec.d || 0) + 1; else if (win) st.rec.w = (st.rec.w || 0) + 1; else st.rec.l = (st.rec.l || 0) + 1;

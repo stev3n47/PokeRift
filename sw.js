@@ -5,8 +5,9 @@
 //   older ones.
 // - On install it keeps the page and every stamped file the page names (scripts, the stylesheet, the map and effect art
 //   in PR_REV), so parts of the game not yet used are there offline too.
-// - The Pokémon art (sc/) and the sounds go through the page's own cache (js/assets.js getAsset), and version.json must
-//   always be fresh (index.html checks it for a newer release): those pass straight through.
+// - The Pokémon art (sc/, and cross/ for the crossover fighters), the music (music/, since v57) and the sounds go through the page's own cache (js/assets.js
+//   getAsset), and version.json must always be fresh (index.html checks it for a newer release): those pass straight
+//   through.
 'use strict';
 const APP = 'pokerift-app-v1', ROOT = new URL('./', self.location.href).href;
 function named(html) {
@@ -38,7 +39,7 @@ self.addEventListener('fetch', function (e) {
   const r = e.request;
   if (r.method !== 'GET' || r.url.indexOf(ROOT) !== 0) return;
   const u = new URL(r.url), path = r.url.slice(ROOT.length);
-  if (/^(sc\/|version\.json|sw\.js)/.test(path)) return;
+  if (/^(sc\/|cross\/|music\/|version\.json|sw\.js)/.test(path)) return;
   if (u.searchParams.has('v')) {
     e.respondWith(caches.open(APP).then(function (c) {
       return c.match(r).then(function (hit) {

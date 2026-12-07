@@ -1,0 +1,2553 @@
+[
+  {
+    "id": 1,
+    "name": "Annie",
+    "alias": "Annie",
+    "title": "the Dark Child",
+    "roles": [
+      "mage",
+      "support"
+    ]
+  },
+  {
+    "id": 2,
+    "name": "Olaf",
+    "alias": "Olaf",
+    "title": "the Berserker",
+    "roles": [
+      "fighter",
+      "tank"
+    ]
+  },
+  {
+    "id": 3,
+    "name": "Galio",
+    "alias": "Galio",
+    "title": "the Colossus",
+    "roles": [
+      "tank",
+      "mage"
+    ]
+  },
+  {
+    "id": 4,
+    "name": "Twisted Fate",
+    "alias": "TwistedFate",
+    "title": "the Card Master",
+    "roles": [
+      "mage",
+      "marksman"
+    ]
+  },
+  {
+    "id": 5,
+    "name": "Xin Zhao",
+    "alias": "XinZhao",
+    "title": "the Seneschal of Demacia",
+    "roles": [
+      "fighter",
+      "tank"
+    ]
+  },
+  {
+    "id": 6,
+    "name": "Urgot",
+    "alias": "Urgot",
+    "title": "the Dreadnought",
+    "roles": [
+      "fighter",
+      "tank"
+    ]
+  },
+  {
+    "id": 7,
+    "name": "LeBlanc",
+    "alias": "Leblanc",
+    "title": "the Deceiver",
+    "roles": [
+      "assassin",
+      "mage"
+    ]
+  },
+  {
+    "id": 8,
+    "name": "Vladimir",
+    "alias": "Vladimir",
+    "title": "the Crimson Reaper",
+    "roles": [
+      "mage",
+      "fighter"
+    ]
+  },
+  {
+    "id": 9,
+    "name": "Fiddlesticks",
+    "alias": "FiddleSticks",
+    "title": "the Ancient Fear",
+    "roles": [
+      "mage",
+      "support"
+    ]
+  },
+  {
+    "id": 10,
+    "name": "Kayle",
+    "alias": "Kayle",
+    "title": "the Righteous",
+    "roles": [
+      "marksman",
+      "mage"
+    ]
+  },
+  {
+    "id": 11,
+    "name": "Master Yi",
+    "alias": "MasterYi",
+    "title": "the Wuju Bladesman",
+    "roles": [
+      "fighter",
+      "assassin"
+    ]
+  },
+  {
+    "id": 12,
+    "name": "Alistar",
+    "alias": "Alistar",
+    "title": "the Minotaur",
+    "roles": [
+      "tank",
+      "support"
+    ]
+  },
+  {
+    "id": 13,
+    "name": "Ryze",
+    "alias": "Ryze",
+    "title": "the Rune Mage",
+    "roles": [
+      "mage"
+    ]
+  },
+  {
+    "id": 14,
+    "name": "Sion",
+    "alias": "Sion",
+    "title": "The Undead Juggernaut",
+    "roles": [
+      "tank",
+      "fighter"
+    ]
+  },
+  {
+    "id": 15,
+    "name": "Sivir",
+    "alias": "Sivir",
+    "title": "the Battle Mistress",
+    "roles": [
+      "marksman"
+    ]
+  },
+  {
+    "id": 16,
+    "name": "Soraka",
+    "alias": "Soraka",
+    "title": "the Starchild",
+    "roles": [
+      "support",
+      "mage"
+    ]
+  },
+  {
+    "id": 17,
+    "name": "Teemo",
+    "alias": "Teemo",
+    "title": "the Swift Scout",
+    "roles": [
+      "marksman",
+      "mage"
+    ]
+  },
+  {
+    "id": 18,
+    "name": "Tristana",
+    "alias": "Tristana",
+    "title": "the Yordle Gunner",
+    "roles": [
+      "marksman",
+      "assassin"
+    ]
+  },
+  {
+    "id": 19,
+    "name": "Warwick",
+    "alias": "Warwick",
+    "title": "the Uncaged Wrath of Zaun",
+    "roles": [
+      "fighter",
+      "tank"
+    ]
+  },
+  {
+    "id": 20,
+    "name": "Nunu & Willump",
+    "alias": "Nunu",
+    "title": "the Boy and His Yeti",
+    "roles": [
+      "tank",
+      "mage"
+    ]
+  },
+  {
+    "id": 21,
+    "name": "Miss Fortune",
+    "alias": "MissFortune",
+    "title": "the Bounty Hunter",
+    "roles": [
+      "marksman",
+      "mage"
+    ]
+  },
+  {
+    "id": 22,
+    "name": "Ashe",
+    "alias": "Ashe",
+    "title": "the Frost Archer",
+    "roles": [
+      "marksman",
+      "support"
+    ]
+  },
+  {
+    "id": 23,
+    "name": "Tryndamere",
+    "alias": "Tryndamere",
+    "title": "the Barbarian King",
+    "roles": [
+      "fighter",
+      "assassin"
+    ]
+  },
+  {
+    "id": 24,
+    "name": "Jax",
+    "alias": "Jax",
+    "title": "Grandmaster at Arms",
+    "roles": [
+      "fighter"
+    ]
+  },
+  {
+    "id": 25,
+    "name": "Morgana",
+    "alias": "Morgana",
+    "title": "the Fallen",
+    "roles": [
+      "support",
+      "mage"
+    ]
+  },
+  {
+    "id": 26,
+    "name": "Zilean",
+    "alias": "Zilean",
+    "title": "the Chronokeeper",
+    "roles": [
+      "support",
+      "mage"
+    ]
+  },
+  {
+    "id": 27,
+    "name": "Singed",
+    "alias": "Singed",
+    "title": "the Mad Chemist",
+    "roles": [
+      "tank",
+      "mage"
+    ]
+  },
+  {
+    "id": 28,
+    "name": "Evelynn",
+    "alias": "Evelynn",
+    "title": "Agony's Embrace",
+    "roles": [
+      "assassin",
+      "mage"
+    ]
+  },
+  {
+    "id": 29,
+    "name": "Twitch",
+    "alias": "Twitch",
+    "title": "the Plague Rat",
+    "roles": [
+      "marksman",
+      "assassin"
+    ]
+  },
+  {
+    "id": 30,
+    "name": "Karthus",
+    "alias": "Karthus",
+    "title": "the Deathsinger",
+    "roles": [
+      "mage"
+    ]
+  },
+  {
+    "id": 31,
+    "name": "Cho'Gath",
+    "alias": "Chogath",
+    "title": "the Terror of the Void",
+    "roles": [
+      "tank",
+      "mage"
+    ]
+  },
+  {
+    "id": 32,
+    "name": "Amumu",
+    "alias": "Amumu",
+    "title": "the Sad Mummy",
+    "roles": [
+      "tank",
+      "support"
+    ]
+  },
+  {
+    "id": 33,
+    "name": "Rammus",
+    "alias": "Rammus",
+    "title": "the Armordillo",
+    "roles": [
+      "tank"
+    ]
+  },
+  {
+    "id": 34,
+    "name": "Anivia",
+    "alias": "Anivia",
+    "title": "the Cryophoenix",
+    "roles": [
+      "mage"
+    ]
+  },
+  {
+    "id": 35,
+    "name": "Shaco",
+    "alias": "Shaco",
+    "title": "the Demon Jester",
+    "roles": [
+      "assassin"
+    ]
+  },
+  {
+    "id": 36,
+    "name": "Dr. Mundo",
+    "alias": "DrMundo",
+    "title": "the Madman of Zaun",
+    "roles": [
+      "tank",
+      "fighter"
+    ]
+  },
+  {
+    "id": 37,
+    "name": "Sona",
+    "alias": "Sona",
+    "title": "Maven of the Strings",
+    "roles": [
+      "support",
+      "mage"
+    ]
+  },
+  {
+    "id": 38,
+    "name": "Kassadin",
+    "alias": "Kassadin",
+    "title": "the Void Walker",
+    "roles": [
+      "assassin",
+      "mage"
+    ]
+  },
+  {
+    "id": 39,
+    "name": "Irelia",
+    "alias": "Irelia",
+    "title": "the Blade Dancer",
+    "roles": [
+      "fighter",
+      "assassin"
+    ]
+  },
+  {
+    "id": 40,
+    "name": "Janna",
+    "alias": "Janna",
+    "title": "the Storm's Fury",
+    "roles": [
+      "support",
+      "mage"
+    ]
+  },
+  {
+    "id": 41,
+    "name": "Gangplank",
+    "alias": "Gangplank",
+    "title": "the Saltwater Scourge",
+    "roles": [
+      "fighter"
+    ]
+  },
+  {
+    "id": 42,
+    "name": "Corki",
+    "alias": "Corki",
+    "title": "the Daring Bombardier",
+    "roles": [
+      "marksman",
+      "mage"
+    ]
+  },
+  {
+    "id": 43,
+    "name": "Karma",
+    "alias": "Karma",
+    "title": "the Enlightened One",
+    "roles": [
+      "mage",
+      "support"
+    ]
+  },
+  {
+    "id": 44,
+    "name": "Taric",
+    "alias": "Taric",
+    "title": "the Shield of Valoran",
+    "roles": [
+      "support",
+      "tank"
+    ]
+  },
+  {
+    "id": 45,
+    "name": "Veigar",
+    "alias": "Veigar",
+    "title": "the Tiny Master of Evil",
+    "roles": [
+      "mage"
+    ]
+  },
+  {
+    "id": 48,
+    "name": "Trundle",
+    "alias": "Trundle",
+    "title": "the Troll King",
+    "roles": [
+      "fighter",
+      "tank"
+    ]
+  },
+  {
+    "id": 50,
+    "name": "Swain",
+    "alias": "Swain",
+    "title": "the Noxian Grand General",
+    "roles": [
+      "mage",
+      "support"
+    ]
+  },
+  {
+    "id": 51,
+    "name": "Caitlyn",
+    "alias": "Caitlyn",
+    "title": "the Sheriff of Piltover",
+    "roles": [
+      "marksman"
+    ]
+  },
+  {
+    "id": 53,
+    "name": "Blitzcrank",
+    "alias": "Blitzcrank",
+    "title": "the Great Steam Golem",
+    "roles": [
+      "tank",
+      "support"
+    ]
+  },
+  {
+    "id": 54,
+    "name": "Malphite",
+    "alias": "Malphite",
+    "title": "Shard of the Monolith",
+    "roles": [
+      "tank",
+      "mage"
+    ]
+  },
+  {
+    "id": 55,
+    "name": "Katarina",
+    "alias": "Katarina",
+    "title": "the Sinister Blade",
+    "roles": [
+      "assassin",
+      "mage"
+    ]
+  },
+  {
+    "id": 56,
+    "name": "Nocturne",
+    "alias": "Nocturne",
+    "title": "the Eternal Nightmare",
+    "roles": [
+      "fighter",
+      "assassin"
+    ]
+  },
+  {
+    "id": 57,
+    "name": "Maokai",
+    "alias": "Maokai",
+    "title": "the Twisted Treant",
+    "roles": [
+      "tank",
+      "support"
+    ]
+  },
+  {
+    "id": 58,
+    "name": "Renekton",
+    "alias": "Renekton",
+    "title": "the Butcher of the Sands",
+    "roles": [
+      "fighter",
+      "tank"
+    ]
+  },
+  {
+    "id": 59,
+    "name": "Jarvan IV",
+    "alias": "JarvanIV",
+    "title": "the Exemplar of Demacia",
+    "roles": [
+      "fighter",
+      "tank"
+    ]
+  },
+  {
+    "id": 60,
+    "name": "Elise",
+    "alias": "Elise",
+    "title": "the Spider Queen",
+    "roles": [
+      "assassin",
+      "mage"
+    ]
+  },
+  {
+    "id": 61,
+    "name": "Orianna",
+    "alias": "Orianna",
+    "title": "the Lady of Clockwork",
+    "roles": [
+      "mage",
+      "support"
+    ]
+  },
+  {
+    "id": 62,
+    "name": "Wukong",
+    "alias": "MonkeyKing",
+    "title": "the Monkey King",
+    "roles": [
+      "fighter",
+      "tank"
+    ]
+  },
+  {
+    "id": 63,
+    "name": "Brand",
+    "alias": "Brand",
+    "title": "the Burning Vengeance",
+    "roles": [
+      "mage",
+      "support"
+    ]
+  },
+  {
+    "id": 64,
+    "name": "Lee Sin",
+    "alias": "LeeSin",
+    "title": "the Blind Monk",
+    "roles": [
+      "fighter",
+      "assassin"
+    ]
+  },
+  {
+    "id": 67,
+    "name": "Vayne",
+    "alias": "Vayne",
+    "title": "the Night Hunter",
+    "roles": [
+      "marksman",
+      "assassin"
+    ]
+  },
+  {
+    "id": 68,
+    "name": "Rumble",
+    "alias": "Rumble",
+    "title": "the Mechanized Menace",
+    "roles": [
+      "fighter",
+      "mage"
+    ]
+  },
+  {
+    "id": 69,
+    "name": "Cassiopeia",
+    "alias": "Cassiopeia",
+    "title": "the Serpent's Embrace",
+    "roles": [
+      "mage"
+    ]
+  },
+  {
+    "id": 72,
+    "name": "Skarner",
+    "alias": "Skarner",
+    "title": "the Primordial Sovereign",
+    "roles": [
+      "tank",
+      "fighter"
+    ]
+  },
+  {
+    "id": 74,
+    "name": "Heimerdinger",
+    "alias": "Heimerdinger",
+    "title": "the Revered Inventor",
+    "roles": [
+      "mage",
+      "support"
+    ]
+  },
+  {
+    "id": 75,
+    "name": "Nasus",
+    "alias": "Nasus",
+    "title": "the Curator of the Sands",
+    "roles": [
+      "fighter",
+      "tank"
+    ]
+  },
+  {
+    "id": 76,
+    "name": "Nidalee",
+    "alias": "Nidalee",
+    "title": "the Bestial Huntress",
+    "roles": [
+      "assassin",
+      "mage"
+    ]
+  },
+  {
+    "id": 77,
+    "name": "Udyr",
+    "alias": "Udyr",
+    "title": "the Spirit Walker",
+    "roles": [
+      "fighter",
+      "tank"
+    ]
+  },
+  {
+    "id": 78,
+    "name": "Poppy",
+    "alias": "Poppy",
+    "title": "Keeper of the Hammer",
+    "roles": [
+      "tank",
+      "fighter"
+    ]
+  },
+  {
+    "id": 79,
+    "name": "Gragas",
+    "alias": "Gragas",
+    "title": "the Rabble Rouser",
+    "roles": [
+      "fighter",
+      "mage"
+    ]
+  },
+  {
+    "id": 80,
+    "name": "Pantheon",
+    "alias": "Pantheon",
+    "title": "the Unbreakable Spear",
+    "roles": [
+      "fighter",
+      "assassin"
+    ]
+  },
+  {
+    "id": 81,
+    "name": "Ezreal",
+    "alias": "Ezreal",
+    "title": "the Prodigal Explorer",
+    "roles": [
+      "marksman",
+      "mage"
+    ]
+  },
+  {
+    "id": 82,
+    "name": "Mordekaiser",
+    "alias": "Mordekaiser",
+    "title": "the Iron Revenant",
+    "roles": [
+      "fighter",
+      "mage"
+    ]
+  },
+  {
+    "id": 83,
+    "name": "Yorick",
+    "alias": "Yorick",
+    "title": "Shepherd of Souls",
+    "roles": [
+      "fighter",
+      "tank"
+    ]
+  },
+  {
+    "id": 84,
+    "name": "Akali",
+    "alias": "Akali",
+    "title": "the Rogue Assassin",
+    "roles": [
+      "assassin"
+    ]
+  },
+  {
+    "id": 85,
+    "name": "Kennen",
+    "alias": "Kennen",
+    "title": "the Heart of the Tempest",
+    "roles": [
+      "mage"
+    ]
+  },
+  {
+    "id": 86,
+    "name": "Garen",
+    "alias": "Garen",
+    "title": "The Might of Demacia",
+    "roles": [
+      "fighter",
+      "tank"
+    ]
+  },
+  {
+    "id": 89,
+    "name": "Leona",
+    "alias": "Leona",
+    "title": "the Radiant Dawn",
+    "roles": [
+      "tank",
+      "support"
+    ]
+  },
+  {
+    "id": 90,
+    "name": "Malzahar",
+    "alias": "Malzahar",
+    "title": "the Prophet of the Void",
+    "roles": [
+      "mage"
+    ]
+  },
+  {
+    "id": 91,
+    "name": "Talon",
+    "alias": "Talon",
+    "title": "the Blade's Shadow",
+    "roles": [
+      "assassin"
+    ]
+  },
+  {
+    "id": 92,
+    "name": "Riven",
+    "alias": "Riven",
+    "title": "the Exile",
+    "roles": [
+      "fighter",
+      "assassin"
+    ]
+  },
+  {
+    "id": 96,
+    "name": "Kog'Maw",
+    "alias": "KogMaw",
+    "title": "the Mouth of the Abyss",
+    "roles": [
+      "marksman",
+      "mage"
+    ]
+  },
+  {
+    "id": 98,
+    "name": "Shen",
+    "alias": "Shen",
+    "title": "the Eye of Twilight",
+    "roles": [
+      "tank"
+    ]
+  },
+  {
+    "id": 99,
+    "name": "Lux",
+    "alias": "Lux",
+    "title": "the Lady of Luminosity",
+    "roles": [
+      "mage",
+      "support"
+    ]
+  },
+  {
+    "id": 101,
+    "name": "Xerath",
+    "alias": "Xerath",
+    "title": "the Magus Ascendant",
+    "roles": [
+      "mage",
+      "support"
+    ]
+  },
+  {
+    "id": 102,
+    "name": "Shyvana",
+    "alias": "Shyvana",
+    "title": "the Half-Dragon",
+    "roles": [
+      "fighter",
+      "tank"
+    ]
+  },
+  {
+    "id": 103,
+    "name": "Ahri",
+    "alias": "Ahri",
+    "title": "the Nine-Tailed Fox",
+    "roles": [
+      "mage",
+      "assassin"
+    ]
+  },
+  {
+    "id": 104,
+    "name": "Graves",
+    "alias": "Graves",
+    "title": "the Outlaw",
+    "roles": [
+      "marksman"
+    ]
+  },
+  {
+    "id": 105,
+    "name": "Fizz",
+    "alias": "Fizz",
+    "title": "the Tidal Trickster",
+    "roles": [
+      "assassin",
+      "fighter"
+    ]
+  },
+  {
+    "id": 106,
+    "name": "Volibear",
+    "alias": "Volibear",
+    "title": "the Relentless Storm",
+    "roles": [
+      "fighter",
+      "tank"
+    ]
+  },
+  {
+    "id": 107,
+    "name": "Rengar",
+    "alias": "Rengar",
+    "title": "the Pridestalker",
+    "roles": [
+      "assassin",
+      "fighter"
+    ]
+  },
+  {
+    "id": 110,
+    "name": "Varus",
+    "alias": "Varus",
+    "title": "the Arrow of Retribution",
+    "roles": [
+      "marksman",
+      "mage"
+    ]
+  },
+  {
+    "id": 111,
+    "name": "Nautilus",
+    "alias": "Nautilus",
+    "title": "the Titan of the Depths",
+    "roles": [
+      "tank",
+      "support"
+    ]
+  },
+  {
+    "id": 112,
+    "name": "Viktor",
+    "alias": "Viktor",
+    "title": "the Herald of the Arcane",
+    "roles": [
+      "mage"
+    ]
+  },
+  {
+    "id": 113,
+    "name": "Sejuani",
+    "alias": "Sejuani",
+    "title": "Fury of the North",
+    "roles": [
+      "tank"
+    ]
+  },
+  {
+    "id": 114,
+    "name": "Fiora",
+    "alias": "Fiora",
+    "title": "the Grand Duelist",
+    "roles": [
+      "fighter",
+      "assassin"
+    ]
+  },
+  {
+    "id": 115,
+    "name": "Ziggs",
+    "alias": "Ziggs",
+    "title": "the Hexplosives Expert",
+    "roles": [
+      "mage"
+    ]
+  },
+  {
+    "id": 117,
+    "name": "Lulu",
+    "alias": "Lulu",
+    "title": "the Fae Sorceress",
+    "roles": [
+      "support",
+      "mage"
+    ]
+  },
+  {
+    "id": 119,
+    "name": "Draven",
+    "alias": "Draven",
+    "title": "the Glorious Executioner",
+    "roles": [
+      "marksman"
+    ]
+  },
+  {
+    "id": 120,
+    "name": "Hecarim",
+    "alias": "Hecarim",
+    "title": "the Shadow of War",
+    "roles": [
+      "fighter",
+      "tank"
+    ]
+  },
+  {
+    "id": 121,
+    "name": "Kha'Zix",
+    "alias": "Khazix",
+    "title": "the Voidreaver",
+    "roles": [
+      "assassin"
+    ]
+  },
+  {
+    "id": 122,
+    "name": "Darius",
+    "alias": "Darius",
+    "title": "the Hand of Noxus",
+    "roles": [
+      "fighter",
+      "tank"
+    ]
+  },
+  {
+    "id": 126,
+    "name": "Jayce",
+    "alias": "Jayce",
+    "title": "the Defender of Tomorrow",
+    "roles": [
+      "fighter",
+      "marksman"
+    ]
+  },
+  {
+    "id": 127,
+    "name": "Lissandra",
+    "alias": "Lissandra",
+    "title": "the Ice Witch",
+    "roles": [
+      "mage"
+    ]
+  },
+  {
+    "id": 131,
+    "name": "Diana",
+    "alias": "Diana",
+    "title": "Scorn of the Moon",
+    "roles": [
+      "fighter",
+      "assassin"
+    ]
+  },
+  {
+    "id": 133,
+    "name": "Quinn",
+    "alias": "Quinn",
+    "title": "Demacia's Wings",
+    "roles": [
+      "marksman",
+      "assassin"
+    ]
+  },
+  {
+    "id": 134,
+    "name": "Syndra",
+    "alias": "Syndra",
+    "title": "the Dark Sovereign",
+    "roles": [
+      "mage"
+    ]
+  },
+  {
+    "id": 136,
+    "name": "Aurelion Sol",
+    "alias": "AurelionSol",
+    "title": "The Star Forger",
+    "roles": [
+      "mage"
+    ]
+  },
+  {
+    "id": 141,
+    "name": "Kayn",
+    "alias": "Kayn",
+    "title": "the Shadow Reaper",
+    "roles": [
+      "fighter",
+      "assassin"
+    ]
+  },
+  {
+    "id": 142,
+    "name": "Zoe",
+    "alias": "Zoe",
+    "title": "the Aspect of Twilight",
+    "roles": [
+      "mage"
+    ]
+  },
+  {
+    "id": 143,
+    "name": "Zyra",
+    "alias": "Zyra",
+    "title": "Rise of the Thorns",
+    "roles": [
+      "mage",
+      "support"
+    ]
+  },
+  {
+    "id": 145,
+    "name": "Kai'Sa",
+    "alias": "Kaisa",
+    "title": "Daughter of the Void",
+    "roles": [
+      "marksman",
+      "mage"
+    ]
+  },
+  {
+    "id": 147,
+    "name": "Seraphine",
+    "alias": "Seraphine",
+    "title": "the Starry-Eyed Songstress",
+    "roles": [
+      "support",
+      "mage"
+    ]
+  },
+  {
+    "id": 150,
+    "name": "Gnar",
+    "alias": "Gnar",
+    "title": "the Missing Link",
+    "roles": [
+      "fighter",
+      "tank"
+    ]
+  },
+  {
+    "id": 154,
+    "name": "Zac",
+    "alias": "Zac",
+    "title": "the Secret Weapon",
+    "roles": [
+      "tank",
+      "fighter"
+    ]
+  },
+  {
+    "id": 157,
+    "name": "Yasuo",
+    "alias": "Yasuo",
+    "title": "the Unforgiven",
+    "roles": [
+      "fighter",
+      "assassin"
+    ]
+  },
+  {
+    "id": 161,
+    "name": "Vel'Koz",
+    "alias": "Velkoz",
+    "title": "the Eye of the Void",
+    "roles": [
+      "mage",
+      "support"
+    ]
+  },
+  {
+    "id": 163,
+    "name": "Taliyah",
+    "alias": "Taliyah",
+    "title": "the Stoneweaver",
+    "roles": [
+      "mage",
+      "support"
+    ]
+  },
+  {
+    "id": 164,
+    "name": "Camille",
+    "alias": "Camille",
+    "title": "the Steel Shadow",
+    "roles": [
+      "fighter",
+      "assassin"
+    ]
+  },
+  {
+    "id": 166,
+    "name": "Akshan",
+    "alias": "Akshan",
+    "title": "the Rogue Sentinel",
+    "roles": [
+      "marksman",
+      "assassin"
+    ]
+  },
+  {
+    "id": 200,
+    "name": "Bel'Veth",
+    "alias": "Belveth",
+    "title": "the Empress of the Void",
+    "roles": [
+      "fighter"
+    ]
+  },
+  {
+    "id": 201,
+    "name": "Braum",
+    "alias": "Braum",
+    "title": "the Heart of the Freljord",
+    "roles": [
+      "tank",
+      "support"
+    ]
+  },
+  {
+    "id": 202,
+    "name": "Jhin",
+    "alias": "Jhin",
+    "title": "the Virtuoso",
+    "roles": [
+      "marksman",
+      "mage"
+    ]
+  },
+  {
+    "id": 203,
+    "name": "Kindred",
+    "alias": "Kindred",
+    "title": "The Eternal Hunters",
+    "roles": [
+      "marksman"
+    ]
+  },
+  {
+    "id": 221,
+    "name": "Zeri",
+    "alias": "Zeri",
+    "title": "The Spark of Zaun",
+    "roles": [
+      "marksman"
+    ]
+  },
+  {
+    "id": 222,
+    "name": "Jinx",
+    "alias": "Jinx",
+    "title": "the Loose Cannon",
+    "roles": [
+      "marksman"
+    ]
+  },
+  {
+    "id": 223,
+    "name": "Tahm Kench",
+    "alias": "TahmKench",
+    "title": "The River King",
+    "roles": [
+      "tank",
+      "support"
+    ]
+  },
+  {
+    "id": 233,
+    "name": "Briar",
+    "alias": "Briar",
+    "title": "the Restrained Hunger",
+    "roles": [
+      "fighter",
+      "assassin"
+    ]
+  },
+  {
+    "id": 234,
+    "name": "Viego",
+    "alias": "Viego",
+    "title": "The Ruined King",
+    "roles": [
+      "fighter",
+      "assassin"
+    ]
+  },
+  {
+    "id": 235,
+    "name": "Senna",
+    "alias": "Senna",
+    "title": "the Redeemer",
+    "roles": [
+      "support",
+      "marksman"
+    ]
+  },
+  {
+    "id": 236,
+    "name": "Lucian",
+    "alias": "Lucian",
+    "title": "the Purifier",
+    "roles": [
+      "marksman",
+      "assassin"
+    ]
+  },
+  {
+    "id": 238,
+    "name": "Zed",
+    "alias": "Zed",
+    "title": "the Master of Shadows",
+    "roles": [
+      "assassin"
+    ]
+  },
+  {
+    "id": 240,
+    "name": "Kled",
+    "alias": "Kled",
+    "title": "the Cantankerous Cavalier",
+    "roles": [
+      "fighter"
+    ]
+  },
+  {
+    "id": 245,
+    "name": "Ekko",
+    "alias": "Ekko",
+    "title": "the Boy Who Shattered Time",
+    "roles": [
+      "assassin",
+      "mage"
+    ]
+  },
+  {
+    "id": 246,
+    "name": "Qiyana",
+    "alias": "Qiyana",
+    "title": "Empress of the Elements",
+    "roles": [
+      "assassin"
+    ]
+  },
+  {
+    "id": 254,
+    "name": "Vi",
+    "alias": "Vi",
+    "title": "the Piltover Enforcer",
+    "roles": [
+      "fighter",
+      "assassin"
+    ]
+  },
+  {
+    "id": 266,
+    "name": "Aatrox",
+    "alias": "Aatrox",
+    "title": "the Darkin Blade",
+    "roles": [
+      "fighter"
+    ]
+  },
+  {
+    "id": 267,
+    "name": "Nami",
+    "alias": "Nami",
+    "title": "the Tidecaller",
+    "roles": [
+      "support",
+      "mage"
+    ]
+  },
+  {
+    "id": 268,
+    "name": "Azir",
+    "alias": "Azir",
+    "title": "the Emperor of the Sands",
+    "roles": [
+      "mage",
+      "marksman"
+    ]
+  },
+  {
+    "id": 350,
+    "name": "Yuumi",
+    "alias": "Yuumi",
+    "title": "the Magical Cat",
+    "roles": [
+      "support",
+      "mage"
+    ]
+  },
+  {
+    "id": 360,
+    "name": "Samira",
+    "alias": "Samira",
+    "title": "the Desert Rose",
+    "roles": [
+      "marksman",
+      "assassin"
+    ]
+  },
+  {
+    "id": 412,
+    "name": "Thresh",
+    "alias": "Thresh",
+    "title": "the Chain Warden",
+    "roles": [
+      "support",
+      "tank"
+    ]
+  },
+  {
+    "id": 420,
+    "name": "Illaoi",
+    "alias": "Illaoi",
+    "title": "the Kraken Priestess",
+    "roles": [
+      "fighter",
+      "tank"
+    ]
+  },
+  {
+    "id": 421,
+    "name": "Rek'Sai",
+    "alias": "RekSai",
+    "title": "the Void Burrower",
+    "roles": [
+      "fighter",
+      "tank"
+    ]
+  },
+  {
+    "id": 427,
+    "name": "Ivern",
+    "alias": "Ivern",
+    "title": "the Green Father",
+    "roles": [
+      "support",
+      "mage"
+    ]
+  },
+  {
+    "id": 429,
+    "name": "Kalista",
+    "alias": "Kalista",
+    "title": "the Spear of Vengeance",
+    "roles": [
+      "marksman"
+    ]
+  },
+  {
+    "id": 432,
+    "name": "Bard",
+    "alias": "Bard",
+    "title": "the Wandering Caretaker",
+    "roles": [
+      "support",
+      "mage"
+    ]
+  },
+  {
+    "id": 497,
+    "name": "Rakan",
+    "alias": "Rakan",
+    "title": "The Charmer",
+    "roles": [
+      "support"
+    ]
+  },
+  {
+    "id": 498,
+    "name": "Xayah",
+    "alias": "Xayah",
+    "title": "the Rebel",
+    "roles": [
+      "marksman"
+    ]
+  },
+  {
+    "id": 516,
+    "name": "Ornn",
+    "alias": "Ornn",
+    "title": "The Fire below the Mountain",
+    "roles": [
+      "tank"
+    ]
+  },
+  {
+    "id": 517,
+    "name": "Sylas",
+    "alias": "Sylas",
+    "title": "the Unshackled",
+    "roles": [
+      "mage",
+      "assassin"
+    ]
+  },
+  {
+    "id": 518,
+    "name": "Neeko",
+    "alias": "Neeko",
+    "title": "the Curious Chameleon",
+    "roles": [
+      "mage",
+      "support"
+    ]
+  },
+  {
+    "id": 523,
+    "name": "Aphelios",
+    "alias": "Aphelios",
+    "title": "the Weapon of the Faithful",
+    "roles": [
+      "marksman"
+    ]
+  },
+  {
+    "id": 526,
+    "name": "Rell",
+    "alias": "Rell",
+    "title": "the Iron Maiden",
+    "roles": [
+      "tank",
+      "support"
+    ]
+  },
+  {
+    "id": 555,
+    "name": "Pyke",
+    "alias": "Pyke",
+    "title": "the Bloodharbor Ripper",
+    "roles": [
+      "support",
+      "assassin"
+    ]
+  },
+  {
+    "id": 711,
+    "name": "Vex",
+    "alias": "Vex",
+    "title": "the Gloomist",
+    "roles": [
+      "mage"
+    ]
+  },
+  {
+    "id": 777,
+    "name": "Yone",
+    "alias": "Yone",
+    "title": "the Unforgotten",
+    "roles": [
+      "fighter",
+      "assassin"
+    ]
+  },
+  {
+    "id": 799,
+    "name": "Ambessa",
+    "alias": "Ambessa",
+    "title": "Matriarch of War",
+    "roles": [
+      "fighter",
+      "assassin"
+    ]
+  },
+  {
+    "id": 800,
+    "name": "Mel",
+    "alias": "Mel",
+    "title": "the Soul's Reflection",
+    "roles": [
+      "mage",
+      "support"
+    ]
+  },
+  {
+    "id": 804,
+    "name": "Yunara",
+    "alias": "Yunara",
+    "title": "the Unbroken Faith",
+    "roles": [
+      "marksman"
+    ]
+  },
+  {
+    "id": 805,
+    "name": "Locke",
+    "alias": "Locke",
+    "title": "the Ashen Exorcist",
+    "roles": [
+      "assassin",
+      "mage"
+    ]
+  },
+  {
+    "id": 875,
+    "name": "Sett",
+    "alias": "Sett",
+    "title": "the Boss",
+    "roles": [
+      "fighter",
+      "tank"
+    ]
+  },
+  {
+    "id": 876,
+    "name": "Lillia",
+    "alias": "Lillia",
+    "title": "the Bashful Bloom",
+    "roles": [
+      "fighter",
+      "mage"
+    ]
+  },
+  {
+    "id": 887,
+    "name": "Gwen",
+    "alias": "Gwen",
+    "title": "The Hallowed Seamstress",
+    "roles": [
+      "fighter"
+    ]
+  },
+  {
+    "id": 888,
+    "name": "Renata Glasc",
+    "alias": "Renata",
+    "title": "the Chem-Baroness",
+    "roles": [
+      "support",
+      "mage"
+    ]
+  },
+  {
+    "id": 893,
+    "name": "Aurora",
+    "alias": "Aurora",
+    "title": "the Witch Between Worlds",
+    "roles": [
+      "mage",
+      "assassin"
+    ]
+  },
+  {
+    "id": 895,
+    "name": "Nilah",
+    "alias": "Nilah",
+    "title": "the Joy Unbound",
+    "roles": [
+      "fighter",
+      "assassin"
+    ]
+  },
+  {
+    "id": 897,
+    "name": "K'Sante",
+    "alias": "KSante",
+    "title": "the Pride of Nazumah",
+    "roles": [
+      "tank",
+      "fighter"
+    ]
+  },
+  {
+    "id": 901,
+    "name": "Smolder",
+    "alias": "Smolder",
+    "title": "the Fiery Fledgling",
+    "roles": [
+      "marksman",
+      "mage"
+    ]
+  },
+  {
+    "id": 902,
+    "name": "Milio",
+    "alias": "Milio",
+    "title": "The Gentle Flame",
+    "roles": [
+      "support",
+      "mage"
+    ]
+  },
+  {
+    "id": 904,
+    "name": "Zaahen",
+    "alias": "Zaahen",
+    "title": "The Unsundered",
+    "roles": [
+      "fighter"
+    ]
+  },
+  {
+    "id": 910,
+    "name": "Hwei",
+    "alias": "Hwei",
+    "title": "the Visionary",
+    "roles": [
+      "mage",
+      "support"
+    ]
+  },
+  {
+    "id": 950,
+    "name": "Naafiri",
+    "alias": "Naafiri",
+    "title": "the Hound of a Hundred Bites",
+    "roles": [
+      "assassin",
+      "fighter"
+    ]
+  },
+  {
+    "id": 60001,
+    "name": "Annie",
+    "alias": "Jade_Annie",
+    "title": "The Dark Child",
+    "roles": [
+      "mage",
+      "support"
+    ]
+  },
+  {
+    "id": 60002,
+    "name": "Olaf",
+    "alias": "Jade_Olaf",
+    "title": "The Berserker",
+    "roles": [
+      "fighter",
+      "tank"
+    ]
+  },
+  {
+    "id": 60003,
+    "name": "Galio",
+    "alias": "Jade_Galio",
+    "title": "The Colossus",
+    "roles": [
+      "tank",
+      "mage"
+    ]
+  },
+  {
+    "id": 60004,
+    "name": "Twisted Fate",
+    "alias": "Jade_TwistedFate",
+    "title": "The Card Master",
+    "roles": [
+      "mage",
+      "marksman"
+    ]
+  },
+  {
+    "id": 60005,
+    "name": "Xin Zhao",
+    "alias": "Jade_XinZhao",
+    "title": "The Seneschal of Demacia",
+    "roles": [
+      "fighter",
+      "tank"
+    ]
+  },
+  {
+    "id": 60006,
+    "name": "Urgot",
+    "alias": "Jade_Urgot",
+    "title": "The Headsman's Pride",
+    "roles": [
+      "fighter",
+      "tank"
+    ]
+  },
+  {
+    "id": 60009,
+    "name": "Fiddlesticks",
+    "alias": "Jade_Fiddlesticks",
+    "title": "The Harbinger of Doom",
+    "roles": [
+      "mage",
+      "support"
+    ]
+  },
+  {
+    "id": 60010,
+    "name": "Kayle",
+    "alias": "Jade_Kayle",
+    "title": "The Judicator",
+    "roles": [
+      "mage",
+      "marksman"
+    ]
+  },
+  {
+    "id": 60011,
+    "name": "Master Yi",
+    "alias": "Jade_MasterYi",
+    "title": "The Wuju Bladesman",
+    "roles": [
+      "fighter",
+      "assassin"
+    ]
+  },
+  {
+    "id": 60012,
+    "name": "Alistar",
+    "alias": "Jade_Alistar",
+    "title": "The Minotaur",
+    "roles": [
+      "tank",
+      "support"
+    ]
+  },
+  {
+    "id": 60013,
+    "name": "Ryze",
+    "alias": "Jade_Ryze",
+    "title": "The Rogue Mage",
+    "roles": [
+      "mage"
+    ]
+  },
+  {
+    "id": 60014,
+    "name": "Sion",
+    "alias": "Jade_Sion",
+    "title": "The Undead Champion",
+    "roles": [
+      "tank",
+      "fighter"
+    ]
+  },
+  {
+    "id": 60015,
+    "name": "Sivir",
+    "alias": "Jade_Sivir",
+    "title": "The Battle Mistress",
+    "roles": [
+      "marksman"
+    ]
+  },
+  {
+    "id": 60016,
+    "name": "Soraka",
+    "alias": "Jade_Soraka",
+    "title": "The Starchild",
+    "roles": [
+      "support",
+      "mage"
+    ]
+  },
+  {
+    "id": 60017,
+    "name": "Teemo",
+    "alias": "Jade_Teemo",
+    "title": "The Swift Scout",
+    "roles": [
+      "marksman",
+      "mage"
+    ]
+  },
+  {
+    "id": 60018,
+    "name": "Tristana",
+    "alias": "Jade_Tristana",
+    "title": "The Megling Gunner",
+    "roles": [
+      "marksman",
+      "assassin"
+    ]
+  },
+  {
+    "id": 60019,
+    "name": "Warwick",
+    "alias": "Jade_Warwick",
+    "title": "The Blood Hunter",
+    "roles": [
+      "fighter",
+      "tank"
+    ]
+  },
+  {
+    "id": 60020,
+    "name": "Nunu & Willump",
+    "alias": "Jade_Nunu",
+    "title": "The Yeti Rider",
+    "roles": [
+      "tank",
+      "mage"
+    ]
+  },
+  {
+    "id": 60021,
+    "name": "Miss Fortune",
+    "alias": "Jade_MissFortune",
+    "title": "The Bounty Hunter",
+    "roles": [
+      "marksman",
+      "mage"
+    ]
+  },
+  {
+    "id": 60022,
+    "name": "Ashe",
+    "alias": "Jade_Ashe",
+    "title": "The Frost Archer",
+    "roles": [
+      "marksman",
+      "support"
+    ]
+  },
+  {
+    "id": 60023,
+    "name": "Tryndamere",
+    "alias": "Jade_Tryndamere",
+    "title": "The Barbarian King",
+    "roles": [
+      "fighter",
+      "assassin"
+    ]
+  },
+  {
+    "id": 60024,
+    "name": "Jax",
+    "alias": "Jade_Jax",
+    "title": "Grandmaster at Arms",
+    "roles": [
+      "fighter"
+    ]
+  },
+  {
+    "id": 60025,
+    "name": "Morgana",
+    "alias": "Jade_Morgana",
+    "title": "Fallen Angel",
+    "roles": [
+      "support",
+      "mage"
+    ]
+  },
+  {
+    "id": 60026,
+    "name": "Zilean",
+    "alias": "Jade_Zilean",
+    "title": "The Chronokeeper",
+    "roles": [
+      "support",
+      "mage"
+    ]
+  },
+  {
+    "id": 60027,
+    "name": "Singed",
+    "alias": "Jade_Singed",
+    "title": "The Mad Chemist",
+    "roles": [
+      "tank",
+      "mage"
+    ]
+  },
+  {
+    "id": 60028,
+    "name": "Evelynn",
+    "alias": "Jade_Evelynn",
+    "title": "The Widowmaker",
+    "roles": [
+      "assassin",
+      "mage"
+    ]
+  },
+  {
+    "id": 60029,
+    "name": "Twitch",
+    "alias": "Jade_Twitch",
+    "title": "The Plague Rat",
+    "roles": [
+      "marksman",
+      "assassin"
+    ]
+  },
+  {
+    "id": 60030,
+    "name": "Karthus",
+    "alias": "Jade_Karthus",
+    "title": "The Deathsinger",
+    "roles": [
+      "mage"
+    ]
+  },
+  {
+    "id": 60031,
+    "name": "Cho'Gath",
+    "alias": "Jade_Chogath",
+    "title": "The Terror of the Void",
+    "roles": [
+      "tank",
+      "mage"
+    ]
+  },
+  {
+    "id": 60032,
+    "name": "Amumu",
+    "alias": "Jade_Amumu",
+    "title": "The Sad Mummy",
+    "roles": [
+      "tank",
+      "support"
+    ]
+  },
+  {
+    "id": 60033,
+    "name": "Rammus",
+    "alias": "Jade_Rammus",
+    "title": "The Armordillo",
+    "roles": [
+      "tank"
+    ]
+  },
+  {
+    "id": 60034,
+    "name": "Anivia",
+    "alias": "Jade_Anivia",
+    "title": "The Cryopheonix",
+    "roles": [
+      "mage",
+      "support"
+    ]
+  },
+  {
+    "id": 60035,
+    "name": "Shaco",
+    "alias": "Jade_Shaco",
+    "title": "The Demon Jester",
+    "roles": [
+      "assassin"
+    ]
+  },
+  {
+    "id": 60036,
+    "name": "Dr. Mundo",
+    "alias": "Jade_DrMundo",
+    "title": "The Madman of Zaun",
+    "roles": [
+      "tank",
+      "fighter"
+    ]
+  },
+  {
+    "id": 60037,
+    "name": "Sona",
+    "alias": "Jade_Sona",
+    "title": "Maven of the Strings",
+    "roles": [
+      "support",
+      "mage"
+    ]
+  },
+  {
+    "id": 60038,
+    "name": "Kassadin",
+    "alias": "Jade_Kassadin",
+    "title": "The Void Walker",
+    "roles": [
+      "assassin",
+      "mage"
+    ]
+  },
+  {
+    "id": 60039,
+    "name": "Irelia",
+    "alias": "Jade_Irelia",
+    "title": "The Will of the Blades",
+    "roles": [
+      "fighter",
+      "assassin"
+    ]
+  },
+  {
+    "id": 60040,
+    "name": "Janna",
+    "alias": "Jade_Janna",
+    "title": "The Storm's Fury",
+    "roles": [
+      "support",
+      "mage"
+    ]
+  },
+  {
+    "id": 60041,
+    "name": "Gangplank",
+    "alias": "Jade_Gangplank",
+    "title": "The Saltwater Scourge",
+    "roles": [
+      "fighter"
+    ]
+  },
+  {
+    "id": 60042,
+    "name": "Corki",
+    "alias": "Jade_Corki",
+    "title": "The Daring Bombardier",
+    "roles": [
+      "marksman",
+      "mage"
+    ]
+  },
+  {
+    "id": 60043,
+    "name": "Karma",
+    "alias": "Jade_Karma",
+    "title": "The Enlightened One",
+    "roles": [
+      "mage",
+      "support"
+    ]
+  },
+  {
+    "id": 60044,
+    "name": "Taric",
+    "alias": "Jade_Taric",
+    "title": "The Gem Knight",
+    "roles": [
+      "support",
+      "tank"
+    ]
+  },
+  {
+    "id": 60045,
+    "name": "Veigar",
+    "alias": "Jade_Veigar",
+    "title": "The Tiny Maser of Evil",
+    "roles": [
+      "mage"
+    ]
+  },
+  {
+    "id": 60050,
+    "name": "Swain",
+    "alias": "Jade_Swain",
+    "title": "The Master Tactician",
+    "roles": [
+      "mage",
+      "support"
+    ]
+  },
+  {
+    "id": 60051,
+    "name": "Caitlyn",
+    "alias": "Jade_Caitlyn",
+    "title": "The Sheriff of Piltover",
+    "roles": [
+      "marksman"
+    ]
+  },
+  {
+    "id": 60053,
+    "name": "Blitzcrank",
+    "alias": "Jade_Blitzcrank",
+    "title": "The Great Steam Golem",
+    "roles": [
+      "tank",
+      "support"
+    ]
+  },
+  {
+    "id": 60054,
+    "name": "Malphite",
+    "alias": "Jade_Malphite",
+    "title": "Shard of the Monolith",
+    "roles": [
+      "tank",
+      "mage"
+    ]
+  },
+  {
+    "id": 60055,
+    "name": "Katarina",
+    "alias": "Jade_Katarina",
+    "title": "The Sinister Blade",
+    "roles": [
+      "assassin",
+      "mage"
+    ]
+  },
+  {
+    "id": 60059,
+    "name": "Jarvan IV",
+    "alias": "Jade_JarvanIV",
+    "title": "The Exemplar of Demacia",
+    "roles": [
+      "fighter",
+      "tank"
+    ]
+  },
+  {
+    "id": 60060,
+    "name": "Elise",
+    "alias": "Jade_Elise",
+    "title": "The Spider Queen",
+    "roles": [
+      "assassin",
+      "mage"
+    ]
+  },
+  {
+    "id": 60062,
+    "name": "Wukong",
+    "alias": "Jade_Wukong",
+    "title": "The Monkey King",
+    "roles": [
+      "fighter",
+      "tank"
+    ]
+  },
+  {
+    "id": 60063,
+    "name": "Brand",
+    "alias": "Jade_Brand",
+    "title": "The Burning Vengeance",
+    "roles": [
+      "mage",
+      "support"
+    ]
+  },
+  {
+    "id": 60064,
+    "name": "Lee Sin",
+    "alias": "Jade_LeeSin",
+    "title": "The Blind Monk",
+    "roles": [
+      "fighter",
+      "assassin"
+    ]
+  },
+  {
+    "id": 60067,
+    "name": "Vayne",
+    "alias": "Jade_Vayne",
+    "title": "The Night Hunter",
+    "roles": [
+      "marksman",
+      "assassin"
+    ]
+  },
+  {
+    "id": 60072,
+    "name": "Skarner",
+    "alias": "Jade_Skarner",
+    "title": "The Crystal Vanguard",
+    "roles": [
+      "tank",
+      "fighter"
+    ]
+  },
+  {
+    "id": 60074,
+    "name": "Heimerdinger",
+    "alias": "Jade_Heimerdinger",
+    "title": "The Revered Inventor",
+    "roles": [
+      "mage",
+      "support"
+    ]
+  },
+  {
+    "id": 60075,
+    "name": "Nasus",
+    "alias": "Jade_Nasus",
+    "title": "The Curator of the Sands",
+    "roles": [
+      "fighter",
+      "tank"
+    ]
+  },
+  {
+    "id": 60076,
+    "name": "Nidalee",
+    "alias": "Jade_Nidalee",
+    "title": "The Bestial Huntress",
+    "roles": [
+      "assassin",
+      "mage"
+    ]
+  },
+  {
+    "id": 60077,
+    "name": "Udyr",
+    "alias": "Jade_Udyr",
+    "title": "The Animal Spirit",
+    "roles": [
+      "fighter",
+      "tank"
+    ]
+  },
+  {
+    "id": 60078,
+    "name": "Poppy",
+    "alias": "Jade_Poppy",
+    "title": "The Iron Ambassador",
+    "roles": [
+      "tank",
+      "fighter"
+    ]
+  },
+  {
+    "id": 60079,
+    "name": "Gragas",
+    "alias": "Jade_Gragas",
+    "title": "The Rabble Rouser",
+    "roles": [
+      "fighter",
+      "mage"
+    ]
+  },
+  {
+    "id": 60080,
+    "name": "Pantheon",
+    "alias": "Jade_Pantheon",
+    "title": "The Artisan of War",
+    "roles": [
+      "fighter",
+      "assassin"
+    ]
+  },
+  {
+    "id": 60081,
+    "name": "Ezreal",
+    "alias": "Jade_Ezreal",
+    "title": "The Prodigal Explorer",
+    "roles": [
+      "marksman",
+      "mage"
+    ]
+  },
+  {
+    "id": 60082,
+    "name": "Mordekaiser",
+    "alias": "Jade_Mordekaiser",
+    "title": "The Master of Metal",
+    "roles": [
+      "fighter",
+      "mage"
+    ]
+  },
+  {
+    "id": 60083,
+    "name": "Yorick",
+    "alias": "Jade_Yorick",
+    "title": "The Gravedigger",
+    "roles": [
+      "fighter",
+      "tank"
+    ]
+  },
+  {
+    "id": 60084,
+    "name": "Akali",
+    "alias": "Jade_Akali",
+    "title": "The Fist of Shadow",
+    "roles": [
+      "assassin"
+    ]
+  },
+  {
+    "id": 60085,
+    "name": "Kennen",
+    "alias": "Jade_Kennen",
+    "title": "The Heart of the Tempest",
+    "roles": [
+      "mage"
+    ]
+  },
+  {
+    "id": 60086,
+    "name": "Garen",
+    "alias": "Jade_Garen",
+    "title": "The Might of Deamcia",
+    "roles": [
+      "fighter",
+      "tank"
+    ]
+  },
+  {
+    "id": 60089,
+    "name": "Leona",
+    "alias": "Jade_Leona",
+    "title": "The Radiant Dawn",
+    "roles": [
+      "tank",
+      "support"
+    ]
+  },
+  {
+    "id": 60090,
+    "name": "Malzahar",
+    "alias": "Jade_Malzahar",
+    "title": "The Prophet of the Void",
+    "roles": [
+      "mage"
+    ]
+  },
+  {
+    "id": 60091,
+    "name": "Talon",
+    "alias": "Jade_Talon",
+    "title": "The Blade's Shadow",
+    "roles": [
+      "assassin",
+      "fighter"
+    ]
+  },
+  {
+    "id": 60096,
+    "name": "Kog'Maw",
+    "alias": "Jade_KogMaw",
+    "title": "The Mouth of the Abyss",
+    "roles": [
+      "marksman",
+      "mage"
+    ]
+  },
+  {
+    "id": 60098,
+    "name": "Shen",
+    "alias": "Jade_Shen",
+    "title": "Eye of Twilight",
+    "roles": [
+      "tank"
+    ]
+  },
+  {
+    "id": 60099,
+    "name": "Lux",
+    "alias": "Jade_Lux",
+    "title": "The Lady of Luminosity",
+    "roles": [
+      "mage",
+      "support"
+    ]
+  },
+  {
+    "id": 60101,
+    "name": "Xerath",
+    "alias": "Jade_Xerath",
+    "title": "The Magus Ascendant",
+    "roles": [
+      "mage",
+      "support"
+    ]
+  },
+  {
+    "id": 60102,
+    "name": "Shyvana",
+    "alias": "Jade_Shyvana",
+    "title": "The Half-Dragon",
+    "roles": [
+      "fighter",
+      "tank"
+    ]
+  },
+  {
+    "id": 60103,
+    "name": "Ahri",
+    "alias": "Jade_Ahri",
+    "title": "The Nine-Tailed Fox",
+    "roles": [
+      "mage",
+      "assassin"
+    ]
+  },
+  {
+    "id": 60104,
+    "name": "Graves",
+    "alias": "Jade_Graves",
+    "title": "The Outlaw",
+    "roles": [
+      "marksman"
+    ]
+  },
+  {
+    "id": 60105,
+    "name": "Fizz",
+    "alias": "Jade_Fizz",
+    "title": "The Tidal Trickster",
+    "roles": [
+      "assassin",
+      "fighter"
+    ]
+  },
+  {
+    "id": 60106,
+    "name": "Volibear",
+    "alias": "Jade_Volibear",
+    "title": "The Thunder's Roar",
+    "roles": [
+      "fighter",
+      "tank"
+    ]
+  },
+  {
+    "id": 60111,
+    "name": "Nautilus",
+    "alias": "Jade_Nautilus",
+    "title": "The Titan of the Depths",
+    "roles": [
+      "tank",
+      "support"
+    ]
+  },
+  {
+    "id": 60114,
+    "name": "Fiora",
+    "alias": "Jade_Fiora",
+    "title": "The Grand Duelist",
+    "roles": [
+      "fighter",
+      "assassin"
+    ]
+  },
+  {
+    "id": 60117,
+    "name": "Lulu",
+    "alias": "Jade_Lulu",
+    "title": "The Fae Sorceress",
+    "roles": [
+      "support",
+      "mage"
+    ]
+  },
+  {
+    "id": 60120,
+    "name": "Hecarim",
+    "alias": "Jade_Hecarim",
+    "title": "The Shadow of War",
+    "roles": [
+      "fighter",
+      "tank"
+    ]
+  },
+  {
+    "id": 60133,
+    "name": "Quinn",
+    "alias": "Jade_Quinn",
+    "title": "Demacia's Wings",
+    "roles": [
+      "marksman",
+      "assassin"
+    ]
+  },
+  {
+    "id": 60236,
+    "name": "Lucian",
+    "alias": "Jade_Lucian",
+    "title": "The Purifier",
+    "roles": [
+      "marksman"
+    ]
+  },
+  {
+    "id": 60266,
+    "name": "Aatrox",
+    "alias": "Jade_Aatrox",
+    "title": "The Darkin Blade",
+    "roles": [
+      "fighter"
+    ]
+  },
+  {
+    "id": 60267,
+    "name": "Nami",
+    "alias": "Jade_Nami",
+    "title": "The Tidecaller",
+    "roles": [
+      "support",
+      "mage"
+    ]
+  }
+]
