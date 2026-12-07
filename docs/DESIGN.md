@@ -347,6 +347,14 @@ What the numbers say:
 - **Matches are more one-sided.** With CPUs that no longer throw a lead away under a tower, the team that gets ahead on the Rift stays ahead: the side with more knock-outs has 78% of them (58% at v56) and ends 2.1 levels up (0.5), and 2 matches in 10 are over in under 55% of the time (none in 6 before). Skirmish did not change. The comeback rules under "Comebacks" were left as they are.
 - **Battle items and upgrade picks** (v59) are sounder choices that don't show in the win rate: in 200 matches a team on the new battle-item rules won 47% against one on the old, where two identical teams split 48% to 52%; in 60 a team on the new upgrade picks won 52%.
 
+**Aims retired (December 2026).** Three aims set before the v57 rework turned out to be out of reach of any rule about when to act, and were retired in favour of measures that a better decision can move (study in docs/research/"CPU logic algorithm options", with its notes):
+
+- *A ready Ultimate unused 15% of the time alive on the Rift.* Replaying each Pokémon's real path and casting in the first fight after the Ultimate fills still leaves it about 27% (33% measured), because most of that time no enemy is near; Skirmish's 9% to 12% is reachable. Measured instead: the share of fights in which a full Ultimate goes unused (about 30% on both maps), and knock-outs of a Pokémon holding a full one.
+- *300 coins unspent at the end on the Rift.* About 250 of the 500 left could not have bought anything (short of the next price), and most of the rest came in the last minute; an ideal policy leaves about 390 to 400. Measured instead: item tiers at minutes 5 and 10 against what instant shopping would give (3.0 against 3.1, and 5.5 against 5.7).
+- *60% of the time on the ring in King of the hill.* Only never leaving the ring passed it (65%), with four times the knock-outs; trips home to heal are most of the time off it, and the measure skips knocked-out time. Measured instead: points a minute, and the time a team has nobody on the ring while a fit teammate is walking (29% now).
+
+The comparisons above that rest on few matches are weaker than they read: Hard beating Normal 58% (46 of 80) is within chance of 50%, and so are the battle-item and upgrade results and "no plan while two down". Changes to the CPUs are judged from here on with matches played from both sides and an interval.
+
 Tried against the old behaviour, lost, and taken out again:
 
 - **Starting no plan at all while two Pokémon down** (the Rift). The survivors went back to their lanes one by one and more of them were knocked out alone: 21% of knock-outs against 18%. What stayed is the rule under "A lost fight" above.

@@ -1,5 +1,7 @@
 # Keep the CPU rules, fix the yardstick
 
+*Written in December 2026 against version 62 of the game; line numbers refer to that version's `js/game.js`. The notes it rests on, the five audits and what was done with each finding are in [CPU logic algorithm options/](<CPU logic algorithm options/>). Since then the owner retired the three earlier aims this report calls out of reach (see DESIGN.md, "What was measured") and chose to go ahead with steps 1 to 4 and step 6.*
+
 **Keep the hand-written rule cascade the CPUs already use, and spend the first effort on the yardstick, not on a new algorithm.** The sweet spot is the cascade plus a paired A/B tool that puts an error bar on every change, then a few targeted rules fed by distance-and-time signals. **The first action changes no play:** play an hour at each difficulty on a phone and time one think there (step 0), correct the measures in `tools/sim.js` (step 1), build the A/B tool (step 2). **The main uncertainty is whether the new rules will work.** None was built, and the project's record of "one more rule" is poor: rules moved their targets in v57 and v61, not in v58 to v60. The one weak spot decisions can plausibly move, a Pokémon knocked out alone against two or more on the Rift (19.4% pooled, aim 15%), is estimated to end between 19% (no effect) and 10% to 13% (best case): an estimate, not a result. Three earlier aims (15% unused-Ultimate time on the Rift, 300 unspent coins, 60% of time on the ring) cannot be reached by changing when the Ultimate is cast, what is bought or when Pokémon leave the ring; they would need CPUs that seek fights or stagger trips, a design change for the owner. Utility scoring, a rewrite as a behaviour tree, GOAP or HTN, lookahead in play and a learned policy have no measured mechanism against these weak spots (the fight-gate flicker, step 9, is a partial exception). Three owner answers come first: the three aims, the one-sided Rift, the difficulty bands. The researchers built and played nothing: every simulation is CPU against CPU on a server, and nothing was tested on a person or a phone.
 
 ## How to read the evidence
@@ -119,20 +121,20 @@ The question "which algorithm" turned out to be the wrong first question for thi
 
 The architecture question is deferred, not closed. Reopen it if a fix breaks two or more unrelated staged tests; if a rule's removal changes the measures in a mode it was not written for; if a new mode needs more than a handful of exemptions; if a replayed decision cannot be explained; or if new rules stop moving their measures, the one sign this report says already applied to parts of v58 to v60 and which step 4's stop rule tests first (inference, [N15]). The largest unknown lies outside every note: how these CPUs feel to a person on a phone, which only play sessions can answer and which may promote something this report ranks low, such as remembering where an enemy was last seen.
 
-[N00]: <../research_notes/PokeRift CPU logic algorithm options/00_brief.md>
-[N01]: <../research_notes/PokeRift CPU logic algorithm options/01_utility_ai.md>
-[N02]: <../research_notes/PokeRift CPU logic algorithm options/02_bt_fsm_goap_htn.md>
-[N03]: <../research_notes/PokeRift CPU logic algorithm options/03_shipped_moba_bots.md>
-[N04]: <../research_notes/PokeRift CPU logic algorithm options/04_learned_moba_agents.md>
-[N05]: <../research_notes/PokeRift CPU logic algorithm options/05_search_forward_model.md>
-[N06]: <../research_notes/PokeRift CPU logic algorithm options/06_tactical_maps_prediction.md>
-[N07]: <../research_notes/PokeRift CPU logic algorithm options/07_offline_tuning.md>
-[N08]: <../research_notes/PokeRift CPU logic algorithm options/08_difficulty_and_fun.md>
-[N09]: <../research_notes/PokeRift CPU logic algorithm options/09_current_architecture_critique.md>
-[N10]: <../research_notes/PokeRift CPU logic algorithm options/10_engine_speed_and_lookahead_cost.md>
-[N11]: <../research_notes/PokeRift CPU logic algorithm options/11_diagnosis_lone_knockouts.md>
-[N12]: <../research_notes/PokeRift CPU logic algorithm options/12_diagnosis_ultimates_coins_ring.md>
-[N13]: <../research_notes/PokeRift CPU logic algorithm options/13_diagnosis_snowball_and_difficulty.md>
-[N14]: <../research_notes/PokeRift CPU logic algorithm options/14_tuning_harness_review.md>
-[N15]: <../research_notes/PokeRift CPU logic algorithm options/15_risks_and_rubric.md>
-[DESIGN]: <../docs/DESIGN.md>
+[N00]: <CPU logic algorithm options/00_brief.md>
+[N01]: <CPU logic algorithm options/01_utility_ai.md>
+[N02]: <CPU logic algorithm options/02_bt_fsm_goap_htn.md>
+[N03]: <CPU logic algorithm options/03_shipped_moba_bots.md>
+[N04]: <CPU logic algorithm options/04_learned_moba_agents.md>
+[N05]: <CPU logic algorithm options/05_search_forward_model.md>
+[N06]: <CPU logic algorithm options/06_tactical_maps_prediction.md>
+[N07]: <CPU logic algorithm options/07_offline_tuning.md>
+[N08]: <CPU logic algorithm options/08_difficulty_and_fun.md>
+[N09]: <CPU logic algorithm options/09_current_architecture_critique.md>
+[N10]: <CPU logic algorithm options/10_engine_speed_and_lookahead_cost.md>
+[N11]: <CPU logic algorithm options/11_diagnosis_lone_knockouts.md>
+[N12]: <CPU logic algorithm options/12_diagnosis_ultimates_coins_ring.md>
+[N13]: <CPU logic algorithm options/13_diagnosis_snowball_and_difficulty.md>
+[N14]: <CPU logic algorithm options/14_tuning_harness_review.md>
+[N15]: <CPU logic algorithm options/15_risks_and_rubric.md>
+[DESIGN]: <../DESIGN.md>
