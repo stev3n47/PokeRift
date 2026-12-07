@@ -337,14 +337,14 @@ function mkUnit(o) {
 // Difficulty applies to every CPU in the match: the enemy team and, since v57, your CPU teammates (who always played on
 // Normal before). Easy also hits softer and comes back slower.
 const DIFF = {
-  easy: { think: 22, err: 0.35, engage: 0.75, scoreAt: 30, ult: 0.4, dodge: 0, dmg: 0.85, resp: 1.25, item: false, counter: 0, simple: true, wave: 0.8 }, // Easy CPUs leave their battle items alone
-  normal: { think: 12, err: 0.15, engage: 1, scoreAt: 20, ult: 0.75, dodge: 0.3, dmg: 1, resp: 1, counter: 1, wave: 1 },
-  hard: { think: 5, err: 0.03, engage: 1.15, scoreAt: 14, ult: 1, dodge: 0.7, dmg: 1, resp: 1, counter: 2, wave: 1.25 } // counter: CPU builds answer the other team (cpuBuild)
+  easy: { think: 22, err: 0.35, engage: 0.75, scoreAt: 30, ult: 0.4, dodge: 0, dmg: 0.85, resp: 1.25, item: false, counter: 0, simple: true, wave: 0.8, padSafe: 1, callSafe: 1 }, // Easy CPUs leave their battle items alone
+  normal: { think: 12, err: 0.15, engage: 1, scoreAt: 20, ult: 0.75, dodge: 0.3, dmg: 1, resp: 1, counter: 1, wave: 1, padSafe: 1, callSafe: 1 },
+  hard: { think: 5, err: 0.03, engage: 1.15, scoreAt: 14, ult: 1, dodge: 0.7, dmg: 1, resp: 1, counter: 2, wave: 1.25, padSafe: 1, callSafe: 1 } // counter: CPU builds answer the other team (cpuBuild)
 };
 // simple: Easy's team play (no plan noise, no 2 v 1 rotations, bosses or power spikes); wave: Survival's waves against that
-// difficulty. Two rules against lone knock-outs on the Rift (v67), each a 0/1 switch (off unless a table sets it) so it
-// can be compared on one team (tools/ab.js): padSafe, a launch pad's landing spot; callSafe, a gank target or a boss den
-// ahead of the team. See DESIGN.md, "What was measured".
+// difficulty. Two rules against lone knock-outs on the Rift (v67, on at every difficulty since v68), each a 0/1 switch so
+// it can be compared on one team (tools/ab.js, opts.tune): padSafe, a launch pad's landing spot; callSafe, a gank target
+// or a boss den ahead of the team. Both on the Rift only (team calls are the Rift's; Skirmish's pad is left as measured). See DESIGN.md, "What was measured".
 // Fields, not tests of which table it is, so a tuned copy of a table (opts.tune, below) plays as the table.
 // Brawl: a quick match on the one lane, 3 v 3 for 6 minutes with random Pokémon. Everyone starts at level 3 with ₽450 to
 // spend before leaving base, and comes back 40% sooner. Each day brings one twist from MUTATORS (main.js picks it by date).
@@ -1530,7 +1530,7 @@ function padFor(S, u, x, y) {
   const P = MAP.pads; if (!P || !P.length || u.padT > S.t) return null; const far = Math.hypot(x - u.x, y - u.y); if (far < 900) return null;
   const D = u.ai ? u.ai.D : null;
   for (let i = 0; i < P.length; i++) { const p = P[i]; if (p.team !== u.team) continue; const dp = Math.hypot(p.x - u.x, p.y - u.y);
-    if (dp < 450 && Math.hypot(x - p.tx, y - p.ty) + dp < far - 500 && !(D && D.padSafe && crowded(S, u.team, p.tx, p.ty, u))) return p; }
+    if (dp < 450 && Math.hypot(x - p.tx, y - p.ty) + dp < far - 500 && !(D && D.padSafe && rift(S) && crowded(S, u.team, p.tx, p.ty, u))) return p; } // the Rift's rule (v68)
   return null;
 }
 // A spot where the enemies in sight within 700 are two or more and more than u's side would be there (u and its
@@ -2162,7 +2162,7 @@ function aiInput0(S, u) {
   if (dAway) { go(MAP.W / 2 + (u.team ? 1 : -1) * MODES.duel.gap, MAP.LY || MAP.H / 2, 30); if (dist(dfoe, u) - dfoe.r < u.range + 8) { inp.basic = true; inp.target = dfoe.id; fightMoves(S, u, dfoe, inp, true); } return out('duelAway'); }
   const bossJob = function () { const b = bossUnit(S, C.camp); if (!b) return false;
     const near = S.mons.filter(function (m) { return m.team === u.team && !m.dead && dist(m, b) < 650; }).length;
-    if (D.callSafe && !near && !allies) { // nobody at the den or beside it (v67): not among more enemies than it brings, nor ahead of the team
+    if (D.callSafe && rift(S) && !near && !allies) { // nobody at the den or beside it (v67): not among more enemies than it brings, nor ahead of the team
       if (crowded(S, u.team, b.x, b.y, u)) return false;
       let mt = null, md = 1e9; S.mons.forEach(function (m) { if (m.team !== u.team || m.dead || m === u || !(m.ai && m.ai.call && m.ai.call.k === 'boss')) return; const d = dist(m, b); if (d < md) { md = d; mt = m; } });
       if (mt && dist(u, b) < md - 600) { go(mt.x, mt.y, 200); lanePoke(S, u, inp); return true; } } // it goes to meet the nearest teammate on the way

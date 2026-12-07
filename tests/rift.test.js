@@ -615,3 +615,8 @@ test('v67 callSafe: a gank call is not walked into more enemies than its side br
   assert.strictEqual(go(false, 2), 'gank'); assert.notStrictEqual(go(true, 2), 'gank'); assert.strictEqual(go(true, 1), 'gank');
 });
 
+test('v68: both rules on at every difficulty', function () {
+  const { G } = rift(5), D = G.get('DIFF');
+  ['easy', 'normal', 'hard'].forEach(function (k) { assert.strictEqual(D[k].padSafe, 1, k); assert.strictEqual(D[k].callSafe, 1, k); });
+});
+
