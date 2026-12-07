@@ -337,10 +337,12 @@ function mkUnit(o) {
 // Difficulty applies to every CPU in the match: the enemy team and, since v57, your CPU teammates (who always played on
 // Normal before). Easy also hits softer and comes back slower.
 const DIFF = {
-  easy: { think: 22, err: 0.35, engage: 0.75, scoreAt: 30, ult: 0.4, dodge: 0, dmg: 0.85, resp: 1.25, item: false, counter: 0 }, // Easy CPUs leave their battle items alone
-  normal: { think: 12, err: 0.15, engage: 1, scoreAt: 20, ult: 0.75, dodge: 0.3, dmg: 1, resp: 1, counter: 1 },
-  hard: { think: 5, err: 0.03, engage: 1.15, scoreAt: 14, ult: 1, dodge: 0.7, dmg: 1, resp: 1, counter: 2 } // counter: CPU builds answer the other team (cpuBuild)
+  easy: { think: 22, err: 0.35, engage: 0.75, scoreAt: 30, ult: 0.4, dodge: 0, dmg: 0.85, resp: 1.25, item: false, counter: 0, simple: true, wave: 0.8 }, // Easy CPUs leave their battle items alone
+  normal: { think: 12, err: 0.15, engage: 1, scoreAt: 20, ult: 0.75, dodge: 0.3, dmg: 1, resp: 1, counter: 1, wave: 1 },
+  hard: { think: 5, err: 0.03, engage: 1.15, scoreAt: 14, ult: 1, dodge: 0.7, dmg: 1, resp: 1, counter: 2, wave: 1.25 } // counter: CPU builds answer the other team (cpuBuild)
 };
+// simple: Easy's team play (no plan noise, no 2 v 1 rotations, bosses or power spikes); wave: Survival's waves against that
+// difficulty. Fields, not tests of which table it is, so a tuned copy of a table (opts.tune, below) plays as the table.
 // Brawl: a quick match on the one lane, 3 v 3 for 6 minutes with random Pokémon. Everyone starts at level 3 with ₽450 to
 // spend before leaving base, and comes back 40% sooner. Each day brings one twist from MUTATORS (main.js picks it by date).
 const BRAWL = { size: 3, mins: 6, lvl: 3, coin: 450, resp: 0.6 };
@@ -417,6 +419,9 @@ function newMatch(opts) {
     // Levelling keeps pace with the match: the Ultimate (level 9) comes at about 40% of it and level 15 at about 85%.
     xpK: 1.3 * Math.pow(10 / m, 1.05), respK: 0.7 + 0.03 * m, brawl: !!opts.brawl && MAP.rules !== 'rift' && !MODES[opts.mode], mut: '', mk: mutK(''),
     mode: MAP.rules !== 'rift' && MODES[opts.mode] ? opts.mode : '', mercy: opts.mercy !== false, vote: null };
+  // opts.tune: [blue's, red's] values that replace their difficulty's (DIFF) for that team's CPUs, such as a new rule's 0/1
+  // switch, for comparing settings in CPU-only matches (tools/ab.js). Kept in S.tune; absent in a normal match.
+  if (Array.isArray(opts.tune) && opts.tune.some(function (o) { return o && Object.keys(o).length; })) { S.tune = [opts.tune[0] || null, opts.tune[1] || null]; S.dif = S.dif.map(function (d, t) { return S.tune[t] ? Object.assign({}, d, S.tune[t]) : d; }); }
   if (S.brawl && MUTATORS[opts.mut]) { S.mut = opts.mut; S.mk = mutK(opts.mut); }
   const auto = []; // the CPUs whose pick names no battle item: theirs is chosen once both teams are known (cpuBi)
   [0, 1].forEach(function (team) {
@@ -1543,7 +1548,7 @@ function modeStart(S) {
   const K = MODES[S.mode];
   S.respK *= K.resp; if (K.xpK) S.xpK = K.xpK;
   S.mons.forEach(function (u) { while (u.lvl < (K.lvl || 1)) { u.xp = XP_AT[u.lvl + 1]; levelUp(S, u); } u.hp = u.mhp; if (K.coin) u.coin = K.coin; });
-  if (S.mode === 'survival') { S.nextWave = 1e12; S.hw = 0; S.hwAt = K.first; S.hleft = 0; S.hclear = true; S.hk = S.dif[1] === DIFF.easy ? 0.8 : S.dif[1] === DIFF.hard ? 1.25 : 1; }
+  if (S.mode === 'survival') { S.nextWave = 1e12; S.hw = 0; S.hwAt = K.first; S.hleft = 0; S.hclear = true; S.hk = S.dif[1].wave || 1; }
   if (S.mode === 'duel') { S.nextWave = 1e12; S.round = 1; S.roundAt = 0; S.mons.forEach(function (u) { duelSpot(S, u); }); }
   if (S.mode === 'hill') S.hill = { x: K.x, y: K.y, r: K.r, own: -1, n: [0, 0] };
   S.ev.length = 0; // the head start, quietly
@@ -1868,7 +1873,7 @@ const PERS_K = ['aggro', 'scaler', 'splitter', 'objective'];
 function hash32(a) { a = Math.imul(a ^ (a >>> 16), 0x45d9f3b); a = Math.imul(a ^ (a >>> 16), 0x45d9f3b); return (a ^ (a >>> 16)) >>> 0; }
 function persOf(S, team) { const k = S.pers && PERS[S.pers[team]] ? S.pers[team] : 'steady'; return (S.behind && S.behind[team] ? PERS_BEHIND : PERS)[k]; }
 // From -0.5 to 0.5 times CALL.noise, the same for the same match, team, candidate and moment; none on Easy.
-function planNoise(S, team, k) { if (S.dif[team] === DIFF.easy || !S.pseed) return 0; return (hash32(S.pseed ^ Math.imul(team + 1, 0x632be5ab) ^ Math.imul(k + 1, 0x85ebca6b) ^ Math.imul((S.t / CALL.every) | 0, 0x27d4eb2d)) / 4294967296 - 0.5) * CALL.noise; }
+function planNoise(S, team, k) { if (S.dif[team].simple || !S.pseed) return 0; return (hash32(S.pseed ^ Math.imul(team + 1, 0x632be5ab) ^ Math.imul(k + 1, 0x85ebca6b) ^ Math.imul((S.t / CALL.every) | 0, 0x27d4eb2d)) / 4294967296 - 0.5) * CALL.noise; }
 function healthy(m, k) { return !m.dead && m.hp >= m.mhp * k && !(m.ai && m.ai.mode === 'back'); }
 function bossUnit(S, ci) { for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (!w.dead && w.k === 'wild' && w.camp === ci) return w; } return null; }
 // The lane to push: the one whose front enemy structure is furthest gone (nearest the nexus), then the weakest.
@@ -1945,7 +1950,7 @@ function teamCalls(S) {
     });
     // a laner whose lane is empty, its opponents knocked out or at their base, goes to make a 2 v 1 where a teammate is
     // fighting an enemy laner not under its tower, within the personality's reach (v55; not on Easy)
-    if (S.dif[team] !== DIFF.easy) mine.forEach(function (m) {
+    if (!S.dif[team].simple) mine.forEach(function (m) {
       const A = m.ai; if (A.call || A.role === 'jungle' || A.role === 'support' || !healthy(m, 0.6)) return;
       // the one it set out for is kept for CALL.gankFor, as the jungler's gank is (v60: it was chosen afresh every half second)
       if (A.rot && S.t < A.rotT) { const t = S.mons.find(function (x) { return x.id === A.rot; });
@@ -1981,7 +1986,7 @@ function teamCalls(S) {
 // (as before v54); pushing needs a reason: Snorlax's or Rayquaza's buff, the final push, being enough Pokémon up (from the
 // personality's minute), or, for the Objective-hungry, a boss it has just taken.
 function bestPlan(S, team, mine, foes, up) {
-  const T = persOf(S, team), ph = S.t / S.end, late = ph > 0.6, lead = clamp(levelLead(S, team), -2, 2), cand = [], easy = S.dif[team] === DIFF.easy;
+  const T = persOf(S, team), ph = S.t / S.end, late = ph > 0.6, lead = clamp(levelLead(S, team), -2, 2), cand = [], easy = !!S.dif[team].simple;
   const foesUp = S.mons.filter(function (m) { return m.team !== team && !m.dead; }).length;
   // a boss is not started with three or more of the other team out of sight for 10 s (v60: they may be on their way), nor
   // one this team has just been driven from
@@ -2081,6 +2086,7 @@ function aiInput0(S, u) {
   if (--A.think > 0 && !urgent) { const keep = A.inp; keep.cast = -1; keep.aim = null; keep.recall = A.recall; keep.smite = sm; return keep; }
   A.think = D.think + ((rnd() * 6) | 0);
   const inp = A.inp = idleInp(); A.recall = false; inp.smite = sm;
+  const out = function (k, r) { A.why = k; return r || inp; }; // which rule decided this think (A.why: read only by tools, such as tools/metrics.js)
   if (u.pend.length) inp.pick = [u.pend[0], cpuPick(u, u.pend[0])];
   const C = A.call || null, dir = u.team ? -1 : 1, hpF = effHp(u) / u.mhp, home = MAP.bases[u.team], ln = A.lnNow = C && C.ln !== undefined ? C.ln : A.ln || 0, L = MAP.lanes[ln], P = laneProject(L, u.x, u.y); // its lane (or the one its team called it to), and where it is along it
   // King of the hill and a duel (v61). H: the ring; hold: it is by the ring (HILLCPU); leash: walking, but not off the
@@ -2110,10 +2116,10 @@ function aiInput0(S, u) {
   mates.forEach(function (m) { if (!(m.ai && m.ai.mode === 'back')) myAll += 0.75 * fightPow(S, m); }); around.forEach(function (m) { theirAll += fightPow(S, m); });
   if (ownTw) myAll *= 1.4;
   const nerve = D.engage * persOf(S, u.team).engage;
-  if (D.dodge && dodge(S, u, A, foes, inp)) return inp;
+  if (D.dodge && dodge(S, u, A, foes, inp)) return out('dodge');
   supportCast(S, u, inp); // a heal for a hurt teammate goes first; whatever it does next, it does as well
   // a score under way that nobody can stop: stand still and finish it
-  if (u.scoring && (buffed || !foes.some(function (m) { return dist(m, u) < 420; })) && (!towerOnMe || hpF > 0.35) && hpF > 0.12) return inp;
+  if (u.scoring && (buffed || !foes.some(function (m) { return dist(m, u) < 420; })) && (!towerOnMe || hpF > 0.35) && hpF > 0.12) return out('scoring');
   // retreat: sooner when carrying a lot, or when a much stronger Pokémon is close
   if (A.mode === 'back' && hpF > 0.95) A.mode = 'lane';
   const hs = A.hs || (A.hs = []); hs.push(S.t, u.hp); while (hs.length > 4 && S.t - hs[2] >= 120) hs.splice(0, 2); // HP about two seconds ago
@@ -2126,9 +2132,9 @@ function aiInput0(S, u) {
     if (hpF < 0.5 && theirAll > 1.4 * myAll && around.some(function (m) { return dist(m, u) < 450; })) A.mode = 'back'; // below half with a stronger side close: before it is too late
   }
   if (A.mode === 'back') {
-    if (inBase(u, u.team)) return inp;
+    if (inBase(u, u.team)) return out('base');
     const near = foes.filter(function (m) { return dist(m, u) < 650; });
-    if (!near.length && S.t - u.lastHurt > 90) { A.recall = inp.recall = true; return inp; }
+    if (!near.length && S.t - u.lastHurt > 90) { A.recall = inp.recall = true; return out('recall'); }
     // a berry or an orb on the way, when no enemy is close, none is nearer to it, and no enemy tower covers it
     const orb = nearOrb(S, u, 110), bb = ripeBerry(S, u, 420), first = function (o) { const d = Math.hypot(o.x - u.x, o.y - u.y); return !towerAt(o.x, o.y, 0) && !near.some(function (m) { return Math.hypot(m.x - o.x, m.y - o.y) < d; }); };
     if (bb && first(bb) && !near.some(function (m) { return dist(m, u) < 300; })) go(bb.x, bb.y, 4); else if (orb && first(orb) && !near.some(function (m) { return dist(m, u) < 260; })) go(orb.x, orb.y, 4); else go(home.x, home.y);
@@ -2137,15 +2143,15 @@ function aiInput0(S, u) {
     // weaker, when no other enemy is in sight within 900 and no tower covers it
     const ch = near.filter(function (m) { return dist(m, u) < u.range + m.r + 40; }).sort(function (x, y) { return x.hp - y.hp; })[0];
     if (ch) { inp.basic = true; inp.target = ch.id; inp.only = 'mon'; if (inp.cast < 0) fightMoves(S, u, ch, inp, true);
-      if (near.length === 1 && effHp(ch) < effHp(u) * 0.8 && !towerAt(ch.x, ch.y, 0) && !S.mons.some(function (m) { return m.team !== u.team && !m.dead && m !== ch && dist(m, u) < 900 && !hidden(S, u.team, m); })) return fight(S, u, ch, inp, go); }
-    return inp;
+      if (near.length === 1 && effHp(ch) < effHp(u) * 0.8 && !towerAt(ch.x, ch.y, 0) && !S.mons.some(function (m) { return m.team !== u.team && !m.dead && m !== ch && dist(m, u) < 900 && !hidden(S, u.team, m); })) return out('turn', fight(S, u, ch, inp, go)); }
+    return out('back');
   }
-  if (dAway) { go(MAP.W / 2 + (u.team ? 1 : -1) * MODES.duel.gap, MAP.LY || MAP.H / 2, 30); if (dist(dfoe, u) - dfoe.r < u.range + 8) { inp.basic = true; inp.target = dfoe.id; fightMoves(S, u, dfoe, inp, true); } return inp; }
+  if (dAway) { go(MAP.W / 2 + (u.team ? 1 : -1) * MODES.duel.gap, MAP.LY || MAP.H / 2, 30); if (dist(dfoe, u) - dfoe.r < u.range + 8) { inp.basic = true; inp.target = dfoe.id; fightMoves(S, u, dfoe, inp, true); } return out('duelAway'); }
   const bossJob = function () { const b = bossUnit(S, C.camp); if (!b) return false;
     const near = S.mons.filter(function (m) { return m.team === u.team && !m.dead && dist(m, b) < 650; }).length;
     if (near < 2 && b.hp > b.mhp * 0.5 && !b.tgt) { go(b.x - (b.x - u.x) / (dist(u, b) || 1) * 420, b.y - (b.y - u.y) / (dist(u, b) || 1) * 420, 30); return true; } // wait at the den for a teammate
     go(b.x, b.y, u.range * 0.7); inp.basic = true; inp.target = b.id; fightMoves(S, u, b, inp); return true; };
-  if (C && C.k === 'boss' && !foes.some(function (m) { return dist(m, u) < 300; }) && bossJob()) return inp; // the team's boss before a fight of its own
+  if (C && C.k === 'boss' && !foes.some(function (m) { return dist(m, u) < 300; }) && bossJob()) return out('boss'); // the team's boss before a fight of its own
   // fight: whom, and whether. Each enemy in sight within 520 is weighed (the lowest wins) by how far it is, how hurt, whether
   // it can be finished now, its class (a Defender last), a tower over it, and whether it is the one already being fought.
   const eF = function (m) { return effHp(m) / m.mhp; };
@@ -2165,15 +2171,15 @@ function aiInput0(S, u) {
     const cov = cover(foe), fF = eF(foe), finish = fF < 0.15 && dist(foe, u) < u.range + foe.r + 60; // nearly out, and within its reach
     // an enemy tower is shooting at it mid-fight: out of its reach, unless the enemy is nearly out (with energy to score it stays for the goal)
     if (twOn && !finish && !buffed && u.energy < 4 && S.mode !== 'duel') { const d = dist(u, twOn) || 1, R = towerRange(twOn) + 90; A.jungle = 0;
-      go(twOn.x + (u.x - twOn.x) / d * R, twOn.y + (u.y - twOn.y) / d * R); inp.basic = true; inp.target = foe.id; inp.only = 'mon'; fightMoves(S, u, foe, inp, true); return inp; }
+      go(twOn.x + (u.x - twOn.x) / d * R, twOn.y + (u.y - twOn.y) / d * R); inp.basic = true; inp.target = foe.id; inp.only = 'mon'; fightMoves(S, u, foe, inp, true); return out('towerOut'); }
     // an enemy that has come into its own tower's reach it fights there (the tower turns on whoever hits it), unless outnumbered (below)
     const diver = !!ownTw && dist(foe, ownTw) < towerRange(ownTw) && theirAll <= 2 * myAll;
-    if (duel || diver || myAll * nerve > (0.8 * theirAll + 0.2 * fightPow(S, foe)) * 0.85 && (!cov || (towerOnMe && finish) || canDive(foe, cov))) return fight(S, u, foe, inp, hold ? leash : go);
+    if (duel || diver || myAll * nerve > (0.8 * theirAll + 0.2 * fightPow(S, foe)) * 0.85 && (!cov || (towerOnMe && finish) || canDive(foe, cov))) return out('fight', fight(S, u, foe, inp, hold ? leash : go));
     // In an enemy tower's reach (hitting the tower, say) with an enemy coming at it that it won't fight there: out of the
     // tower's reach, where it can hit back. With energy to score it stays for the goal, as before.
     const twIn = towerAt(u.x, u.y, SHY.pad);
     if (twIn && !buffed && u.energy < 4 && dist(foe, u) < Math.max(foe.range, 120) + foe.r + 110) { const d = dist(u, twIn) || 1, R = towerRange(twIn) + SHY.pad + 50; A.jungle = 0;
-      go(twIn.x + (u.x - twIn.x) / d * R, twIn.y + (u.y - twIn.y) / d * R); return inp; }
+      go(twIn.x + (u.x - twIn.x) / d * R, twIn.y + (u.y - twIn.y) / d * R); return out('towerIn'); }
   }
   // Outnumbered: the enemies in sight (two or more within 600, or one within 400) are more than twice as strong as its side.
   // It gives ground towards its own tower and holds there, behind it, hitting what comes in reach. With two or more close
@@ -2184,31 +2190,31 @@ function aiInput0(S, u) {
     else { const bd = Math.hypot(home.x - b.x, home.y - b.y) || 1; go(b.x + (home.x - b.x) / bd * 80, b.y + (home.y - b.y) / bd * 80, 30); }
     const ch = around.filter(function (m) { return dist(m, u) < u.range + m.r + 40; }).sort(function (x, y) { return x.hp - y.hp; })[0];
     if (ch) { inp.basic = true; inp.target = ch.id; inp.only = 'mon'; if (inp.cast < 0) fightMoves(S, u, ch, inp, true); } else lanePoke(S, u, inp);
-    return inp;
+    return out('outnumbered');
   }
   // Not a fight to take, and it is close and the healthier or the stronger: back off down its lane, swinging as it goes,
   // as far as its own tower, where it makes its stand.
   if (foe && !ownTw && dist(foe, u) < Math.max(foe.range, 120) + 180 && (eF(foe) > hpF + 0.2 || fightPow(S, foe) > fightPow(S, u) * 1.15)) {
-    go(u.x - P.tx * dir * 300, u.y - P.ty * dir * 300); inp.basic = true; inp.target = foe.id; inp.only = 'mon'; fightMoves(S, u, foe, inp, true); return inp; }
+    go(u.x - P.tx * dir * 300, u.y - P.ty * dir * 300); inp.basic = true; inp.target = foe.id; inp.only = 'mon'; fightMoves(S, u, foe, inp, true); return out('backOff'); }
   // not fighting it, but it is within reach while this one goes about its lane: swing at it (not from under an enemy tower, which would turn on it)
   if (foe && !towerAt(u.x, u.y, SHY.pad)) { if (dist(foe, u) - foe.r < u.range + 8) { inp.basic = true; inp.target = foe.id; } finisher(S, u, foe, inp); }
   // a duel: find the enemy; Survival: the nearest of the horde, or wait in front of the front tower (below)
-  if (S.mode === 'duel') { const e = S.mons.find(function (m) { return m.team !== u.team && !m.dead; }); if (e) { go(e.x, e.y, Math.max(60, u.range * 0.8)); fightMoves(S, u, e, inp); return inp; } }
+  if (S.mode === 'duel') { const e = S.mons.find(function (m) { return m.team !== u.team && !m.dead; }); if (e) { go(e.x, e.y, Math.max(60, u.range * 0.8)); fightMoves(S, u, e, inp); return out('duel'); } }
   if (S.mode === 'survival') { let w = null, wd = 950; for (let i = 0; i < S.units.length; i++) { const o = S.units[i]; if (!o.horde || o.dead) continue; const d = dist(o, u); if (d < wd) { wd = d; w = o; } }
-    if (w) { go(w.x, w.y, u.range * 0.8); inp.basic = true; inp.target = w.id; inp.only = ''; fightMoves(S, u, w, inp); return inp; } }
+    if (w) { go(w.x, w.y, u.range * 0.8); inp.basic = true; inp.target = w.id; inp.only = ''; fightMoves(S, u, w, inp); return out('wave'); } }
   // the team's call (the Rift): a boss to take together, or an enemy to gank
-  if (C && C.k === 'boss' && bossJob()) return inp;
-  if (C && C.k === 'go') { if (Math.hypot(C.x - u.x, C.y - u.y) > 160) go(C.x, C.y, 120); lanePoke(S, u, inp); return inp; } // "on my way": come and stand there
-  if (C && C.k === 'gank') { const t = byId(S, C.id); if (t && !t.dead && !hidden(S, u.team, t)) { const cv = dist(t, u) < 700 ? cover(t) : null; if (!cv || canDive(t, cv)) return fight(S, u, t, inp, go); } } // not under its tower
+  if (C && C.k === 'boss' && bossJob()) return out('boss');
+  if (C && C.k === 'go') { if (Math.hypot(C.x - u.x, C.y - u.y) > 160) go(C.x, C.y, 120); lanePoke(S, u, inp); return out('go'); } // "on my way": come and stand there
+  if (C && C.k === 'gank') { const t = byId(S, C.id); if (t && !t.dead && !hidden(S, u.team, t)) { const cv = dist(t, u) < 700 ? cover(t) : null; if (!cv || canDive(t, cv)) return out('gank', fight(S, u, t, inp, go)); } } // not under its tower
   // Pay Day's coins nearby that it can reach first
   if (S.loot && S.loot.length) { let lp = null, ld = 650; S.loot.forEach(function (o) { const d = Math.hypot(o.x - u.x, o.y - u.y); if (d < ld) { ld = d; lp = o; } });
-    if (lp && !foes.some(function (m) { return Math.hypot(m.x - lp.x, m.y - lp.y) < ld - 40; })) { go(lp.x, lp.y, 4); lanePoke(S, u, inp); return inp; } }
+    if (lp && !foes.some(function (m) { return Math.hypot(m.x - lp.x, m.y - lp.y) < ld - 40; })) { go(lp.x, lp.y, 4); lanePoke(S, u, inp); return out('loot'); } }
   // a berry close by when hurt
   if (hpF < 0.7) { const bb = ripeBerry(S, u, 380), bd = bb ? Math.hypot(bb.x - u.x, bb.y - u.y) : 0; // not one an enemy stands by or is nearer to, nor one under an enemy tower
-    if (bb && !towerAt(bb.x, bb.y, 0) && !foes.some(function (m) { const e = Math.hypot(m.x - bb.x, m.y - bb.y); return e < 300 || e < bd; })) { go(bb.x, bb.y, 4); lanePoke(S, u, inp); return inp; } }
+    if (bb && !towerAt(bb.x, bb.y, 0) && !foes.some(function (m) { const e = Math.hypot(m.x - bb.x, m.y - bb.y); return e < 300 || e < bd; })) { go(bb.x, bb.y, 4); lanePoke(S, u, inp); return out('berry'); } }
   // energy on the ground that it can reach first
   const orb = nearOrb(S, u, 340);
-  if (orb && !foes.some(function (m) { return Math.hypot(m.x - orb.x, m.y - orb.y) < dist(u, orb) - 30 && m.hp / m.mhp > hpF * 0.8; })) { go(orb.x, orb.y, 4); lanePoke(S, u, inp); return inp; }
+  if (orb && !foes.some(function (m) { return Math.hypot(m.x - orb.x, m.y - orb.y) < dist(u, orb) - 30 && m.hp / m.mhp > hpF * 0.8; })) { go(orb.x, orb.y, 4); lanePoke(S, u, inp); return out('orb'); }
   // score: the riskier it is to keep carrying (low health, the final stretch, a buff to use), the less it waits for
   let want = A.scoreAt * (0.45 + 0.55 * hpF) * (S.stretch ? 0.6 : 1);
   if (buffed) want = Math.min(want, 6);
@@ -2220,27 +2226,27 @@ function aiInput0(S, u) {
     const zx = tower.x - dir * (MAP.zoneR - 40), zy = tower.y + A.side * 60;
     go(zx, zy, 10);
     if (dist(u, tower) < MAP.zoneR) { inp.mx = inp.my = 0; }
-    lanePoke(S, u, inp); return inp;
+    lanePoke(S, u, inp); return out('goal');
   }
   // a trip to the shop (the Rift, v60): out of danger, on no call, with the coins for its next item (and 400 at least,
   // so not for a first tier alone), it recalls; and it stays in its base until they are spent. Before, a CPU shopped
   // only when it was knocked out or came home hurt, and one that was doing well ended with its coins unspent.
   if (rift(S) && !C && S.end - S.t > 45 * 60) { const cost = cpuNext(S, u);
-    if (cost && u.coin >= cost && inBase(u, u.team)) { inp.mx = inp.my = 0; return inp; }
+    if (cost && u.coin >= cost && inBase(u, u.team)) { inp.mx = inp.my = 0; return out('shop'); }
     if (cost && u.coin >= Math.max(cost, 400) && !foes.length && !buffed && S.t - u.lastHurt > 180 && (u.recall || S.t >= (A.shopT || 0)) && !towerAt(u.x, u.y, 0)) {
       if (!u.recall) A.shopT = S.t + 600; // if it is stopped (a hit, an enemy coming into sight), not again for 10 s
-      inp.mx = inp.my = 0; inp.basic = false; A.recall = inp.recall = true; return inp; } }
+      inp.mx = inp.my = 0; inp.basic = false; A.recall = inp.recall = true; return out('shopTrip'); } }
   // alone with three or more of the other team out of sight (the Rift's fog, v60): it keeps to its own half
   const mia = rift(S) && !allies && !(C && C.push) && missing(S, u.team, CALL.miaT) >= CALL.mia, ownHalf = function (p) { return Math.hypot(p.x - home.x, p.y - home.y) <= Math.hypot(p.x - MAP.bases[1 - u.team].x, p.y - MAP.bases[1 - u.team].y); };
   // the jungler (on the Rift) clears camps, and helps a lane when none is up
-  if (A.role === 'jungle' && !C) { const c = nearestCamp(S, u, 1e9); if (c && !(mia && !ownHalf(c))) { go(c.x, c.y, u.range * 0.7); inp.basic = true; inp.target = c.id; if (c.hp > c.mhp * 0.3) fightMoves(S, u, c, inp); return inp; } }
+  if (A.role === 'jungle' && !C) { const c = nearestCamp(S, u, 1e9); if (c && !(mia && !ownHalf(c))) { go(c.x, c.y, u.range * 0.7); inp.basic = true; inp.target = c.id; if (c.hp > c.mhp * 0.3) fightMoves(S, u, c, inp); return out('jungle'); } }
   // jungle when the lane is quiet
   const wave = frontMinion(S, u.team, ln);
   // On the Rift the camps are the jungler's: laners leave them alone unless their team has no jungler (3 v 3)
   const mine = !rift(S) || A.role === 'jungle' || !S.mons.some(function (m) { return m.team === u.team && m.role === 'jungle'; });
   const camp0 = mine ? nearestCamp(S, u) : null, camp = camp0 && mia && !ownHalf(camp0) ? null : camp0, jungling = A.jungle > S.t; // A.jungle: the tick until which it keeps at a camp
-  if (camp && (dist(camp, u) < 520 || jungling) && (!wave || Math.abs(laneS(L, wave) - P.s) > 600 || jungling)) { if (!jungling) A.jungle = S.t + 420; go(camp.x, camp.y, u.range * 0.7); inp.basic = true; inp.target = camp.id; if (camp.hp > camp.mhp * 0.3) fightMoves(S, u, camp, inp); return inp; }
-  if (pushTower(S, u, inp, go)) return inp;
+  if (camp && (dist(camp, u) < 520 || jungling) && (!wave || Math.abs(laneS(L, wave) - P.s) > 600 || jungling)) { if (!jungling) A.jungle = S.t + 420; go(camp.x, camp.y, u.range * 0.7); inp.basic = true; inp.target = camp.id; if (camp.hp > camp.mhp * 0.3) fightMoves(S, u, camp, inp); return out('camp'); }
+  if (pushTower(S, u, inp, go)) return out('push');
   // farm the lane behind your own minions
   let px; // distances along its lane
   const ts = tower ? laneS(L, tower) : 0;
@@ -2251,7 +2257,7 @@ function aiInput0(S, u) {
   if (mia && dir * (px - L.len / 2) > -100) px = L.len / 2 - dir * 100; // not past the middle of its lane
   const at = lanePoint(L, px, A.side * 50); go(at.x, at.y, 24);
   lanePoke(S, u, inp);
-  return inp;
+  return out('lane');
 }
 // What a CPU would buy next at the shop (as cpuShop does), as its cost: 0 when there is nothing left to buy.
 function cpuNext(S, u) {

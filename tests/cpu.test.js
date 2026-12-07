@@ -609,3 +609,40 @@ test('a duel: a hurt CPU fights on; it goes home only while the other Pokémon i
   // and when the other one comes out again, the fight is on
   X.put(e, 1700, 500, 1); inp = X.think(u); assert.ok(inp.mx > 0 || inp.basic, 'it goes for it');
 });
+
+// Settings for comparing CPUs (v66, tools/ab.js): opts.tune replaces a team's difficulty values, and the difficulty
+// tables are read by their fields (simple, wave), not by which table it is, so a tuned copy plays as its table.
+test('opts.tune: a copy of a difficulty with the same values plays the same match; other values change that team only', function () {
+  const run = function (o) {
+    const G = load(), pk = picker(9), b = [], r = []; for (let i = 0; i < 3; i++) { b.push(pk(G)); r.push(pk(G)); }
+    const S = G.newMatch(Object.assign({ blue: b, red: r, human: -1, minutes: 2, seed: 41, diff: 'easy', diffRed: 'hard' }, o)), ev = [];
+    while (!S.over) { G.step(S, {}); if (S.ev.length) { ev.push(S.t + JSON.stringify(S.ev)); S.ev.length = 0; } }
+    return { S: S, ev: ev.join('|'), D: G.get('DIFF') };
+  };
+  const plain = run({}), same = run({ tune: [{ think: 22, simple: true }, { think: 5 }] }), none = run({ tune: [null, {}] });
+  assert.strictEqual(plain.S.tune, undefined, 'no tune in a normal match');
+  assert.strictEqual(none.S.tune, undefined, 'nor when it changes nothing');
+  assert.ok(same.S.tune && same.S.dif[0] !== same.D.easy && same.S.dif[0].simple && same.S.dif[0].wave === 0.8, 'a copy of Easy, with its fields');
+  assert.strictEqual(same.ev, plain.ev, 'the copy plays exactly as the table');
+  const slow = run({ tune: [null, { think: 40 }] });
+  assert.strictEqual(slow.S.dif[0], slow.D.easy, 'blue keeps its table'); assert.strictEqual(slow.S.dif[1].think, 40); assert.strictEqual(slow.S.dif[1].err, slow.D.hard.err);
+  assert.notStrictEqual(slow.ev, plain.ev, 'a slower red plays differently');
+});
+
+test('a tuned match saves and restores, its tuning with it', function () {
+  const G = load(), pk = picker(9), b = [], r = []; for (let i = 0; i < 3; i++) { b.push(pk(G)); r.push(pk(G)); }
+  const S = G.newMatch({ blue: b, red: r, human: -1, minutes: 2, seed: 41, tune: [{ think: 30 }, null] });
+  for (let i = 0; i < 900; i++) G.step(S, {});
+  const json = G.snapshot(S), G2 = load(), S2 = G2.restore(json);
+  assert.strictEqual(S2.dif[0].think, 30); assert.strictEqual(JSON.stringify(S2.tune), '[{"think":30},null]');
+  S2.mons.filter(function (m) { return m.team === 0; }).forEach(function (m) { assert.strictEqual(m.ai.D, S2.dif[0], 'its CPUs keep the tuned table'); });
+  for (let i = 0; i < 600; i++) { G.step(S, {}); G2.step(S2, {}); }
+  assert.strictEqual(G2.snapshot(S2), G.snapshot(S), 'and it plays on exactly as before');
+});
+
+test('u.ai.why names the rule that decided a think', function () {
+  const X = stage(); X.only(X.rng, X.red[0]);
+  X.put(X.rng, 1700, 500, 1); X.put(X.red[0], 3600, 500, 1); // nobody near: it works its lane
+  X.think(X.rng); assert.ok(typeof X.rng.ai.why === 'string' && X.rng.ai.why.length, 'a name: ' + X.rng.ai.why);
+  X.put(X.rng, 1700, 500, 0.15); X.rng.lastHurt = X.S.t; X.think(X.rng); assert.strictEqual(X.rng.ai.mode, 'back'); assert.ok(['back', 'recall', 'turn'].indexOf(X.rng.ai.why) >= 0, 'retreating: ' + X.rng.ai.why);
+});

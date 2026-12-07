@@ -13,6 +13,8 @@
 //  - the fight gate wavered: at a think about the same chosen enemy, not retreating, it dropped a fight it had taken, or
 //    took it up again within 90 ticks of dropping it. A lone knock-out (no teammate within 600, two or more enemies)
 //    counts as wavering when that happened to the Pokémon in the 5 s before.
+//  - a dangerous launch-pad jump: at take-off, two or more enemies in sight within 700 of the landing spot, and more than
+//    the jumper and its teammates there.
 //  - a knock-out while retreating: the Pokémon had turned for home 1 s or more before (a CPU nearly always turns at the
 //    think before it falls, so the mode alone says little).
 'use strict';
@@ -50,14 +52,14 @@ function install(ctx, vm) {
 
 const KEYS = ['ko', 'tower', 'alone', 'outnum', 'aloneWaver', 'koBack', 'koUnl', 'koHold', 'fF', 'fU', 'alive', 'ultOn', 'ultFull', 'ultCast',
   'heal', 'healSelf', 'healWaste', 'back', 'base', 'ring', 'held', 'coin', 'tiers', 'mons', 'n5', 't5', 'i5', 'n10', 't10', 'i10',
-  'teamS', 'empty', 'emptyFit', 'pts', 'mins', 'start', 'retake', 'kos'];
+  'teamS', 'empty', 'emptyFit', 'pts', 'mins', 'start', 'retake', 'kos', 'padN', 'padBad', 'padBadKO', 'aloneCall', 'aloneLate'];
 
 function watcher(get) {
-  const MX = get('__MX'), towerRange = get('towerRange'), costs = get('ITEM_COST'), slots = get('ITEM_SLOTS');
+  const MX = get('__MX'), hidden = get('hidden'), towerRange = get('towerRange'), costs = get('ITEM_COST'), slots = get('ITEM_SLOTS');
   const CUM = []; costs.forEach(c => { for (let i = 0; i < slots; i++) CUM.push((CUM.length ? CUM[CUM.length - 1] : 0) + c); });
   const ideal = E => { let t = 0; while (t < CUM.length && CUM[t] <= E) t++; return t; };
   const far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-  let C, casts, F, T, k, lv, MAP;
+  let C, casts, F, T, k, lv, MAP, padW;
   function close(id, team, e, cum, on) { // a 5 s window of Pokémon id ends at sample e
     const W = F[id], q = W.near && cum - W.cum0 > 0 && W.aliveN > 0;
     if (q) { if (!W.cur) W.cur = { s0: W.w, s1: e, readyN: 0, unl: 0 }; W.cur.s1 = e; W.cur.readyN += W.readyN; if (on) W.cur.unl = 1; }
@@ -71,7 +73,7 @@ function watcher(get) {
   return {
     begin(S) {
       C = [0, 1].map(() => { const o = {}; KEYS.forEach(key => { o[key] = 0; }); return o; });
-      casts = {}; F = {}; T = []; k = -1; lv = []; MAP = get('MAP');
+      casts = {}; F = {}; T = []; k = -1; lv = []; MAP = get('MAP'); padW = {};
       ['dm', 'tm', 'took', 'gate', 'waver', 'backT'].forEach(key => { MX[key] = {}; }); MX.start = [0, 0]; MX.retake = [0, 0];
       S.mons.forEach(m => { F[m.id] = { w: 0, near: false, readyN: 0, aliveN: 0, cum0: 0, cur: null, pend: null, last: null }; });
     },
@@ -79,11 +81,17 @@ function watcher(get) {
       for (let i = 0; i < S.ev.length; i++) { const e = S.ev[i];
         if (e.t === 'ko') { const v = S.mons.find(m => m.id === e.id); if (!v) continue; const c = C[v.team]; c.ko++;
           const foes = S.mons.filter(m => m.team !== v.team && !m.dead && far(m, v) < 600).length, mates = S.mons.filter(m => m.team === v.team && !m.dead && m !== v && far(m, v) < 600).length;
-          if (!mates && foes >= 2) { c.alone++; if (MX.waver[v.id] !== undefined && S.t - MX.waver[v.id] <= 300) c.aloneWaver++; }
+          if (!mates && foes >= 2) { c.alone++; if (MX.waver[v.id] !== undefined && S.t - MX.waver[v.id] <= 300) c.aloneWaver++;
+            if (v.ai && v.ai.call) c.aloneCall++; // sent by a team call
+            if (!(v.ai && v.ai.mode === 'back' && S.t - (MX.backT[v.id] || 0) >= 300)) c.aloneLate++; } // not yet retreating 5 s before
+          if (padW[v.id] !== undefined && S.t - padW[v.id] <= 480) c.padBadKO++; delete padW[v.id];
           if (foes - (mates + 1) >= 2) c.outnum++;
           if (S.structs.some(s => !s.dead && s.team !== v.team && s.k !== 'inhib' && far(s, v) < towerRange(s) + 30)) c.tower++;
           if (v.ai && v.ai.mode === 'back' && S.t - (MX.backT[v.id] || 0) >= 60) c.koBack++; // caught while fleeing, not turning as it fell
           if (v.ultOn) { c.koUnl++; if (Math.round(v.ult) >= 100) c.koHold++; } }
+        else if (e.t === 'pad') { const u = S.mons.find(m => m.id === e.id); if (!u) continue; const c = C[u.team]; c.padN++;
+          let en = 0, al = 1; S.mons.forEach(m => { if (m.dead || m === u || Math.hypot(m.x - e.tx, m.y - e.ty) >= 700) return; if (m.team === u.team) al++; else if (!hidden(S, u.team, m)) en++; });
+          if (en >= 2 && en > al) { c.padBad++; padW[u.id] = S.t + 54; } } // a dangerous jump: more enemies in sight at the landing spot than its side
         else if (e.t === 'ultgo') { const u = S.mons.find(m => m.id === e.id); if (!u) continue; const c = C[u.team]; c.ultCast++; (casts[u.id] = casts[u.id] || []).push(S.t);
           if (u.ultMv.k === 'rally') { c.heal++; if (u.hp < u.mhp * 0.35) c.healSelf++; else if (S.mons.filter(m => m.team === u.team && !m.dead && m.hp < m.mhp * 0.6 && far(m, u) < u.ultMv.q.ally).length < 2) c.healWaste++; } } }
       if ([5, 10].includes(S.t / 3600)) { const mn = S.t / 3600; S.mons.forEach(m => { const c = C[m.team]; c['n' + mn]++; c['t' + mn] += m.items.reduce((a, h) => a + h.l, 0); c['i' + mn] += ideal(m.earned); }); }
@@ -138,6 +146,8 @@ function report(recs, label, mode, rift) {
   row('  under an enemy tower', sh('tower', 'ko'), true);
   row('  alone against two or more', sh('alone', 'ko'), true);
   row('    of those, the fight gate wavered in the 5 s before', sh('aloneWaver', 'alone'), true);
+  row('      on a team call', sh('aloneCall', 'alone'), true);
+  row('      not yet retreating 5 s before', sh('aloneLate', 'alone'), true);
   row('  outnumbered by two or more', sh('outnum', 'ko'), true);
   row('  retreating for 1 s or more', sh('koBack', 'ko'), true);
   row('  holding a full Ultimate (of those with it unlocked)', sh('koHold', 'koUnl'), true);
@@ -163,6 +173,7 @@ function report(recs, label, mode, rift) {
   const heal = recs.reduce((a, r) => a + r.teams[0].heal + r.teams[1].heal, 0);
   if (heal) { const s = recs.reduce((a, r) => a + r.teams[0].healSelf + r.teams[1].healSelf, 0), w = recs.reduce((a, r) => a + r.teams[0].healWaste + r.teams[1].healWaste, 0);
     console.log(`  team heals: ${heal}, of which ${s} to save a caster below 35% and ${w} with fewer than two hurt teammates`); }
+  if (rift) { row('launch-pad jumps a match', pm('padN')); row('  into more enemies in sight than its side, a match', pm('padBad')); row('    knocked out within 8 s of landing, a match', pm('padBadKO'), false, 2); }
   if (rift) { const at = [3, 5, 8].map(mn => { let lead = 0, won = 0, even = 0, n = 0; recs.forEach(r => { const g = r.lv[mn * 2 - 1]; if (g === undefined) return; n++; if (!g) { even++; return; } lead++; if ((g > 0 ? 0 : 1) === r.win) won++; });
     return `minute ${mn}: ${n ? Math.round(100 * won / Math.max(1, lead)) + '% of ' + lead : '-'}${even ? ' (' + even + ' even)' : ''}`; });
     console.log('  the side ahead in levels won: ' + at.join(', '));
