@@ -29,8 +29,8 @@ leans towards one-sided matches; #4, #5 and #8 were not traced.
 
 ### Takeaway
 The lead is there by minute 2 to 3.5: the winner's level lead first passed 0.5 a Pokémon between minute 1.5 and 3.5 in all
-seven matches, in five of them in the half minute in which it took the first dragon and in two before it from the lanes,
-with no knock-out yet. The side ahead on levels at minute 3 won 6 of 6 (one match was level), at minute 5 7 of 7, at
+seven matches: in four of them in the half minute in which it took the first dragon, in one through a fight won seconds
+before that dragon, and in two before it from the lanes, with no knock-out yet. The side ahead on levels at minute 3 won 6 of 6 (one match was level), at minute 5 7 of 7, at
 minute 8 6 of 6. A lead of about 1 level was held for minutes without deciding anything; the matches that reached 2
 levels (five of seven, between minute 3.5 and 8.2) were over at most 5.7 minutes later.
 
@@ -54,34 +54,36 @@ levels (five of seven, between minute 3.5 and 8.2) were over at most 5.7 minutes
   ahead in 5, level in 1 and four behind in 1 (#2). Measured here.
 - In the ten Normal matches of the earlier result (`final/rift_normal.txt`, the "fell:" lists) the team that took the first
   tower won 7 of 10; #5, #6 and #7 were won by the team that lost the first tower.
-- The first dragon went to the eventual winner in 7 of 7, between minute 2.37 and 3.28. In five matches (#0, #2, #3, #6,
-  #7) the lead first passed 0.5 in the half minute of that dragon, growing by 0.4 to 1.0 level a Pokémon. In #1 (0.6 at
-  minute 1.5) and #9 (1.0 at minute 2.0) the lead was there before the dragon, with no credited knock-out by either team
-  until 3.51 and 4.55. Measured here.
+- The first dragon went to the eventual winner in 7 of 7, between minute 2.37 and 3.28. In the half minute of that dragon
+  the winner's lead grew by 0.8, 0.8, 1.0, 0.8, 0.4, 0.6 and 0.0 level a Pokémon (#0, #1, #2, #3, #6, #7, #9). In four
+  matches (#0, #2, #6, #7) that is when the lead first passed 0.5. In #3 it passed 0.5 half a minute earlier, through three
+  knock-outs at 2.76 to 2.93 (one of them a 4 v 4), and the dragon at 3.02 added 0.8. In #1 (0.6 at minute 1.5) and #9 (1.0
+  at minute 2.0) the lead was there before the dragon, with no credited knock-out by either team until 3.51 and 4.55.
+  Measured here.
 - Why one dragon is worth that much, from the code: the dragon uses `WILD.boss` (xp 320, line 27), and `riftBoss` (line
-  1441 to 1456) gives that XP to all five Pokémon, 70 coins each (`RIFT.coin.dragon`, line 41) and a lasting 5% damage
+  1442 to 1456) gives that XP to all five Pokémon, 70 coins each (`RIFT.coin.dragon`, line 41) and a lasting 5% damage
   stack (`RIFT.dragonK`, line 39; applied in `hurt`, line 560). With the 15-minute XP pace (`xpK` = 1.3 × (10/15)^1.05 ≈
   0.85, line 413; × about 1.13 at minute 2.5, `gainXp` line 832) that is about 308 XP each, where level 3 to 4 costs 220
   and 4 to 5 costs 280 (`XP_AT`, line 154): 1.1 to 1.4 levels for each of five Pokémon. A knock-out of a level-4 Pokémon is
-  worth 110 + 22 × 4 = 198 before the same factors (line 1016), to the one who lands it and 60% of that to each helper.
+  worth 110 + 22 × 4 = 198 before the same factors (line 1015), to the one who lands it and 60% of that to each helper.
 - At the 30-second sample nearest the first dragon the loser's team plan was a trade push (`push` with `trade: true`) in 7
   of 7 matches; in #0, #3 and #6 both teams were on a trade push at minute 2.0. Measured here (plans are sampled every 30
   s, so this is a snapshot, not a trace of the den). The rule is in `bestPlan` (line 1980 to 1997): a team that sees two or
   more enemies within 900 of a den, and more of them than its healthy Pokémon minus two, takes something else; a trade
   push scores 0.9 × the personality's trade weight. No tower fell before minute 2.95 in any of the seven.
-- Line-ups: `tools/sim.js` picks ten random Pokémon (line 18 and 43), it does not draft by role as the game does for CPU
+- Line-ups: `tools/sim.js` picks ten random Pokémon (its `pick`), it does not draft by role as the game does for CPU
   teams (`draftPicks`; design, "Teams on the Rift"). Summing `ROLE_FIT` (line 453) over each team's assigned roles, the
   winner had the higher sum in 6 of 7 (9-10, 10-9, 12-10, 13-11, 12-11, 12-10, 13-10). The two matches whose lead came
   from the lanes before any dragon or knock-out were three or four Attackers against a line-up of All-Rounders and
   Defenders (#1, #9). Measured here.
 - Knock-outs and the win are different things: in #2 blue made 12 knock-outs to 1 and lost; red took three dragons and
   Rayquaza (minute 11.06) and then a tower, an inhibitor, a tower and the nexus between 11.81 and 12.21. `tools/sim.js`
-  (line 52) scores this match as one-sided for blue in "the side with more knock-outs had 78% of them".
+  (its `M.share`) scores this match as one-sided for blue in "the side with more knock-outs had 78% of them".
 
 ### Inferences
-- The first lead is mostly the first dragon and, in a minority, the line-up in the lanes. It is not the first knock-outs:
-  in four of seven matches the first credited knock-out came after the lead had passed 0.5, and in two more the loser made
-  it.
+- The first lead is the first dragon in four of seven matches, a fight won just before that dragon in one, and the
+  line-up in the lanes in two. It is not the first knock-out: in four of seven matches the first credited knock-out came
+  after the lead had passed 0.5, and in two more the loser made it.
 - Which team gets the first dragon seems to be the team that is not sitting on a "trade" push that cannot take anything at
   minute 2 to 3. This rests on plans sampled every 30 s in seven matches; I did not trace who stood at the den.
 - Part of the one-sidedness measured with `tools/sim.js` may come from its random line-ups, which leave Pokémon in roles
@@ -128,7 +130,7 @@ nothing about this.
   its own tower's reach; the leaders spend 9% of their time in an enemy tower's reach (4% when level). Measured here.
 - Of the 69 knock-outs suffered by the losers of the five decided matches (#1, #3, #6, #7, #9), 28 were in their own
   tower's reach, 38 elsewhere in their own half and 3 in the enemy half. In #1 and #9 the Pokémon credited was 2 to 6 levels
-  above the victim in nearly every one after minute 4 (level 10 on 6, 13 on 8, 14 on 8). Measured here (`analyze1.js`).
+  above the victim in nearly every one after minute 4 (level 10 on 6, 13 on 8, 14 on 8; once 15 on 8). Measured here (`analyze1.js`).
 - A team behind by 0.5 to 1.5 levels loses only a little: 0.51 knock-outs made to 0.74 suffered, and it gains levels as
   fast as the team ahead of it (5.2 against 5.0 a minute). The break is at about 1.5 levels. Measured here.
 - Coins hold up for the trailing side: 964 a minute against the leaders' 1,277 (75%), because `coinK` (line 236 to 240)
@@ -139,13 +141,13 @@ nothing about this.
   equal health shares a 3-level gap (10 against 7) is 1.075³ × 2.0/1.7 ≈ 1.46 in `fightPow`.
 - The own-tower factor (line 2097 and 2100): `myAll *= 1.4` whenever the CPU itself stands in its own tower's reach,
   wherever the enemies stand. A tower turns on an enemy Pokémon only when that one hits a defender from inside the tower's
-  reach (`hurt`, line 588: `dist(w, src) < rr`), and it shoots minions first (design, "Lane, minions and towers").
+  reach (`hurt`, line 588 to 589: `dist(w, src) < rr`), and it shoots minions first (design, "Lane, minions and towers").
 - `diver` (line 2159): an enemy inside the CPU's own tower's reach is fought whenever the enemies are not more than twice
   as strong, without the 0.85 test.
 - "Playing safe when behind" (`behindNow` line 1855, `PERS_BEHIND` line 1853 to 1854) fired in all seven matches: for the
   losers at 2.96, 3.02, 3.89, 6.15 and 6.33 (each 1.6 to 1.8 levels down) and 6.79 (#0, three structures down); in #2 it
   fired for the eventual winner at 10.84 (ten knock-outs down while level on levels and ahead on structures), 1.4 minutes
-  before it won. In the stomps it came on 0.5 to 1.1 minutes before the lead reached 2 levels. Measured here.
+  before it won. In the stomps (#1, #3, #9) it came on 0.5 to 1.1 minutes before the lead reached 2 levels. Measured here.
 - What the flag changes, from the code: nerve capped at 1 (only Aggressive is above 1), pushing needs two Pokémon up (only
   Aggressive needed one; Patient needs two late instead of one), defending sends two instead of one, the jungler ganks only
   below 55% health, trades weigh 20% more. It does not change the per-Pokémon fight rule for the other three

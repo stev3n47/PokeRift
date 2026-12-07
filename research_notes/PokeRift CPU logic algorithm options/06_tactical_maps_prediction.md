@@ -420,3 +420,239 @@ const med = a => { const s = a.slice().sort((x, y) => x - y); return s[s.length 
 console.log(`alone knock-outs ${n}; median health lost a second over the last 2 s ${(100 * med(hpRate)).toFixed(0)}% of full health`);
 Object.keys(res).sort((a, b) => a - b).forEach(L => { const g = res[L]; console.log(`${L} s before (n=${g.n}): a killer nearer to the victim's nearest own tower/base than the victim ${g.cut1} (two or more ${g.cut2}); of those, another safe spot within 1.5x the distance with no killer nearer ${g.alt}; a killer walking faster than the victim ${g.faster}`); });
 ```
+
+### Measurement scripts (copies of the scratch files, so the numbers can be reproduced)
+
+Run from any folder outside the repository; they read the engine from `/home/user/PokeRift/js` and write only where told. `dump.js` plays the matches (about 40 s each); the `analyse*.js` files only read its JSON output.
+
+`dump.js`
+
+```js
+// Scratch measurement (research only, nothing in the repository is changed): plays CPU-only Rift matches exactly as
+// tools/sim.js does (same seeds, same picks) and writes, twice a second, where every Pokémon stood, whether the other
+// team could see it, its mode and strength, plus every knock-out. analyse.js reads the files.
+//   node dump.js <firstMatch> <count> <difficulty> <outPrefix>
+'use strict';
+const fs = require('fs'), path = require('path'), vm = require('vm');
+const ROOT = '/home/user/PokeRift';
+const ctx = { console: console, Math: Math, Object: Object, JSON: JSON, Set: Set, Map: Map, module: { exports: {} } };
+vm.createContext(ctx);
+['data.js', 'abilities.js', 'maps.js', 'game.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, 'js', f), 'utf8'), ctx, { filename: f }));
+const G = ctx.module.exports, get = name => vm.runInContext(name, ctx);
+const first = +process.argv[2] || 0, count = +process.argv[3] || 1, diff = process.argv[4] || 'normal', out = process.argv[5] || 'run';
+const size = 5, minutes = 15;
+const pick = r => { const b = G.BASES[Math.floor(r() * G.BASES.length)]; return { base: b.dex, path: Math.floor(r() * G.linePaths(b.dex).length) }; };
+let s0 = 7; const r = () => { s0 = (s0 * 16807) % 2147483647; return s0 / 2147483647; };
+const fightPow = get('fightPow'), walkSpeed = get('walkSpeed');
+const rd = v => Math.round(v);
+for (let n = 0; n < first + count; n++) {
+  const blue = [], red = []; for (let i = 0; i < size; i++) { blue.push(pick(r)); red.push(pick(r)); } // the picks advance as in sim.js even for skipped matches
+  if (n < first) continue;
+  const S = G.newMatch({ blue, red, human: -1, diff, minutes, map: 'rift', mode: '', seed: 1000 + n });
+  const MAP = get('MAP'), t0 = Date.now();
+  const rec = { n, diff, bases: MAP.bases.map(b => ({ x: b.x, y: b.y })), baseR: MAP.baseR, structs: S.structs.map(s => ({ team: s.team, k: s.k, x: rd(s.x), y: rd(s.y), deadAt: -1 })), snaps: [], kos: [], ids: S.mons.map(m => ({ id: m.id, team: m.team, cls: m.cls, role: m.role || '' })) };
+  while (!S.over) {
+    G.step(S, {});
+    for (let i = 0; i < S.ev.length; i++) { const e = S.ev[i]; if (e.t === 'ko' && S.mons.some(m => m.id === e.id)) rec.kos.push({ t: S.t, id: e.id, by: e.by, x: rd(e.x), y: rd(e.y) }); }
+    S.ev.length = 0;
+    S.structs.forEach((s, i) => { if (s.dead && rec.structs[i].deadAt < 0) rec.structs[i].deadAt = S.t; });
+    if (S.t % 30 === 0) rec.snaps.push({ t: S.t, m: S.mons.map(m => [rd(m.x), rd(m.y), m.dead ? 1 : 0, +(m.hp / m.mhp).toFixed(3), m.vis ? m.vis[1 - m.team] : 1, m.ai && m.ai.mode === 'back' ? 1 : 0, +walkSpeed(S, m).toFixed(3), m.dead ? 0 : rd(fightPow(S, m)), m.lvl]) });
+  }
+  fs.writeFileSync(out + '_' + n + '.json', JSON.stringify(rec));
+  console.log('#' + n, diff, 'KOs', S.kills.join('-'), 't', (S.t / 3600).toFixed(1), 'ms', Date.now() - t0);
+}
+```
+
+`analyse.js`
+
+```js
+// Scratch analysis of the dumps written by dump.js (no simulation here, it only reads the JSON files).
+//   node analyse.js <dir> [prefixes, e.g. n,h]
+'use strict';
+const fs = require('fs'), path = require('path');
+const dir = process.argv[2] || '.', pre = (process.argv[3] || 'n,h').split(',');
+const files = fs.readdirSync(dir).filter(f => /\.json$/.test(f) && pre.some(p => f.startsWith(p + '_'))).sort();
+const X = 0, Y = 1, DEAD = 2, HP = 3, VIS = 4, BACK = 5, SPD = 6, POW = 7;
+const D = (a, b) => Math.hypot(a[X] - b[X], a[Y] - b[Y]);
+const REACH = 300;          // nominal distance at which an arriving Pokémon is "in the fight"
+const med = a => { if (!a.length) return NaN; const s = a.slice().sort((x, y) => x - y); return s[s.length >> 1]; };
+const pc = (a, b) => b ? (100 * a / b).toFixed(0) + '%' : '-';
+const LAGS = [2, 4, 6, 8];
+const T = { matches: 0, ko: 0, alone: 0, aloneBack: 0 };
+const lag = {}; LAGS.forEach(L => lag[L] = { n: 0, seen2: 0, visFar: 0, unseen: 0, back: 0, hp: [], d2: [], tSafe: [], tHit2: [], p600: 0, pArr4: 0, pArr4u: 0, pArr6u: 0 });
+const allKoLag4 = { n: 0, r600bad: 0, rArrBad: 0, flip: 0 };
+const backStart = { n: 0, hp: [], foes600: [], lead: [], dSafe: [] };
+const where = { ownHalf: 0, n: 0, dTower: [] };
+// base rates and "danger number" calibration over all living samples (one a second)
+const buckets = () => ({ '-1': [0, 0], '0': [0, 0], '1': [0, 0], '2': [0, 0] });
+const cal = { n600: buckets(), arr4: buckets(), arr4u: buckets(), arr6u: buckets() };
+const pred = { n: 0, ko10: 0, p600: [0, 0], pArr4: [0, 0], pArr4u: [0, 0], pArr6u: [0, 0], powNow: {}, powArr: {} };
+const powB = r => r < 0.85 ? 'a <0.85' : r < 1.18 ? 'b 0.85-1.18' : r < 2 ? 'c 1.18-2' : 'd >2';
+
+files.forEach(f => {
+  const R = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); T.matches++;
+  const N = R.ids.length, team = R.ids.map(o => o.team), snapAt = {}; R.snaps.forEach((s, i) => snapAt[s.t] = i);
+  // last-seen bookkeeping per snapshot index: where and when the other team last saw each Pokémon (a respawn counts as seen at base)
+  const ls = []; let cur = R.ids.map(() => null);
+  R.snaps.forEach((s, i) => { const prev = i ? R.snaps[i - 1] : null;
+    cur = cur.map((c, j) => { const m = s.m[j]; if (m[DEAD]) return null; if (m[VIS] || !c || (prev && prev.m[j][DEAD])) return { x: m[X], y: m[Y], t: s.t }; return c; }); ls.push(cur); });
+  const koTimes = R.ids.map(() => []); R.kos.forEach(k => { const j = R.ids.findIndex(o => o.id === k.id); if (j >= 0) koTimes[j].push(k.t); });
+  const safeSpots = (tm, t) => R.structs.filter(s => s.team === tm && s.k !== 'inhib' && (s.deadAt < 0 || s.deadAt > t)).map(s => [s.x, s.y]).concat([[R.bases[tm].x, R.bases[tm].y]]);
+  // counts around Pokémon j in snapshot i
+  function view(i, j) {
+    const s = R.snaps[i], v = s.m[j], o = { vis600: 0, all600: 0, mates600: 0, e4: 0, e4u: 0, e6u: 0, a4: 0, a6: 0, pow600: 0, myPow600: v[POW], powE4: 0, powA4: v[POW] };
+    for (let k = 0; k < N; k++) { if (k === j) continue; const m = s.m[k]; if (m[DEAD]) continue; const d = D(m, v), sp = Math.max(m[SPD], 0.5) * 60, arr = Math.max(0, d - REACH) / sp;
+      if (team[k] === team[j]) { if (d < 600) { o.mates600++; if (!m[BACK]) o.myPow600 += 0.75 * m[POW]; } if (arr <= 4) { o.a4++; if (!m[BACK]) o.powA4 += 0.75 * m[POW]; } if (arr <= 6) o.a6++; }
+      else { if (d < 600) { o.all600++; if (m[VIS]) { o.vis600++; o.pow600 += m[POW]; } }
+        if (m[VIS]) { if (arr <= 4) { o.e4++; o.e4u++; o.powE4 += m[POW]; } if (arr <= 6) o.e6u++; }
+        else { const c = ls[i][k]; if (c) { const pot = Math.max(0, Math.hypot(c.x - v[X], c.y - v[Y]) - sp * (s.t - c.t) / 60), a2 = Math.max(0, pot - REACH) / sp; if (a2 <= 4) o.e4u++; if (a2 <= 6) o.e6u++; } } } }
+    return o;
+  }
+  const bk = d => String(Math.max(-1, Math.min(2, d)));
+  // all living samples, one a second
+  R.snaps.forEach((s, i) => { if (s.t % 60) return;
+    for (let j = 0; j < N; j++) { const v = s.m[j]; if (v[DEAD]) continue; const b = R.bases[team[j]]; if (Math.hypot(v[X] - b.x, v[Y] - b.y) < R.baseR + 200) continue;
+      const o = view(i, j), ko = koTimes[j].some(t => t > s.t && t <= s.t + 600) ? 1 : 0; pred.n++; pred.ko10 += ko;
+      const add = (c, d) => { const q = c[bk(d)]; q[0]++; q[1] += ko; };
+      add(cal.n600, o.vis600 - o.mates600 - 1); add(cal.arr4, o.e4 - o.a4 - 1); add(cal.arr4u, o.e4u - o.a4 - 1); add(cal.arr6u, o.e6u - o.a6 - 1);
+      const P = (q, on) => { if (on) { q[0]++; q[1] += ko; } };
+      P(pred.p600, o.vis600 >= 2 && !o.mates600); P(pred.pArr4, o.e4 >= 2 && !o.a4); P(pred.pArr4u, o.e4u >= 2 && !o.a4); P(pred.pArr6u, o.e6u >= 2 && !o.a6);
+      if (o.vis600 || o.e4) { const a = powB(o.pow600 / o.myPow600), c = powB(o.powE4 / o.powA4); (pred.powNow[a] = pred.powNow[a] || [0, 0])[0]++; pred.powNow[a][1] += ko; (pred.powArr[c] = pred.powArr[c] || [0, 0])[0]++; pred.powArr[c][1] += ko; } } });
+  // knock-outs
+  R.kos.forEach(k => { const j = R.ids.findIndex(o => o.id === k.id); if (j < 0) return; T.ko++;
+    const tK = Math.floor((k.t - 1) / 30) * 30, iK = snapAt[tK]; if (iK === undefined) return; const sK = R.snaps[iK], v = sK.m[j]; if (v[DEAD]) return;
+    { const i4 = snapAt[tK - 240]; if (i4 !== undefined && !R.snaps[i4].m[j][DEAD]) { const o = view(i4, j); allKoLag4.n++; const a = o.pow600 / o.myPow600 > 1.18, c = o.powE4 / o.powA4 > 1.18; if (a) allKoLag4.r600bad++; if (c) allKoLag4.rArrBad++; if (!a && c) allKoLag4.flip++; } }
+    const killers = [], mates = []; for (let q = 0; q < N; q++) { if (q === j || sK.m[q][DEAD]) continue; if (D(sK.m[q], v) < 600) (team[q] === team[j] ? mates : killers).push(q); }
+    if (mates.length || killers.length < 2) return; T.alone++; if (v[BACK]) T.aloneBack++;
+    const ob = R.bases[team[j]], eb = R.bases[1 - team[j]]; where.n++; if (Math.hypot(v[X] - ob.x, v[Y] - ob.y) <= Math.hypot(v[X] - eb.x, v[Y] - eb.y)) where.ownHalf++;
+    where.dTower.push(Math.min.apply(null, safeSpots(team[j], tK).map(p => Math.hypot(p[0] - v[X], p[1] - v[Y]))));
+    LAGS.forEach(L => { const i = snapAt[tK - L * 60]; if (i === undefined) return; const s = R.snaps[i], w = s.m[j]; if (w[DEAD]) return; const g = lag[L], o = view(i, j); g.n++;
+      const kd = killers.filter(q => !s.m[q][DEAD]).map(q => ({ d: D(s.m[q], w), vis: s.m[q][VIS], sp: Math.max(s.m[q][SPD], 0.5) * 60 })).sort((a, b) => a.d - b.d);
+      if (o.vis600 >= 2) g.seen2++; else { const need = 2 - o.vis600, far = kd.filter(q => !(q.d < 600 && q.vis)), farVis = far.filter(q => q.vis).length; if (farVis >= need) g.visFar++; else g.unseen++; }
+      if (w[BACK]) g.back++; g.hp.push(w[HP]); if (kd.length >= 2) { g.d2.push(kd[1].d); g.tHit2.push(Math.max(0, kd[1].d - REACH) / kd[1].sp); }
+      g.tSafe.push(Math.max(0, Math.min.apply(null, safeSpots(team[j], s.t).map(p => Math.hypot(p[0] - w[X], p[1] - w[Y]))) - 250) / (Math.max(w[SPD], 0.5) * 60));
+      if (o.vis600 >= 2 && !o.mates600) g.p600++; if (o.e4 >= 2 && !o.a4) g.pArr4++; if (o.e4u >= 2 && !o.a4) g.pArr4u++; if (o.e6u >= 2 && !o.a6) g.pArr6u++; });
+    // when did the retreat it died on begin?
+    if (v[BACK]) { let i = iK; while (i > 0 && !R.snaps[i - 1].m[j][DEAD] && R.snaps[i - 1].m[j][BACK]) i--; const s = R.snaps[i], w = s.m[j], o = view(i, j); backStart.n++; backStart.hp.push(w[HP]); backStart.foes600.push(o.vis600); backStart.lead.push((tK - s.t) / 60);
+      backStart.dSafe.push(Math.max(0, Math.min.apply(null, safeSpots(team[j], s.t).map(p => Math.hypot(p[0] - w[X], p[1] - w[Y]))) - 250) / (Math.max(w[SPD], 0.5) * 60)); }
+  });
+});
+console.log('files', files.join(' '));
+console.log(`matches ${T.matches}, knock-outs ${T.ko}, alone against two or more at the last half-second sample ${T.alone} (${pc(T.alone, T.ko)}), of which retreating ${T.aloneBack}`);
+console.log(`alone knock-outs on own half ${where.ownHalf}/${where.n}; median distance to nearest own tower or base at the knock-out ${med(where.dTower).toFixed(0)}`);
+LAGS.forEach(L => { const g = lag[L]; console.log(`${L}s before (n=${g.n}): two or more visible within 600 already ${g.seen2}; fewer, but the killers it lacked were visible elsewhere ${g.visFar}; a needed killer unseen ${g.unseen} | retreating ${g.back}, median health ${med(g.hp).toFixed(2)}, median distance of 2nd killer ${med(g.d2).toFixed(0)}, median time for 2nd killer to arrive ${med(g.tHit2).toFixed(1)}s, median time to own tower/base ${med(g.tSafe).toFixed(1)}s | predicate true: alone&2vis600 ${g.p600}, arrive<=4s visible ${g.pArr4}, arrive<=4s incl. unseen-reachable ${g.pArr4u}, arrive<=6s incl. unseen ${g.pArr6u}`); });
+console.log(`fatal retreats (alone KOs while retreating, n=${backStart.n}): median health when the retreat began ${med(backStart.hp).toFixed(2)}, median visible enemies within 600 then ${med(backStart.foes600)}, median seconds from retreat start to knock-out ${med(backStart.lead).toFixed(1)}, median walk to own tower/base then ${med(backStart.dSafe).toFixed(1)}s`);
+console.log(`all knock-outs, 4s before (n=${allKoLag4.n}): strength within 600 already against it (>1.18) ${allKoLag4.r600bad}; strength arriving within 4s against it ${allKoLag4.rArrBad}; fine within 600 but against it by arrival ${allKoLag4.flip}`);
+console.log(`living samples away from base, one a second: ${pred.n}; knocked out within the next 10s: ${pc(pred.ko10, pred.n)}`);
+['p600', 'pArr4', 'pArr4u', 'pArr6u'].forEach(k => console.log(`  predicate ${k}: true in ${(100 * pred[k][0] / pred.n).toFixed(1)}% of samples; knocked out within 10s when true ${pc(pred[k][1], pred[k][0])}`));
+Object.keys(cal).forEach(k => console.log(`  enemies minus own side (${k}):`, Object.keys(cal[k]).sort((a, b) => a - b).map(b => `${b === '-1' ? '<=-1' : b === '2' ? '>=2' : b}: ${(100 * cal[k][b][0] / pred.n).toFixed(1)}% of samples, KO in 10s ${pc(cal[k][b][1], cal[k][b][0])}`).join(' | ')));
+['powNow', 'powArr'].forEach(k => console.log(`  strength ratio theirs/ours (${k}, samples with an enemy near):`, Object.keys(pred[k]).sort().map(b => `${b}: n=${pred[k][b][0]}, KO in 10s ${pc(pred[k][b][1], pred[k][b][0])}`).join(' | ')));
+```
+
+`analyse2.js`
+
+```js
+// Second scratch analysis of the same dumps (reads JSON only): does "time to safety against time for two enemies to
+// arrive" separate fatal moments better than a count within 600?  node analyse2.js <dir> [prefixes]
+'use strict';
+const fs = require('fs'), path = require('path');
+const dir = process.argv[2] || '.', pre = (process.argv[3] || 'n,h').split(',');
+const files = fs.readdirSync(dir).filter(f => /\.json$/.test(f) && pre.some(p => f.startsWith(p + '_'))).sort();
+const X = 0, Y = 1, DEAD = 2, HP = 3, VIS = 4, BACK = 5, SPD = 6;
+const REACH = 300, med = a => { if (!a.length) return NaN; const s = a.slice().sort((x, y) => x - y); return s[s.length >> 1]; }, pc = (a, b) => b ? (100 * a / b).toFixed(0) + '%' : '-';
+const spds = [];
+// predicates: name -> fn(o) ; o from view()
+const PRED = {
+  'A alone & >=2 visible within 600 (information the fight rule has)': o => o.vis600 >= 2 && !o.mates600,
+  'B A and more than 3 s from own tower/base': o => o.vis600 >= 2 && !o.mates600 && o.tSafe > 3,
+  'C two visible enemies arrive before it can reach safety, no mate arrives before them (horizon 6 s)': o => o.tE2 < 6 && o.tE2 < o.tSafe && o.tMate > o.tE2,
+  'D as C, horizon 8 s': o => o.tE2 < 8 && o.tE2 < o.tSafe && o.tMate > o.tE2,
+  'E as C, but safety must be more than 1.5 s further than their arrival': o => o.tE2 < 6 && o.tE2 + 1.5 < o.tSafe && o.tMate > o.tE2,
+  'F as D, counting unseen enemies by how far they could have walked': o => o.tE2u < 8 && o.tE2u < o.tSafe && o.tMate > o.tE2u,
+};
+const names = Object.keys(PRED), st = {}; names.forEach(n => st[n] = { on: 0, ko: 0, koAlone: 0, lead: [], inTime: 0, hit: 0, lag: { 2: 0, 4: 0, 6: 0, 8: 0 } });
+let samples = 0, ko10 = 0, alone = 0, kos = 0;
+const grid = {}; // A-samples by time to safety
+files.forEach(f => {
+  const R = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')), N = R.ids.length, team = R.ids.map(o => o.team), snapAt = {}; R.snaps.forEach((s, i) => snapAt[s.t] = i);
+  const ls = []; let cur = R.ids.map(() => null);
+  R.snaps.forEach((s, i) => { const prev = i ? R.snaps[i - 1] : null; cur = cur.map((c, j) => { const m = s.m[j]; if (m[DEAD]) return null; if (m[VIS] || !c || (prev && prev.m[j][DEAD])) return { x: m[X], y: m[Y], t: s.t }; return c; }); ls.push(cur); });
+  const koT = R.ids.map(() => []); R.kos.forEach(k => { const j = R.ids.findIndex(o => o.id === k.id); if (j >= 0) koT[j].push(k.t); });
+  const safe = (tm, t) => R.structs.filter(s => s.team === tm && s.k !== 'inhib' && (s.deadAt < 0 || s.deadAt > t)).map(s => [s.x, s.y]).concat([[R.bases[tm].x, R.bases[tm].y]]);
+  function view(i, j) { const s = R.snaps[i], v = s.m[j], o = { vis600: 0, mates600: 0, tMate: 99 }, eT = [], eTu = [];
+    for (let k = 0; k < N; k++) { if (k === j) continue; const m = s.m[k]; if (m[DEAD]) continue; const d = Math.hypot(m[X] - v[X], m[Y] - v[Y]), sp = Math.max(m[SPD], 0.5) * 60, arr = Math.max(0, d - REACH) / sp;
+      if (team[k] === team[j]) { if (d < 600) o.mates600++; if (!m[BACK]) o.tMate = Math.min(o.tMate, arr); }
+      else if (m[VIS]) { if (d < 600) o.vis600++; eT.push(arr); eTu.push(arr); }
+      else { const c = ls[i][k]; if (c) eTu.push(Math.max(0, Math.max(0, Math.hypot(c.x - v[X], c.y - v[Y]) - sp * (s.t - c.t) / 60) - REACH) / sp); } }
+    eT.sort((a, b) => a - b); eTu.sort((a, b) => a - b); o.tE2 = eT.length > 1 ? eT[1] : 99; o.tE2u = eTu.length > 1 ? eTu[1] : 99;
+    o.tSafe = Math.max(0, Math.min.apply(null, safe(team[j], s.t).map(p => Math.hypot(p[0] - v[X], p[1] - v[Y]))) - 250) / (Math.max(v[SPD], 0.5) * 60); return o; }
+  // which knock-outs were "alone against two or more"
+  const aloneKo = R.ids.map(() => []);
+  R.kos.forEach(k => { const j = R.ids.findIndex(o => o.id === k.id); if (j < 0) return; kos++; const tK = Math.floor((k.t - 1) / 30) * 30, iK = snapAt[tK]; if (iK === undefined) return; const v = R.snaps[iK].m[j]; if (v[DEAD]) return;
+    let foes = 0, mates = 0; for (let q = 0; q < N; q++) { if (q === j || R.snaps[iK].m[q][DEAD]) continue; if (Math.hypot(R.snaps[iK].m[q][X] - v[X], R.snaps[iK].m[q][Y] - v[Y]) < 600) team[q] === team[j] ? mates++ : foes++; }
+    if (mates || foes < 2) return; alone++; aloneKo[j].push(k.t);
+    names.forEach(n => { const q = st[n]; [2, 4, 6, 8].forEach(L => { const i = snapAt[tK - L * 60]; if (i !== undefined && !R.snaps[i].m[j][DEAD] && PRED[n](view(i, j))) q.lag[L]++; });
+      // the earliest moment in the 12 s before at which the predicate was true: how much warning, and was that enough to walk to safety?
+      let first = -1, ts = 0; for (let L = 12; L >= 0.5; L -= 0.5) { const i = snapAt[tK - L * 60]; if (i === undefined || R.snaps[i].m[j][DEAD]) continue; const o = view(i, j); if (PRED[n](o)) { first = L; ts = o.tSafe; break; } }
+      if (first > 0) { q.hit++; q.lead.push(first); if (first >= ts) q.inTime++; } }); });
+  R.snaps.forEach((s, i) => { if (s.t % 60) return; for (let j = 0; j < N; j++) { const v = s.m[j]; if (v[DEAD]) continue; spds.push(v[SPD] * 60); const b = R.bases[team[j]]; if (Math.hypot(v[X] - b.x, v[Y] - b.y) < R.baseR + 200) continue;
+    const o = view(i, j), ko = koT[j].some(t => t > s.t && t <= s.t + 600) ? 1 : 0, ka = aloneKo[j].some(t => t > s.t && t <= s.t + 600) ? 1 : 0; samples++; ko10 += ko;
+    names.forEach(n => { if (PRED[n](o)) { st[n].on++; st[n].ko += ko; st[n].koAlone += ka; } });
+    if (o.vis600 >= 2 && !o.mates600) { const b2 = o.tSafe < 2 ? 'a <2s' : o.tSafe < 4 ? 'b 2-4s' : o.tSafe < 6 ? 'c 4-6s' : 'd >=6s', g = grid[b2] || (grid[b2] = [0, 0, 0]); g[0]++; g[1] += ko; g[2] += v[BACK]; } } });
+});
+console.log('files', files.join(' '));
+console.log(`median walking speed ${med(spds).toFixed(0)} a second; knock-outs ${kos}, alone against two or more ${alone}; living samples away from base ${samples}, knocked out within 10 s ${pc(ko10, samples)}`);
+names.forEach(n => { const q = st[n]; console.log(`${n}\n   true in ${(100 * q.on / samples).toFixed(1)}% of samples; then knocked out within 10 s ${pc(q.ko, q.on)} (alone against two or more ${pc(q.koAlone, q.on)})\n   before the ${alone} alone knock-outs: true 2 s before ${q.lag[2]}, 4 s ${q.lag[4]}, 6 s ${q.lag[6]}, 8 s ${q.lag[8]}; true at some point in the 12 s before ${q.hit}, median earliest warning ${med(q.lead).toFixed(1)} s, warning at least as long as the walk to safety ${q.inTime}`); });
+console.log('alone with two or more visible within 600, by walk to own tower/base:', Object.keys(grid).sort().map(k => `${k}: n=${grid[k][0]}, KO in 10 s ${pc(grid[k][1], grid[k][0])}, retreating ${pc(grid[k][2], grid[k][0])}`).join(' | '));
+```
+
+`analyse3.js`
+
+```js
+// Third scratch analysis (reads JSON only): before the alone knock-outs, was a teammate there, and what did the strength sum say?
+'use strict';
+const fs = require('fs'), path = require('path');
+const dir = process.argv[2] || '.', pre = (process.argv[3] || 'n,h').split(',');
+const files = fs.readdirSync(dir).filter(f => /\.json$/.test(f) && pre.some(p => f.startsWith(p + '_'))).sort();
+const X = 0, Y = 1, DEAD = 2, HP = 3, VIS = 4, BACK = 5, SPD = 6, POW = 7;
+const out = { n: 0, k2: 0, k3: 0 }, lag = {}; [2, 4, 6, 8].forEach(L => lag[L] = { n: 0, mate: 0, mateDied: 0, mateLeft: 0, mateBack: 0, fightOK: 0, even: 0, bad: 0, vbad: 0, noFoe: 0, hpAbove45: 0 });
+files.forEach(f => { const R = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')), N = R.ids.length, team = R.ids.map(o => o.team), snapAt = {}; R.snaps.forEach((s, i) => snapAt[s.t] = i);
+  R.kos.forEach(k => { const j = R.ids.findIndex(o => o.id === k.id); if (j < 0) return; const tK = Math.floor((k.t - 1) / 30) * 30, iK = snapAt[tK]; if (iK === undefined) return; const sK = R.snaps[iK], v = sK.m[j]; if (v[DEAD]) return;
+    let foes = 0, mates = 0; for (let q = 0; q < N; q++) { if (q === j || sK.m[q][DEAD]) continue; if (Math.hypot(sK.m[q][X] - v[X], sK.m[q][Y] - v[Y]) < 600) team[q] === team[j] ? mates++ : foes++; }
+    if (mates || foes < 2) return; out.n++; if (foes === 2) out.k2++; else out.k3++;
+    [2, 4, 6, 8].forEach(L => { const i = snapAt[tK - L * 60]; if (i === undefined) return; const s = R.snaps[i], w = s.m[j]; if (w[DEAD]) return; const g = lag[L]; g.n++; if (w[HP] > 0.45) g.hpAbove45++;
+      let my = w[POW], their = 0, hadMate = 0, died = 0, left = 0, back = 0;
+      for (let q = 0; q < N; q++) { if (q === j || s.m[q][DEAD]) continue; const d = Math.hypot(s.m[q][X] - w[X], s.m[q][Y] - w[Y]); if (d >= 600) continue;
+        if (team[q] === team[j]) { hadMate = 1; if (s.m[q][BACK]) back = 1; else my += 0.75 * s.m[q][POW]; if (sK.m[q][DEAD]) died = 1; else left = 1; } else if (s.m[q][VIS]) their += s.m[q][POW]; }
+      if (hadMate) { g.mate++; if (died) g.mateDied++; if (left) g.mateLeft++; if (back) g.mateBack++; }
+      const r = their / my; if (!their) g.noFoe++; else if (r < 0.85) g.fightOK++; else if (r < 1.18) g.even++; else if (r < 2) g.bad++; else g.vbad++; }); }); });
+console.log(`alone knock-outs ${out.n}: by exactly two ${out.k2}, by three or more ${out.k3}`);
+[2, 4, 6, 8].forEach(L => { const g = lag[L]; console.log(`${L} s before (n=${g.n}): a teammate within 600 ${g.mate} (one of them knocked out before the victim ${g.mateDied}, one walked away alive ${g.mateLeft}, one already retreating ${g.mateBack}); health above 45% ${g.hpAbove45}; strength within 600, theirs/ours: no enemy visible ${g.noFoe}, <0.85 ${g.fightOK}, 0.85-1.18 ${g.even}, 1.18-2 ${g.bad}, >2 ${g.vbad}`); });
+```
+
+`analyse4.js`
+
+```js
+// Fourth scratch analysis (reads JSON only): were the killers between the victim and its nearest safe spot (a cut-off retreat)?
+'use strict';
+const fs = require('fs'), path = require('path');
+const dir = process.argv[2] || '.', pre = (process.argv[3] || 'n,h').split(',');
+const files = fs.readdirSync(dir).filter(f => /\.json$/.test(f) && pre.some(p => f.startsWith(p + '_'))).sort();
+const X = 0, Y = 1, DEAD = 2, HP = 3, VIS = 4, BACK = 5, SPD = 6;
+const res = {}; [0.5, 2, 4, 6].forEach(L => res[L] = { n: 0, cut1: 0, cut2: 0, faster: 0, alt: 0 }); let n = 0; const hpRate = [];
+files.forEach(f => { const R = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')), N = R.ids.length, team = R.ids.map(o => o.team), snapAt = {}; R.snaps.forEach((s, i) => snapAt[s.t] = i);
+  const safe = (tm, t) => R.structs.filter(s => s.team === tm && s.k !== 'inhib' && (s.deadAt < 0 || s.deadAt > t)).map(s => [s.x, s.y]).concat([[R.bases[tm].x, R.bases[tm].y]]);
+  R.kos.forEach(k => { const j = R.ids.findIndex(o => o.id === k.id); if (j < 0) return; const tK = Math.floor((k.t - 1) / 30) * 30, iK = snapAt[tK]; if (iK === undefined) return; const sK = R.snaps[iK], v = sK.m[j]; if (v[DEAD]) return;
+    const killers = []; let mates = 0; for (let q = 0; q < N; q++) { if (q === j || sK.m[q][DEAD]) continue; if (Math.hypot(sK.m[q][X] - v[X], sK.m[q][Y] - v[Y]) < 600) team[q] === team[j] ? mates++ : killers.push(q); }
+    if (mates || killers.length < 2) return; n++;
+    { const i2 = snapAt[tK - 120]; if (i2 !== undefined && !R.snaps[i2].m[j][DEAD]) hpRate.push((R.snaps[i2].m[j][HP]) / 2); }
+    [0.5, 2, 4, 6].forEach(L => { const i = snapAt[tK - L * 60]; if (i === undefined) return; const s = R.snaps[i], w = s.m[j]; if (w[DEAD]) return; const g = res[L]; g.n++;
+      const spots = safe(team[j], s.t).map(p => ({ p, d: Math.hypot(p[0] - w[X], p[1] - w[Y]) })).sort((a, b) => a.d - b.d), near = spots[0];
+      const ahead = killers.filter(q => !s.m[q][DEAD] && Math.hypot(s.m[q][X] - near.p[0], s.m[q][Y] - near.p[1]) < near.d).length; if (ahead >= 1) g.cut1++; if (ahead >= 2) g.cut2++;
+      if (killers.some(q => !s.m[q][DEAD] && s.m[q][SPD] > w[SPD] * 1.05)) g.faster++;
+      // is there another safe spot, at most 1.5 times as far, that no killer is nearer to than the victim?
+      if (ahead >= 1 && spots.slice(1).some(o => o.d <= near.d * 1.5 && !killers.some(q => !s.m[q][DEAD] && Math.hypot(s.m[q][X] - o.p[0], s.m[q][Y] - o.p[1]) < o.d))) g.alt++; }); }); });
+const med = a => { const s = a.slice().sort((x, y) => x - y); return s[s.length >> 1]; };
+console.log(`alone knock-outs ${n}; median health lost a second over the last 2 s ${(100 * med(hpRate)).toFixed(0)}% of full health`);
+Object.keys(res).sort((a, b) => a - b).forEach(L => { const g = res[L]; console.log(`${L} s before (n=${g.n}): a killer nearer to the victim's nearest own tower/base than the victim ${g.cut1} (two or more ${g.cut2}); of those, another safe spot within 1.5x the distance with no killer nearer ${g.alt}; a killer walking faster than the victim ${g.faster}`); });
+```
