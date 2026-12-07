@@ -10,6 +10,7 @@ const MOVES = DATA.moves.map(function (m) { return { n: m[0], t: m[1], p: m[2], 
 // and played like any Pokémon. The tests and tools/sim.js leave js/cross.js out, so their rosters are Pokémon only.
 const XO = typeof CROSS === 'undefined' ? {} : CROSS;
 if (typeof CROSS_MONS !== 'undefined') CROSS_MONS.forEach(function (r) { DATA.mons.push(r); });
+const XSETS = Object.keys(XO).reduce(function (o, d) { if (o.indexOf(XO[d].set) < 0) o.push(XO[d].set); return o; }, []); // the pick screen's series row: Pokémon, then each crossover franchise (Jump Ultimate, SEGA, Capcom)
 const MONS = DATA.mons.map(function (m, i) { return { i: i, dex: m[0], name: m[1], ty: m[2], st: m[3], mv: m[4], h: m[6] || 10, ult: m[7], lo: m[8] || 'w', bst: m[3].reduce(function (a, b) { return a + b; }, 0) }; });
 const BYDEX = {}; MONS.forEach(function (m) { BYDEX[m.dex] = m; });
 // Evolutions only a regional form makes (Galarian Meowth into Perrserker, Paldean Wooper into Clodsire...). The game has the
@@ -463,19 +464,23 @@ const ROLE_ORDER = ['support', 'jungle', 'top', 'bot', 'mid']; // the hardest to
 // the line is drawn first; before, every branch was an entry, so Eevee, five of whose eight branches are Attackers, was
 // drafted for mid or bottom five times as often as a line with one. Without roles the classes just vary. avoid: classes
 // not to draw (Brawl's reroll gives another class).
-let DRAFT = null;
+// Crossover fighters (js/cross.js) are drawn about one pick in ten: there are about half as many of them as Pokémon lines,
+// and drawn evenly they would crowd the Pokémon out. Without them no extra random number is drawn, so a draft is as before.
+let DRAFT = null, DRAFT_P = null, DRAFT_X = null;
+const XDRAW = 0.1;
+function xDraw(pool, rand) { const x = pool.filter(function (L) { return XO[L.d]; }); if (!x.length) return pool; const p = pool.filter(function (L) { return !XO[L.d]; }); return !p.length || rand() < XDRAW ? x : p; }
 function draftPicks(n, taken, roles, rand, avoid) {
   const out = [], have = Object.assign({}, avoid || {});
-  if (!DRAFT) DRAFT = BASES.map(function (m) { return { d: m.dex, paths: linePaths(m.dex).map(function (pa, i) { return { p: i, cls: classOf(pa) }; }) }; });
+  if (!DRAFT) { DRAFT = BASES.map(function (m) { return { d: m.dex, paths: linePaths(m.dex).map(function (pa, i) { return { p: i, cls: classOf(pa) }; }) }; }); DRAFT_P = DRAFT.filter(function (L) { return !XO[L.d]; }); DRAFT_X = DRAFT.filter(function (L) { return XO[L.d]; }); }
   for (let k = 0; k < n; k++) {
     const want = roles && ROLE_FIT[roles[k]];
     if (want) {
       const fit = function (min) { const o = []; DRAFT.forEach(function (L) { if (taken.has(L.d)) return; const ps = L.paths.filter(function (x) { return (want[x.cls] || 0) >= min; }); if (ps.length) o.push({ d: L.d, ps: ps }); }); return o; };
       let pool = fit(3); if (!pool.length) pool = fit(2);
-      if (pool.length) { const L = pool[(rand() * pool.length) | 0], x = L.ps[(rand() * L.ps.length) | 0]; taken.add(L.d); have[x.cls] = 1; out.push({ base: L.d, path: x.p }); continue; }
+      if (pool.length) { pool = xDraw(pool, rand); const L = pool[(rand() * pool.length) | 0], x = L.ps[(rand() * L.ps.length) | 0]; taken.add(L.d); have[x.cls] = 1; out.push({ base: L.d, path: x.p }); continue; }
     }
     let L, x, tries = 0;
-    do { L = DRAFT[(rand() * DRAFT.length) | 0]; x = L.paths[(rand() * L.paths.length) | 0]; tries++; } while (tries < 80 && (taken.has(L.d) || (have[x.cls] && tries < 50)));
+    do { const D = !DRAFT_X.length ? DRAFT : rand() < XDRAW ? DRAFT_X : DRAFT_P; L = D[(rand() * D.length) | 0]; x = L.paths[(rand() * L.paths.length) | 0]; tries++; } while (tries < 80 && (taken.has(L.d) || (have[x.cls] && tries < 50)));
     taken.add(L.d); have[x.cls] = 1; out.push({ base: L.d, path: x.p }); // classes vary by the branch it will grow into
   }
   return out;

@@ -32,7 +32,9 @@ test('cross: every crossover fighter is a pickable line of one, with a class, an
     assert.ok(G.get('CLS')[G.classOf(paths[0])], m.name + ' has a class');
     assert.ok(AB_OF[dex] && AB_OF[dex].n, m.name + ' has an ability');
     const kit = G.makeKit(paths[0]);
-    assert.strictEqual(kit.ult.n, MOVES[f.row[7]].n, m.name + '\'s Ultimate is the one its row names (the strongest of its own types)');
+    // a Supporter that knows a healing move gets the team heal as its Ultimate here, as a Pokémon line does
+    const heal = G.classOf(paths[0]) === 'Supporter' ? f.row[4].filter(function (i) { return MOVES[i].k === 'heal'; }).sort(function (a, b) { return a - b; }).pop() : undefined;
+    assert.strictEqual(kit.ult.n, MOVES[heal === undefined ? f.row[7] : heal].n, m.name + '\'s Ultimate is the one its row names (the strongest of its own types), or its team heal');
     assert.ok(m.ty.indexOf(MOVES[kit.a].t) >= 0, m.name + ' starts with a move of its own type');
   });
 });
@@ -58,11 +60,23 @@ test('cross: their art is in cross/: six sheets with a column per frame and eigh
 test('cross: crossover fighters play whole CPU matches, against each other and against Pokémon', function () {
   const G = load(WITH), ids = MAN.fighters.map(function (f) { return f.row[0]; }), BASES = G.get('BASES');
   const pk = function (dex) { return { base: dex, path: 0 }; };
-  [[ids.slice(0, 3), ids.slice(3, 6)], [ids.slice(6, 9), ids.slice(9, 12)], [[ids[12], BASES[0].dex], [BASES[3].dex, ids[0]]]].forEach(function (c, k) {
+  const jump = ids.filter(function (d) { return d > 20013; });
+  [[ids.slice(0, 3), ids.slice(3, 6)], [ids.slice(6, 9), ids.slice(9, 12)], [[ids[12], BASES[0].dex], [BASES[3].dex, ids[0]]],
+    [jump.slice(0, 3), jump.slice(-3)], [jump.slice(20, 23), jump.slice(40, 43)], [[jump[30], ids[7], BASES[9].dex], [ids[10], BASES[40].dex, jump[50]]]].forEach(function (c, k) {
     const S = G.newMatch({ blue: c[0].map(pk), red: c[1].map(pk), human: -1, minutes: 3, seed: 7 + k });
     const n = {};
     while (!S.over) { G.step(S, {}); S.ev.forEach(function (e) { n[e.t] = (n[e.t] || 0) + 1; }); S.ev.length = 0; }
     assert.ok(S.over, 'match ' + k + ' ends');
     assert.ok(n.cast > 0 && n.impact > 0, 'match ' + k + ': the fighters used their moves and landed them');
   });
+});
+
+test('cross: the pick screen\'s series row has a chip per franchise, and CPU drafts take a crossover fighter about one pick in ten', function () {
+  const G = load(WITH), XO = G.get('XO');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(G.get('XSETS'))), ['Jump Ultimate', 'SEGA', 'Capcom']);
+  MAN.fighters.forEach(function (f) { assert.strictEqual(XO[f.row[0]].set, f.set || MAN.sets[f.game], f.row[1] + '\'s franchise chip'); });
+  let seed = 1; const rand = function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  let x = 0, n = 0;
+  for (let k = 0; k < 300; k++) G.get('draftPicks')(5, new Set(), k % 2 ? null : ['top', 'jungle', 'mid', 'bot', 'support'], rand).forEach(function (p) { n++; if (XO[p.base]) x++; });
+  assert.ok(x / n > 0.05 && x / n < 0.16, 'crossover share ' + (x / n).toFixed(3));
 });

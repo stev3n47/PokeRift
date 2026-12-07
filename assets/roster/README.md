@@ -7,10 +7,11 @@ and **PokeRift**. Neither game loads anything from here directly.
 The sheets still have their source's solid background colour and text labels
 (Sonic Battle is on teal with "Idle", "Running" and so on).
 `tools/cross/build.py` keys the background out, cuts the frames and writes the
-13 playable crossover fighters (Goku, Vegeta, Naruto, Sasuke, Luffy, Ichigo,
-Sonic, Shadow, Knuckles, Mega Man, Zero, Ryu and Chun-Li) to `cross/`, which
-is what the games draw. `tools/cross/cross.json` says which sheet and frames
-each fighter uses. Everything else here is still unused.
+playable crossover fighters to `cross/`, which is what the games draw: 71 from
+`anime/jump-ultimate-stars/` (every playable sheet except Dragon Shiryū and
+Phoenix Ikki, whose assist-only sheets do not cut into frames), Sonic, Shadow
+and Knuckles, Mega Man, Zero, Ryu and Chun-Li. `tools/cross/cross.json` says
+which sheet and frames each fighter uses. Everything else here is still unused.
 
 ## What's here
 
@@ -99,7 +100,8 @@ commercial games and series: Mega Man and Street Fighter (Capcom), Sonic
 series' rights holders), One Piece (Eiichiro Oda / Shueisha / Toei
 Animation) and Undertale (Toby Fox). None of it carries a redistribution
 licence. `lol/` is Riot's art, usable for free non-commercial fan projects
-under Riot's Legal Jibber Jabber policy.
+under Riot's Legal Jibber Jabber policy, which asks for its notice on the
+credits screen of any game that uses it.
 
 That is a change from the CC0 / CC-BY art the rest of each repository uses
 (listed in `docs/HOSTING.md` in pokemon-arena, and in `img/CREDITS.md` and

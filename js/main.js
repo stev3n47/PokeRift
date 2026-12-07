@@ -29,7 +29,7 @@ if (!(Number.isInteger(st.pick.path) && st.pick.path >= 0 && st.pick.path < LBYD
 const finalOf = function (path) { return BYDEX[path[path.length - 1][0]]; };
 
 // ----- menu -----
-let fCls = '', fQ = '';
+let fCls = '', fSet = '', fQ = '';
 const cards = {};
 function segRow(id, items, key, then) {
   const row = $(id); row.textContent = '';
@@ -66,7 +66,10 @@ function buildMenu() {
   matchRows();
   segRow('diffrow', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], 'diff');
   const chips = $('chips');
-  [''].concat(CLASSES, Object.keys(XO).length ? ['Crossover'] : []).forEach(function (c) { const b = el('button', 'chip' + (c === fCls ? ' on' : ''), c || 'All'); b.type = 'button'; if (c && CLS[c]) b.style.setProperty('--c', CLS[c].c); b.onclick = function () { fCls = c; chips.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); filter(); }; chips.appendChild(b); });
+  // series row: Pokémon or one crossover franchise; it combines with the class chips below it
+  const sets = $('sets');
+  ['', 'Pokémon'].concat(XSETS).forEach(function (c) { const b = el('button', 'chip' + (c === fSet ? ' on' : ''), c || 'All series'); b.type = 'button'; b.onclick = function () { fSet = c; sets.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); filter(); }; sets.appendChild(b); });
+  [''].concat(CLASSES).forEach(function (c) { const b = el('button', 'chip' + (c === fCls ? ' on' : ''), c || 'All classes'); b.type = 'button'; if (c && CLS[c]) b.style.setProperty('--c', CLS[c].c); b.onclick = function () { fCls = c; chips.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); filter(); }; chips.appendChild(b); });
   const grid = $('grid');
   LINES.forEach(function (L) {
     const c = el('div', 'card'), m = L.m; c.style.setProperty('--c', TCOL[m.ty[0]]);
@@ -171,11 +174,12 @@ function applyLook() { const b = $('battle'); b.classList.toggle('lefty', !!st.l
 function filter() {
   let n = 0;
   LINES.forEach(function (L) {
-    let ok = !fCls || (fCls === 'Crossover' ? !!XO[L.m.dex] : L.paths.some(function (p) { return classOf(p) === fCls; })); // the last chip: the crossover fighters
+    let ok = !fCls || L.paths.some(function (p) { return classOf(p) === fCls; });
+    if (ok && fSet) ok = fSet === 'Pokémon' ? !XO[L.m.dex] : !!XO[L.m.dex] && XO[L.m.dex].set === fSet;
     if (ok && fQ) ok = L.paths.some(function (p) { return p.some(function (e) { const m = BYDEX[e[0]]; return m.name.toLowerCase().indexOf(fQ) >= 0 || m.ty.some(function (t) { return TY[t] === fQ; }); }); }) || String(L.m.dex) === fQ || (!!XO[L.m.dex] && ('crossover ' + XO[L.m.dex].from).toLowerCase().indexOf(fQ) >= 0);
     cards[L.m.dex].classList.toggle('hid', !ok); if (ok) n++;
   });
-  $('count').textContent = n + ' of ' + LINES.length + ' Pokémon lines';
+  $('count').textContent = n + ' of ' + LINES.length + (fSet && fSet !== 'Pokémon' ? ' fighters' : ' Pokémon lines');
 }
 function drawPick() {
   if (mode().brawl) { drawBrawl(); return; }
