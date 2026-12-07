@@ -121,6 +121,8 @@ Measured: `node an_coin.js 0,1,2,3,4` (Rift #0 to #4, 50 Pokémon, 60,318 half-s
 | Trips on any call | 389 | 223 | 21.4 |
 | Shopping anywhere, at once (the floor) | 254 | 167 | none |
 
+(The floor of 254 is computed from each Pokémon's final coins earned; the half-second replay itself prints 270, because it cannot spend what is earned in the last half second, when the nexus falls.)
+
 ### Inferences
 - My estimate of the ceiling: an ideal policy leaves about 390 to 400 at the end, and less only by sending Pokémon home in the middle of the push that ends the match. The aim of 300 is below that and close to the floor of 254 that free shopping anywhere would leave.
 - The decision part is about 100 of the 500 coins, all of it trips not made while on a lane or push call. The replay doubles the trips (10 to 19 a match) and does not count what a Pokémon missing from a push costs, so the real gain is smaller.
