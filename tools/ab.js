@@ -11,7 +11,7 @@
 // --pairs (default 280, about ±3 points between close settings). Looks are taken on the first n pairs in order, so the
 // result does not depend on which worker finished first: the same arguments give the same matches and the same answer.
 // --metrics adds how each setting played (tools/metrics.js), side by side, with the difference and its interval.
-// --out writes one JSON line a match. Matches run in worker processes (--jobs, default one per core).
+// --out writes one JSON line a match, in order at the end (and file.part as they finish, in case the run is stopped). Matches run in worker processes (--jobs, default one per core).
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm'), os = require('os'), cp = require('child_process');
 
@@ -62,7 +62,7 @@ function worker() {
     while (!S.over) { G.step(S, {}); if (W) W.tick(S); S.ev.length = 0; }
     const w = S.over.win, rec = { pair: job.pair, swap: job.swap, seed: seed, blue: A.name, red: B.name, win: w, why: S.over.why, t: S.t,
       score: w === aTeam ? 1 : w === 1 - aTeam ? 0 : 0.5, lineup: { blue: blue.map(p => p.base + '/' + p.path), red: red.map(p => p.base + '/' + p.path) },
-      kos: [0, 1].map(t => S.mons.filter(m => m.team === t).reduce((a, m) => a + m.kos, 0)), score2: [S.score[0], S.score[1]] };
+      kos: [0, 1].map(t => S.mons.filter(m => m.team === t).reduce((a, m) => a + m.kos, 0)), score2: [S.score[0], S.score[1]], fell: [S.fell[0], S.fell[1]] };
     if (W) { const m = W.end(S); rec.ab = [m.teams[aTeam], m.teams[1 - aTeam]]; rec.lv = m.lv; } // the counters of setting A, then B
     process.send(rec);
   });
@@ -96,6 +96,9 @@ function summary(c, P, stopped, secs) {
   console.log(`${n} pairs (${games.length} matches)${stopped ? ', stopped early: ' + stopped : ''}; ${(secs / 60).toFixed(1)} min with ${c.jobs} workers`);
   console.log(`A's score ${pc(p)}; 95% interval ${pc(Math.max(0, p - 1.96 * se))} to ${pc(Math.min(1, p + 1.96 * se))} from the pairs (standard error ${(100 * se).toFixed(1)}); Wilson on the matches ${pc(W[0])} to ${pc(W[1])}`);
   console.log(`pairs: A won both ${both}, half ${sc.filter(x => x === 0.5).length}, lost both ${none}, other (with a draw) ${n - both - none - sc.filter(x => x === 0.5).length}; draws ${draws} of ${games.length} matches`);
+  if (c.rift && P.every(p => p[0].fell && p[1].fell)) { // structures taken, by setting (A is blue in the first match of a pair)
+    const ta = P.map(p => (p[0].fell[0] + p[1].fell[1]) / 2), tb = P.map(p => (p[0].fell[1] + p[1].fell[0]) / 2), d = ta.map((x, i) => x - tb[i]), se = sdErr(d);
+    console.log(`structures taken a match: A ${mean(ta).toFixed(1)}, B ${mean(tb).toFixed(1)}, A minus B ${mean(d).toFixed(1)} (${(mean(d) - 1.96 * se).toFixed(1)} to ${(mean(d) + 1.96 * se).toFixed(1)})`); }
   if (!c.metrics || !n) return;
   const f = (x, pct, dp) => pct ? (100 * x).toFixed(dp) + '%' : x.toFixed(dp);
   const row = (name, r, pct, dp) => { if (!r) return; const lo = r.d - 1.96 * r.se, hi = r.d + 1.96 * r.se;
@@ -141,14 +144,14 @@ function main() {
   const finish = () => {
     done = true; workers.forEach(w => w.send({ quit: true }));
     const P = res.slice(0, limit);
-    if (c.out) fs.writeFileSync(c.out, P.flat().map(r => JSON.stringify(r)).join('\n') + '\n');
+    if (c.out) { fs.writeFileSync(c.out, P.flat().map(r => JSON.stringify(r)).join('\n') + '\n'); try { fs.unlinkSync(c.out + '.part'); } catch (e) { /* none */ } }
     summary(c, P, stopped, (Date.now() - t0) / 1000);
   };
   for (let i = 0; i < Math.max(1, Math.min(c.jobs, 2 * c.pairs)); i++) {
     const w = cp.fork(__filename, process.argv.slice(2).concat('--worker'), { stdio: ['ignore', 'inherit', 'inherit', 'ipc'] }); workers.push(w);
     w.on('message', m => {
       if (m.err) { console.error(m.err); process.exit(1); }
-      if (!m.ready) { busy--; (res[m.pair] = res[m.pair] || [])[m.swap] = m; check(); if (done) return; }
+      if (!m.ready) { busy--; (res[m.pair] = res[m.pair] || [])[m.swap] = m; if (c.out) fs.appendFileSync(c.out + '.part', JSON.stringify(m) + '\n'); check(); if (done) return; }
       next(w);
     });
   }

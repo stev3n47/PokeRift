@@ -342,7 +342,10 @@ const DIFF = {
   hard: { think: 5, err: 0.03, engage: 1.15, scoreAt: 14, ult: 1, dodge: 0.7, dmg: 1, resp: 1, counter: 2, wave: 1.25 } // counter: CPU builds answer the other team (cpuBuild)
 };
 // simple: Easy's team play (no plan noise, no 2 v 1 rotations, bosses or power spikes); wave: Survival's waves against that
-// difficulty. Fields, not tests of which table it is, so a tuned copy of a table (opts.tune, below) plays as the table.
+// difficulty. Two rules against lone knock-outs on the Rift (v67), each a 0/1 switch (off unless a table sets it) so it
+// can be compared on one team (tools/ab.js): padSafe, a launch pad's landing spot; callSafe, a gank target or a boss den
+// ahead of the team. See DESIGN.md, "What was measured".
+// Fields, not tests of which table it is, so a tuned copy of a table (opts.tune, below) plays as the table.
 // Brawl: a quick match on the one lane, 3 v 3 for 6 minutes with random Pokémon. Everyone starts at level 3 with ₽450 to
 // spend before leaving base, and comes back 40% sooner. Each day brings one twist from MUTATORS (main.js picks it by date).
 const BRAWL = { size: 3, mins: 6, lvl: 3, coin: 450, resp: 0.6 };
@@ -1525,9 +1528,17 @@ function pads(S) {
 // For a CPU on its way somewhere far: the pad to take, if one of its team's is near and lands it much closer.
 function padFor(S, u, x, y) {
   const P = MAP.pads; if (!P || !P.length || u.padT > S.t) return null; const far = Math.hypot(x - u.x, y - u.y); if (far < 900) return null;
+  const D = u.ai ? u.ai.D : null;
   for (let i = 0; i < P.length; i++) { const p = P[i]; if (p.team !== u.team) continue; const dp = Math.hypot(p.x - u.x, p.y - u.y);
-    if (dp < 450 && Math.hypot(x - p.tx, y - p.ty) + dp < far - 500) return p; }
+    if (dp < 450 && Math.hypot(x - p.tx, y - p.ty) + dp < far - 500 && !(D && D.padSafe && crowded(S, u.team, p.tx, p.ty, u))) return p; }
   return null;
+}
+// A spot where the enemies in sight within 700 are two or more and more than u's side would be there (u and its
+// teammates within 700): not to be jumped to, ganked at or walked to alone (v67).
+function crowded(S, team, x, y, u) {
+  let e = 0, a = u ? 1 : 0;
+  for (let i = 0; i < S.mons.length; i++) { const m = S.mons[i]; if (m.dead || m === u || Math.hypot(m.x - x, m.y - y) >= 700) continue; if (m.team === team) a++; else if (!hidden(S, team, m)) e++; }
+  return e >= 2 && e > a;
 }
 // Is a team so far behind that it should give up?
 function hopeless(S, team) {
@@ -1954,7 +1965,7 @@ function teamCalls(S) {
       const A = m.ai; if (A.call || A.role === 'jungle' || A.role === 'support' || !healthy(m, 0.6)) return;
       // the one it set out for is kept for CALL.gankFor, as the jungler's gank is (v60: it was chosen afresh every half second)
       if (A.rot && S.t < A.rotT) { const t = S.mons.find(function (x) { return x.id === A.rot; });
-        if (t && !t.dead && !hidden(S, team, t) && dist(t, m) < T.rot + 400 && !S.structs.some(function (x) { return x.team === t.team && !x.dead && x.k !== 'inhib' && dist(x, t) < towerRange(x) + 40; })) { A.call = { k: 'gank', id: t.id, rot: true }; return; } }
+        if (t && !t.dead && !hidden(S, team, t) && dist(t, m) < T.rot + 400 && !(S.dif[team].callSafe && crowded(S, team, t.x, t.y, m)) && !S.structs.some(function (x) { return x.team === t.team && !x.dead && x.k !== 'inhib' && dist(x, t) < towerRange(x) + 40; })) { A.call = { k: 'gank', id: t.id, rot: true }; return; } }
       A.rot = 0;
       const ln = A.ln || 0, opp = S.mons.filter(function (f) { return f.team !== team && f.role !== 'jungle' && ROLE_LANE[f.role] === ln; });
       if (!opp.length || opp.some(function (f) { return !f.dead && !inBase(f, f.team); })) return;
@@ -1962,18 +1973,20 @@ function teamCalls(S) {
       foes.forEach(function (f) { if (f.role === 'jungle' || ROLE_LANE[f.role] === ln || inBase(f, f.team)) return; const d = dist(f, m); if (d >= td) return;
         if (!S.mons.some(function (x) { return x.team === team && !x.dead && x !== m && dist(x, f) < 900; })) return;
         if (S.structs.some(function (x) { return x.team === f.team && !x.dead && x.k !== 'inhib' && dist(x, f) < towerRange(x) + 40; })) return;
+        if (S.dif[team].callSafe && crowded(S, team, f.x, f.y, m)) return; // not into more enemies than it brings (v67)
         td = d; tgt = f; });
       if (tgt) { A.rot = tgt.id; A.rotT = S.t + CALL.gankFor; A.call = { k: 'gank', id: tgt.id, rot: true }; }
     });
     mine.forEach(function (m) {
       const A = m.ai; if (A.role !== 'jungle' || A.call || !healthy(m, 0.5)) return;
-      if (A.gank && S.t < A.gankT) { const t = S.mons.find(function (x) { return x.id === A.gank; }); if (t && !t.dead && !hidden(S, team, t) && dist(t, m) < T.gankR + 400) { A.call = { k: 'gank', id: t.id }; return; } }
+      if (A.gank && S.t < A.gankT) { const t = S.mons.find(function (x) { return x.id === A.gank; }); if (t && !t.dead && !hidden(S, team, t) && dist(t, m) < T.gankR + 400 && !(S.dif[team].callSafe && crowded(S, team, t.x, t.y, m))) { A.call = { k: 'gank', id: t.id }; return; } }
       A.gank = 0;
       let tgt = null, ts = 1e9;
       foes.forEach(function (f) {
         const d = dist(f, m); if (d > T.gankR) return;
         const ln = f.ai ? f.ai.ln || 0 : 1, L = MAP.lanes[ln], s = laneProject(L, f.x, f.y).s, past = team ? s > L.len / 2 : s < L.len / 2; // on our half of its lane
         if (!(f.hp < f.mhp * T.gankHp || past)) return;
+        if (S.dif[team].callSafe && crowded(S, team, f.x, f.y, m)) return; // not into more enemies than it brings (v67)
         if (S.structs.some(function (x) { return x.team === f.team && !x.dead && x.k !== 'inhib' && dist(x, f) < towerRange(x) + 40; })) return; // not under its own tower
         const ours = frontOf(S, team, ln), sc = d + f.hp / f.mhp * 600 - (past ? 300 : 0) - (ours && dist(ours, f) < 700 ? 200 : 0);
         if (sc < ts) { ts = sc; tgt = f; }
@@ -2149,6 +2162,10 @@ function aiInput0(S, u) {
   if (dAway) { go(MAP.W / 2 + (u.team ? 1 : -1) * MODES.duel.gap, MAP.LY || MAP.H / 2, 30); if (dist(dfoe, u) - dfoe.r < u.range + 8) { inp.basic = true; inp.target = dfoe.id; fightMoves(S, u, dfoe, inp, true); } return out('duelAway'); }
   const bossJob = function () { const b = bossUnit(S, C.camp); if (!b) return false;
     const near = S.mons.filter(function (m) { return m.team === u.team && !m.dead && dist(m, b) < 650; }).length;
+    if (D.callSafe && !near && !allies) { // nobody at the den or beside it (v67): not among more enemies than it brings, nor ahead of the team
+      if (crowded(S, u.team, b.x, b.y, u)) return false;
+      let mt = null, md = 1e9; S.mons.forEach(function (m) { if (m.team !== u.team || m.dead || m === u || !(m.ai && m.ai.call && m.ai.call.k === 'boss')) return; const d = dist(m, b); if (d < md) { md = d; mt = m; } });
+      if (mt && dist(u, b) < md - 600) { go(mt.x, mt.y, 200); lanePoke(S, u, inp); return true; } } // it goes to meet the nearest teammate on the way
     if (near < 2 && b.hp > b.mhp * 0.5 && !b.tgt) { go(b.x - (b.x - u.x) / (dist(u, b) || 1) * 420, b.y - (b.y - u.y) / (dist(u, b) || 1) * 420, 30); return true; } // wait at the den for a teammate
     go(b.x, b.y, u.range * 0.7); inp.basic = true; inp.target = b.id; fightMoves(S, u, b, inp); return true; };
   if (C && C.k === 'boss' && !foes.some(function (m) { return dist(m, u) < 300; }) && bossJob()) return out('boss'); // the team's boss before a fight of its own
@@ -2205,7 +2222,7 @@ function aiInput0(S, u) {
   // the team's call (the Rift): a boss to take together, or an enemy to gank
   if (C && C.k === 'boss' && bossJob()) return out('boss');
   if (C && C.k === 'go') { if (Math.hypot(C.x - u.x, C.y - u.y) > 160) go(C.x, C.y, 120); lanePoke(S, u, inp); return out('go'); } // "on my way": come and stand there
-  if (C && C.k === 'gank') { const t = byId(S, C.id); if (t && !t.dead && !hidden(S, u.team, t)) { const cv = dist(t, u) < 700 ? cover(t) : null; if (!cv || canDive(t, cv)) return out('gank', fight(S, u, t, inp, go)); } } // not under its tower
+  if (C && C.k === 'gank') { const t = byId(S, C.id); if (t && !t.dead && !hidden(S, u.team, t) && !(D.callSafe && crowded(S, u.team, t.x, t.y, u))) { const cv = dist(t, u) < 700 ? cover(t) : null; if (!cv || canDive(t, cv)) return out('gank', fight(S, u, t, inp, go)); } } // not under its tower
   // Pay Day's coins nearby that it can reach first
   if (S.loot && S.loot.length) { let lp = null, ld = 650; S.loot.forEach(function (o) { const d = Math.hypot(o.x - u.x, o.y - u.y); if (d < ld) { ld = d; lp = o; } });
     if (lp && !foes.some(function (m) { return Math.hypot(m.x - lp.x, m.y - lp.y) < ld - 40; })) { go(lp.x, lp.y, 4); lanePoke(S, u, inp); return out('loot'); } }

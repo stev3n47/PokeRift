@@ -585,3 +585,33 @@ test('a CPU Supporter heals a hurt teammate near it', function () {
   const inp = { cast: -1 }; G.get('supportCast')(S, u, inp); assert.strictEqual(inp.cast, 0);
   ally.hp = ally.mhp; const inp2 = { cast: -1 }; G.get('supportCast')(S, u, inp2); assert.strictEqual(inp2.cast, -1, 'not when everyone is fine');
 });
+
+// Rules against lone knock-outs (v67), each a 0/1 switch of the difficulty table, here switched on or off for blue (opts.tune).
+// Every other Pokémon is knocked out; the enemies placed are made visible (no fog over them, out of the grass).
+function lone(on, o) {
+  const off = {}; Object.keys(o).forEach(function (k) { off[k] = 0; }); // the rule switched on, or off, for blue only
+  const { G, S } = rift(5, { tune: [on ? o : off, null] }); S.intro = 0; S.t = 3600;
+  const u = S.mons.find(function (m) { return m.team === 0; }), reds = S.mons.filter(function (m) { return m.team === 1; });
+  S.mons.forEach(function (m) { if (m !== u) { m.dead = true; m.respawn = 1e9; } });
+  const show = function (m, x, y, hpK) { m.dead = false; m.respawn = 0; m.x = x; m.y = y; m.vis = [1, 1]; m.brush = -1; m.seenT = 0; if (hpK !== undefined) m.hp = Math.round(m.mhp * hpK); return m; };
+  const think = function () { u.ai.think = 0; return G.get('aiInput0')(S, u); };
+  return { G: G, S: S, u: u, reds: reds, show: show, think: think, MAP: G.get('MAP') };
+}
+
+test('v67 padSafe: no jump to a landing spot with more enemies in sight than its side', function () {
+  const at = function (on, n) { const X = lone(on, { padSafe: 1 }), P = X.MAP.pads.find(function (p) { return p.team === 0; });
+    X.u.x = P.x + 60; X.u.y = P.y; X.u.padT = 0;
+    for (let i = 0; i < n; i++) X.show(X.reds[i], P.tx + 120 * i, P.ty + 60);
+    return X.G.get('padFor')(X.S, X.u, P.tx + 2 * (P.tx - P.x), P.ty + 2 * (P.ty - P.y)); };
+  assert.ok(at(false, 2), 'without the rule it jumps');
+  assert.strictEqual(at(true, 2), null, 'with it, not into two');
+  assert.ok(at(true, 1), 'one enemy there is no reason not to');
+});
+
+test('v67 callSafe: a gank call is not walked into more enemies than its side brings', function () {
+  const go = function (on, n) { const X = lone(on, { callSafe: 1 }), cx = X.MAP.W / 2, cy = X.MAP.H / 2;
+    X.u.x = cx - 1000; X.u.y = cy; for (let i = 0; i < n; i++) X.show(X.reds[i], cx + 150 * i, cy);
+    X.u.ai.call = { k: 'gank', id: X.reds[0].id }; X.think(); return X.u.ai.why; };
+  assert.strictEqual(go(false, 2), 'gank'); assert.notStrictEqual(go(true, 2), 'gank'); assert.strictEqual(go(true, 1), 'gank');
+});
+
