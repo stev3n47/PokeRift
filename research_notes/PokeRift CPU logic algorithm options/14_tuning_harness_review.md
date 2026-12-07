@@ -264,7 +264,7 @@ to 18%, 15% to 11%).
 | "No plan while two down": 21% against 18% | 10-match blocks of 180 to 220 knock-outs | each about ± 6.5 | Within noise: blocks under nearly the same rules ranged from 16% to 26%. Taking the rule out may be right, but this number does not show it. |
 | Caught alone "19% before the v60 rules, 18% after, in 30 matches" | about 600 knock-outs each | each about ± 4 | Fair as "no change larger than about 5 points". |
 | Skirmish caught alone 15% → 11% (12 matches each) | SD 8.7 points a match | each ± 5 | Within noise. |
-| Skirmish under a tower 13% → 7% | SD 5.9 points a match | each ± 3.3 | Borderline (about 1.8 standard errors of the difference). |
+| Skirmish under a tower 13% → 7% | SD 5.9 points a match | each ± 3.3 | Borderline (about 2 standard errors of the difference, taking the v56 spread as somewhat larger than the v62 one I measured). |
 | Skirmish knock-outs a match 24.6 → 16.9 | SD 6.0 a match | each ± 3.4 | Solid (about 3 standard errors). |
 | Skirmish unused Ultimate 19% → 18%, coins held 215 → 220 | SD 3.3 points and 16 coins a match | ± 1.9 points, ± 9 coins | Sound as "no change": 12 matches measure these well. |
 | Skirmish coins unspent 378 → 361, level gap 1.5 → 1.2 | SD 117 coins and 1.0 level a match | ± 66 coins, ± 0.6 level | Noise. |
@@ -478,7 +478,7 @@ their aims, and difficulty gaps are targets with a band. Each term is scaled by 
   scripted test failing; no other metric worse than the baseline by more than two of its standard errors. sₖ is the
   metric's standard error at the planned sample, so one unit means "one standard error off".
 - Which metrics can steer a tuner at 40 matches a candidate and which cannot (Skirmish figures): shares of time and coins
-  held can (standard error 0.3 to 0.5 points, 2.5 coins); knock-out shares barely (1.4 points on a 10% share); win rate
+  held can (standard error 0.2 to 0.5 points, 2.5 coins); knock-out shares barely (1.4 points on a 10% share); win rate
   cannot on its own (8 points). So the behaviour terms are the usable signal during tuning, and win rate belongs in the
   confirmation step. This is the opposite of chess-engine tuning, where the result is the only signal.
 - Difficulty targets are best written as log-odds, so that 90% and 60% are comparable: gap = ln(p/(1−p)). "Hard beats
