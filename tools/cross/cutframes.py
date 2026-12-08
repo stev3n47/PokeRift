@@ -1,7 +1,8 @@
 """Cut the separate poses out of a ripped sprite sheet.
 
 Keys out the sheet's background (the colours that fill most of its border, and
-transparency), finds each connected pose, unpacks frames drawn inside a
+transparency; if that leaves one region spanning most of the sheet, also the
+colours that fill most of the sheet), finds each connected pose, unpacks frames drawn inside a
 solid-colour box (Street Fighter Alpha 3's magenta boxes), drops text labels
 (glyphs that are almost all near-white), and returns the poses in reading
 order: rows top to bottom, then left to right.
@@ -81,7 +82,11 @@ def is_glyph(a, lab, k, b):
     px = a[y0:y1, x0:x1][lab[y0:y1, x0:x1] == k][:, :3]
     white = (px.min(axis=1) >= 200).mean() >= 0.9
     # label text, and the thin separator / underline rules Sonic Battle sheets draw between groups
-    return white and ((y1 - y0) <= 24 or (x1 - x0) <= 2 or (y1 - y0) <= 2)
+    if white and ((y1 - y0) <= 24 or (x1 - x0) <= 2 or (y1 - y0) <= 2):
+        return True
+    # small white captions with a black drop shadow (some Street Fighter Alpha 3 sheets)
+    pure_w, pure_k = (px.min(axis=1) >= 250), (px.max(axis=1) <= 8)
+    return (y1 - y0) <= 12 and bool((pure_w | pure_k).all()) and pure_w.mean() >= 0.4
 
 
 def unbox(a, b):
@@ -103,7 +108,18 @@ def unbox(a, b):
     return (x0 + xs.min(), y0 + ys.min(), x0 + xs.max() + 1, y0 + ys.max() + 1), tuple(int(v) for v in c[:3])
 
 
-def cut(path, min_px=40, gap=3):
+def fill_colours(a, share=0.2):
+    """Colours that cover at least `share` of the whole sheet (a backdrop that does not reach the border)."""
+    op = a[a[:, :, 3] > 0][:, :3]
+    if not len(op):
+        return []
+    cols, counts = np.unique(op, axis=0, return_counts=True)
+    return [tuple(c) for c, n in zip(cols, counts) if n >= share * a.shape[0] * a.shape[1]]
+
+
+def cut(path, min_px=40, gap=3, apart=False):
+    """apart: keep poses that came out of separate solid-colour boxes apart, however close the boxes sit
+    (sheets whose boxes are drawn edge to edge, where joining near poses would merge whole rows)."""
     im = Image.open(path).convert('RGBA')
     a = np.array(im)
     bg = background(a)
@@ -111,14 +127,24 @@ def cut(path, min_px=40, gap=3):
     for c in bg:
         keyed |= np.all(a[:, :, :3] == c, axis=2)
     lab, n = label(~keyed)
+    bs = boxes(lab, n)
+    if any((b[2] - b[0]) * (b[3] - b[1]) > 0.5 * a.shape[0] * a.shape[1] for b in bs):
+        # One region spans most of the sheet: the border is a frame line in another colour than the backdrop
+        # (some Street Fighter Alpha 3 sheets), so key the colours that fill the sheet too.
+        bg = bg + [c for c in fill_colours(a) if c not in bg]
+        for c in bg:
+            keyed |= np.all(a[:, :, :3] == c, axis=2)
+        lab, n = label(~keyed)
+        bs = boxes(lab, n)
     frames = []
-    for k, b in enumerate(boxes(lab, n), 1):
+    for k, b in enumerate(bs, 1):
         if b[4] < min_px or is_glyph(a, lab, k, b):
             continue
         ub = unbox(a, b)
         if ub:
             (x0, y0, x1, y1), fill = ub
-            frames.append({'box': [int(x0), int(y0), int(x1), int(y1)], 'key': [list(map(int, c)) for c in bg] + [list(fill)]})
+            frames.append({'box': [int(x0), int(y0), int(x1), int(y1)], 'key': [list(map(int, c)) for c in bg] + [list(fill)],
+                           'boxed': apart})
         else:
             frames.append({'box': list(b[:4]), 'key': [list(map(int, c)) for c in bg]})
     frames = absorb(merge(frames, gap))
@@ -161,6 +187,8 @@ def merge(frames, gap):
         for i in range(len(frames)):
             for j in range(i + 1, len(frames)):
                 p, q = frames[i]['box'], frames[j]['box']
+                if frames[i].get('boxed') and frames[j].get('boxed'):
+                    continue
                 if p[0] - gap <= q[2] and q[0] - gap <= p[2] and p[1] - gap <= q[3] and q[1] - gap <= p[3]:
                     frames[i]['box'] = [min(p[0], q[0]), min(p[1], q[1]), max(p[2], q[2]), max(p[3], q[3])]
                     frames[i]['key'] = frames[i]['key'] + [k for k in frames[j]['key'] if k not in frames[i]['key']]

@@ -63,12 +63,15 @@ def poses(f, cache):
         key = spec[0] if spec and isinstance(spec[0], str) else 'a'
         idx = [i for i in spec if not isinstance(i, str)]
         path = os.path.join(ROSTER, f['sheets'][key])
-        if path not in cache:
-            cache[path] = cut(path)
-        a, frames = cache[path]
+        ck = (path, bool(f.get('apart')))
+        if ck not in cache:
+            cache[ck] = cut(path, apart=bool(f.get('apart')))
+        a, frames = cache[ck]
         out[name] = []
         for i in idx:
             im = crop(a, frames[i])
+            if f.get('flip'):  # a sheet drawn facing left
+                im = im.transpose(Image.FLIP_LEFT_RIGHT)
             out[name].append((im,) + anchor(im))
     return out
 
