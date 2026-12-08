@@ -71,6 +71,8 @@ Left-handed controls, and attacking the weakest Pokémon in reach instead of the
 | `tools/build-moveanims.js` | Builds `js/moveanims.js` and `img/fx/` from the Pokémon Showdown client |
 | `tools/cross/` | Builds `cross/` and `js/cross.js` from the sheets in `assets/roster/`: `python3 tools/cross/build.py --js js/cross.js` (Python 3 with numpy and Pillow). `cross.json` holds each fighter's types, stats, moves, Ultimate and the sheet frames of each animation; `python3 tools/cross/contact.py <sheet> <out.png>` draws a sheet's frames numbered, for picking them |
 | `tools/sim.js` | Runs CPU-only matches in Node for balance checks (Pokémon only: it leaves `js/cross.js` out, like the tests other than `tests/cross.test.js`) |
+| `tools/metrics.js` | The measures behind `tools/sim.js --metrics`: how the CPUs played, per team, without changing play |
+| `tools/ab.js` | Compares two CPU settings (a difficulty, optionally with values of its table replaced, such as a rule's switch) in side-swapped pairs of CPU matches, with an interval and an early stop |
 | `tools/stamp.js` | Stamps a release: versions in `index.html` and `version.json`, and the release number shown in Settings, raised by one whenever the game's files change (run it before each commit that changes the game) |
 | `tests/` | The test suite (`npm test`), run on every push by `.github/workflows/test.yml` |
 | `docs/adr/` | Decision records for the full map |
@@ -142,10 +144,12 @@ GitHub Actions runs the suite and `node tools/stamp.js --check` on every push. B
 ### Balance runs
 
 ```
-node tools/sim.js [--map skirmish|rift] [--mode survival|duel|hill] [--metrics] [matches] [team size] [minutes] [easy|normal|hard] [red's difficulty]
+node tools/sim.js [--map skirmish|rift] [--mode survival|duel|hill] [--lineups draft|random] [--metrics] [matches] [team size] [minutes] [easy|normal|hard] [red's difficulty]
 node tools/sim.js 20 3 10 normal
-node tools/sim.js --map rift 6        # 5 v 5, 15 minutes
-node tools/sim.js --metrics 12        # also how the CPUs played: where they were knocked out, unused Ultimates, coins held and unspent, how one-sided
+node tools/sim.js --map rift 6        # 5 v 5, 15 minutes, line-ups drafted by role (--lineups random for the old way)
+node tools/sim.js --metrics 12        # also how the CPUs played, per team with a spread (tools/metrics.js): where they were knocked out, fights with an Ultimate left unused, shopping against instant buying, the hill's ring, how one-sided
+node tools/ab.js hard normal          # Hard against Normal: each line-up and seed played twice, sides swapped; A's score with a 95% interval
+node tools/ab.js --map rift --metrics normal:think=13 normal   # a tuned setting against the plain one, and how each played
 ```
 
 The sim prints each match's result (on the Rift, KOs, structures destroyed and what decided it) and when each structure fell, then how fast Pokémon reached levels 5, 9 and 15. With 6 matches or fewer it also prints every Pokémon's line and per-class totals.
