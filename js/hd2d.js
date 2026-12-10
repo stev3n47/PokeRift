@@ -400,7 +400,9 @@ function buildWater(MAP) {
 function buildTrees(MAP) {
   treeGroup = new THREE.Group(); scene.add(treeGroup);
   treeTexCache = pixelTexture(32, paintTree);
-  const treeMat = new THREE.MeshLambertMaterial({ map: treeTexCache, transparent: false, alphaTest: 0.5, side: THREE.DoubleSide });
+  // three material variants with gentle tints so the forest doesn't read as a flat clone army
+  const tints = [0xffffff, 0xd8ebc8, 0xc0d8b0];
+  const treeMats = tints.map(function (tc) { return new THREE.MeshLambertMaterial({ map: treeTexCache, color: tc, transparent: false, alphaTest: 0.5, side: THREE.DoubleSide }); });
   const step = Math.max(48, Math.min(MAP.W, MAP.H) / 48);
   const rnd = mulberry32(MAP.id === 'rift' ? 7 : 3);
   const count = { v: 0 };
@@ -410,9 +412,10 @@ function buildTrees(MAP) {
       const jx = x + (rnd() - 0.5) * step * 0.5, jz = y + (rnd() - 0.5) * step * 0.5;
       if (!thicketAt(MAP, jx, jz)) continue;
       if (rnd() < 0.12) continue; // a few gaps so you can see between trunks
-      const s = 60 + rnd() * 50;
+      const s = 55 + rnd() * 70; // more variety in trunk size
+      const mat = treeMats[(rnd() * treeMats.length) | 0];
       const g1 = new THREE.PlaneGeometry(s, s), g2 = new THREE.PlaneGeometry(s, s);
-      const m1 = new THREE.Mesh(g1, treeMat), m2 = new THREE.Mesh(g2, treeMat);
+      const m1 = new THREE.Mesh(g1, mat), m2 = new THREE.Mesh(g2, mat);
       m2.rotation.y = Math.PI / 2;
       m1.castShadow = m2.castShadow = true;
       const g = new THREE.Group(); g.add(m1); g.add(m2);
@@ -648,10 +651,28 @@ function buildDecor(MAP) {
   unitsGroup = new THREE.Group(); scene.add(unitsGroup);
 }
 
+let sunFlare = null;
 function buildLights(MAP) {
   const diag = Math.hypot(MAP.W, MAP.H);
   sun = new THREE.DirectionalLight(0xffe7b8, 1.3);
   sun.position.set(MAP.W * 0.3, diag * 0.75, -MAP.H * 0.15);
+  // a lens-flare billboard at the sun's direction (giant additive radial sprite, no fog)
+  const fc = document.createElement('canvas'); fc.width = fc.height = 128;
+  const fg = fc.getContext('2d');
+  if (fg.createRadialGradient) {
+    const fgr = fg.createRadialGradient(64, 64, 2, 64, 64, 64);
+    fgr.addColorStop(0, 'rgba(255,248,220,0.95)');
+    fgr.addColorStop(0.3, 'rgba(255,220,150,0.5)');
+    fgr.addColorStop(1, 'rgba(255,200,120,0)');
+    fg.fillStyle = fgr; fg.fillRect(0, 0, 128, 128);
+  }
+  const flareTex = new THREE.CanvasTexture(fc);
+  flareTex.magFilter = THREE.LinearFilter; flareTex.minFilter = THREE.LinearFilter;
+  const flareMat = new THREE.SpriteMaterial({ map: flareTex, transparent: true, opacity: 0.75, depthWrite: false, depthTest: false, fog: false, blending: THREE.AdditiveBlending });
+  sunFlare = new THREE.Sprite(flareMat);
+  if (sunFlare.scale && sunFlare.scale.set) sunFlare.scale.set(diag * 0.35, diag * 0.35, 1);
+  if (sunFlare.position && sunFlare.position.set) sunFlare.position.set(sun.position.x, sun.position.y, sun.position.z);
+  scene.add(sunFlare);
   sun.target.position.set(MAP.W / 2, 0, MAP.H / 2);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
