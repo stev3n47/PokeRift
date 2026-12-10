@@ -250,6 +250,14 @@ let treeTexCache = null, grassTexCache = null, groundTexCache = null, dirtTexCac
 const TYPE_HEX = [0x9a9c7a, 0xc8442c, 0x8a9af0, 0xa044a8, 0xd8b050, 0xb09a40, 0x98b020, 0x6a58a0, 0xa8a8c0, 0xf07828, 0x4a8cf0, 0x58b848, 0xe8b818, 0xf05088, 0x70c8d8, 0x6840e8, 0x5a4a40, 0xe888b0];
 function typeColor(ty) { if (ty === undefined || ty === null || ty < 0) return 0xd0d8ff; return TYPE_HEX[ty % TYPE_HEX.length]; }
 
+// Structure meshes keyed by their (x, y) rounded, so we can tint them as the sim damages them.
+const structByXY = new Map();
+function structKey(x, y) { return (x | 0) + ':' + (y | 0); }
+// Tall-grass meshes, so a per-frame sway can nudge their UV offsets without touching the vertex shader.
+const swayMeshes = [];
+// Player marker group (selection ring + attack-range disc), re-parented beneath the player's unit sprite each frame.
+let playerMark = null, playerRing = null, playerRange = null;
+
 function ensureRenderer() {
   if (renderer) return;
   canvas = document.getElementById('hd2d-cv');
@@ -280,6 +288,8 @@ function clearScene() {
   particlesGroup = driftGroup = null;
   particleSys = particleGeom = particleMat = particlePositions = particleColors = particleSizes = null;
   particles.length = 0; driftParts.length = 0;
+  playerMark = playerRing = playerRange = null;
+  structByXY.clear(); swayMeshes.length = 0;
   unitObjs.clear(); projObjs.clear(); projLast.clear();
   // keep composer across rebuilds but swap its RenderPass to the new scene/camera
   if (composer) { composer = null; bloomPass = null; }
@@ -404,7 +414,7 @@ function buildTrees(MAP) {
 }
 
 function buildTallGrass(MAP) {
-  grassGroup = new THREE.Group(); scene.add(grassGroup);
+  grassGroup = new THREE.Group(); scene.add(grassGroup); swayMeshes.length = 0;
   if (!MAP.brush || !MAP.brush.length) return;
   grassTexCache = pixelTexture(16, paintTallGrass);
   const mat = new THREE.MeshLambertMaterial({ map: grassTexCache, transparent: true, alphaTest: 0.4, side: THREE.DoubleSide, depthWrite: false });
@@ -415,6 +425,7 @@ function buildTallGrass(MAP) {
     m.position.set(b.x, 0.25, b.y);
     m.receiveShadow = true;
     grassGroup.add(m);
+    swayMeshes.push({ mesh: m, phase: Math.random() * Math.PI * 2, baseY: 0.25 });
   });
 }
 
@@ -442,7 +453,7 @@ function buildBases(MAP) {
 }
 
 function buildStructures(MAP) {
-  structGroup = new THREE.Group(); scene.add(structGroup);
+  structGroup = new THREE.Group(); scene.add(structGroup); structByXY.clear();
   const towerTex0 = paintTowerTex('#4aa8ff'), towerTex1 = paintTowerTex('#ff5a5a');
   const coreTex0 = paintCore(0), coreTex1 = paintCore(1);
   const teamHex = ['#4aa8ff', '#ff5a5a'];
@@ -456,18 +467,41 @@ function buildStructures(MAP) {
       cyl.position.set(d.x, sh / 2, d.y);
       cyl.castShadow = true; cyl.receiveShadow = true;
       structGroup.add(cyl);
-      // team colour cap crystal
-      const cap = new THREE.Mesh(new THREE.ConeGeometry(rad * 0.82, sh * 0.35, 12), new THREE.MeshStandardMaterial({ color: teamHex[team], emissive: teamHex[team], emissiveIntensity: 0.4, metalness: 0.1, roughness: 0.4 }));
+      const capMat = new THREE.MeshStandardMaterial({ color: teamHex[team], emissive: teamHex[team], emissiveIntensity: 0.4, metalness: 0.1, roughness: 0.4 });
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(rad * 0.82, sh * 0.35, 12), capMat);
       cap.position.set(d.x, sh + sh * 0.15, d.y);
       cap.castShadow = true;
       structGroup.add(cap);
-      // contact shadow
       const shadow = new THREE.Mesh(new THREE.CircleGeometry(rad * 1.3, 24), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
       shadow.rotation.x = -Math.PI / 2;
       shadow.position.set(d.x, 0.18, d.y);
       structGroup.add(shadow);
+      structByXY.set(structKey(d.x, d.y), { cyl: cyl, cap: cap, cylMat: mat, capMat: capMat, shadow: shadow, baseHeight: sh, team: team, k: d.k });
     });
   });
+}
+
+function syncStructures(units) {
+  if (!structByXY.size) return;
+  for (let i = 0; i < units.length; i++) {
+    const u = units[i];
+    if (!u || (u.k !== 'tow' && u.k !== 'inhib' && u.k !== 'core')) continue;
+    const rec = structByXY.get(structKey(u.x, u.y));
+    if (!rec) continue;
+    if (u.dead) {
+      rec.cyl.visible = false; rec.cap.visible = false; rec.shadow.visible = false;
+      continue;
+    }
+    rec.cyl.visible = rec.cap.visible = rec.shadow.visible = true;
+    const r = u.mhp > 0 ? Math.max(0, u.hp / u.mhp) : 1;
+    // darken + desaturate as HP drops; glow fades too
+    const shade = 0.5 + 0.5 * r;
+    if (rec.cylMat.color && rec.cylMat.color.setRGB) rec.cylMat.color.setRGB(shade, shade * 0.98, shade * 0.95);
+    rec.capMat.emissiveIntensity = 0.1 + 0.5 * r;
+    // light wobble as it is getting hit (r small + heat high)
+    const heat = r < 0.6 ? (1 - r) : 0;
+    rec.cap.position.y = rec.baseHeight + rec.baseHeight * 0.15 + Math.sin(Date.now() * 0.01) * heat * 1.5;
+  }
 }
 
 function buildDecor(MAP) {
@@ -539,6 +573,25 @@ function buildSky(MAP) {
   scene.add(skyDome);
 }
 
+function buildPlayerMark() {
+  // selection pulsing ring + attack-range soft disc; sizes are updated per frame from the player sprite
+  playerMark = new THREE.Group();
+  const ringGeom = new THREE.RingGeometry(30, 34, 48);
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0xffe28a, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending });
+  playerRing = new THREE.Mesh(ringGeom, ringMat);
+  playerRing.rotation.x = -Math.PI / 2;
+  playerRing.position.y = 1.2;
+  playerMark.add(playerRing);
+  const rangeGeom = new THREE.RingGeometry(200, 210, 64);
+  const rangeMat = new THREE.MeshBasicMaterial({ color: 0xffd86a, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending });
+  playerRange = new THREE.Mesh(rangeGeom, rangeMat);
+  playerRange.rotation.x = -Math.PI / 2;
+  playerRange.position.y = 1.0;
+  playerMark.add(playerRange);
+  playerMark.visible = false;
+  scene.add(playerMark);
+}
+
 function buildScene(MAP) {
   scene = new THREE.Scene();
   const bg = new THREE.Color(0xa7cae6);
@@ -554,6 +607,7 @@ function buildScene(MAP) {
   buildTallGrass(MAP);
   buildDecor(MAP);
   buildLights(MAP);
+  buildPlayerMark();
   const asp = Math.max(1, window.innerWidth) / Math.max(1, window.innerHeight);
   camera = new THREE.PerspectiveCamera(42, asp, 1, diag * 3);
   const tilt = 40 * Math.PI / 180, dist = Math.min(MAP.W, MAP.H) * 0.45;
@@ -836,6 +890,35 @@ function updateWater(dt) {
   if (waterA && waterA.material && waterA.material.map) { const tx = waterA.material.map; tx.offset.x = (tx.offset.x + dt * 0.02) % 1; tx.offset.y = (tx.offset.y + dt * 0.015) % 1; }
   if (waterB && waterB.material && waterB.material.map) { const tx = waterB.material.map; tx.offset.x = (tx.offset.x - dt * 0.03) % 1; tx.offset.y = (tx.offset.y + dt * 0.02) % 1; }
 }
+// subtle wind sway: a tiny rotation around the vertical axis plus a breathing scale, so each patch reads as blades
+// catching the breeze. Zero allocations per frame.
+function updateSway(dt, t) {
+  for (let i = 0; i < swayMeshes.length; i++) {
+    const s = swayMeshes[i]; if (!s.mesh) continue;
+    const ph = s.phase;
+    s.mesh.rotation.z = Math.sin(t * 0.04 + ph) * 0.06;
+    if (s.mesh.scale && s.mesh.scale.set) {
+      const sc = 1 + Math.sin(t * 0.05 + ph) * 0.03;
+      s.mesh.scale.set(sc, 1 + Math.cos(t * 0.045 + ph) * 0.02, sc);
+    }
+  }
+}
+// Player marker: a pulsing additive ring under the player's Pokémon plus a soft attack-range disc, both anchored to
+// the player's (x, y). If the sim did not pass a human reference the marker hides.
+function syncPlayerMark(opts) {
+  if (!playerMark) return;
+  const H = opts && opts.human;
+  if (!H || H.dead) { playerMark.visible = false; return; }
+  playerMark.visible = true;
+  playerMark.position.set(H.x, 0, H.y);
+  const t = opts.t || 0;
+  const pulse = 0.85 + 0.15 * Math.sin(t * 0.12);
+  playerRing.scale.set(pulse, pulse, 1);
+  // attack range disc: fades in only while the player is holding a target
+  const rng = H.range || 180;
+  playerRange.scale.set(rng / 200, rng / 200, 1);
+  playerRange.material.opacity = opts.aim ? 0.5 : 0.25;
+}
 
 // ----- public API -----
 HD2D.init = function (mapW, mapH) {
@@ -876,10 +959,11 @@ HD2D.renderFrame = function (opts) {
   const now = (typeof performance !== 'undefined') ? performance.now() : Date.now();
   const dt = _lastRenderT ? Math.min(0.1, (now - _lastRenderT) / 1000) : 0.016;
   _lastRenderT = now;
-  if (opts && opts.units) syncUnits(opts.units, t);
+  if (opts && opts.units) { syncUnits(opts.units, t); syncStructures(opts.units); syncPlayerMark(opts); }
   if (opts && opts.proj) syncProjectiles(opts.proj);
   updateWater(dt);
   updateParticles(dt);
+  updateSway(dt, t);
   ensureDriftSystem();
   updateDrift(dt, t);
   // camera: tilt fixed, target follows the player smoothly in XZ
@@ -891,7 +975,14 @@ HD2D.renderFrame = function (opts) {
   camera.position.x += (camX - camera.position.x) * k;
   camera.position.y += (targetY - camera.position.y) * k;
   camera.position.z += (targetZ - camera.position.z) * k;
-  camera.lookAt(camX, 0, camZ);
+  // trauma shake: an extra offset read from the sim's trauma value (main.js hands it to us)
+  const trauma = opts && isFinite(opts.trauma) ? opts.trauma : 0;
+  const sh = trauma * trauma * 14;
+  const ox = (Math.random() - 0.5) * sh;
+  const oz = (Math.random() - 0.5) * sh;
+  camera.position.x += ox;
+  camera.position.z += oz;
+  camera.lookAt(camX + ox * 0.35, 0, camZ + oz * 0.35);
   if (composer) composer.render(); else renderer.render(scene, camera);
 };
 
