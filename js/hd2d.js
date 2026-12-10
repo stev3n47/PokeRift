@@ -231,13 +231,19 @@ function paintWater(g, n, seed, bright) {
 // ----- scene state -----
 let renderer = null, scene = null, camera = null, canvas = null;
 let sun = null, hemi = null;
-let groundMesh = null, pathMesh = null, waterA = null, waterB = null;
+let groundMesh = null, pathMesh = null, waterA = null, waterB = null, skyDome = null;
 let currentMap = null, mapObj = null;
-let teamBaseGroup = null, structGroup = null, treeGroup = null, grassGroup = null, decorGroup = null, unitsGroup = null;
+let teamBaseGroup = null, structGroup = null, treeGroup = null, grassGroup = null, decorGroup = null, unitsGroup = null, projGroup = null;
 const unitObjs = new Map();
 const unitPortraits = new Map();
+const projObjs = new Map();
+const hpCanvases = new WeakMap();
 let shadowTex = null;
 let treeTexCache = null, grassTexCache = null, groundTexCache = null, dirtTexCache = null, sandTexCache = null;
+
+// Type palette (matches js/fx.js TCOL for drops that read a type id from the sim).
+const TYPE_HEX = [0x9a9c7a, 0xc8442c, 0x8a9af0, 0xa044a8, 0xd8b050, 0xb09a40, 0x98b020, 0x6a58a0, 0xa8a8c0, 0xf07828, 0x4a8cf0, 0x58b848, 0xe8b818, 0xf05088, 0x70c8d8, 0x6840e8, 0x5a4a40, 0xe888b0];
+function typeColor(ty) { if (ty === undefined || ty === null || ty < 0) return 0xd0d8ff; return TYPE_HEX[ty % TYPE_HEX.length]; }
 
 function ensureRenderer() {
   if (renderer) return;
@@ -264,9 +270,9 @@ function disposeNode(o) {
 function clearScene() {
   if (!scene) return;
   while (scene.children.length) { const o = scene.children[0]; scene.remove(o); disposeNode(o); }
-  teamBaseGroup = structGroup = treeGroup = grassGroup = decorGroup = unitsGroup = null;
+  teamBaseGroup = structGroup = treeGroup = grassGroup = decorGroup = unitsGroup = projGroup = skyDome = null;
   groundMesh = pathMesh = waterA = waterB = sun = hemi = null;
-  unitObjs.clear();
+  unitObjs.clear(); projObjs.clear();
 }
 
 // Sample whether (x, y) is inside a thicket. Falls back to a procedural mask if the game's map has no wall grid.
@@ -508,12 +514,28 @@ function buildLights(MAP) {
   scene.add(warm);
 }
 
+function buildSky(MAP) {
+  // a painted gradient sphere far behind everything, inside out, so the horizon reads with atmosphere
+  const n = 64, c = document.createElement('canvas'); c.width = 4; c.height = n;
+  const g = c.getContext('2d');
+  const gr = g.createLinearGradient(0, 0, 0, n);
+  gr.addColorStop(0, '#6090c8'); gr.addColorStop(0.5, '#a7cae6'); gr.addColorStop(0.75, '#e6d3b4'); gr.addColorStop(1, '#f2c59a');
+  g.fillStyle = gr; g.fillRect(0, 0, 4, n);
+  const tex = new THREE.CanvasTexture(c);
+  tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter;
+  const diag = Math.hypot(MAP.W, MAP.H);
+  skyDome = new THREE.Mesh(new THREE.SphereGeometry(diag * 1.4, 24, 16), new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, depthWrite: false, fog: false }));
+  skyDome.position.set(MAP.W / 2, 0, MAP.H / 2);
+  scene.add(skyDome);
+}
+
 function buildScene(MAP) {
   scene = new THREE.Scene();
-  const bg = new THREE.Color(0x88bcdc);
+  const bg = new THREE.Color(0xa7cae6);
   scene.background = bg;
   const diag = Math.hypot(MAP.W, MAP.H);
-  scene.fog = new THREE.Fog(bg, diag * 0.5, diag * 1.0);
+  scene.fog = new THREE.Fog(bg, diag * 0.55, diag * 1.1);
+  buildSky(MAP);
   buildTerrain(MAP);
   buildWater(MAP);
   buildBases(MAP);
@@ -545,27 +567,81 @@ function getPortraitTex(dex) {
   return null;
 }
 
+// A health-bar sprite: a canvas we re-paint every frame when the HP ratio changes, wrapped as a tiny texture.
+function makeHpBar(width, height) {
+  const c = document.createElement('canvas'); c.width = Math.max(32, width | 0); c.height = Math.max(6, height | 0);
+  const tex = new THREE.CanvasTexture(c); tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false });
+  const sp = new THREE.Sprite(mat);
+  hpCanvases.set(sp, { canvas: c, tex: tex, last: -1 });
+  return sp;
+}
+function paintHp(sp, ratio, team) {
+  const rec = hpCanvases.get(sp); if (!rec) return;
+  // rounded
+  const r = Math.max(0, Math.min(1, ratio));
+  if (Math.abs(r - rec.last) < 0.005) return;
+  rec.last = r;
+  const c = rec.canvas, g = c.getContext('2d'), w = c.width, h = c.height;
+  g.clearRect(0, 0, w, h);
+  // outer dark border
+  g.fillStyle = 'rgba(0,0,0,0.85)'; g.fillRect(0, 0, w, h);
+  // background
+  g.fillStyle = 'rgba(60,70,100,0.9)'; g.fillRect(1, 1, w - 2, h - 2);
+  // fill
+  const fw = Math.max(0, Math.round((w - 2) * r));
+  const grad = g.createLinearGradient(0, 0, 0, h);
+  if (team === 0) { grad.addColorStop(0, '#9ad6ff'); grad.addColorStop(1, '#3a8ef0'); }
+  else if (team === 1) { grad.addColorStop(0, '#ffb0b0'); grad.addColorStop(1, '#e04040'); }
+  else { grad.addColorStop(0, '#d8e0ff'); grad.addColorStop(1, '#9aa4c8'); }
+  g.fillStyle = grad; g.fillRect(1, 1, fw, h - 2);
+  // thin highlight at the top for readability over dark terrain
+  g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(1, 1, fw, 1);
+  rec.tex.needsUpdate = true;
+}
+
 function makeUnitObj(u) {
   const team = u.team | 0;
   const col = team === 0 ? 0x4aa8ff : team === 1 ? 0xff5a5a : 0xcfcfd4;
   const group = new THREE.Group();
-  // billboard: a sprite with a round placeholder until the portrait arrives
+  const size = u.k === 'mon' ? 56 : u.k === 'min' ? 36 : u.k === 'wild' ? (u.boss ? 72 : 46) : 50;
+
+  // outline: a dark silhouette sprite scaled slightly larger, drawn first; the portrait sits on top for the HD-2D pop
+  const outMat = new THREE.SpriteMaterial({ color: 0x0a0e1a, transparent: true, alphaTest: 0.1, depthWrite: false, depthTest: false });
+  const outSp = new THREE.Sprite(outMat);
+  const outScale = size * 1.12;
+  outSp.scale.set(outScale, outScale, 1);
+  outSp.position.y = size / 2;
+  outSp.renderOrder = 0;
+  group.add(outSp);
+
+  // main portrait billboard (placeholder-tinted until the texture arrives)
   const mat = new THREE.SpriteMaterial({ color: col, transparent: true, alphaTest: 0.1, depthWrite: false });
   const sp = new THREE.Sprite(mat);
-  const size = u.k === 'mon' ? 56 : u.k === 'min' ? 36 : u.k === 'wild' ? (u.boss ? 72 : 46) : 50;
   sp.scale.set(size, size, 1);
   sp.position.y = size / 2;
+  sp.renderOrder = 1;
   group.add(sp);
+
   // contact shadow
-  const sh = new THREE.Mesh(new THREE.PlaneGeometry(size * 0.9, size * 0.5), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
+  const sh = new THREE.Mesh(new THREE.PlaneGeometry(size * 0.95, size * 0.52), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
   sh.rotation.x = -Math.PI / 2; sh.position.y = 0.4;
   group.add(sh);
+
   // team ring on the ground
   const ringC = team === 0 ? 0x5ab8ff : team === 1 ? 0xff7a7a : 0xaaaaaa;
   const ring = new THREE.Mesh(new THREE.RingGeometry(size * 0.38, size * 0.44, 24), new THREE.MeshBasicMaterial({ color: ringC, transparent: true, opacity: 0.85, depthWrite: false }));
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.6;
   group.add(ring);
-  return { group: group, sprite: sp, mat: mat, ring: ring, shadow: sh, dex: 0, size: size };
+
+  // HP bar sprite above the head
+  const hp = makeHpBar(64, 10);
+  hp.scale.set(size * 0.95, size * 0.16, 1);
+  hp.position.y = size + 10;
+  hp.renderOrder = 2;
+  group.add(hp);
+
+  return { group: group, sprite: sp, mat: mat, outline: outSp, outMat: outMat, ring: ring, shadow: sh, hp: hp, dex: 0, size: size };
 }
 
 function syncUnits(units, t) {
@@ -581,20 +657,55 @@ function syncUnits(units, t) {
     const dex = u.M && u.M.dex ? u.M.dex : 0;
     if (dex && dex !== rec.dex) {
       const tex = getPortraitTex(dex);
-      if (tex) { rec.mat.map = tex; rec.mat.color.setHex(0xffffff); rec.mat.needsUpdate = true; rec.dex = dex; }
+      if (tex) { rec.mat.map = tex; rec.mat.color.setHex(0xffffff); rec.mat.needsUpdate = true; rec.outMat.map = tex; rec.outMat.needsUpdate = true; rec.dex = dex; }
     } else if (!rec.mat.map) {
-      // Try again in case the texture finished after the first draw
       const tex = getPortraitTex(dex);
-      if (tex) { rec.mat.map = tex; rec.mat.color.setHex(0xffffff); rec.mat.needsUpdate = true; rec.dex = dex; }
+      if (tex) { rec.mat.map = tex; rec.mat.color.setHex(0xffffff); rec.mat.needsUpdate = true; rec.outMat.map = tex; rec.outMat.needsUpdate = true; rec.dex = dex; }
     }
     rec.group.position.x = u.x;
     rec.group.position.z = u.y;
-    // small bob for mons so they feel alive
     if (u.k === 'mon') rec.sprite.position.y = rec.size / 2 + Math.sin((t * 0.1 + (u.id || 0) * 0.37)) * 2;
+    rec.outline.position.y = rec.sprite.position.y;
+    // HP bar: only when hurt and not for minions
+    if (u.k === 'min' || !u.mhp) { rec.hp.visible = false; }
+    else {
+      const r = Math.max(0, Math.min(1, u.hp / u.mhp));
+      rec.hp.visible = r < 0.999;
+      if (rec.hp.visible) paintHp(rec.hp, r, u.team);
+    }
   }
-  // remove objs for units that no longer exist / died
   unitObjs.forEach(function (rec, id) {
     if (!seen.has(id)) { unitsGroup.remove(rec.group); disposeNode(rec.group); unitObjs.delete(id); }
+  });
+}
+
+// ----- projectiles: glowing emissive orbs ----
+function syncProjectiles(projs) {
+  if (!projGroup) { projGroup = new THREE.Group(); scene.add(projGroup); }
+  const seen = new Set();
+  for (let i = 0; i < projs.length; i++) {
+    const p = projs[i]; if (!p) continue;
+    const key = p.id || ('_' + i);
+    seen.add(key);
+    let rec = projObjs.get(key);
+    if (!rec) {
+      const r = Math.max(4, p.r || 6);
+      const col = typeColor(p.ty);
+      const core = new THREE.Mesh(new THREE.SphereGeometry(r * 0.9, 10, 8), new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 1.2, metalness: 0.0, roughness: 0.3 }));
+      const halo = new THREE.Mesh(new THREE.SphereGeometry(r * 1.6, 10, 8), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending }));
+      const sh = new THREE.Mesh(new THREE.PlaneGeometry(r * 3, r * 1.4), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, opacity: 0.6 }));
+      sh.rotation.x = -Math.PI / 2;
+      rec = { core: core, halo: halo, shadow: sh };
+      const g = new THREE.Group(); g.add(core); g.add(halo); g.add(sh); rec.group = g;
+      projGroup.add(g);
+      projObjs.set(key, rec);
+    }
+    const y = p.basic ? 18 : 24;
+    rec.group.position.set(p.x, y, p.y);
+    rec.shadow.position.y = -y + 0.6; // in group-local, puts it just above the ground
+  }
+  projObjs.forEach(function (rec, id) {
+    if (!seen.has(id)) { projGroup.remove(rec.group); disposeNode(rec.group); projObjs.delete(id); }
   });
 }
 
@@ -643,6 +754,7 @@ HD2D.renderFrame = function (opts) {
   const dt = _lastRenderT ? Math.min(0.1, (now - _lastRenderT) / 1000) : 0.016;
   _lastRenderT = now;
   if (opts && opts.units) syncUnits(opts.units, t);
+  if (opts && opts.proj) syncProjectiles(opts.proj);
   updateWater(dt);
   // camera: tilt fixed, target follows the player smoothly in XZ
   const tilt = 40 * Math.PI / 180;
