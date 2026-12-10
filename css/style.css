@@ -118,6 +118,7 @@ body.brawl :is(.pk,#find,#sets,#chips,#count,#grid,#rand){display:none}body.braw
 #hd2d-cv{display:none}
 body.hd2d #hd2d-cv{position:absolute;inset:0;width:100%;height:100%;display:block;z-index:1}
 body.hd2d #cv{display:none}
+body.hd2d #hd2d-cv{filter:saturate(1.08) contrast(1.04)}
 body.hd2d #battle.ko #hd2d-cv{filter:grayscale(.85) brightness(.8)}
 body.hd2d #battle::before{content:"";position:absolute;inset:0;pointer-events:none;z-index:2;background:radial-gradient(ellipse at 50% 55%,rgba(0,0,0,0) 45%,rgba(0,0,0,0.28) 82%,rgba(0,0,0,0.55) 100%);mix-blend-mode:multiply}
 body.hd2d #battle::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:2;background:linear-gradient(180deg,rgba(255,220,180,0.06) 0%,rgba(255,220,180,0) 55%,rgba(60,80,120,0.1) 100%);mix-blend-mode:soft-light}

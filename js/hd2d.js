@@ -647,6 +647,34 @@ function buildSky(MAP) {
   scene.add(skyDome);
 }
 
+function buildBossDens(MAP) {
+  // a raised stone dais under every boss camp, with four short standing stones around it
+  if (!MAP.camps || !MAP.camps.length) return;
+  const grp = new THREE.Group(); scene.add(grp);
+  const stoneMat = new THREE.MeshLambertMaterial({ color: 0x4b5260 });
+  const topMat = new THREE.MeshLambertMaterial({ color: 0x6a7382 });
+  MAP.camps.forEach(function (c) {
+    if (c.sz !== 'boss') return;
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(70, 80, 10, 24), stoneMat);
+    base.position.set(c.x, 5, c.y); base.receiveShadow = true;
+    grp.add(base);
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(58, 70, 4, 24), topMat);
+    top.position.set(c.x, 12, c.y); top.receiveShadow = true;
+    grp.add(top);
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + 0.3;
+      const px = c.x + Math.cos(a) * 90, pz = c.y + Math.sin(a) * 90;
+      const stone = new THREE.Mesh(new THREE.BoxGeometry(14, 32 + (i & 1) * 10, 10), stoneMat);
+      stone.position.set(px, 16, pz); stone.castShadow = true;
+      grp.add(stone);
+    }
+    // ambient glow ring
+    const halo = new THREE.Mesh(new THREE.RingGeometry(90, 100, 48), new THREE.MeshBasicMaterial({ color: 0xffc98a, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending }));
+    halo.rotation.x = -Math.PI / 2; halo.position.set(c.x, 0.5, c.y);
+    grp.add(halo);
+  });
+}
+
 const clouds = [];
 let cloudTex = null;
 function buildClouds(MAP) {
@@ -731,6 +759,7 @@ function buildScene(MAP) {
   buildTallGrass(MAP);
   buildDecor(MAP);
   buildBerriesAndPads(MAP);
+  buildBossDens(MAP);
   buildBaseAuras(MAP);
   buildLights(MAP);
   buildPlayerMark();
