@@ -1528,6 +1528,15 @@ HD2D.renderFrame = function (opts) {
   if (opts && opts.weather !== undefined) setWeather(opts.weather || '');
   const humanTeam = opts && opts.human && (opts.human.team | 0) >= 0 ? (opts.human.team | 0) : undefined;
   if (opts && opts.units) { syncUnits(opts.units, t, dt, humanTeam); syncStructures(opts.units); syncPlayerMark(opts); }
+  // low-HP vignette: toggle a class on #battle when the human's HP ratio drops under 30%
+  if (opts && opts.human) {
+    const h = opts.human;
+    const r = h.mhp > 0 && !h.dead ? (h.hp / h.mhp) : 1;
+    const bEl = (typeof document !== 'undefined') ? document.getElementById('battle') : null;
+    if (bEl && bEl.classList) {
+      if (r < 0.3 && !h.dead) bEl.classList.add('lowhp'); else bEl.classList.remove('lowhp');
+    }
+  }
   if (opts && opts.proj) syncProjectiles(opts.proj);
   updateWater(dt);
   updateParticles(dt);
