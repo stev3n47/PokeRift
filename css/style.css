@@ -3,7 +3,14 @@
    darker companion (-shade) and the darkest outline is reused across panels for the GBA-era sticker look. */
 --hp-green:#48d048;--hp-green-shade:#207830;--hp-yellow:#f8c838;--hp-yellow-shade:#a87808;--hp-red:#f05038;--hp-red-shade:#902018;--hp-track:#1a2240;
 --dmg-normal:#fff;--dmg-super:#ff8830;--dmg-weak:#a0a8b0;--dmg-crit:#ffe040;--dmg-heal:#60f070;
---ui-outline:#05060c;--ui-frame:#2a3660;--ui-frame-hi:#78a8f8;--ui-panel-tint:rgba(14,18,36,.86)}
+--ui-outline:#05060c;--ui-frame:#2a3660;--ui-frame-hi:#78a8f8;--ui-panel-tint:rgba(14,18,36,.86);
+/* Two pixel fonts, after the poke2darena stack: Silkscreen for labels (slim, readable) and Press Start 2P for every number
+   (chunky, blocky, tabular). Numbers always go through var(--font-num) so HP, timers, scores and currency share one grid. */
+--font-ui:"Silkscreen",ui-rounded,-apple-system,BlinkMacSystemFont,"SF Pro Rounded","Segoe UI",system-ui,sans-serif;
+--font-num:"Press Start 2P",ui-monospace,Menlo,monospace}
+@font-face{font-family:"Silkscreen";src:url("../fonts/silkscreen-400.woff2") format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"Silkscreen";src:url("../fonts/silkscreen-700.woff2") format("woff2");font-weight:700;font-display:swap}
+@font-face{font-family:"Press Start 2P";src:url("../fonts/pressstart2p-400.woff2") format("woff2");font-weight:400;font-display:swap}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{-webkit-text-size-adjust:100%;touch-action:manipulation}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:ui-rounded,-apple-system,BlinkMacSystemFont,"SF Pro Rounded","Segoe UI",system-ui,sans-serif;font-size:14px;overscroll-behavior:none}
@@ -127,7 +134,9 @@ body.brawl :is(.pk,#find,#sets,#chips,#count,#grid,#rand){display:none}body.braw
 #me{position:absolute;left:calc(8px + env(safe-area-inset-left));top:calc(8px + env(safe-area-inset-top));width:min(250px,44vw);display:flex;gap:7px;padding:6px 8px;align-items:center;pointer-events:none}
 #me img{width:42px;height:42px;image-rendering:pixelated;border-radius:10px;background:rgba(255,255,255,.08);flex:none}
 .mi{flex:1;min-width:0}
-.mn{display:flex;align-items:center;gap:5px;font-size:13px}.mn b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mn span{font-size:11px;font-weight:800;color:var(--acc);white-space:nowrap}
+.mn{display:flex;align-items:center;gap:5px;font-size:13px;font-family:var(--font-ui);letter-spacing:.02em}.mn b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
+/* --font-num only on the level pill so the number reads as a tile; the Pokemon's name stays in Silkscreen for readability. */
+.mn span{font-size:10px;font-family:var(--font-num);color:var(--acc);white-space:nowrap;letter-spacing:.03em}
 /* HP and XP bars: boxed with a hard pixel outline, a darker 'track' background, a lighter top row baked as a 1 px inset
    highlight on the fill, and a darker 'shade' row at the bottom. Three-stop HP ladder via custom properties the DOM sets
    at runtime (updateHud in js/main.js): green above half, yellow below, red below a fifth. */
@@ -135,18 +144,19 @@ body.brawl :is(.pk,#find,#sets,#chips,#count,#grid,#rand){display:none}body.braw
 .hp u{display:block;height:100%;width:100%;background:var(--hp-c,var(--hp-green));box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 -1px 0 var(--hp-s,var(--hp-green-shade));transition:width .22s var(--out),background-color .18s var(--out)}
 .xp{height:4px;border-radius:2px;background:rgba(16,22,48,.6);box-shadow:inset 0 0 0 1px var(--ui-outline);overflow:hidden;margin-top:3px}
 .xp u{display:block;height:100%;width:0;background:#8fd0ff;box-shadow:inset 0 1px 0 rgba(255,255,255,.4),inset 0 -1px 0 #1c5898}
-.mrow{display:flex;justify-content:space-between;font-size:11px;margin-top:3px;color:rgba(255,255,255,.85)}
-#mee{color:#8fe3ff;font-weight:800}
+.mrow{display:flex;justify-content:space-between;font-size:10px;margin-top:4px;color:rgba(255,255,255,.9);font-family:var(--font-num);letter-spacing:.02em}
+#mee{color:#8fe3ff}
 .stt{font-style:normal;font-size:9px;font-weight:800;padding:1px 5px;border-radius:5px;color:#16203a}.stt:empty{display:none}
 #score{position:absolute;left:50%;top:calc(8px + env(safe-area-inset-top));transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:4px 10px;cursor:pointer}
 .pips{display:flex;flex-direction:column;gap:2px;font-style:normal}.pips i{width:6px;height:6px;border-radius:2px;background:currentColor;opacity:.9}.pips i.x{opacity:.18}#pb{color:#8fd0ff}#pr{color:#ff9a9a}
 .pips.lanes{flex-direction:row;gap:2px}.pips.lanes span{display:flex;flex-direction:column;gap:2px}.pips.lanes i{width:5px;height:5px;border-radius:1px}
 #battle.rift #mini{width:132px;height:132px;pointer-events:auto;cursor:crosshair;touch-action:none}#battle.rift #feed{top:calc(148px + env(safe-area-inset-top))}
-#score b{font-size:20px;font-weight:800;min-width:30px;text-align:center;font-variant-numeric:tabular-nums}#sb{color:#8fd0ff}#sr{color:#ff9a9a}
-#score div{display:flex;flex-direction:column;align-items:center;line-height:1.1}#clock{font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}#stretch{font-style:normal;font-size:10px;font-weight:800;color:var(--acc)}
+/* The team scores and clock are the most-read numbers; they go through Press Start 2P so they share a chunky pixel grid. */
+#score b{font-size:17px;font-weight:400;min-width:38px;text-align:center;font-family:var(--font-num);letter-spacing:.03em}#sb{color:#8fd0ff}#sr{color:#ff9a9a}
+#score div{display:flex;flex-direction:column;align-items:center;line-height:1.1;gap:3px}#clock{font-size:11px;font-family:var(--font-num);color:#fff;letter-spacing:.02em}#stretch{font-style:normal;font-size:9px;font-weight:400;color:var(--acc);font-family:var(--font-num)}
 #mini{position:absolute;right:calc(8px + env(safe-area-inset-right));top:calc(8px + env(safe-area-inset-top));width:198px;height:55px;border-radius:10px;border:1px solid rgba(255,255,255,.25);pointer-events:none}
 #feed{position:absolute;right:calc(8px + env(safe-area-inset-right));top:calc(70px + env(safe-area-inset-top));display:flex;flex-direction:column;align-items:flex-end;gap:3px;pointer-events:none}
-#feed div{font-size:11px;padding:3px 8px;border-radius:8px;background:rgba(10,14,30,.7);white-space:nowrap}#feed i{font-style:normal;color:rgba(255,255,255,.6)}
+#feed div{font-size:11px;font-family:var(--font-ui);letter-spacing:.02em;padding:4px 10px;border-radius:6px;background:rgba(10,14,30,.82);box-shadow:0 0 0 1px var(--ui-outline);white-space:nowrap}#feed i{font-style:normal;color:rgba(255,255,255,.65)}
 #feed .b{color:#8fd0ff;font-weight:700}#feed .r{color:#ff9a9a;font-weight:700}#feed .n{color:#ffd23f;font-weight:700}
 #banner{position:absolute;left:50%;top:24%;transform:translateX(-50%);width:max-content;padding:8px 18px;border-radius:14px;background:rgba(10,14,30,.78);font-size:18px;font-weight:800;text-align:center;pointer-events:none;max-width:min(90vw,560px)}
 @media (orientation:landscape){#banner{top:17%;max-width:min(46vw,560px);font-size:16px}}
@@ -164,7 +174,7 @@ body.brawl :is(.pk,#find,#sets,#chips,#count,#grid,#rand){display:none}body.braw
 #goal i{display:block;width:0;height:0;border-left:9px solid #8fe3ff;border-top:6px solid transparent;border-bottom:6px solid transparent;transform:rotate(var(--a,0rad))}
 #goal.ready{color:#ffd23f}#goal.ready i{border-left-color:#ffd23f}
 /* the shop: the bag under the pause button, with your coins, and the panel it opens (js/main.js drawShop) */
-#shopb{position:absolute;left:calc(8px + env(safe-area-inset-left));top:calc(132px + env(safe-area-inset-top));height:36px;padding:0 10px 0 8px;display:flex;align-items:center;gap:5px;z-index:8;font-family:inherit;font-size:13px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;color:#ffd23f;transition:transform .14s var(--out),box-shadow .2s}
+#shopb{position:absolute;left:calc(8px + env(safe-area-inset-left));top:calc(132px + env(safe-area-inset-top));height:36px;padding:0 10px 0 8px;display:flex;align-items:center;gap:5px;z-index:8;font-family:var(--font-num);font-size:11px;font-weight:400;line-height:1;letter-spacing:.02em;color:#ffd23f;transition:transform .14s var(--out),box-shadow .2s}
 #shopb svg{width:20px;height:20px;image-rendering:pixelated}#shopb:active{transform:scale(.94)}
 #shopb,#shop{touch-action:manipulation}
 #shopb.can{box-shadow:0 0 0 2px #ffd23f,0 0 14px rgba(255,210,63,.55)}
@@ -230,7 +240,7 @@ body.brawl :is(.pk,#find,#sets,#chips,#count,#grid,#rand){display:none}body.braw
 @media (orientation:landscape) and (max-height:520px){#oi{width:min(780px,100%);display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:0 12px;align-items:start}#oi>div:first-child{grid-column:1/3}#oi .tr{margin-top:8px}#over{gap:8px;padding:12px 20px}#over h2{font-size:28px}}
 .stats{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto auto;gap:4px 10px;font-size:13px;text-align:left;margin:8px auto 2px;align-items:center;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);font-variant-numeric:tabular-nums;width:min(430px,100%)}.stats span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .stats .h{font-size:10px;color:var(--dim);text-transform:uppercase}.stats .b{color:#8fd0ff}.stats .r{color:#ff9a9a}.stats .me{color:var(--acc);font-weight:800}
-.key{position:absolute;right:4px;top:2px;font-style:normal;font-size:8px;color:rgba(255,255,255,.6)}
+.key{position:absolute;right:4px;top:2px;font-style:normal;font-size:7px;font-family:var(--font-num);letter-spacing:.02em;color:rgba(255,255,255,.7)}
 @media (pointer:coarse){.key{display:none}}
 #coach .kb,#coach .ph{display:none}@media (pointer:fine){#coach .kb{display:block}}@media (pointer:coarse){#coach .ph{display:block}}
 @media (max-height:430px){#me{width:min(220px,36vw)}#me img{width:34px;height:34px}}
@@ -258,7 +268,8 @@ body.brawl :is(.pk,#find,#sets,#chips,#count,#grid,#rand){display:none}body.braw
 #battle.lefty .cb{right:auto;left:calc(var(--x) - var(--d) / 2)}
 .cb.dn{transform:scale(.92);filter:brightness(1.3)}
 #basic{--d:var(--A);--x:calc(var(--A) / 2);--y:calc(var(--A) / 2);background:radial-gradient(circle at 50% 30%,rgba(255,255,255,.3),rgba(255,255,255,.08) 72%),rgba(16,22,48,.72);border:0;box-shadow:inset 0 0 0 2px rgba(255,255,255,.6),0 0 0 2px var(--ui-outline),0 3px 0 0 rgba(6,8,16,.55),0 4px 12px rgba(0,0,0,.3)}
-#basic b{font-size:14px;font-weight:800;letter-spacing:.04em;text-shadow:0 1px 2px rgba(0,0,0,.5)}
+/* Press Start 2P on ATTACK: short, uppercase, nests cleanly in the circle; the inherited key pill under it uses the same. */
+#basic b{font-size:11px;font-family:var(--font-num);font-weight:400;letter-spacing:.04em;text-shadow:0 1px 0 rgba(0,0,0,.7)}
 #m0{--d:var(--M);--x:calc(var(--A) / 2 + var(--R));--y:calc(var(--A) / 2)}
 #m1{--d:var(--M);--x:calc(var(--A) / 2 + var(--R) * .7071);--y:calc(var(--A) / 2 + var(--R) * .7071)}
 #m2{--d:var(--U);--x:calc(var(--A) / 2);--y:calc(var(--A) / 2 + var(--Ru));--c:#ffd23f}
@@ -287,11 +298,11 @@ body.brawl :is(.pk,#find,#sets,#chips,#count,#grid,#rand){display:none}body.braw
 #smb svg{width:22px;height:22px;image-rendering:pixelated}#smb .cdn{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:800;color:#fff;font-style:normal}
 #smb.cool svg{opacity:.35}#smb.fin{box-shadow:0 0 0 2px #c8ff7a,0 0 16px rgba(200,255,122,.7)}
 .mv{border:0;background:radial-gradient(circle at 50% 28%,color-mix(in srgb,var(--c,#59627e) 42%,rgba(16,22,48,.7)),rgba(16,22,48,.8) 74%);box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--c,#59627e) 80%,transparent),0 0 0 2px var(--ui-outline),0 3px 0 0 rgba(6,8,16,.55),0 2px 10px rgba(0,0,0,.28)}
-.mv b{font-size:11px;font-weight:800;line-height:1.05;max-width:84%;text-align:center;position:relative;z-index:1;text-shadow:0 1px 2px rgba(0,0,0,.6);transition:opacity .2s var(--out)}
-.mv b.long{font-size:10px;letter-spacing:-.01em}
-.mv span{font-size:9px;font-weight:700;color:rgba(255,255,255,.78);position:relative;z-index:1;text-transform:uppercase;letter-spacing:.04em;transition:opacity .2s var(--out)}
+.mv b{font-size:10px;font-weight:700;font-family:var(--font-ui);line-height:1.05;max-width:86%;text-align:center;position:relative;z-index:1;letter-spacing:.02em;text-shadow:0 1px 0 rgba(0,0,0,.7);transition:opacity .2s var(--out)}
+.mv b.long{font-size:9px;letter-spacing:0}
+.mv span{font-size:8px;font-weight:400;font-family:var(--font-num);color:rgba(255,255,255,.82);position:relative;z-index:1;text-transform:uppercase;letter-spacing:.03em;transition:opacity .2s var(--out)}
 .mv .cdw{position:absolute;inset:0;border-radius:50%;background:conic-gradient(rgba(6,10,28,.74) calc(var(--cd,0) * 360deg),transparent 0);pointer-events:none}
-.mv .cdn{position:absolute;inset:0;z-index:2;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:20px;font-weight:800;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.9);pointer-events:none;font-variant-numeric:tabular-nums}
+.mv .cdn{position:absolute;inset:0;z-index:2;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:14px;font-weight:400;font-family:var(--font-num);color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.9);pointer-events:none;letter-spacing:.02em}
 .mv[data-cd="1"] b,.mv[data-cd="1"] span{opacity:.25}
 .mv.lock{background:rgba(16,22,48,.6);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.16)}.mv.lock b{opacity:.5}.mv.lock span{color:#9aa3c0}
 #m2 .cdw{background:conic-gradient(#ffd23f calc(var(--f,0) * 360deg),rgba(255,255,255,.12) 0);-webkit-mask:radial-gradient(closest-side,transparent calc(100% - 4.5px),#000 calc(100% - 4px));mask:radial-gradient(closest-side,transparent calc(100% - 4.5px),#000 calc(100% - 4px))}
