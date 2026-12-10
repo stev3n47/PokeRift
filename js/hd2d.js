@@ -1,26 +1,27 @@
 // PokeRift HD-2D renderer: a 2.5D Three.js scene that stands alongside the 2D canvas and takes over the view when
-// ?hd2d=1 is in the URL (or localStorage['pokerift-hd2d'] === '1'). Phase 1 scaffolding: lights, tilted camera, fog,
-// procedural pixel-art ground and props so depth and occlusion can be verified; trainer sprite fix with alpha key-out;
-// URL helpers for the Phase 2-5 loaders (PMDCollab walk sheets, PokeAPI item icons, Showdown trainer portraits).
+// ?hd2d=1 is in the URL (or localStorage['pokerift-hd2d'] === '1'). This phase renders real map geometry (trees from
+// the map's wall mask, towers, bases, river water, tall grass) and syncs billboard sprites for every live unit, so you
+// can see the match happening in 3D. Still loads Three.js from the CDN as an ES module; still keeps the full 2D
+// pipeline available (hidden by the body.hd2d CSS). URL helpers for PMDCollab walk sheets, PokeAPI item icons and
+// Showdown trainer portraits are kept for Phase 3+ integration.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js';
 
 const HD2D = { THREE: THREE, version: '0.187.0' };
 
-// ----- enable flag: ?hd2d=1, or ?hd2d=0 to force off, or saved preference -----
-function enabled() {
+// ----- enable flag -----
+function readEnabled() {
   try {
     const q = new URLSearchParams(location.search);
     if (q.has('hd2d')) { const v = q.get('hd2d'); try { localStorage.setItem('pokerift-hd2d', v === '0' ? '0' : '1'); } catch (e) { } return v !== '0'; }
     return localStorage.getItem('pokerift-hd2d') === '1';
   } catch (e) { return false; }
 }
-HD2D.enabled = enabled();
+HD2D.enabled = readEnabled();
 if (HD2D.enabled) document.body.classList.add('hd2d');
 
 // ----- canvas key-out helper -----
-// Reads pixel (0,0) of a loaded image or canvas; if it is fully opaque, every pixel of that exact RGB triple is set to
-// alpha 0. Returns a new canvas. A source whose top-left is already transparent is returned untouched, and a tainted
-// source (CORS-blocked getImageData) is returned as a plain canvas copy so callers do not have to branch.
+// Read pixel (0, 0). If it is fully opaque, strip every pixel of that exact RGB to alpha 0; otherwise return the image
+// untouched. Tainted sources (CORS-blocked getImageData) come back as plain canvas copies so callers never have to branch.
 function keyoutCanvas(src) {
   const w = src.naturalWidth || src.width, h = src.naturalHeight || src.height;
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -31,31 +32,33 @@ function keyoutCanvas(src) {
   try { data = g.getImageData(0, 0, w, h); } catch (e) { return c; }
   const p = data.data, kr = p[0], kg = p[1], kb = p[2], ka = p[3];
   if (ka < 255) return c;
-  for (let i = 0; i < p.length; i += 4) {
-    if (p[i + 3] === 255 && p[i] === kr && p[i + 1] === kg && p[i + 2] === kb) p[i + 3] = 0;
-  }
+  for (let i = 0; i < p.length; i += 4) if (p[i + 3] === 255 && p[i] === kr && p[i + 1] === kg && p[i + 2] === kb) p[i + 3] = 0;
   g.putImageData(data, 0, 0);
   return c;
 }
 HD2D.keyoutCanvas = keyoutCanvas;
 
-// Load an image URL, run key-out, return a Promise for a THREE.CanvasTexture set up for crisp pixel art with alphaTest.
-function loadPixelTexture(url) {
+function loadImage(url, cors) {
   return new Promise(function (resolve, reject) {
     const im = new Image();
-    im.crossOrigin = 'anonymous';
-    im.onload = function () {
-      const c = keyoutCanvas(im);
-      const t = new THREE.CanvasTexture(c);
-      t.magFilter = THREE.NearestFilter;
-      t.minFilter = THREE.NearestFilter;
-      t.generateMipmaps = false;
-      if ('SRGBColorSpace' in THREE) t.colorSpace = THREE.SRGBColorSpace;
-      t.needsUpdate = true;
-      resolve(t);
-    };
+    if (cors) im.crossOrigin = 'anonymous';
+    im.onload = function () { resolve(im); };
     im.onerror = function () { reject(new Error('could not load ' + url)); };
     im.src = url;
+  });
+}
+
+// Load an image URL, run key-out, return a Promise for a THREE.CanvasTexture set up for crisp pixel art with alphaTest.
+function loadPixelTexture(url, opts) {
+  return loadImage(url, true).then(function (im) {
+    const c = (opts && opts.keyout !== false) ? keyoutCanvas(im) : im;
+    const t = new THREE.CanvasTexture(c);
+    t.magFilter = THREE.NearestFilter;
+    t.minFilter = THREE.NearestFilter;
+    t.generateMipmaps = false;
+    if ('SRGBColorSpace' in THREE) t.colorSpace = THREE.SRGBColorSpace;
+    t.needsUpdate = true;
+    return t;
   });
 }
 HD2D.loadPixelTexture = loadPixelTexture;
@@ -66,23 +69,20 @@ function slug(s) { return String(s).toLowerCase().replace(/[^a-z0-9-]/g, ''); }
 HD2D.showdownPortraitURL = function (name) { return 'https://play.pokemonshowdown.com/sprites/trainers/' + slug(String(name).replace(/\s+/g, '')) + '.png'; };
 HD2D.pmdSheetURL = function (dex) { return 'https://raw.githubusercontent.com/PMDCollab/SpriteCollab/master/sprite/' + pad4(dex) + '/Walk-Anim.png'; };
 HD2D.pmdAnimDataURL = function (dex) { return 'https://raw.githubusercontent.com/PMDCollab/SpriteCollab/master/sprite/' + pad4(dex) + '/AnimData.xml'; };
-HD2D.itemIconURL = function (slug_) { return 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/' + slug(slug_) + '.png'; };
+HD2D.itemIconURL = function (s) { return 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/' + slug(s) + '.png'; };
 
-// Convenience: load a Showdown trainer sprite and return a THREE.Sprite you can drop into the scene. For UI/kill-feed
-// hooks, use loadPixelTexture(HD2D.showdownPortraitURL(name)) and bind the texture into your HUD.
 HD2D.showdownTrainerSprite = function (name, worldHeight) {
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0xffffff, transparent: true, alphaTest: 0.5, depthWrite: false }));
   loadPixelTexture(HD2D.showdownPortraitURL(name)).then(function (tex) {
     sp.material.map = tex;
-    const w = tex.image.width, h = tex.image.height;
-    const ar = w / h, hh = worldHeight || 56;
+    const w = tex.image.width, h = tex.image.height, ar = w / h, hh = worldHeight || 56;
     sp.scale.set(hh * ar, hh, 1);
     sp.material.needsUpdate = true;
-  }, function () { /* leave the sprite blank; Phase 2 integration will handle fallbacks */ });
+  }, function () { });
   return sp;
 };
 
-// ----- deterministic pixel-art textures -----
+// ----- deterministic pixel textures -----
 function mulberry32(seed) {
   let s = seed >>> 0;
   return function () { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -106,255 +106,554 @@ function paintGrass(g, n) {
   const r = mulberry32(1);
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     const v = r();
-    g.fillStyle = 'hsl(' + (96 + v * 14) + ',' + (52 + v * 12) + '%,' + (28 + v * 12) + '%)';
+    g.fillStyle = 'hsl(' + (96 + v * 14) + ',' + (52 + v * 12) + '%,' + (28 + v * 10) + '%)';
     g.fillRect(x, y, 1, 1);
   }
-  g.fillStyle = 'rgba(16,36,16,0.35)';
-  for (let k = 0; k < 5; k++) g.fillRect((r() * n) | 0, (r() * n) | 0, 2, 1);
-  g.fillStyle = 'rgba(190,230,150,0.45)';
-  for (let k = 0; k < 3; k++) g.fillRect((r() * n) | 0, (r() * n) | 0, 1, 1);
+  g.fillStyle = 'rgba(16,36,16,0.35)'; for (let k = 0; k < 6; k++) g.fillRect((r() * n) | 0, (r() * n) | 0, 2, 1);
+  g.fillStyle = 'rgba(190,230,150,0.4)'; for (let k = 0; k < 3; k++) g.fillRect((r() * n) | 0, (r() * n) | 0, 1, 1);
 }
 function paintDirt(g, n) {
   const r = mulberry32(7);
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     const v = r();
-    g.fillStyle = 'hsl(' + (24 + v * 10) + ',' + (42 + v * 18) + '%,' + (34 + v * 16) + '%)';
+    g.fillStyle = 'hsl(' + (28 + v * 10) + ',' + (40 + v * 18) + '%,' + (36 + v * 14) + '%)';
     g.fillRect(x, y, 1, 1);
   }
-  g.fillStyle = 'rgba(0,0,0,0.3)'; for (let k = 0; k < 10; k++) g.fillRect((r() * n) | 0, (r() * n) | 0, 1, 1);
+  g.fillStyle = 'rgba(0,0,0,0.28)'; for (let k = 0; k < 10; k++) g.fillRect((r() * n) | 0, (r() * n) | 0, 1, 1);
   g.fillStyle = 'rgba(255,255,255,0.22)'; for (let k = 0; k < 6; k++) g.fillRect((r() * n) | 0, (r() * n) | 0, 1, 1);
 }
-function paintTallGrass(g, n) {
-  const r = mulberry32(13);
-  g.clearRect(0, 0, n, n);
-  // a soft outer ring fades to transparent so patches don't look like squares
+function paintSand(g, n) {
+  const r = mulberry32(31);
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    const dx = x / (n - 1) * 2 - 1, dy = y / (n - 1) * 2 - 1, d = Math.hypot(dx, dy);
-    if (d > 0.95) continue;
     const v = r();
-    const base = v > 0.55 ? '#3f8e40' : v > 0.25 ? '#2c6a30' : '#1e4a24';
-    g.fillStyle = base; g.fillRect(x, y, 1, 1);
+    g.fillStyle = 'hsl(' + (44 + v * 8) + ',' + (55 + v * 15) + '%,' + (62 + v * 14) + '%)';
+    g.fillRect(x, y, 1, 1);
   }
-  // vertical blade highlights
+  g.fillStyle = 'rgba(255,255,255,0.3)'; for (let k = 0; k < 4; k++) g.fillRect((r() * n) | 0, (r() * n) | 0, 1, 1);
+}
+function paintTallGrass(g, n) {
+  const r = mulberry32(13); g.clearRect(0, 0, n, n);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const dx = x / (n - 1) * 2 - 1, dy = y / (n - 1) * 2 - 1;
+    if (Math.hypot(dx, dy) > 0.95) continue;
+    const v = r();
+    g.fillStyle = v > 0.55 ? '#3f8e40' : v > 0.25 ? '#2c6a30' : '#1e4a24';
+    g.fillRect(x, y, 1, 1);
+  }
   g.fillStyle = '#7fcf5a';
-  for (let k = 0; k < n; k += 2) { const h = 1 + ((r() * 3) | 0), x = k, y = n - 2 - ((r() * 4) | 0); g.fillRect(x, y, 1, h); }
+  for (let k = 0; k < n; k += 2) { const h = 1 + ((r() * 3) | 0), y = n - 2 - ((r() * 4) | 0); g.fillRect(k, y, 1, h); }
 }
 function paintTree(g, n) {
   g.clearRect(0, 0, n, n);
   const r = mulberry32(21);
-  const trunkW = Math.max(3, (n / 8) | 0), trunkH = (n * 0.32) | 0;
+  const trunkW = Math.max(3, (n / 8) | 0), trunkH = (n * 0.3) | 0;
   g.fillStyle = '#6b3b1b'; g.fillRect((n - trunkW) >> 1, n - trunkH, trunkW, trunkH);
   g.fillStyle = '#4e2a12'; g.fillRect((n - trunkW) >> 1, n - trunkH, 1, trunkH);
-  const cx = n / 2, cy = n * 0.42, rad = n * 0.44;
+  const cx = n / 2, cy = n * 0.44, rad = n * 0.44;
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     const dx = x - cx, dy = (y - cy) * 1.05, d = Math.hypot(dx, dy);
     if (d > rad) continue;
     const t = d / rad, v = r();
-    const c = v < 0.08 ? '#1e4a24' : t < 0.55 ? '#3f8e40' : t < 0.85 ? '#2d6a2d' : '#1f4a22';
-    g.fillStyle = c; g.fillRect(x, y, 1, 1);
+    g.fillStyle = v < 0.08 ? '#1e4a24' : t < 0.55 ? '#3f8e40' : t < 0.85 ? '#2d6a2d' : '#1f4a22';
+    g.fillRect(x, y, 1, 1);
   }
   g.fillStyle = '#86e068';
   for (let k = 0; k < 10; k++) { const a = r() * Math.PI * 2, rr = r() * rad * 0.7; g.fillRect((cx + Math.cos(a) * rr) | 0, (cy + Math.sin(a) * rr) | 0, 1, 1); }
 }
+function paintTowerTex(roofHex) {
+  return pixelTexture(32, function (g, n) {
+    g.fillStyle = '#9aa0ae'; g.fillRect(0, 0, n, n);
+    // brick courses
+    for (let y = 0; y < n; y++) {
+      const dark = y % 4 === 3; g.fillStyle = dark ? 'rgba(0,0,0,0.25)' : 'rgba(255,255,255,0.05)'; g.fillRect(0, y, n, 1);
+    }
+    // vertical mortar offset per row
+    for (let y = 0; y < n; y += 4) for (let x = (y / 4 % 2 === 0 ? 4 : 0); x < n; x += 8) { g.fillStyle = 'rgba(0,0,0,0.2)'; g.fillRect(x, y, 1, 4); }
+    // top band of team colour
+    g.fillStyle = roofHex; g.fillRect(0, 0, n, Math.max(2, (n * 0.12) | 0));
+    g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(0, (n * 0.12) | 0, n, 1);
+  }, 1);
+}
+function paintCore(team) {
+  return pixelTexture(32, function (g, n) {
+    const center = team === 0 ? '#5aa8ff' : '#ff6a6a';
+    const inner = team === 0 ? '#c8e8ff' : '#ffcfcf';
+    g.fillStyle = '#2a3250'; g.fillRect(0, 0, n, n);
+    // concentric diamond
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const d = Math.abs(x - n / 2) + Math.abs(y - n / 2);
+      if (d < n * 0.22) g.fillStyle = inner;
+      else if (d < n * 0.38) g.fillStyle = center;
+      else continue;
+      g.fillRect(x, y, 1, 1);
+    }
+  }, 1);
+}
 function paintBuilding(roofHex) {
   return pixelTexture(32, function (g, n) {
     const rh = (n * 0.42) | 0;
-    g.fillStyle = '#efdcae'; g.fillRect(0, rh, n, n - rh);                       // wall
-    g.fillStyle = roofHex; g.fillRect(0, 0, n, rh);                              // roof
-    g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(0, rh - 1, n, 1);                // roof shadow
-    g.fillStyle = 'rgba(0,0,0,0.12)'; for (let y = rh + 3; y < n; y += 4) g.fillRect(0, y, n, 1); // siding lines
-    g.fillStyle = '#6b3b1b'; g.fillRect((n * 0.44) | 0, (n * 0.72) | 0, (n * 0.12) | 0, (n * 0.28) | 0); // door
-    g.fillStyle = '#5ab8ff'; g.fillRect((n * 0.14) | 0, (n * 0.55) | 0, (n * 0.14) | 0, (n * 0.14) | 0); // left window
-    g.fillRect((n * 0.72) | 0, (n * 0.55) | 0, (n * 0.14) | 0, (n * 0.14) | 0);                           // right window
-    g.fillStyle = 'rgba(255,255,255,0.4)'; g.fillRect((n * 0.14) | 0, (n * 0.55) | 0, (n * 0.07) | 0, 1); // window glint
-    g.fillRect((n * 0.72) | 0, (n * 0.55) | 0, (n * 0.07) | 0, 1);
+    g.fillStyle = '#efdcae'; g.fillRect(0, rh, n, n - rh);
+    g.fillStyle = roofHex; g.fillRect(0, 0, n, rh);
+    g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(0, rh - 1, n, 1);
+    g.fillStyle = 'rgba(0,0,0,0.1)'; for (let y = rh + 3; y < n; y += 4) g.fillRect(0, y, n, 1);
+    g.fillStyle = '#6b3b1b'; g.fillRect((n * 0.44) | 0, (n * 0.72) | 0, (n * 0.12) | 0, (n * 0.28) | 0);
+    g.fillStyle = '#5ab8ff'; g.fillRect((n * 0.14) | 0, (n * 0.55) | 0, (n * 0.14) | 0, (n * 0.14) | 0);
+    g.fillRect((n * 0.72) | 0, (n * 0.55) | 0, (n * 0.14) | 0, (n * 0.14) | 0);
+    g.fillStyle = 'rgba(255,255,255,0.4)'; g.fillRect((n * 0.14) | 0, (n * 0.55) | 0, (n * 0.07) | 0, 1); g.fillRect((n * 0.72) | 0, (n * 0.55) | 0, (n * 0.07) | 0, 1);
   }, 1);
+}
+// contact shadow texture: a radial falloff disc, white on alpha
+function paintShadow(size) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const g = c.getContext('2d');
+  const gr = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  gr.addColorStop(0, 'rgba(0,0,0,0.75)'); gr.addColorStop(0.5, 'rgba(0,0,0,0.45)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, size, size);
+  const t = new THREE.CanvasTexture(c);
+  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter;
+  return t;
+}
+
+// water surface: two layered animated textures for a classic HD-2D rippling look
+function paintWater(g, n, seed, bright) {
+  const r = mulberry32(seed);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const v = r();
+    const l = bright ? 52 + v * 18 : 38 + v * 14;
+    g.fillStyle = 'hsl(' + (200 + v * 14) + ',' + (60 + v * 10) + '%,' + l + '%)';
+    g.fillRect(x, y, 1, 1);
+  }
+  // scattered highlight dashes
+  g.fillStyle = bright ? 'rgba(255,255,255,0.55)' : 'rgba(255,255,255,0.35)';
+  for (let k = 0; k < n / 2; k++) { const x = (r() * n) | 0, y = (r() * n) | 0, w = 1 + ((r() * 2) | 0); g.fillRect(x, y, w, 1); }
 }
 
 // ----- scene state -----
 let renderer = null, scene = null, camera = null, canvas = null;
-let groundMesh = null, pathMesh = null, grassMats = [];
 let sun = null, hemi = null;
-let currentMap = null;
-const decor = []; // { kind, obj }
+let groundMesh = null, pathMesh = null, waterA = null, waterB = null;
+let currentMap = null, mapObj = null;
+let teamBaseGroup = null, structGroup = null, treeGroup = null, grassGroup = null, decorGroup = null, unitsGroup = null;
+const unitObjs = new Map();
+const unitPortraits = new Map();
+let shadowTex = null;
+let treeTexCache = null, grassTexCache = null, groundTexCache = null, dirtTexCache = null, sandTexCache = null;
 
 function ensureRenderer() {
   if (renderer) return;
   canvas = document.getElementById('hd2d-cv');
-  if (!canvas) {
-    canvas = document.createElement('canvas'); canvas.id = 'hd2d-cv';
-    (document.getElementById('battle') || document.body).appendChild(canvas);
-  }
+  if (!canvas) { canvas = document.createElement('canvas'); canvas.id = 'hd2d-cv'; (document.getElementById('battle') || document.body).appendChild(canvas); }
   renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: false, powerPreference: 'high-performance', alpha: false });
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   if ('SRGBColorSpace' in THREE) renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.NoToneMapping;
-  renderer.setClearColor(0x88bcdc, 1);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.1;
+  renderer.setClearColor(0x6fa4c8, 1);
+  shadowTex = paintShadow(64);
 }
 
+function disposeNode(o) {
+  if (!o) return;
+  o.traverse && o.traverse(function (c) {
+    if (c.geometry && c.geometry.dispose) c.geometry.dispose();
+    if (c.material) (Array.isArray(c.material) ? c.material : [c.material]).forEach(function (m) { if (m.map && m.map.dispose) m.map.dispose(); if (m.dispose) m.dispose(); });
+  });
+}
 function clearScene() {
   if (!scene) return;
-  while (scene.children.length) {
-    const o = scene.children[0]; scene.remove(o);
-    if (o.geometry) o.geometry.dispose && o.geometry.dispose();
-    if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) { m.map && m.map.dispose && m.map.dispose(); m.dispose && m.dispose(); });
-  }
-  decor.length = 0; grassMats.length = 0;
-  groundMesh = pathMesh = sun = hemi = null;
+  while (scene.children.length) { const o = scene.children[0]; scene.remove(o); disposeNode(o); }
+  teamBaseGroup = structGroup = treeGroup = grassGroup = decorGroup = unitsGroup = null;
+  groundMesh = pathMesh = waterA = waterB = sun = hemi = null;
+  unitObjs.clear();
 }
 
-function buildScene(mapW, mapH) {
-  scene = new THREE.Scene();
-  const bg = new THREE.Color(0x88bcdc);
-  scene.background = bg;
-  const diag = Math.hypot(mapW, mapH);
-  scene.fog = new THREE.Fog(bg, diag * 0.55, diag * 1.15);
+// Sample whether (x, y) is inside a thicket. Falls back to a procedural mask if the game's map has no wall grid.
+function thicketAt(MAP, x, y) {
+  if (MAP && MAP.walls) {
+    if (typeof window !== 'undefined' && typeof window.blockedAt === 'function') return window.blockedAt(MAP, x, y);
+    const W = MAP.walls, cx = Math.floor(x / W.C), cy = Math.floor(y / W.C);
+    if (cx < 0 || cy < 0 || cx >= W.cols || cy >= W.rows) return true;
+    return !!W.g[cy * W.cols + cx];
+  }
+  return false;
+}
+function inRiver(MAP, x, y) {
+  if (!MAP) return false;
+  if (typeof window !== 'undefined' && typeof window.waterAt === 'function') return window.waterAt(MAP, x, y);
+  if (MAP.river) {
+    const d = Math.abs(x - y) * Math.SQRT1_2;
+    return d < MAP.riverW / 2 - 6;
+  }
+  return Math.abs(x - MAP.RX) < (MAP.deep ? MAP.deep.w : 60) && (!MAP.deep || y > MAP.deep.s || y < MAP.deep.n);
+}
 
-  // ground: horizontal XZ plane, (world_x, world_y) → (x, 0, z)
-  const groundTex = pixelTexture(16, paintGrass);
-  groundTex.repeat.set(mapW / 48, mapH / 48);
-  groundMesh = new THREE.Mesh(new THREE.PlaneGeometry(mapW, mapH), new THREE.MeshLambertMaterial({ map: groundTex }));
-  groundMesh.rotation.x = -Math.PI / 2;
-  groundMesh.position.set(mapW / 2, 0, mapH / 2);
-  groundMesh.receiveShadow = true;
+// ----- scene builders -----
+function buildTerrain(MAP) {
+  groundTexCache = pixelTexture(16, paintGrass); groundTexCache.repeat.set(MAP.W / 48, MAP.H / 48);
+  groundMesh = new THREE.Mesh(new THREE.PlaneGeometry(MAP.W, MAP.H, 1, 1), new THREE.MeshLambertMaterial({ map: groundTexCache }));
+  groundMesh.rotation.x = -Math.PI / 2; groundMesh.position.set(MAP.W / 2, 0, MAP.H / 2); groundMesh.receiveShadow = true;
   scene.add(groundMesh);
 
-  // dirt-path band across the middle of the map, so camera movement reveals perspective parallax
-  const pathTex = pixelTexture(16, paintDirt);
-  pathTex.repeat.set(mapW / 48, 1);
-  const pathW = Math.max(56, mapH * 0.08);
-  pathMesh = new THREE.Mesh(new THREE.PlaneGeometry(mapW, pathW), new THREE.MeshLambertMaterial({ map: pathTex, transparent: true }));
-  pathMesh.rotation.x = -Math.PI / 2;
-  pathMesh.position.set(mapW / 2, 0.08, mapH / 2);
-  pathMesh.receiveShadow = true;
-  scene.add(pathMesh);
+  // paths along each lane: a thin dirt strip under the lane centre
+  dirtTexCache = pixelTexture(16, paintDirt); dirtTexCache.repeat.set(MAP.W / 48, 1);
+  const pathMat = new THREE.MeshLambertMaterial({ map: dirtTexCache, transparent: true, alphaTest: 0.1 });
+  const laneW = Math.max(40, (MAP.laneW || MAP.LH || 60) * 1.1);
+  (MAP.lanes || []).forEach(function (L) {
+    for (let i = 0; i < L.pts.length - 1; i++) {
+      const a = L.pts[i], b = L.pts[i + 1];
+      const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
+      const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz);
+      const seg = new THREE.Mesh(new THREE.PlaneGeometry(len, laneW), pathMat);
+      seg.rotation.x = -Math.PI / 2;
+      seg.rotation.z = -Math.atan2(dz, dx);
+      seg.position.set(mx, 0.08, mz);
+      seg.receiveShadow = true;
+      scene.add(seg);
+    }
+  });
+  pathMesh = pathMat; // kept for disposal via scene walk
+}
 
-  // tall-grass patches (placeholder; Phase 3 will key these to MAP.decor)
-  const tgTex = pixelTexture(16, paintTallGrass);
-  const tgMat = new THREE.MeshLambertMaterial({ map: tgTex, transparent: true, alphaTest: 0.5 }); grassMats.push(tgMat);
-  const rnd = mulberry32(99);
-  for (let i = 0; i < 24; i++) {
-    const w = 64 + rnd() * 112, h = 48 + rnd() * 96;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), tgMat);
-    m.rotation.x = -Math.PI / 2;
-    m.position.set(60 + rnd() * (mapW - 120), 0.15, 60 + rnd() * (mapH - 120));
-    m.receiveShadow = true;
-    scene.add(m);
-    decor.push({ kind: 'tallgrass', obj: m });
+function buildWater(MAP) {
+  // Two textures, offset against each other and drifted over time to suggest flow. Only on Rift; Skirmish has a thin
+  // straight band down the middle that we draw the same way.
+  const texA = pixelTexture(16, function (g, n) { paintWater(g, n, 55, false); }); texA.repeat.set(5, 5);
+  const texB = pixelTexture(16, function (g, n) { paintWater(g, n, 77, true); }); texB.repeat.set(7, 7);
+  const matA = new THREE.MeshLambertMaterial({ map: texA, transparent: true, opacity: 0.95 });
+  const matB = new THREE.MeshLambertMaterial({ map: texB, transparent: true, opacity: 0.55, depthWrite: false });
+  if (MAP.river) {
+    // diagonal river from top-left to bottom-right
+    const len = Math.hypot(MAP.W, MAP.H) + 400;
+    const w = MAP.riverW;
+    waterA = new THREE.Mesh(new THREE.PlaneGeometry(len, w), matA);
+    waterA.rotation.x = -Math.PI / 2;
+    waterA.rotation.z = -Math.atan2(MAP.H, MAP.W);
+    waterA.position.set(MAP.W / 2, 0.12, MAP.H / 2);
+    waterA.receiveShadow = true;
+    scene.add(waterA);
+    waterB = new THREE.Mesh(new THREE.PlaneGeometry(len, w * 0.9), matB);
+    waterB.rotation.x = -Math.PI / 2;
+    waterB.rotation.z = waterA.rotation.z;
+    waterB.position.set(MAP.W / 2, 0.14, MAP.H / 2);
+    scene.add(waterB);
+  } else if (MAP.deep) {
+    // skirmish straight river
+    const w = MAP.deep.w * 2;
+    const h = MAP.H;
+    waterA = new THREE.Mesh(new THREE.PlaneGeometry(w, h), matA);
+    waterA.rotation.x = -Math.PI / 2;
+    waterA.position.set(MAP.RX, 0.12, MAP.H / 2);
+    waterA.receiveShadow = true;
+    scene.add(waterA);
+    waterB = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.9, h), matB);
+    waterB.rotation.x = -Math.PI / 2;
+    waterB.position.set(MAP.RX, 0.14, MAP.H / 2);
+    scene.add(waterB);
   }
+}
 
-  // sun: directional with cast shadows, aimed at the map center
-  sun = new THREE.DirectionalLight(0xfff4d6, 1.15);
-  sun.position.set(mapW * 0.3, Math.max(mapW, mapH) * 0.85, -mapH * 0.1);
-  sun.target.position.set(mapW / 2, 0, mapH / 2);
+function buildTrees(MAP) {
+  treeGroup = new THREE.Group(); scene.add(treeGroup);
+  treeTexCache = pixelTexture(32, paintTree);
+  const treeMat = new THREE.MeshLambertMaterial({ map: treeTexCache, transparent: false, alphaTest: 0.5, side: THREE.DoubleSide });
+  const step = Math.max(48, Math.min(MAP.W, MAP.H) / 48);
+  const rnd = mulberry32(MAP.id === 'rift' ? 7 : 3);
+  const count = { v: 0 };
+  // Jitter + sample thicket mask so trees cluster where the map forests are
+  for (let y = step * 0.5; y < MAP.H; y += step) {
+    for (let x = step * 0.5; x < MAP.W; x += step) {
+      const jx = x + (rnd() - 0.5) * step * 0.5, jz = y + (rnd() - 0.5) * step * 0.5;
+      if (!thicketAt(MAP, jx, jz)) continue;
+      if (rnd() < 0.12) continue; // a few gaps so you can see between trunks
+      const s = 60 + rnd() * 50;
+      const g1 = new THREE.PlaneGeometry(s, s), g2 = new THREE.PlaneGeometry(s, s);
+      const m1 = new THREE.Mesh(g1, treeMat), m2 = new THREE.Mesh(g2, treeMat);
+      m2.rotation.y = Math.PI / 2;
+      m1.castShadow = m2.castShadow = true;
+      const g = new THREE.Group(); g.add(m1); g.add(m2);
+      g.position.set(jx, s / 2, jz);
+      g.rotation.y = rnd() * Math.PI;
+      treeGroup.add(g);
+      // contact shadow blob under each tree
+      const sh = new THREE.Mesh(new THREE.PlaneGeometry(s * 1.1, s * 0.6), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
+      sh.rotation.x = -Math.PI / 2;
+      sh.position.set(jx, 0.2, jz + s * 0.1);
+      treeGroup.add(sh);
+      count.v++;
+      if (count.v > 700) return; // safety cap for very dense maps
+    }
+  }
+}
+
+function buildTallGrass(MAP) {
+  grassGroup = new THREE.Group(); scene.add(grassGroup);
+  if (!MAP.brush || !MAP.brush.length) return;
+  grassTexCache = pixelTexture(16, paintTallGrass);
+  const mat = new THREE.MeshLambertMaterial({ map: grassTexCache, transparent: true, alphaTest: 0.4, side: THREE.DoubleSide, depthWrite: false });
+  MAP.brush.forEach(function (b) {
+    const rx = b.rx * 2, ry = b.ry * 2;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(rx, ry), mat);
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(b.x, 0.25, b.y);
+    m.receiveShadow = true;
+    grassGroup.add(m);
+  });
+}
+
+function buildBases(MAP) {
+  teamBaseGroup = new THREE.Group(); scene.add(teamBaseGroup);
+  sandTexCache = pixelTexture(16, paintSand); sandTexCache.repeat.set(4, 4);
+  MAP.bases.forEach(function (b, t) {
+    // a circular platform of sand, slightly raised, with a team-tinted halo ring on top
+    const r = MAP.baseR * 1.1;
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(r, 48), new THREE.MeshLambertMaterial({ map: sandTexCache }));
+    disc.rotation.x = -Math.PI / 2;
+    disc.position.set(b.x, 0.3, b.y);
+    disc.receiveShadow = true;
+    teamBaseGroup.add(disc);
+    // team colored ring
+    const ring = new THREE.Mesh(new THREE.RingGeometry(r * 0.78, r * 0.86, 48), new THREE.MeshBasicMaterial({ color: t === 0 ? 0x4aa8ff : 0xff5a5a, transparent: true, opacity: 0.9, depthWrite: false }));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(b.x, 0.5, b.y);
+    teamBaseGroup.add(ring);
+    // low central pedestal
+    const ped = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.35, r * 0.4, 18, 24), new THREE.MeshLambertMaterial({ color: t === 0 ? 0x5a84d0 : 0xd05a5a }));
+    ped.position.set(b.x, 9, b.y); ped.castShadow = true; ped.receiveShadow = true;
+    teamBaseGroup.add(ped);
+  });
+}
+
+function buildStructures(MAP) {
+  structGroup = new THREE.Group(); scene.add(structGroup);
+  const towerTex0 = paintTowerTex('#4aa8ff'), towerTex1 = paintTowerTex('#ff5a5a');
+  const coreTex0 = paintCore(0), coreTex1 = paintCore(1);
+  const teamHex = ['#4aa8ff', '#ff5a5a'];
+  MAP.structDefs.forEach(function (defs, team) {
+    defs.forEach(function (d) {
+      const sh = d.k === 'core' ? 76 : d.k === 'inhib' ? 64 : 58;
+      const rad = d.k === 'core' ? 38 : d.k === 'inhib' ? 28 : 26;
+      const tex = d.k === 'core' ? (team === 0 ? coreTex0 : coreTex1) : (team === 0 ? towerTex0 : towerTex1);
+      const mat = new THREE.MeshLambertMaterial({ map: tex });
+      const cyl = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.7, rad, sh, 16), mat);
+      cyl.position.set(d.x, sh / 2, d.y);
+      cyl.castShadow = true; cyl.receiveShadow = true;
+      structGroup.add(cyl);
+      // team colour cap crystal
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(rad * 0.82, sh * 0.35, 12), new THREE.MeshStandardMaterial({ color: teamHex[team], emissive: teamHex[team], emissiveIntensity: 0.4, metalness: 0.1, roughness: 0.4 }));
+      cap.position.set(d.x, sh + sh * 0.15, d.y);
+      cap.castShadow = true;
+      structGroup.add(cap);
+      // contact shadow
+      const shadow = new THREE.Mesh(new THREE.CircleGeometry(rad * 1.3, 24), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
+      shadow.rotation.x = -Math.PI / 2;
+      shadow.position.set(d.x, 0.18, d.y);
+      structGroup.add(shadow);
+    });
+  });
+}
+
+function buildDecor(MAP) {
+  decorGroup = new THREE.Group(); scene.add(decorGroup);
+  // totems: a slim coloured column; banners: a flat sprite; lanterns: a small emissive sphere
+  (MAP.decor || []).forEach(function (d) {
+    if (d.dec === 'tot') {
+      const h = 68, mat = new THREE.MeshStandardMaterial({ color: d.team === 0 ? 0x6ab8ff : 0xff7a7a, emissive: d.team === 0 ? 0x1e4a74 : 0x742020, emissiveIntensity: 0.35, metalness: 0.2, roughness: 0.6 });
+      const c = new THREE.Mesh(new THREE.CylinderGeometry(6, 8, h, 10), mat);
+      c.position.set(d.x, h / 2, d.y); c.castShadow = true;
+      decorGroup.add(c);
+    } else if (d.dec === 'ban') {
+      const h = 52;
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, h, 6), new THREE.MeshLambertMaterial({ color: 0x3a2a1a }));
+      pole.position.set(d.x, h / 2, d.y); pole.castShadow = true;
+      decorGroup.add(pole);
+      const flag = new THREE.Mesh(new THREE.PlaneGeometry(22, 18), new THREE.MeshLambertMaterial({ color: d.team === 0 ? 0x4aa8ff : 0xff5a5a, side: THREE.DoubleSide }));
+      flag.position.set(d.x + 11, h - 10, d.y); flag.castShadow = true;
+      decorGroup.add(flag);
+    } else if (d.dec === 'lan') {
+      const b = new THREE.Mesh(new THREE.SphereGeometry(6, 10, 8), new THREE.MeshStandardMaterial({ color: 0xffcf6a, emissive: 0xffa040, emissiveIntensity: 0.9 }));
+      b.position.set(d.x, 14, d.y);
+      decorGroup.add(b);
+      const l = new THREE.PointLight(0xffb060, 0.6, 180, 2);
+      l.position.set(d.x, 20, d.y);
+      decorGroup.add(l);
+    } else if (d.dec === 'rune') {
+      const h = 46, c = new THREE.Mesh(new THREE.BoxGeometry(14, h, 10), new THREE.MeshLambertMaterial({ color: 0x8a909c }));
+      c.position.set(d.x, h / 2, d.y); c.castShadow = true;
+      decorGroup.add(c);
+    }
+  });
+  unitsGroup = new THREE.Group(); scene.add(unitsGroup);
+}
+
+function buildLights(MAP) {
+  const diag = Math.hypot(MAP.W, MAP.H);
+  sun = new THREE.DirectionalLight(0xffe7b8, 1.3);
+  sun.position.set(MAP.W * 0.3, diag * 0.75, -MAP.H * 0.15);
+  sun.target.position.set(MAP.W / 2, 0, MAP.H / 2);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  const sd = Math.max(mapW, mapH) * 0.6;
+  const sd = diag * 0.55;
   sun.shadow.camera.left = -sd; sun.shadow.camera.right = sd;
   sun.shadow.camera.top = sd; sun.shadow.camera.bottom = -sd;
-  sun.shadow.camera.near = 1; sun.shadow.camera.far = Math.max(mapW, mapH) * 2.4;
+  sun.shadow.camera.near = 1; sun.shadow.camera.far = diag * 2.2;
   sun.shadow.bias = -0.0005;
   scene.add(sun); scene.add(sun.target);
 
-  // hemispheric ambient fill so shadowed sides keep some colour
-  hemi = new THREE.HemisphereLight(0xcfe8ff, 0x3a4a30, 0.55);
+  hemi = new THREE.HemisphereLight(0xcfe8ff, 0x3a4a30, 0.6);
   scene.add(hemi);
 
-  // 3D trees: two crossed planes with alpha-tested foliage texture, so they occlude the player believably
-  const treeTex = pixelTexture(32, paintTree);
-  const treeMat = new THREE.MeshLambertMaterial({ map: treeTex, transparent: false, alphaTest: 0.5, side: THREE.DoubleSide });
-  const trnd = mulberry32(42);
-  const treeCount = 44;
-  for (let i = 0; i < treeCount; i++) {
-    const s = 56 + trnd() * 36;
-    // scatter but avoid the central band where the path runs
-    let x = 40 + trnd() * (mapW - 80), z = trnd() * mapH;
-    if (Math.abs(z - mapH / 2) < pathW * 0.6) z = z < mapH / 2 ? mapH / 2 - pathW * 0.7 - trnd() * 40 : mapH / 2 + pathW * 0.7 + trnd() * 40;
-    const p1 = new THREE.PlaneGeometry(s, s), p2 = new THREE.PlaneGeometry(s, s);
-    const m1 = new THREE.Mesh(p1, treeMat), m2 = new THREE.Mesh(p2, treeMat);
-    m2.rotation.y = Math.PI / 2;
-    m1.castShadow = m2.castShadow = true;
-    const g = new THREE.Group(); g.add(m1); g.add(m2);
-    g.position.set(x, s / 2, z);
-    scene.add(g);
-    decor.push({ kind: 'tree', obj: g });
-  }
+  const warm = new THREE.AmbientLight(0xffe8c8, 0.18);
+  scene.add(warm);
+}
 
-  // Kanto-style houses: a wall box + a slightly larger flat roof plate on top. Red and blue to echo team colours.
-  function house(wx, wz, roofHex) {
-    const w = 88, h = 76, d = 88;
-    const wallTex = paintBuilding(roofHex);
-    const walls = [
-      new THREE.MeshLambertMaterial({ map: wallTex }),
-      new THREE.MeshLambertMaterial({ map: wallTex }),
-      new THREE.MeshLambertMaterial({ color: '#efdcae' }), // top
-      new THREE.MeshLambertMaterial({ color: '#8a6a3a' }), // bottom
-      new THREE.MeshLambertMaterial({ map: wallTex }),
-      new THREE.MeshLambertMaterial({ map: wallTex })
-    ];
-    const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), walls);
-    box.castShadow = true; box.receiveShadow = true;
-    box.position.set(wx, h / 2, wz);
-    scene.add(box);
-    const rp = new THREE.Mesh(new THREE.BoxGeometry(w * 1.12, h * 0.1, d * 1.12), new THREE.MeshLambertMaterial({ color: roofHex }));
-    rp.position.set(wx, h + h * 0.04, wz);
-    rp.castShadow = true;
-    scene.add(rp);
-    decor.push({ kind: 'house', obj: box });
-    decor.push({ kind: 'roof', obj: rp });
-  }
-  house(mapW * 0.22, mapH * 0.22, '#d64848'); // blue-team-side red roof (Kanto flip)
-  house(mapW * 0.78, mapH * 0.22, '#4874d6');
-  house(mapW * 0.22, mapH * 0.78, '#4874d6');
-  house(mapW * 0.78, mapH * 0.78, '#d64848');
-
-  // a Showdown trainer sprite at map centre lets us read occlusion against the trees and buildings at a glance
-  const trainer = HD2D.showdownTrainerSprite('red', 64);
-  trainer.position.set(mapW / 2, 32, mapH / 2);
-  scene.add(trainer);
-  decor.push({ kind: 'trainer', obj: trainer });
-
-  // camera: tilted ~40 degrees down, perspective, following the player
+function buildScene(MAP) {
+  scene = new THREE.Scene();
+  const bg = new THREE.Color(0x88bcdc);
+  scene.background = bg;
+  const diag = Math.hypot(MAP.W, MAP.H);
+  scene.fog = new THREE.Fog(bg, diag * 0.5, diag * 1.0);
+  buildTerrain(MAP);
+  buildWater(MAP);
+  buildBases(MAP);
+  buildStructures(MAP);
+  buildTrees(MAP);
+  buildTallGrass(MAP);
+  buildDecor(MAP);
+  buildLights(MAP);
   const asp = Math.max(1, window.innerWidth) / Math.max(1, window.innerHeight);
-  camera = new THREE.PerspectiveCamera(40, asp, 1, diag * 3);
-  // start centred on the map so the first frame is sensible even before a camera target arrives
-  const tilt = 40 * Math.PI / 180, dist = Math.min(mapW, mapH) * 0.55;
-  camera.position.set(mapW / 2, Math.sin(tilt) * dist, mapH / 2 + Math.cos(tilt) * dist);
-  camera.lookAt(mapW / 2, 0, mapH / 2);
+  camera = new THREE.PerspectiveCamera(42, asp, 1, diag * 3);
+  const tilt = 40 * Math.PI / 180, dist = Math.min(MAP.W, MAP.H) * 0.45;
+  camera.position.set(MAP.W / 2, Math.sin(tilt) * dist, MAP.H / 2 + Math.cos(tilt) * dist);
+  camera.lookAt(MAP.W / 2, 0, MAP.H / 2);
+  currentMap = { W: MAP.W, H: MAP.H, id: MAP.id };
+  mapObj = MAP;
+}
+
+// ----- unit sprites -----
+// Portraits come from the game's own sc/ folder (via window.portrait, declared in assets.js). They are small square
+// pixel art, so NearestFilter + no mipmaps keeps them crisp. A single portrait is loaded per dex and reused.
+function getPortraitTex(dex) {
+  if (!dex) return null;
+  let p = unitPortraits.get(dex);
+  if (p !== undefined) return p;
+  const url = (typeof window !== 'undefined' && typeof window.portrait === 'function') ? window.portrait(dex) : null;
+  if (!url) { unitPortraits.set(dex, null); return null; }
+  unitPortraits.set(dex, null); // prevent re-fetch while in flight
+  loadPixelTexture(url, { keyout: false }).then(function (tex) { unitPortraits.set(dex, tex); }, function () { unitPortraits.set(dex, null); });
+  return null;
+}
+
+function makeUnitObj(u) {
+  const team = u.team | 0;
+  const col = team === 0 ? 0x4aa8ff : team === 1 ? 0xff5a5a : 0xcfcfd4;
+  const group = new THREE.Group();
+  // billboard: a sprite with a round placeholder until the portrait arrives
+  const mat = new THREE.SpriteMaterial({ color: col, transparent: true, alphaTest: 0.1, depthWrite: false });
+  const sp = new THREE.Sprite(mat);
+  const size = u.k === 'mon' ? 56 : u.k === 'min' ? 36 : u.k === 'wild' ? (u.boss ? 72 : 46) : 50;
+  sp.scale.set(size, size, 1);
+  sp.position.y = size / 2;
+  group.add(sp);
+  // contact shadow
+  const sh = new THREE.Mesh(new THREE.PlaneGeometry(size * 0.9, size * 0.5), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
+  sh.rotation.x = -Math.PI / 2; sh.position.y = 0.4;
+  group.add(sh);
+  // team ring on the ground
+  const ringC = team === 0 ? 0x5ab8ff : team === 1 ? 0xff7a7a : 0xaaaaaa;
+  const ring = new THREE.Mesh(new THREE.RingGeometry(size * 0.38, size * 0.44, 24), new THREE.MeshBasicMaterial({ color: ringC, transparent: true, opacity: 0.85, depthWrite: false }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.6;
+  group.add(ring);
+  return { group: group, sprite: sp, mat: mat, ring: ring, shadow: sh, dex: 0, size: size };
+}
+
+function syncUnits(units, t) {
+  if (!unitsGroup) return;
+  const seen = new Set();
+  for (let i = 0; i < units.length; i++) {
+    const u = units[i];
+    if (!u || u.k === 'tow' || u.k === 'core' || u.k === 'inhib') continue;
+    if (u.dead) continue;
+    seen.add(u.id);
+    let rec = unitObjs.get(u.id);
+    if (!rec) { rec = makeUnitObj(u); unitObjs.set(u.id, rec); unitsGroup.add(rec.group); }
+    const dex = u.M && u.M.dex ? u.M.dex : 0;
+    if (dex && dex !== rec.dex) {
+      const tex = getPortraitTex(dex);
+      if (tex) { rec.mat.map = tex; rec.mat.color.setHex(0xffffff); rec.mat.needsUpdate = true; rec.dex = dex; }
+    } else if (!rec.mat.map) {
+      // Try again in case the texture finished after the first draw
+      const tex = getPortraitTex(dex);
+      if (tex) { rec.mat.map = tex; rec.mat.color.setHex(0xffffff); rec.mat.needsUpdate = true; rec.dex = dex; }
+    }
+    rec.group.position.x = u.x;
+    rec.group.position.z = u.y;
+    // small bob for mons so they feel alive
+    if (u.k === 'mon') rec.sprite.position.y = rec.size / 2 + Math.sin((t * 0.1 + (u.id || 0) * 0.37)) * 2;
+  }
+  // remove objs for units that no longer exist / died
+  unitObjs.forEach(function (rec, id) {
+    if (!seen.has(id)) { unitsGroup.remove(rec.group); disposeNode(rec.group); unitObjs.delete(id); }
+  });
+}
+
+// ----- animation -----
+function updateWater(dt) {
+  if (waterA && waterA.material && waterA.material.map) { const tx = waterA.material.map; tx.offset.x = (tx.offset.x + dt * 0.02) % 1; tx.offset.y = (tx.offset.y + dt * 0.015) % 1; }
+  if (waterB && waterB.material && waterB.material.map) { const tx = waterB.material.map; tx.offset.x = (tx.offset.x - dt * 0.03) % 1; tx.offset.y = (tx.offset.y + dt * 0.02) % 1; }
 }
 
 // ----- public API -----
 HD2D.init = function (mapW, mapH) {
   if (!HD2D.enabled) return;
   ensureRenderer();
-  if (currentMap && currentMap.w === mapW && currentMap.h === mapH) return;
-  if (scene) clearScene();
-  buildScene(mapW, mapH);
-  currentMap = { w: mapW, h: mapH };
+  if (!scene) {
+    // minimal placeholder scene so init() by itself gives something to look at
+    scene = new THREE.Scene(); scene.background = new THREE.Color(0x88bcdc);
+    const g = new THREE.PlaneGeometry(mapW, mapH);
+    const m = new THREE.MeshLambertMaterial({ color: 0x3a8a3a });
+    const mesh = new THREE.Mesh(g, m); mesh.rotation.x = -Math.PI / 2; mesh.position.set(mapW / 2, 0, mapH / 2); scene.add(mesh);
+    scene.add(new THREE.DirectionalLight(0xffffff, 1));
+    scene.add(new THREE.HemisphereLight(0xcfe8ff, 0x3a4a30, 0.5));
+    camera = new THREE.PerspectiveCamera(42, 1, 1, Math.max(mapW, mapH) * 3);
+    camera.position.set(mapW / 2, Math.min(mapW, mapH) * 0.5, mapH * 0.8);
+    camera.lookAt(mapW / 2, 0, mapH / 2);
+    currentMap = { W: mapW, H: mapH, id: 'proc' };
+  }
   onResize();
 };
 
 HD2D.initMatch = function (MAP) {
   if (!HD2D.enabled || !MAP) return;
-  HD2D.init(MAP.W, MAP.H);
+  ensureRenderer();
+  if (currentMap && currentMap.id === MAP.id) return;
+  if (scene) clearScene();
+  buildScene(MAP);
+  onResize();
 };
 
+let _lastRenderT = 0;
 HD2D.renderFrame = function (opts) {
   if (!HD2D.enabled || !scene || !camera || !renderer) return;
-  const camX = opts && isFinite(opts.camX) ? opts.camX : currentMap.w / 2;
-  const camY = opts && isFinite(opts.camY) ? opts.camY : currentMap.h / 2;
+  const camX = opts && isFinite(opts.camX) ? opts.camX : currentMap.W / 2;
+  const camZ = opts && isFinite(opts.camY) ? opts.camY : currentMap.H / 2;
+  const t = opts && isFinite(opts.t) ? opts.t : 0;
+  const now = (typeof performance !== 'undefined') ? performance.now() : Date.now();
+  const dt = _lastRenderT ? Math.min(0.1, (now - _lastRenderT) / 1000) : 0.016;
+  _lastRenderT = now;
+  if (opts && opts.units) syncUnits(opts.units, t);
+  updateWater(dt);
+  // camera: tilt fixed, target follows the player smoothly in XZ
   const tilt = 40 * Math.PI / 180;
-  const dist = Math.min(currentMap.w, currentMap.h) * 0.55;
-  const tx = camX, ty = camY;
-  const targetCamY = Math.sin(tilt) * dist;
-  const targetCamZ = ty + Math.cos(tilt) * dist;
-  const k = 0.18;
-  camera.position.x += (tx - camera.position.x) * k;
-  camera.position.y += (targetCamY - camera.position.y) * k;
-  camera.position.z += (targetCamZ - camera.position.z) * k;
-  camera.lookAt(tx, 0, ty);
+  const dist = Math.min(currentMap.W, currentMap.H) * 0.42;
+  const targetY = Math.sin(tilt) * dist;
+  const targetZ = camZ + Math.cos(tilt) * dist;
+  const k = opts && opts.snap ? 1 : 0.18;
+  camera.position.x += (camX - camera.position.x) * k;
+  camera.position.y += (targetY - camera.position.y) * k;
+  camera.position.z += (targetZ - camera.position.z) * k;
+  camera.lookAt(camX, 0, camZ);
   renderer.render(scene, camera);
 };
 
@@ -368,15 +667,5 @@ function onResize() {
 HD2D.resize = onResize;
 window.addEventListener('resize', onResize);
 document.addEventListener('visibilitychange', function () { if (!document.hidden) onResize(); });
-
-// ----- low-cost demo: a Showdown trainer sprite pinned at map centre, so depth/occlusion against trees reads clearly -----
-HD2D.addDemoTrainer = function (name) {
-  if (!HD2D.enabled || !scene || !currentMap) return null;
-  const sp = HD2D.showdownTrainerSprite(name || 'red', 64);
-  sp.position.set(currentMap.w / 2, 32, currentMap.h / 2);
-  scene.add(sp);
-  decor.push({ kind: 'trainer', obj: sp });
-  return sp;
-};
 
 window.HD2D = HD2D;

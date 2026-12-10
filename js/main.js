@@ -1026,7 +1026,7 @@ function frame(now) {
   drawAcc += dt; if (drawAcc < 1000 / 60 - 3) return; drawAcc = clamp(drawAcc - 1000 / 60, -3, 1000 / 60);
   if (slowT > 0 && !paused) slowT--;
   lerpIn(paused || S.over ? 1 : clamp(acc / (1000 / 60), 0, 1)); fogFrame(); drainEvents(); render(); lerpOut(); updateHud();
-  if (window.HD2D && HD2D.enabled) HD2D.renderFrame({ camX: camX, camY: camY });
+  if (window.HD2D && HD2D.enabled) HD2D.renderFrame({ camX: camX, camY: camY, units: S.units, t: S.t });
 }
 // The simulation moves units 60 times a second, and a screen draws when it likes: between two ticks, units and shots are
 // drawn part of the way from where they were to where they are, so movement is smooth whatever the screen's rate.
