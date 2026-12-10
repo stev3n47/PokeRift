@@ -449,8 +449,9 @@ function buildTallGrass(MAP) {
   });
 }
 
+const baseShafts = [];
 function buildBases(MAP) {
-  teamBaseGroup = new THREE.Group(); scene.add(teamBaseGroup);
+  teamBaseGroup = new THREE.Group(); scene.add(teamBaseGroup); baseShafts.length = 0;
   sandTexCache = pixelTexture(16, paintSand); sandTexCache.repeat.set(4, 4);
   MAP.bases.forEach(function (b, t) {
     // a circular platform of sand, slightly raised, with a team-tinted halo ring on top
@@ -498,6 +499,7 @@ function buildBases(MAP) {
     const shaft = new THREE.Mesh(new THREE.CylinderGeometry(8, 3, 220, 16, 1, true), shaftMat);
     shaft.position.set(b.x, 150, b.y);
     teamBaseGroup.add(shaft);
+    baseShafts.push({ mesh: shaft, mat: shaftMat, phase: Math.random() * Math.PI * 2 });
     // point light so the orb actually lights the nearby ground
     const pl = new THREE.PointLight(pedCol, 1.1, 260, 2);
     pl.position.set(b.x, 36, b.y);
@@ -615,6 +617,11 @@ function updateBaseAuras(t) {
     const sc = 1 + Math.sin(t * 0.06 + i * 1.7) * 0.06;
     if (a.scale && a.scale.set) a.scale.set(sc, sc, 1);
     if (a.material) a.material.opacity = 0.18 + Math.sin(t * 0.06 + i * 1.7) * 0.06;
+  }
+  // gentle breath on the base light shafts
+  for (let i = 0; i < baseShafts.length; i++) {
+    const s = baseShafts[i];
+    if (s.mat && s.mat.opacity !== undefined) s.mat.opacity = 0.14 + Math.sin(t * 0.03 + s.phase) * 0.06;
   }
 }
 
@@ -1067,9 +1074,14 @@ function syncUnits(units, t, dt) {
   }
   unitObjs.forEach(function (rec, id) {
     if (!seen.has(id)) {
-      // death puff where the unit was
+      // dramatic KO: a big central burst plus 3 secondary bursts offset so the death reads clearly
       const p = unitPrev.get(id);
-      if (p) spawnBurst(p.x, p.y, -1, 10, false);
+      if (p) {
+        spawnBurst(p.x, p.y, -1, 18, false);
+        spawnBurst(p.x + 10, p.y - 6, -1, 8, true);
+        spawnBurst(p.x - 8, p.y + 8, -1, 8, true);
+        spawnBurst(p.x + 4, p.y + 10, -1, 8, true);
+      }
       unitPrev.delete(id);
       unitsGroup.remove(rec.group); disposeNode(rec.group); unitObjs.delete(id);
     }
