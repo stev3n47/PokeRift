@@ -1086,13 +1086,15 @@ function makeUnitObj(u) {
   return { group: group, sprite: sp, mat: mat, outline: outSp, outMat: outMat, rim: rimSp, rimMat: rimMat, ring: ring, shadow: sh, hp: hp, label: label, labelMat: labelMat, dex: 0, size: size, labelName: u.M && u.M.name ? u.M.name : '' };
 }
 
-function syncUnits(units, t, dt) {
+function syncUnits(units, t, dt, humanTeam) {
   if (!unitsGroup) return;
   const seen = new Set();
   for (let i = 0; i < units.length; i++) {
     const u = units[i];
     if (!u || u.k === 'tow' || u.k === 'core' || u.k === 'inhib') continue;
     if (u.dead) continue;
+    // fog of war: skip enemies the human's team can't currently see (Rift mode uses u.vis[team])
+    if (humanTeam !== undefined && u.team !== humanTeam && u.vis && !u.vis[humanTeam]) continue;
     seen.add(u.id);
     let rec = unitObjs.get(u.id);
     if (!rec) { rec = makeUnitObj(u); unitObjs.set(u.id, rec); unitsGroup.add(rec.group); }
@@ -1471,7 +1473,8 @@ HD2D.renderFrame = function (opts) {
   const dt = _lastRenderT ? Math.min(0.1, (now - _lastRenderT) / 1000) : 0.016;
   _lastRenderT = now;
   if (opts && opts.weather !== undefined) setWeather(opts.weather || '');
-  if (opts && opts.units) { syncUnits(opts.units, t, dt); syncStructures(opts.units); syncPlayerMark(opts); }
+  const humanTeam = opts && opts.human && (opts.human.team | 0) >= 0 ? (opts.human.team | 0) : undefined;
+  if (opts && opts.units) { syncUnits(opts.units, t, dt, humanTeam); syncStructures(opts.units); syncPlayerMark(opts); }
   if (opts && opts.proj) syncProjectiles(opts.proj);
   updateWater(dt);
   updateParticles(dt);
