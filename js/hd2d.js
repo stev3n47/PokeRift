@@ -790,6 +790,58 @@ function updateClouds(dt, t) {
   }
 }
 
+// Distant mountains: four large billboarded plane silhouettes surrounding the map, far beyond the tree line.
+// Painted canvas with soft-edged teal/blue silhouettes gives the horizon a Hollow Knight / Octopath depth.
+function buildMountains(MAP) {
+  const n = 512, h = 128;
+  const c = document.createElement('canvas'); c.width = n; c.height = h;
+  const g = c.getContext('2d');
+  if (g.createLinearGradient) {
+    const gr = g.createLinearGradient(0, 0, 0, h);
+    gr.addColorStop(0, 'rgba(100,120,150,0)');
+    gr.addColorStop(0.3, 'rgba(70,90,130,0.5)');
+    gr.addColorStop(1, 'rgba(50,70,110,0.85)');
+    g.fillStyle = gr;
+    // paint a series of overlapping triangular peaks
+    const rnd = mulberry32(13);
+    const peaks = [];
+    let x = 0;
+    while (x < n) {
+      const pw = 30 + rnd() * 90;
+      const ph = 20 + rnd() * (h - 30);
+      peaks.push({ x: x, w: pw, h: ph });
+      x += pw * 0.6;
+    }
+    peaks.forEach(function (p) {
+      g.beginPath && g.beginPath();
+      if (g.moveTo) {
+        g.moveTo(p.x, h);
+        g.lineTo(p.x + p.w / 2, h - p.h);
+        g.lineTo(p.x + p.w, h);
+        g.closePath();
+        g.fill();
+      } else {
+        // mock fallback: fill a tall rect
+        g.fillRect(p.x, h - p.h, p.w, p.h);
+      }
+    });
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter;
+  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, fog: true, side: THREE.DoubleSide });
+  const far = Math.max(MAP.W, MAP.H) * 0.95;
+  const mw = far * 2.2, mh = far * 0.28;
+  for (let i = 0; i < 4; i++) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(mw, mh), mat);
+    const a = i * Math.PI / 2 + Math.PI / 4;
+    const cx = MAP.W / 2 + Math.cos(a) * far;
+    const cz = MAP.H / 2 + Math.sin(a) * far;
+    m.position.set(cx, mh / 2, cz);
+    if (typeof m.lookAt === 'function') m.lookAt(MAP.W / 2, mh / 2, MAP.H / 2);
+    scene.add(m);
+  }
+}
+
 function buildPlayerMark() {
   // selection pulsing ring + attack-range soft disc; sizes are updated per frame from the player sprite
   playerMark = new THREE.Group();
@@ -816,6 +868,7 @@ function buildScene(MAP) {
   const diag = Math.hypot(MAP.W, MAP.H);
   scene.fog = new THREE.Fog(bg, diag * 0.65, diag * 1.3);
   buildSky(MAP);
+  buildMountains(MAP);
   buildClouds(MAP);
   buildTerrain(MAP);
   buildWater(MAP);
