@@ -1100,6 +1100,10 @@ function drainEvents() {
       case 'impact': maImpact(e); scarEvent(e); if (vis && e.tw) spr('burst' + (e.tw - 1), e.x, e.y + 22, 0.62); if (vis && e.big && !maHas(e.mn) && (e.ty === T_FIRE || e.ty === T_WATER)) spr(e.ty === T_FIRE ? 'fburst' : 'wburst', e.x, e.y + 4, 2); if (vis && !e.tw && !e.miss) hitSpark(e.ty, e.x, e.y - 4, e.small); if (vis) impactFx({ x: e.x, y: e.y, ty: e.ty < 0 ? 0 : e.ty, vx: e.vx, vy: e.vy, big: e.big, quiet: e.small || !seen(e.x, e.y, 0), lite: maHas(e.mn), mn: e.miss ? '' : e.mn });
         if (vis && e.big && !e.miss && !st.calm && seen(e.x, e.y, 0)) { // stadium reacts only to a real hit the camera actually sees
           const ty = e.ty < 0 ? 0 : e.ty; vfxPush({ k: 'pulse', x: e.x, y: e.y + 12, r: 90, life: 9, max: 9, rgb: TRGB[ty], c: TLT[ty] });
+          // Water-type move on an actual water tile: scars.js skips painting there, but the water should still react.
+          // Push two ripples (slightly offset) and seed a half-dozen water particles so the strike feels wet.
+          if (ty === T_WATER && waterAt(MAP, e.x, e.y)) { vfxPush({ k: 'ripple', x: e.x, y: e.y, r: 54, life: 24, max: 24 }); vfxPush({ k: 'ripple', x: e.x, y: e.y, r: 34, life: 18, max: 18 });
+            emit('water', e.x, e.y, 4, 8, { spd: 1.6, up: 2.2, life: 22, s: 3, c: '#e8f6ff' }); }
           shoveMotes(e.x, e.y, 110, 1.8);
           const sp = Math.hypot(e.vx || 0, e.vy || 0); // melee/zone impacts carry no velocity, so skip recoil for those
           if (sp > 0.5) { recoilVX += (e.vx / sp) * 3.2 * 0.6; recoilVY += (e.vy / sp) * 2.2 * 0.6; recoilVX = clamp(recoilVX, -4.5, 4.5); recoilVY = clamp(recoilVY, -3.2, 3.2); recoilT = Math.max(recoilT, 7); }
@@ -1310,6 +1314,15 @@ function drawUnit(u, t) {
     ctx.save(); if (u.dead) ctx.globalAlpha = 0.4; if (u.recall) ctx.globalAlpha = 0.75 + 0.25 * Math.sin(t * 0.3); if (mo) ctx.globalAlpha *= mo.a; if (u.k === 'mon' && u.brush >= 0 && hidden(S, 1 - u.team, u)) ctx.globalAlpha *= 0.6; // hidden in tall grass: see-through (seen, it is drawn solid)
     const wade = !z && !hz && wading(u.x, u.y); if (wade) { ctx.beginPath(); ctx.rect(x - 400, y - 800, 800, 800 - 4); ctx.clip(); } // wading: the water hides its feet
     const md = u.lx === undefined ? 0 : Math.hypot(u.x - u.lx, u.y - u.ly); u.lx = u.x; u.ly = u.y; if (md < 30 && !paused) u.wph = (u.wph || 0) + Math.min(md / 2.3, 1.8);
+    // Dash afterimage: a fast mon leaves 3 fading silhouettes of where it was a few frames ago, tinted with its type color
+    // so the trail reads as motion-blur without us actually blurring. Captured each frame while u.dash is set, cleared when
+    // the dash ends. Only on your team and visible mons so it doesn't thrash CPU on a 10-mon dash cluster.
+    if (u.dash && (u.k === 'mon' || u.k === 'wild') && !paused) { u.trailBuf = u.trailBuf || []; u.trailBuf.push({ x: x, y: y - z, row: u.row, an: u.an, t: time }); if (u.trailBuf.length > 3) u.trailBuf.shift(); }
+    else if (u.trailBuf) u.trailBuf = null;
+    if (u.trailBuf && u.trailBuf.length) { const tc = u.dash && u.dash.mv ? TCOL[u.dash.mv.t] : TEAMC[u.team];
+      for (let q = 0; q < u.trailBuf.length; q++) { const g = u.trailBuf[q], al = 0.18 + 0.12 * q; ctx.save(); ctx.globalAlpha = al;
+        scDraw(ctx, set, g.an, g.t, g.row, g.x, g.y + 2 - hz, px, tc); ctx.restore(); } ctx.globalAlpha = 1;
+    }
     scDraw(ctx, set, u.an, u.an === 'Walk' ? u.wph || 0 : time, u.row, x + lx, y + 2 - z + ly - hz, px, wash);
     ctx.restore();
     if (wade) { const k = (t + u.id * 7) % 40 / 40; ctx.fillStyle = '#e8f6ff'; ctx.globalAlpha = 0.55; pxRing(ctx, x, y - 2, rx + 2, Math.max(2, ry)); ctx.globalAlpha = 0.5 * (1 - k); pxRing(ctx, x, y - 2, Math.round(rx + 4 + k * 14), Math.round(ry + 2 + k * 5)); ctx.globalAlpha = 1;
@@ -1663,7 +1676,11 @@ function drawCampTimers() {
 function drawTexts() {
   for (let i = texts.length - 1; i >= 0; i--) {
     const f = texts[i], age = 45 - f.life, e = 1 - Math.pow(1 - Math.min(1, age / 16), 3), yy = f.y - 6 - 26 * e - Math.max(0, age - 16) * 0.3;
-    ctx.globalAlpha = f.life < 10 ? f.life / 10 : 1; ptext(ctx, f.s, f.x, yy, f.c, 7, '#16203a', f.big ? 2 : age < 3 ? 2 : 1);
+    // Crit numbers (end in '!') start big and settle: a classic arcade pop so a 1.5x damage reads before you parse the digits.
+    // A big (super-effective) crit hits 4x scale; a normal crit 3x; both decay to their rest size over ~8 frames.
+    const isCrit = f.s && f.s.charCodeAt(f.s.length - 1) === 33, pop = isCrit ? Math.max(0, 1 - age * 0.14) : 0;
+    const sc = f.big ? Math.round(2 + pop * 2) : age < 3 ? 2 : Math.max(1, Math.round(1 + pop * 2));
+    ctx.globalAlpha = f.life < 10 ? f.life / 10 : 1; ptext(ctx, f.s, f.x, yy, f.c, 7, '#16203a', sc);
     if (!paused && --f.life <= 0) texts.splice(i, 1);
   }
   ctx.globalAlpha = 1;
