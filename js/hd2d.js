@@ -611,6 +611,29 @@ function buildBaseAuras(MAP) {
     baseAuras.push(aura);
   });
 }
+// A gentle sun arc across the match: shifts the directional-light colour and warmth from dawn → noon → dusk.
+// t is the sim's tick counter (60 ticks a second). A full arc is treated as 36000 ticks (~10 min), capped at the end.
+function updateSunArc(t) {
+  if (!sun || !hemi) return;
+  const matchTicks = 36000;
+  const p = Math.max(0, Math.min(1, (t | 0) / matchTicks));
+  // dawn → noon → dusk colours
+  function lerp(a, b, k) { return a + (b - a) * k; }
+  function hex(r, g, b) { return (Math.round(r * 255) << 16) | (Math.round(g * 255) << 8) | Math.round(b * 255); }
+  // palette anchors
+  const dawn = { r: 1.0, g: 0.86, b: 0.58, i: 1.1 };
+  const noon = { r: 1.0, g: 0.95, b: 0.82, i: 1.35 };
+  const dusk = { r: 1.0, g: 0.68, b: 0.50, i: 1.0 };
+  let c;
+  if (p < 0.5) { const k = p * 2; c = { r: lerp(dawn.r, noon.r, k), g: lerp(dawn.g, noon.g, k), b: lerp(dawn.b, noon.b, k), i: lerp(dawn.i, noon.i, k) }; }
+  else { const k = (p - 0.5) * 2; c = { r: lerp(noon.r, dusk.r, k), g: lerp(noon.g, dusk.g, k), b: lerp(noon.b, dusk.b, k), i: lerp(noon.i, dusk.i, k) }; }
+  // Respect any weather-driven set in setWeather by only bumping the base when no weather is active
+  if (!currentWeather) {
+    if (sun.color && sun.color.setHex) sun.color.setHex(hex(c.r, c.g, c.b));
+    sun.intensity = c.i;
+    hemi.intensity = 0.4 + (1 - p) * 0.2 + p * 0.1; // slightly warmer-hemi at dusk
+  }
+}
 function updateBaseAuras(t) {
   for (let i = 0; i < baseAuras.length; i++) {
     const a = baseAuras[i];
@@ -1456,6 +1479,7 @@ HD2D.renderFrame = function (opts) {
   updateSway(dt, t);
   updateBaseAuras(t);
   updateClouds(dt, t);
+  updateSunArc(t);
   ensureDriftSystem();
   updateDrift(dt, t);
   // camera: tilt fixed, target follows the player smoothly in XZ
