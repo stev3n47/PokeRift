@@ -668,9 +668,9 @@ function buildLights(MAP) {
   }
   const flareTex = new THREE.CanvasTexture(fc);
   flareTex.magFilter = THREE.LinearFilter; flareTex.minFilter = THREE.LinearFilter;
-  const flareMat = new THREE.SpriteMaterial({ map: flareTex, transparent: true, opacity: 0.75, depthWrite: false, depthTest: false, fog: false, blending: THREE.AdditiveBlending });
+  const flareMat = new THREE.SpriteMaterial({ map: flareTex, transparent: true, opacity: 0.35, depthWrite: false, depthTest: false, fog: false, blending: THREE.AdditiveBlending });
   sunFlare = new THREE.Sprite(flareMat);
-  if (sunFlare.scale && sunFlare.scale.set) sunFlare.scale.set(diag * 0.35, diag * 0.35, 1);
+  if (sunFlare.scale && sunFlare.scale.set) sunFlare.scale.set(diag * 0.12, diag * 0.12, 1);
   if (sunFlare.position && sunFlare.position.set) sunFlare.position.set(sun.position.x, sun.position.y, sun.position.z);
   scene.add(sunFlare);
   sun.target.position.set(MAP.W / 2, 0, MAP.H / 2);
