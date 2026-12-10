@@ -563,8 +563,15 @@ function syncStructures(units) {
     if (u.dead) {
       // death fall: tip over slowly, sink into the ground, fade the cap glow
       if (rec.fall === undefined) rec.fall = 0;
+      const wasZero = rec.fall === 0;
       rec.fall = Math.min(1, rec.fall + 0.02);
       const f = rec.fall;
+      // first-moment dust cloud burst: 10 greyish particles rising from the base
+      if (wasZero) {
+        for (let k = 0; k < 12; k++) {
+          spawnBurst(u.x + (Math.random() - 0.5) * 30, u.y + (Math.random() - 0.5) * 30, -1, 14, false);
+        }
+      }
       if (rec.cyl.rotation) rec.cyl.rotation.z = f * 0.9;
       if (rec.cyl.position) rec.cyl.position.y = (rec.cylBaseY || 0) - f * (rec.baseHeight || 40) * 0.4;
       if (rec.cap.position && rec.cylBaseY !== undefined) rec.cap.position.y = (rec.cylBaseY || 0) + (rec.baseHeight * 1.15 || 50) - f * (rec.baseHeight * 1.2 || 50);
