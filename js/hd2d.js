@@ -488,7 +488,7 @@ function buildStructures(MAP) {
       shadow.rotation.x = -Math.PI / 2;
       shadow.position.set(d.x, 0.18, d.y);
       structGroup.add(shadow);
-      structByXY.set(structKey(d.x, d.y), { cyl: cyl, cap: cap, cylMat: mat, capMat: capMat, shadow: shadow, baseHeight: sh, team: team, k: d.k });
+      structByXY.set(structKey(d.x, d.y), { cyl: cyl, cap: cap, cylMat: mat, capMat: capMat, shadow: shadow, baseHeight: sh, cylBaseY: sh / 2, team: team, k: d.k, fall: 0 });
     });
   });
 }
@@ -501,9 +501,18 @@ function syncStructures(units) {
     const rec = structByXY.get(structKey(u.x, u.y));
     if (!rec) continue;
     if (u.dead) {
-      rec.cyl.visible = false; rec.cap.visible = false; rec.shadow.visible = false;
+      // death fall: tip over slowly, sink into the ground, fade the cap glow
+      if (rec.fall === undefined) rec.fall = 0;
+      rec.fall = Math.min(1, rec.fall + 0.02);
+      const f = rec.fall;
+      if (rec.cyl.rotation) rec.cyl.rotation.z = f * 0.9;
+      if (rec.cyl.position) rec.cyl.position.y = (rec.cylBaseY || 0) - f * (rec.baseHeight || 40) * 0.4;
+      if (rec.cap.position && rec.cylBaseY !== undefined) rec.cap.position.y = (rec.cylBaseY || 0) + (rec.baseHeight * 1.15 || 50) - f * (rec.baseHeight * 1.2 || 50);
+      rec.capMat.emissiveIntensity = Math.max(0, (rec.capMat.emissiveIntensity || 0.4) * (1 - f * 0.3));
+      if (f >= 1) { rec.cyl.visible = false; rec.cap.visible = false; rec.shadow.visible = false; }
       continue;
     }
+    if (rec.fall === undefined) rec.fall = 0;
     rec.cyl.visible = rec.cap.visible = rec.shadow.visible = true;
     const r = u.mhp > 0 ? Math.max(0, u.hp / u.mhp) : 1;
     // darken + desaturate as HP drops; glow fades too
@@ -627,7 +636,8 @@ function buildSky(MAP) {
   const n = 64, c = document.createElement('canvas'); c.width = 4; c.height = n;
   const g = c.getContext('2d');
   const gr = g.createLinearGradient(0, 0, 0, n);
-  gr.addColorStop(0, '#6090c8'); gr.addColorStop(0.5, '#a7cae6'); gr.addColorStop(0.75, '#e6d3b4'); gr.addColorStop(1, '#f2c59a');
+  // a slightly cinematic HD-2D sky: cool indigo zenith, soft teal mid, warm magenta/amber horizon
+  gr.addColorStop(0, '#3a4e7a'); gr.addColorStop(0.35, '#6a8ec0'); gr.addColorStop(0.65, '#d9b4a8'); gr.addColorStop(0.85, '#f0c89a'); gr.addColorStop(1, '#f2b088');
   g.fillStyle = gr; g.fillRect(0, 0, 4, n);
   const tex = new THREE.CanvasTexture(c);
   tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter;
@@ -808,6 +818,18 @@ function makeUnitObj(u) {
   const group = new THREE.Group();
   const size = u.k === 'mon' ? 56 : u.k === 'min' ? 36 : u.k === 'wild' ? (u.boss ? 72 : 46) : 50;
 
+  // rim glow: a soft team-tinted additive halo behind the outline, so Pokemon pop against dark terrain
+  let rimMat = null, rimSp = null;
+  if (u.k === 'mon' || (u.k === 'wild' && u.boss)) {
+    const rimCol = team === 0 ? 0x80c8ff : team === 1 ? 0xff9898 : 0xffd98a;
+    rimMat = new THREE.SpriteMaterial({ color: rimCol, transparent: true, opacity: 0.45, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending });
+    rimSp = new THREE.Sprite(rimMat);
+    if (rimSp.scale && rimSp.scale.set) rimSp.scale.set(size * 1.35, size * 1.35, 1);
+    rimSp.position.y = size / 2;
+    rimSp.renderOrder = -1;
+    group.add(rimSp);
+  }
+
   // outline: a dark silhouette sprite scaled slightly larger, drawn first; the portrait sits on top for the HD-2D pop
   const outMat = new THREE.SpriteMaterial({ color: 0x0a0e1a, transparent: true, alphaTest: 0.1, depthWrite: false, depthTest: false });
   const outSp = new THREE.Sprite(outMat);
@@ -854,7 +876,7 @@ function makeUnitObj(u) {
     group.add(label);
   }
 
-  return { group: group, sprite: sp, mat: mat, outline: outSp, outMat: outMat, ring: ring, shadow: sh, hp: hp, label: label, labelMat: labelMat, dex: 0, size: size, labelName: u.M && u.M.name ? u.M.name : '' };
+  return { group: group, sprite: sp, mat: mat, outline: outSp, outMat: outMat, rim: rimSp, rimMat: rimMat, ring: ring, shadow: sh, hp: hp, label: label, labelMat: labelMat, dex: 0, size: size, labelName: u.M && u.M.name ? u.M.name : '' };
 }
 
 function syncUnits(units, t, dt) {
@@ -870,10 +892,24 @@ function syncUnits(units, t, dt) {
     const dex = u.M && u.M.dex ? u.M.dex : 0;
     if (dex && dex !== rec.dex) {
       const tex = getPortraitTex(dex);
-      if (tex) { rec.mat.map = tex; rec.mat.color.setHex(0xffffff); rec.mat.needsUpdate = true; rec.outMat.map = tex; rec.outMat.needsUpdate = true; rec.dex = dex; }
+      if (tex) {
+        rec.mat.map = tex; rec.mat.color.setHex(0xffffff); rec.mat.needsUpdate = true;
+        rec.outMat.map = tex; rec.outMat.needsUpdate = true;
+        if (rec.rimMat) { rec.rimMat.map = tex; rec.rimMat.needsUpdate = true; }
+        rec.dex = dex;
+      }
     } else if (!rec.mat.map) {
       const tex = getPortraitTex(dex);
-      if (tex) { rec.mat.map = tex; rec.mat.color.setHex(0xffffff); rec.mat.needsUpdate = true; rec.outMat.map = tex; rec.outMat.needsUpdate = true; rec.dex = dex; }
+      if (tex) {
+        rec.mat.map = tex; rec.mat.color.setHex(0xffffff); rec.mat.needsUpdate = true;
+        rec.outMat.map = tex; rec.outMat.needsUpdate = true;
+        if (rec.rimMat) { rec.rimMat.map = tex; rec.rimMat.needsUpdate = true; }
+        rec.dex = dex;
+      }
+    }
+    // rim pulse so the glow breathes gently (reads as premium polish)
+    if (rec.rimMat && rec.rimMat.opacity !== undefined) {
+      rec.rimMat.opacity = 0.32 + Math.sin(t * 0.06 + (u.id || 0) * 0.5) * 0.12;
     }
     rec.group.position.x = u.x;
     rec.group.position.z = u.y;
@@ -1143,7 +1179,14 @@ function updateDrift(dt, t) {
 // ----- animation -----
 function updateWater(dt) {
   if (waterA && waterA.material && waterA.material.map) { const tx = waterA.material.map; tx.offset.x = (tx.offset.x + dt * 0.02) % 1; tx.offset.y = (tx.offset.y + dt * 0.015) % 1; }
-  if (waterB && waterB.material && waterB.material.map) { const tx = waterB.material.map; tx.offset.x = (tx.offset.x - dt * 0.03) % 1; tx.offset.y = (tx.offset.y + dt * 0.02) % 1; }
+  if (waterB && waterB.material && waterB.material.map) {
+    const tx = waterB.material.map; tx.offset.x = (tx.offset.x - dt * 0.03) % 1; tx.offset.y = (tx.offset.y + dt * 0.02) % 1;
+    // pulse opacity of the top water plane so sunlit glitter ripples across it
+    if (waterB.material.opacity !== undefined) {
+      const now = (typeof performance !== 'undefined') ? performance.now() : Date.now();
+      waterB.material.opacity = 0.55 + Math.sin(now * 0.0015) * 0.12;
+    }
+  }
 }
 // subtle wind sway: a tiny rotation around the vertical axis plus a breathing scale, so each patch reads as blades
 // catching the breeze. Zero allocations per frame.
