@@ -1337,6 +1337,15 @@ function drawUnit(u, t) {
   } else { ctx.fillStyle = u.flash > 7 ? '#fff' : TCOL[u.ty[0] || 0]; pxOval(ctx, x, y - 14 - z, 7, 7); u.top = y - z - 34; }
   if (u === H && !u.dead && u.brush >= 0) grassEye(u, x + 22, u.top + 12);
   if (u.shield > 0) { gA.globalAlpha = 0.22; gA.fillStyle = '#bfe6fa'; pxOval(gA, x, y - 16, 14, 15); gA.globalAlpha = 0.9; gA.fillStyle = (t >> 2) % 2 ? '#ffffff' : '#8fd0ff'; pxRing(gA, x, y - 16, 14, 15); gA.globalAlpha = 1; }
+  // Shield break: we track shield from the last frame; if it was positive and just hit zero, throw an ice-shard shatter
+  // burst so the break reads as a real moment instead of a silent recalc. No sim change -- pure render-side detection.
+  if (u.shieldLast > 0 && (!u.shield || u.shield <= 0) && !paused && seen(u.x, u.y, 60)) {
+    emit('ice', x, y - 14, 10, 12, { spd: 2.8, up: 2.6, life: 20, s: 3.5 });
+    emit('spark', x, y - 14, 10, 4, { spd: 3.2, up: 2.4, life: 10 });
+    vfxPush({ k: 'ripple', x: x, y: y + 2, r: 22, life: 14, max: 14 });
+    sfx('block');
+  }
+  u.shieldLast = u.shield || 0;
   if (!paused) {
     if (u.sts && anySt(u)) { const q = u.sts; // each status its own particles, so two at once both show
       if (q[4] > 0 && t % 4 === 0) emit('fire', x, y, 8, 1, { spd: 0.3, up: 0.9, life: 16, s: 4, jx: 20, jz: 20 });
