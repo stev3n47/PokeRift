@@ -439,6 +439,7 @@ function beginMatch() {
   if (!history.state || !history.state.match) history.pushState({ pr: 1, match: 1 }, '');
   applyLook();
   resize(); placeDecor(); bakeMap(); buildHud(); layoutZone();
+  if (window.HD2D && HD2D.enabled) HD2D.initMatch(MAP);
   hintAt = hintChk = beatAt = 0;
   camX = S.human.x; camY = S.human.y; trauma = 0; parts = []; vfx = []; texts = []; dying = []; clearScars(); wasDead = false;
   endT = 0; endAt = null; crestNow = crestNext = null; multi = {}; cdLast = -1; $('battle').classList.remove('ending'); if ($('cutin')) $('cutin').className = '';
@@ -954,7 +955,7 @@ function bindInput() {
   mini.addEventListener('pointerdown', function (e) { if (!S || paused || !MAP.river) return; e.preventDefault(); e.stopPropagation(); const r = mini.getBoundingClientRect(); held.ping = { x: (e.clientX - r.left) / r.width * MAP.W, y: (e.clientY - r.top) / r.height * MAP.H }; });
   window.addEventListener('pointerup', function (e) { if (e.pointerType === 'mouse' && e.button === 0) held.basic = false; });
   cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
-  window.addEventListener('resize', function () { if (S) { resize(); layoutZone(); } });
+  window.addEventListener('resize', function () { if (S) { resize(); layoutZone(); if (window.HD2D && HD2D.enabled) HD2D.resize(); } });
   $('shopb').addEventListener('click', function () { showShop($('shop').classList.contains('hid')); });
   $('pz').addEventListener('click', togglePause); // on release, so a thumb brushing it on the way past does not pause
   window.addEventListener('blur', function () { keysUp(); releaseAll(false); }); // keys and fingers let go while the window is away may never say so
@@ -1025,6 +1026,7 @@ function frame(now) {
   drawAcc += dt; if (drawAcc < 1000 / 60 - 3) return; drawAcc = clamp(drawAcc - 1000 / 60, -3, 1000 / 60);
   if (slowT > 0 && !paused) slowT--;
   lerpIn(paused || S.over ? 1 : clamp(acc / (1000 / 60), 0, 1)); fogFrame(); drainEvents(); render(); lerpOut(); updateHud();
+  if (window.HD2D && HD2D.enabled) HD2D.renderFrame({ camX: camX, camY: camY });
 }
 // The simulation moves units 60 times a second, and a screen draws when it likes: between two ticks, units and shots are
 // drawn part of the way from where they were to where they are, so movement is smooth whatever the screen's rate.
