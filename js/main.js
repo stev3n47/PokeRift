@@ -1117,7 +1117,10 @@ function drainEvents() {
       case 'spray': scarEvent(e); if (vis) sprayFx(maHas(e.mn) ? Object.assign({}, e, { lite: true }) : e); break;
       case 'swing': if (vis && !maHas(e.mn) && !slashFx(e)) swingFx(e); break; // a move with its own animation needs no slash
       case 'cast': if (vis || (!S.fog && seen(e.tx, e.ty))) maCast(e); break; // in the fog, only casts you can see the caster of
-      case 'shot': maShot(e); break;
+      case 'shot': maShot(e); { // small visual kickback on the caster: 1-2 px opposite the projectile, springs out over 6 frames
+        const u = unitById(e.id), p = S.proj.find(function (pj) { return pj.id === e.pid; });
+        if (u && p && !st.calm) { const sp = Math.hypot(p.vx, p.vy) || 1; u.kick = { dx: -p.vx / sp, dy: -p.vy / sp, t: 6, max: 6 }; }
+      } break;
       case 'rally': if (vis) { rallyFx(e); healCrosses(e); } break;
       case 'hook': { tethers.push({ id: e.id, to: e.to, T: e.T, t0: S.t, c: TCOL[e.ty] }); const b = unitById(e.to); if (b && seen(b.x, b.y) && !fogged(b.x, b.y)) { sfx('dash'); emit('dust', b.x, b.y, 2, 6, { spd: 1.4, up: 0.3, life: 16, s: 4 }); } break; }
       case 'blink': if (vis || seen(e.tx, e.ty)) { emit('magic', e.x, e.y, 14, 12, { spd: 1.8, up: 0.8, life: 18, s: 4, jx: 20, ty: e.ty2 }); emit('magic', e.tx, e.ty, 14, 12, { spd: 2.4, up: 1, life: 16, s: 4, jx: 16, ty: e.ty2 }); spr('sparkle', e.tx, e.ty + 8, 1); } break;
@@ -1305,6 +1308,9 @@ function drawUnit(u, t) {
     u.alen = scAnim(set, u.an).tot;
     let lx = 0, ly = 0; if (u.an === 'Attack' && u.once && !A) { const o = Math.sin(clamp(time / (u.alen || 30), 0, 1) * 3.1416) * 9; lx = (u.lfx || 0) * o; ly = (u.lfy || 0) * o * 0.8; } // the lunge, toward what it struck
     if (u.flash > 1 && !u.dead) lx += u.flash & 2 ? 2 : -2;
+    // Launch kickback: a projectile just left this caster, so the body recoils 1-2 px opposite the shot for a few frames.
+    // kick is ticked down here (paused-aware); the offset falls off over its full life so the spring back looks clean.
+    if (u.kick && u.kick.t > 0) { const kk = u.kick.t / u.kick.max; lx += u.kick.dx * kk * 2; ly += u.kick.dy * kk * 1.4; if (!paused) u.kick.t--; }
     const mo = maOff[u.id]; if (mo) { lx += mo.x; ly += mo.y - mo.h; } // moved by its move's animation
     // Flying and hovering mons keep their own bob. Ground mons and wilds get a quiet breath cycle (one art-pixel peak) while
     // standing still — nothing while moving, casting, firing a beam, dashing or hurt, so the idle looks lived-in without
