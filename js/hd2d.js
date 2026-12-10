@@ -637,6 +637,55 @@ function buildSky(MAP) {
   scene.add(skyDome);
 }
 
+const clouds = [];
+let cloudTex = null;
+function buildClouds(MAP) {
+  clouds.length = 0;
+  // soft radial puff: white core, falls off to zero alpha at the rim, baked once and shared.
+  if (!cloudTex) {
+    const n = 128, c = document.createElement('canvas'); c.width = c.height = n;
+    const g = c.getContext('2d');
+    if (g.createRadialGradient) {
+      const gr = g.createRadialGradient(n / 2, n / 2, 4, n / 2, n / 2, n / 2);
+      gr.addColorStop(0, 'rgba(255,255,255,0.95)');
+      gr.addColorStop(0.5, 'rgba(255,255,255,0.4)');
+      gr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, n, n);
+    }
+    cloudTex = new THREE.CanvasTexture(c);
+    cloudTex.magFilter = THREE.LinearFilter; cloudTex.minFilter = THREE.LinearFilter;
+  }
+  const r = mulberry32(0xC10D5);
+  const span = Math.max(MAP.W, MAP.H);
+  const count = 18;
+  for (let i = 0; i < count; i++) {
+    const w = 300 + r() * 500;
+    const h = w * (0.45 + r() * 0.2);
+    const mat = new THREE.SpriteMaterial({ map: cloudTex, color: 0xffffff, transparent: true, opacity: 0.55 + r() * 0.25, depthWrite: false, fog: false });
+    const sp = new THREE.Sprite(mat);
+    const x = r() * span * 2 - span * 0.5;
+    const z = r() * span * 2 - span * 0.5;
+    const y = 520 + r() * 180;
+    sp.position.set(x, y, z);
+    if (sp.scale && sp.scale.set) sp.scale.set(w, h, 1);
+    const drift = 6 + r() * 10;
+    scene.add(sp);
+    clouds.push({ s: sp, drift: drift, y0: y, phase: r() * Math.PI * 2 });
+  }
+}
+function updateClouds(dt, t) {
+  if (!currentMap) return;
+  const span = Math.max(currentMap.W, currentMap.H);
+  for (let i = 0; i < clouds.length; i++) {
+    const c = clouds[i];
+    if (!c.s || !c.s.position) continue;
+    c.s.position.x += c.drift * dt;
+    if (c.s.position.x > span * 1.5) c.s.position.x = -span * 0.5;
+    c.s.position.y = c.y0 + Math.sin(t * 0.004 + c.phase) * 6;
+  }
+}
+
 function buildPlayerMark() {
   // selection pulsing ring + attack-range soft disc; sizes are updated per frame from the player sprite
   playerMark = new THREE.Group();
@@ -663,6 +712,7 @@ function buildScene(MAP) {
   const diag = Math.hypot(MAP.W, MAP.H);
   scene.fog = new THREE.Fog(bg, diag * 0.55, diag * 1.1);
   buildSky(MAP);
+  buildClouds(MAP);
   buildTerrain(MAP);
   buildWater(MAP);
   buildBases(MAP);
@@ -730,6 +780,28 @@ function paintHp(sp, ratio, team) {
   rec.tex.needsUpdate = true;
 }
 
+const labelTexCache = new Map();
+function makeLabelTex(name, team) {
+  const key = (team | 0) + '|' + name;
+  if (labelTexCache.has(key)) return labelTexCache.get(key);
+  const c = document.createElement('canvas'); c.width = 128; c.height = 32;
+  const g = c.getContext('2d');
+  if (g.fillStyle !== undefined) {
+    g.fillStyle = 'rgba(0,0,0,0.55)';
+    g.fillRect(0, 0, 128, 32);
+    if (g.font !== undefined) g.font = 'bold 14px sans-serif';
+    if (g.textAlign !== undefined) g.textAlign = 'center';
+    if (g.textBaseline !== undefined) g.textBaseline = 'middle';
+    g.fillStyle = team === 0 ? '#a8d8ff' : team === 1 ? '#ffb0b0' : '#e8e8e8';
+    if (g.fillText) g.fillText(String(name).slice(0, 14), 64, 16);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter;
+  if ('SRGBColorSpace' in THREE) t.colorSpace = THREE.SRGBColorSpace;
+  labelTexCache.set(key, t);
+  return t;
+}
+
 function makeUnitObj(u) {
   const team = u.team | 0;
   const col = team === 0 ? 0x4aa8ff : team === 1 ? 0xff5a5a : 0xcfcfd4;
@@ -771,7 +843,18 @@ function makeUnitObj(u) {
   hp.renderOrder = 2;
   group.add(hp);
 
-  return { group: group, sprite: sp, mat: mat, outline: outSp, outMat: outMat, ring: ring, shadow: sh, hp: hp, dex: 0, size: size };
+  // name label (only for Pokemon units; wilds/minions keep the layout clean)
+  let label = null, labelMat = null;
+  if (u.k === 'mon' && u.M && u.M.name) {
+    labelMat = new THREE.SpriteMaterial({ map: makeLabelTex(u.M.name, team), transparent: true, depthWrite: false, depthTest: false });
+    label = new THREE.Sprite(labelMat);
+    label.scale.set(size * 1.3, size * 0.32, 1);
+    label.position.y = size + 22;
+    label.renderOrder = 3;
+    group.add(label);
+  }
+
+  return { group: group, sprite: sp, mat: mat, outline: outSp, outMat: outMat, ring: ring, shadow: sh, hp: hp, label: label, labelMat: labelMat, dex: 0, size: size, labelName: u.M && u.M.name ? u.M.name : '' };
 }
 
 function syncUnits(units, t, dt) {
@@ -1140,6 +1223,7 @@ HD2D.renderFrame = function (opts) {
   updateWeather(dt);
   updateSway(dt, t);
   updateBaseAuras(t);
+  updateClouds(dt, t);
   ensureDriftSystem();
   updateDrift(dt, t);
   // camera: tilt fixed, target follows the player smoothly in XZ
