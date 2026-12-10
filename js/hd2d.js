@@ -918,6 +918,37 @@ function buildScene(MAP) {
 // ----- unit sprites -----
 // Portraits come from the game's own sc/ folder (via window.portrait, declared in assets.js). They are small square
 // pixel art, so NearestFilter + no mipmaps keeps them crisp. A single portrait is loaded per dex and reused.
+// Load the first row (south-facing walk) of a PMD Walk-Anim sheet as an array of per-frame textures.
+const walkCache = new Map();
+function loadWalkFrameTex(dex) {
+  if (!dex) return Promise.resolve(null);
+  if (walkCache.has(dex)) return Promise.resolve(walkCache.get(dex));
+  const d4 = ('0000' + (dex | 0)).slice(-4);
+  const url = 'sc/sprite/' + d4 + '/Walk-Anim.png';
+  return loadImage(url, true).then(function (im) {
+    const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height;
+    const cols = w >= 192 ? 8 : 4;
+    const rows = h >= 200 ? 8 : h >= 100 ? 5 : 4;
+    const cw = Math.floor(w / cols), ch = Math.floor(h / rows);
+    const framesN = Math.min(4, cols);
+    const texs = [];
+    for (let f = 0; f < framesN; f++) {
+      const c = document.createElement('canvas'); c.width = cw; c.height = ch;
+      const g = c.getContext('2d');
+      g.imageSmoothingEnabled = false;
+      g.drawImage(im, f * cw, 0, cw, ch, 0, 0, cw, ch);
+      const t = new THREE.CanvasTexture(c);
+      t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
+      if ('SRGBColorSpace' in THREE) t.colorSpace = THREE.SRGBColorSpace;
+      t.needsUpdate = true;
+      texs.push(t);
+    }
+    const out = texs.length ? texs : null;
+    walkCache.set(dex, out);
+    return out;
+  }, function () { walkCache.set(dex, null); return null; });
+}
+
 // Load the first row (south-facing idle) of a PMD Idle-Anim sheet as an array of per-frame textures.
 // Sheet layout is typically a grid of N columns x M rows; one cell is one frame, and a row is a direction.
 // By default we take the full first row (south face), up to 4 frames. If only one frame is useful, that's fine too.
@@ -955,7 +986,7 @@ function getPortraitTex(dex) {
   if (p !== undefined) return p;
   unitPortraits.set(dex, null);
   loadIdleFrameTex(dex).then(function (tex) {
-    if (tex) { unitPortraits.set(dex, tex); return; }
+    if (tex) { unitPortraits.set(dex, tex); loadWalkFrameTex(dex); return; }
     const url = (typeof window !== 'undefined' && typeof window.portrait === 'function') ? window.portrait(dex) : null;
     if (!url) return;
     loadPixelTexture(url, { keyout: true }).then(function (t2) { unitPortraits.set(dex, t2); }, function () { });
@@ -1119,10 +1150,19 @@ function syncUnits(units, t, dt, humanTeam) {
       const tex0 = getPortraitTex(dex);
       if (tex0) { rec.tex = tex0; rec.dex = dex; }
     }
-    // pick the current frame and bind it to the three sprite materials (portrait, outline silhouette, rim glow).
-    // When the cached result is a single texture the frame never changes; when it's an array the frame is cycled.
-    if (rec.tex) {
-      const fr = pickFrame(rec.tex, t, u.id);
+    // decide idle vs walk: if the unit moved meaningfully since the last frame, prefer the walk cycle if loaded;
+    // otherwise show the idle cycle. We check unitPrev to detect motion.
+    let srcTex = rec.tex;
+    const mv = unitPrev.get(u.id);
+    if (mv && dex) {
+      const md = Math.hypot(u.x - mv.x, u.y - mv.y);
+      if (md > 0.6) {
+        const wc = walkCache.get(dex);
+        if (wc) srcTex = wc;
+      }
+    }
+    if (srcTex) {
+      const fr = pickFrame(srcTex, t, u.id);
       if (fr && rec.mat.map !== fr) {
         rec.mat.map = fr; rec.mat.color.setHex(0xffffff); rec.mat.needsUpdate = true;
         rec.outMat.map = fr; rec.outMat.needsUpdate = true;
