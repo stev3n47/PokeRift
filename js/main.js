@@ -7,6 +7,9 @@ const SAVE = 'pokerift-v1';
 let st = { pick: null, map: 'skirmish', smode: '', size: 3, rsize: 5, role: 'mid', diff: 'normal', mins: 10, rmins: 15, snd: true, quiet: false, cries: true, music: true, mquiet: false, shake: true, left: false, weak: false, big: false, thin: false, calm: false, seen: false, rec: { w: 0, l: 0, d: 0 }, tr: null };
 try { if (!localStorage.getItem(SAVE)) { st.diff = 'easy'; st.easyStart = true; } } catch (e) { } // a new player starts on Easy
 try { const raw = localStorage.getItem(SAVE); let o = null; try { o = JSON.parse(raw || 'null'); } catch (e) { try { localStorage.setItem(SAVE + '-bad', raw); } catch (e2) { } } if (o && typeof o === 'object') st = Object.assign(st, o); } catch (e) { } // a save that can't be read is kept aside, never just overwritten
+// Respect the OS-level reduced-motion preference on first boot: if the user has it set and hasn't yet opted into motion
+// themselves (no saved preference), turn on calm mode (no shake, dimmer impact-reactions). A later Settings toggle wins.
+try { if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches && !st.seen) { st.calm = true; st.shake = false; } } catch (e) { }
 (function () { // a save edited by hand, or from an old or broken version: anything out of range goes back to its default
   const one = function (k, list, d) { if (list.indexOf(st[k]) < 0) st[k] = d; };
   one('map', ['skirmish', 'rift', 'brawl'], 'skirmish'); one('smode', ['', 'survival', 'duel', 'hill'], ''); one('size', [1, 2, 3], 3); one('rsize', [3, 4, 5], 5); one('mins', [5, 10, 15], 10); one('rmins', [10, 15, 20], 15);
@@ -451,6 +454,7 @@ function beginMatch() {
   resize(); placeDecor(); bakeMap(); buildHud(); layoutZone();
   hintAt = hintChk = beatAt = 0;
   camX = S.human.x; camY = S.human.y; trauma = 0; parts = []; vfx = []; texts = []; dying = []; clearScars(); wasDead = false;
+  recoilVX = recoilVY = 0; recoilT = 0; punchT = 0; punchK = 0; flashO = { life: 0, max: 1, c: '#fff' }; // the new v103 impact state must reset too, or a match-end mid-recoil bleeds into the next match
   endT = 0; endAt = null; crestNow = crestNext = null; multi = {}; cdLast = -1; $('battle').classList.remove('ending'); if ($('cutin')) $('cutin').className = '';
   Object.assign(held, { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, basicN: 0, casts: [], recT: 0, pick: null, lh: false, tw: false, mon: false, focus: 0, buy: '', sell: -1, ping: null, smite: 0, item: 0, ff: false }); aimUI = null; showShop(false); shopArm = -1;
   msaveAt = S.t; voteDone = -1;
@@ -1094,14 +1098,15 @@ function drainEvents() {
       case 'snd': if (vis && seen(e.x, e.y, 0)) { if (!msndPlay(e.mn, e.n)) sfx(e.n, e.ty); } break;
       case 'burst': if (vis) { burstParts(e.ty < 0 ? 0 : e.ty, e.x, e.y - 18, e.n); hitSpark(e.ty, e.x, e.y - 18, e.n <= 3); } break;
       case 'impact': maImpact(e); scarEvent(e); if (vis && e.tw) spr('burst' + (e.tw - 1), e.x, e.y + 22, 0.62); if (vis && e.big && !maHas(e.mn) && (e.ty === T_FIRE || e.ty === T_WATER)) spr(e.ty === T_FIRE ? 'fburst' : 'wburst', e.x, e.y + 4, 2); if (vis && !e.tw && !e.miss) hitSpark(e.ty, e.x, e.y - 4, e.small); if (vis) impactFx({ x: e.x, y: e.y, ty: e.ty < 0 ? 0 : e.ty, vx: e.vx, vy: e.vy, big: e.big, quiet: e.small || !seen(e.x, e.y, 0), lite: maHas(e.mn), mn: e.miss ? '' : e.mn });
-        if (vis && e.big && !e.miss && !st.calm) { // stadium reacts to a real hit: tile light pulse, mote shove, directional recoil, micro-zoom
-          const ty = e.ty < 0 ? 0 : e.ty; vfx.push({ k: 'pulse', x: e.x, y: e.y + 12, r: 90, life: 9, max: 9, rgb: TRGB[ty], c: TLT[ty] });
+        if (vis && e.big && !e.miss && !st.calm && seen(e.x, e.y, 0)) { // stadium reacts only to a real hit the camera actually sees
+          const ty = e.ty < 0 ? 0 : e.ty; vfxPush({ k: 'pulse', x: e.x, y: e.y + 12, r: 90, life: 9, max: 9, rgb: TRGB[ty], c: TLT[ty] });
           shoveMotes(e.x, e.y, 110, 1.8);
-          const sp = Math.hypot(e.vx || 0, e.vy || 0) || 1; recoilVX = (e.vx || 0) / sp * 3.2; recoilVY = (e.vy || 0) / sp * 2.2; recoilT = 7;
-          punchT = 5; punchK = 0.02;
+          const sp = Math.hypot(e.vx || 0, e.vy || 0); // melee/zone impacts carry no velocity, so skip recoil for those
+          if (sp > 0.5) { recoilVX += (e.vx / sp) * 3.2 * 0.6; recoilVY += (e.vy / sp) * 2.2 * 0.6; recoilVX = clamp(recoilVX, -4.5, 4.5); recoilVY = clamp(recoilVY, -3.2, 3.2); recoilT = Math.max(recoilT, 7); }
+          if (punchT < 5) { punchT = 5; punchK = 0.02; }
         } break;
       case 'nova': scarEvent(e); if (vis) { novaFx(maHas(e.mn) ? Object.assign({}, e, { lite: true }) : e); if (e.zone && !maHas(e.mn) && (e.ty === T_FIRE || e.ty === T_WATER)) spr(e.ty === T_FIRE ? 'pillar' : 'geyser', e.x, e.y + 6, 2); if (e.ult) trauma = Math.min(1, trauma + 0.35);
-          if (!st.calm) { const ty = e.ty < 0 ? 0 : e.ty; vfx.push({ k: 'pulse', x: e.x, y: e.y, r: Math.max(90, e.r * 1.1), life: 12, max: 12, rgb: TRGB[ty], c: TLT[ty], big: !!e.ult });
+          if (!st.calm) { const ty = e.ty < 0 ? 0 : e.ty; vfxPush({ k: 'pulse', x: e.x, y: e.y, r: Math.max(90, e.r * 1.1), life: 12, max: 12, rgb: TRGB[ty], c: TLT[ty], big: !!e.ult });
             shoveMotes(e.x, e.y, Math.max(160, e.r * 1.2), e.ult ? 3.4 : 2.2);
             if (e.ult) { flashO = { life: 5, max: 5, c: TLT[ty] }; punchT = 8; punchK = 0.035; }
           } } break;
@@ -1128,6 +1133,8 @@ function drainEvents() {
         } } break; // stacked above any number just shown there; hs freezes the sim for impact weight
       case 'die': dieFx(e); if (vis) { emit('dust', e.x, e.y, 2, e.big ? 14 : 6, { spd: 1.6, up: 0.4, life: 20, s: 5 }); emit('spark', e.x, e.y, 14, 5, { spd: 3, up: 2, life: 12 }); } break;
       case 'lvl': { const u = unitById(e.id); if (u && u.k === 'mon' && seen(u.x, u.y) && !hidden(S, H.team, u)) { spr('sparkle', u.x, u.y + 8, 0.9); spr('v_lvlup', u.x, u.y - 6, 2); } } if (e.id === H.id) { sfx('lvl'); toast('Level ' + e.lvl + (UNLOCK[e.lvl] === 'b' ? ': move 2 learned' : UNLOCK[e.lvl] === 'ult' ? ': ultimate unlocked' : '')); } break;
+      case 'unlock': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { spr('v_crit', u.x, u.y - 22, 1.6); spr('sparkle', u.x, u.y - 10, 1.2); emit('magic', u.x, u.y, 14, 18, { spd: 2, up: 2.4, life: 24, s: 4, jx: 24, ty: 17 }); } if (e.id === H.id) sfx('evo'); break; } // ult unlocked: a silent moment before; now a sparkle and a cry
+      case 'rebuilt': { const s = unitById(e.id); if (s && seen(s.x, s.y)) { spr('v_tele', s.x, s.y + 4, 1.8); emit('spark', s.x, s.y, 20, 14, { spd: 3, up: 3, life: 22 }); } sfx(e.team === H.team ? 'good' : 'tick'); break; } // an inhibitor rebuilds: a little sparkle and a note
       case 'evo': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { evoFx(u.x, u.y); spr('sparkle', u.x, u.y + 10, 1.4); cry(e.to, 1, 0.45); } scGet(e.to, true); if (e.id === H.id) { if (look.style) scGet(e.to, true, look.style); sfx('evo'); banner(BYDEX[e.from].name + ' evolved into ' + BYDEX[e.to].name + '!', '#ffffff'); pset($('mep'), e.to); $('mep').dataset.dex = e.to; } break; }
       case 'upg': if (e.id === H.id) toast('New move: ' + e.n); break;
       case 'buy': if (e.id === H.id) { sfx('swap'); toast(IBY[e.k].n + (e.l > 1 ? ' raised to tier ' + e.l : ' bought')); const u = unitById(e.id); if (u && !u.dead) spr('v_lvlup', u.x, u.y, 2); } break;
@@ -1802,8 +1809,10 @@ function render() {
   drawBars(list); drawCampTimers(); drawPing(); drawTexts();
   // onto the screen, each art pixel PXN device pixels across
   ctx = sctx; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false;
-  // Final blit, with a brief 2-3% zoom on big hits that springs back over a handful of frames
-  if (punchT > 0 && !paused && !st.calm) { const kk = 1 + punchK * (punchT / 6); const dw = wv.width * PXN, dh = wv.height * PXN, dx0 = Math.round((ix - ax) * PXN), dy0 = Math.round((iy - ay) * PXN);
+  // Final blit, with a brief 2-3% zoom on big hits that springs back over a handful of frames. The scale factor snaps
+  // to a small ladder so subpixel shimmer stays off hot pixels while the zoom holds (steps of 0.01).
+  if (punchT > 0 && !paused && !st.calm) { const raw = punchK * (punchT / 6), step = Math.round(raw * 100) / 100, kk = 1 + step;
+    const dw = wv.width * PXN, dh = wv.height * PXN, dx0 = Math.round((ix - ax) * PXN), dy0 = Math.round((iy - ay) * PXN);
     ctx.drawImage(wv, dx0 - Math.round(dw * (kk - 1) / 2), dy0 - Math.round(dh * (kk - 1) / 2), Math.round(dw * kk), Math.round(dh * kk));
   } else ctx.drawImage(wv, Math.round((ix - ax) * PXN), Math.round((iy - ay) * PXN), wv.width * PXN, wv.height * PXN);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

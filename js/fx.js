@@ -115,11 +115,11 @@ function drawShot(p, t) {
 // What a shot does when it lands: a flash, a ground ring, and a burst of whatever it was made of, thrown mostly onward.
 function impactFx(e) { // e.lite: the move has its own animation, so this is a smaller hit
   const ty = e.ty, sty = TSTY[ty], kd = PKIND[sty], m = (e.big ? (e.pw >= 90 ? 1.3 : 1) : 0.62) * (e.lite ? 0.5 : 1), x = e.x, y = e.y + 12, a = Math.atan2(e.vy, e.vx), z = 12, n = function (v) { return Math.round(v * m); };
-  if (!e.lite) vfx.push({ k: 'flash', x: x, y: e.y, r: 34 * m, life: 7, max: 7, c: TLT[ty], a: a, rgb: TRGB[ty] }); vfx.push({ k: 'shock', x: x, y: y, r: 46 * m, life: 12, max: 12, c: TLT[ty], rgb: TRGB[ty] });
+  if (!e.lite) vfxPush({ k: 'flash', x: x, y: e.y, r: 34 * m, life: 7, max: 7, c: TLT[ty], a: a, rgb: TRGB[ty] }); vfxPush({ k: 'shock', x: x, y: y, r: 46 * m, life: 12, max: 12, c: TLT[ty], rgb: TRGB[ty] });
   if (kd === 'fire') { emit('fire', x, y, z, n(22), { spd: 3.2, up: 1.5, life: 22, s: 5, ty: ty }); emit('fire', x, y, z, n(10), { dir: a, arc: 0.6, spd: 5.5, up: 1, life: 16, s: 4, ty: ty }); emit('spark', x, y, z, n(12), { spd: 4.6, up: 3.2, life: 15 }); emit('smoke', x, y, z + 8, n(5), { spd: 0.9, up: 0.8, life: 32, s: 6, delay: 8 }); }
-  else if (kd === 'water') { for (let i = 0; i < n(24); i++) emit('water', x, y, 2, 1, { spd: 2.6, up: 4.8, life: 34, s: 3.5, c: pcol('water', ty, i) }); for (let i = 0; i < n(9); i++) emit('water', x, y, 8, 1, { dir: a, arc: 0.5, spd: 5, up: 2.6, life: 26, s: 3, c: pcol('water', ty, i) }); emit('mist', x, y, 6, n(5), { spd: 1.2, up: 0.5, life: 24, s: 6 }); vfx.push({ k: 'ripple', x: x, y: y, r: 54 * m, life: 22, max: 22 }); if (ty === T_POISON) emit('magic', x, y, z, n(10), { spd: 1.4, up: 0.9, life: 26, s: 4, ty: ty }); }
-  else if (sty === 2) { vfx.push({ k: 'bolts', x: x, y: y, r: 56 * m, life: 7, max: 7, ty: ty }); emit('spark', x, y, z, n(20), { spd: 5.2, up: 2.8, life: 12 }); emit('elec', x, y, z, n(12), { spd: 0.6, life: 9, jx: 46 * m, jz: 30, s: 3 }); }
-  else if (kd === 'ice') { emit('ice', x, y, z, n(24), { spd: 3.4, up: 3.2, life: 26, s: 3.5 }); emit('mist', x, y, 6, n(6), { spd: 1.2, up: 0.5, life: 26, s: 6 }); vfx.push({ k: 'frost', x: x, y: e.y, r: 38 * m, life: 14, max: 14, a: a }); }
+  else if (kd === 'water') { for (let i = 0; i < n(24); i++) emit('water', x, y, 2, 1, { spd: 2.6, up: 4.8, life: 34, s: 3.5, c: pcol('water', ty, i) }); for (let i = 0; i < n(9); i++) emit('water', x, y, 8, 1, { dir: a, arc: 0.5, spd: 5, up: 2.6, life: 26, s: 3, c: pcol('water', ty, i) }); emit('mist', x, y, 6, n(5), { spd: 1.2, up: 0.5, life: 24, s: 6 }); vfxPush({ k: 'ripple', x: x, y: y, r: 54 * m, life: 22, max: 22 }); if (ty === T_POISON) emit('magic', x, y, z, n(10), { spd: 1.4, up: 0.9, life: 26, s: 4, ty: ty }); }
+  else if (sty === 2) { vfxPush({ k: 'bolts', x: x, y: y, r: 56 * m, life: 7, max: 7, ty: ty }); emit('spark', x, y, z, n(20), { spd: 5.2, up: 2.8, life: 12 }); emit('elec', x, y, z, n(12), { spd: 0.6, life: 9, jx: 46 * m, jz: 30, s: 3 }); }
+  else if (kd === 'ice') { emit('ice', x, y, z, n(24), { spd: 3.4, up: 3.2, life: 26, s: 3.5 }); emit('mist', x, y, 6, n(6), { spd: 1.2, up: 0.5, life: 26, s: 6 }); vfxPush({ k: 'frost', x: x, y: e.y, r: 38 * m, life: 14, max: 14, a: a }); }
   else if (kd === 'leaf') { for (let i = 0; i < n(20); i++) emit('leaf', x, y, z, 1, { spd: 3.2, up: 2.2, life: 38, s: 3, c: pcol('leaf', ty, i) }); emit('dust', x, y, 2, n(5), { spd: 1.8, life: 20, s: 5 }); }
   else if (kd === 'shade' || kd === 'magic') { emit(kd, x, y, z, n(26), { spd: 3.2, up: 0.9, life: 26, s: 5, ty: ty }); emit(kd, x, y, z, n(8), { dir: a, arc: 0.5, spd: 5, up: 0.5, life: 18, s: 4, ty: ty }); emit('spark', x, y, z, n(8), { spd: 4, up: 2.4, life: 12 }); }
   else if (kd === 'wind') { emit('wind', x, y, z, n(24), { spd: 5.5, life: 13 }); emit('dust', x, y, 2, n(9), { spd: 2.6, up: 0.4, life: 22, s: 6 }); }
@@ -143,16 +143,17 @@ function drawBeam(x1, y1, x2, y2, w, ty, t, soft) {
   for (let i = 0; i < 3; i++) { const k = Math.random(), px = x1 + dx * k, py = y1 + dy * k, side = Math.random() < 0.5 ? 1 : -1; trail(kd, ty, px + nx * side * w * 0.6, py + 12 + ny * side * w * 0.6, 12, dx / len * 3, dy / len * 3); }
   burstParts(ty, x2, y2 - 16, 1); if (kd === 'fire' && Math.random() < 0.3) emit('smoke', x2, y2 + 12, 14, 1, { spd: 0.6, up: 0.6, life: 26, s: 5 });
 }
-let vfx = [];
+let vfx = []; const VFX_MAX = 48;
+function vfxPush(o) { if (vfx.length < VFX_MAX) vfxPush(o); } // one-stop gate: drops impacts beyond the frame budget so a teamfight can't stall rendering
 // A blast erupts as particles in a wave from the centre outward, behind a fast shock ring, and lights the ground.
 function novaFx(e) { // e.lite: the move has its own animation (js/moveanim.js), so this only marks the blast's reach
   const ty = e.ty, sty = TSTY[ty], kd = PKIND[sty], R = e.r, m = e.ult ? 1.6 : 1, x = e.x, y = e.y, L = e.lite ? 0.3 : 1; // an ultimate is made of the Pokemon's own element
-  vfx.push({ k: 'shock', x: x, y: y, r: R, life: 18, max: 18, c: e.ult ? '#fff6c0' : TLT[ty], rgb: e.ult ? '255,220,120' : TRGB[ty], ult: e.ult }); if (e.ult) vfx.push({ k: 'pillar', x: x, y: y, life: 30, max: 30, ty: ty });
+  vfxPush({ k: 'shock', x: x, y: y, r: R, life: 18, max: 18, c: e.ult ? '#fff6c0' : TLT[ty], rgb: e.ult ? '255,220,120' : TRGB[ty], ult: e.ult }); if (e.ult) vfxPush({ k: 'pillar', x: x, y: y, life: 30, max: 30, ty: ty });
   const ring = function (kind, n, o) { n = Math.round(n * L); for (let i = 0; i < n; i++) { const a = Math.random() * 6.2832, q = Math.sqrt(Math.random()), rr = R * q * 0.92, sw = o.swirl || 0, lf = (o.life || 26) * (0.6 + Math.random() * 0.7); P2({ k: kind, x: x + Math.cos(a) * rr, y: y + Math.sin(a) * rr * 0.66, z: o.z || 2, vx: Math.cos(a) * (o.out || 0.6) - Math.sin(a) * sw, vy: (Math.sin(a) * (o.out || 0.6) + Math.cos(a) * sw) * 0.66, vz: (o.up || 2) * (0.5 + Math.random()), life: lf, max: lf, s: (o.s || 4) * (0.7 + Math.random() * 0.6), ty: ty, c: pcol(kind, ty, i), d: Math.floor(q * (o.wave || 9)) }); } };
   if (e.ult) ring('spark', 30, { up: 5, out: 4, life: 18 });
   if (kd === 'fire') { ring('fire', Math.round(95 * m), { up: 2.2, life: 26, s: 5 }); ring('smoke', 14, { up: 0.8, life: 34, s: 6, wave: 22 }); ring('spark', 16, { up: 4, out: 3, life: 16 }); }
   else if (kd === 'water') { ring('water', Math.round(80 * m), { up: 4.6, out: 1.2, life: 34, s: 3.5 }); if (ty === T_POISON) ring('magic', 30, { up: 1, out: 0.6, life: 26, s: 4 }); ring('mist', 12, { up: 0.6, life: 26, s: 6 }); }
-  else if (kd === 'spark' && sty === 2) { vfx.push({ k: 'bolts', x: x, y: y, r: R, life: 9, max: 9, ty: ty }); ring('spark', 46, { up: 3.4, out: 3.2, life: 14 }); ring('elec', 34, { up: 0.2, out: 0.2, life: 9, s: 3, z: 10 }); }
+  else if (kd === 'spark' && sty === 2) { vfxPush({ k: 'bolts', x: x, y: y, r: R, life: 9, max: 9, ty: ty }); ring('spark', 46, { up: 3.4, out: 3.2, life: 14 }); ring('elec', 34, { up: 0.2, out: 0.2, life: 9, s: 3, z: 10 }); }
   else if (kd === 'spark') { ring('debris', 30, { up: 4.4, out: 1.8, life: 30, s: 3.5 }); ring('dust', 34, { up: 0.5, out: 2.2, life: 26, s: 6 }); ring('spark', 20, { up: 3.6, out: 3, life: 13 }); }
   else if (kd === 'ice') { ring('ice', 64, { up: 3.6, out: 1.4, life: 28, s: 3.5 }); ring('mist', 18, { up: 0.5, out: 1, life: 30, s: 7 }); }
   else if (kd === 'leaf') { ring('leaf', 64, { up: 2.4, out: 1, swirl: 2.2, life: 40, s: 3 }); ring('dust', 12, { out: 1.6, life: 22, s: 5 }); }
@@ -187,17 +188,17 @@ function drawVfx() {
 let parts = [];
 // A melee strike: a bright crescent sweeping across the swing.
 function swingFx(e) {
-  vfx.push({ k: 'slash', x: e.x, y: e.y - 14, a: e.a, r: Math.max(46, e.r), life: 9, max: 9, ty: e.ty < 0 ? 0 : e.ty });
+  vfxPush({ k: 'slash', x: e.x, y: e.y - 14, a: e.a, r: Math.max(46, e.r), life: 9, max: 9, ty: e.ty < 0 ? 0 : e.ty });
 }
 // A heal or a team-wide ultimate: a rising ring of green light.
 function rallyFx(e) {
-  vfx.push({ k: 'shock', x: e.x, y: e.y, r: e.r, life: 22, max: 22, c: '#8ff0a8', rgb: '143,240,168' });
+  vfxPush({ k: 'shock', x: e.x, y: e.y, r: e.r, life: 22, max: 22, c: '#8ff0a8', rgb: '143,240,168' });
   for (let i = 0; i < 40; i++) { const a = Math.random() * 6.2832, rr = Math.sqrt(Math.random()) * e.r * 0.9; P2({ k: 'magic', x: e.x + Math.cos(a) * rr, y: e.y + Math.sin(a) * rr * 0.66, z: 2, vx: 0, vy: 0, vz: 1 + Math.random() * 1.5, life: 30, max: 30, s: 4, ty: T_GRASS, d: Math.floor(Math.random() * 12) }); }
 }
 // Evolution: a white column and a shower of sparkles.
-function evoFx(x, y) { vfx.push({ k: 'pillar', x: x, y: y, life: 40, max: 40, ty: 17 }); vfx.push({ k: 'shock', x: x, y: y, r: 120, life: 24, max: 24, c: '#ffffff', rgb: '255,255,255' }); emit('spark', x, y, 20, 30, { spd: 4, up: 4, life: 24 }); }
+function evoFx(x, y) { vfxPush({ k: 'pillar', x: x, y: y, life: 40, max: 40, ty: 17 }); vfxPush({ k: 'shock', x: x, y: y, r: 120, life: 24, max: 24, c: '#ffffff', rgb: '255,255,255' }); emit('spark', x, y, 20, 30, { spd: 4, up: 4, life: 24 }); }
 // A goal: energy streaming up out of the ring.
-function scoreFx(x, y, team) { const c = team ? '255,120,120' : '120,190,255'; vfx.push({ k: 'shock', x: x, y: y, r: 160, life: 26, max: 26, c: team ? '#ffb0b0' : '#b0dcff', rgb: c }); for (let i = 0; i < 50; i++) { const a = Math.random() * 6.2832, rr = Math.random() * 120; P2({ k: 'magic', x: x + Math.cos(a) * rr, y: y + Math.sin(a) * rr * 0.6, z: 4, vx: -Math.cos(a) * 1.2, vy: -Math.sin(a) * 0.8, vz: 3 + Math.random() * 4, life: 34, max: 34, s: 5, ty: team ? 9 : 10, d: Math.floor(Math.random() * 14) }); } }
+function scoreFx(x, y, team) { const c = team ? '255,120,120' : '120,190,255'; vfxPush({ k: 'shock', x: x, y: y, r: 160, life: 26, max: 26, c: team ? '#ffb0b0' : '#b0dcff', rgb: c }); for (let i = 0; i < 50; i++) { const a = Math.random() * 6.2832, rr = Math.random() * 120; P2({ k: 'magic', x: x + Math.cos(a) * rr, y: y + Math.sin(a) * rr * 0.6, z: 4, vx: -Math.cos(a) * 1.2, vy: -Math.sin(a) * 0.8, vz: 3 + Math.random() * 4, life: 34, max: 34, s: 5, ty: team ? 9 : 10, d: Math.floor(Math.random() * 14) }); } }
 function drawSlash(f) {
   const k = f.life / f.max, e = 1 - k, a0 = f.a - 1.1 + e * 0.3, a1 = f.a + 1.1 * (0.3 + e * 0.9);
   gL.globalAlpha = Math.min(1, k * 2); gL.strokeStyle = '#ffffff'; gL.lineWidth = PXS * 2; gL.beginPath(); gL.ellipse(f.x, f.y, f.r, f.r * 0.7, 0, a0, a1); gL.stroke();

@@ -9,7 +9,14 @@
 //   getAsset), and version.json must always be fresh (index.html checks it for a newer release): those pass straight
 //   through.
 'use strict';
-const APP = 'pokerift-app-v1', ROOT = new URL('./', self.location.href).href;
+// The cache key carries the build id so each release opens a fresh store; `activate` then sweeps any older
+// `pokerift-app-*` cache this origin kept, so stale image versions and retired entries do not pile up when
+// a device stays on the same tab across many releases.
+const APP_PREFIX = 'pokerift-app-', FALLBACK_APP = APP_PREFIX + 'boot', ROOT = new URL('./', self.location.href).href;
+let CURRENT_APP = FALLBACK_APP; // replaced once the HTML's PR_BUILD is read on install
+// After an SW restart the module globals come back empty, so re-discover the live cache from storage and keep using it.
+try { caches.keys().then(function (ks) { const live = ks.filter(function (n) { return n.startsWith(APP_PREFIX) && n !== FALLBACK_APP; }); if (live.length) CURRENT_APP = live[live.length - 1]; }).catch(function () { }); } catch (e) { }
+function appNameFromHtml(html) { const m = /PR_BUILD\s*=\s*['"]([a-f0-9]+)['"]/.exec(html); return m ? APP_PREFIX + m[1] : FALLBACK_APP; }
 function named(html) {
   const out = [];
   html.replace(/(?:src|href)="([^"]+\?v=[^"]+)"/g, function (m, u) { out.push(u); return m; });
@@ -23,10 +30,11 @@ function drop(c, url) { // older stamps of the same file
 }
 self.addEventListener('install', function (e) {
   self.skipWaiting();
-  e.waitUntil(caches.open(APP).then(function (c) {
-    return fetch(ROOT, { cache: 'no-store' }).then(function (r) {
-      if (!r.ok) return null;
-      return r.clone().text().then(function (html) {
+  e.waitUntil(fetch(ROOT, { cache: 'no-store' }).then(function (r) {
+    if (!r.ok) return null;
+    return r.clone().text().then(function (html) {
+      CURRENT_APP = appNameFromHtml(html);
+      return caches.open(CURRENT_APP).then(function (c) {
         return c.put(ROOT, r).then(function () {
           return Promise.all(named(html).map(function (url) { return c.match(url).then(function (hit) { return hit || fetch(url).then(function (x) { if (x.ok) return drop(c, url).then(function () { return c.put(url, x); }); return null; }); }).catch(function () { }); }));
         });
@@ -34,14 +42,20 @@ self.addEventListener('install', function (e) {
     });
   }).catch(function () { }));
 });
-self.addEventListener('activate', function (e) { e.waitUntil(self.clients.claim()); });
+self.addEventListener('activate', function (e) {
+  e.waitUntil(caches.keys().then(function (names) {
+    // Keep only the current build's cache; sweep every other pokerift-app-* so stale releases don't leak quota.
+    return Promise.all(names.map(function (n) { return n.startsWith(APP_PREFIX) && n !== CURRENT_APP ? caches.delete(n) : null; }));
+  }).then(function () { return self.clients.claim(); }));
+});
+function currentCache() { return caches.open(CURRENT_APP); }
 self.addEventListener('fetch', function (e) {
   const r = e.request;
   if (r.method !== 'GET' || r.url.indexOf(ROOT) !== 0) return;
   const u = new URL(r.url), path = r.url.slice(ROOT.length);
   if (/^(sc\/|cross\/|music\/|version\.json|sw\.js)/.test(path)) return;
   if (u.searchParams.has('v')) {
-    e.respondWith(caches.open(APP).then(function (c) {
+    e.respondWith(currentCache().then(function (c) {
       return c.match(r).then(function (hit) {
         return hit || fetch(r).then(function (x) { if (x.ok) { const y = x.clone(); drop(c, r.url).then(function () { return c.put(r, y); }).catch(function () { }); } return x; });
       });
@@ -50,7 +64,7 @@ self.addEventListener('fetch', function (e) {
   }
   const key = r.mode === 'navigate' ? ROOT : u.origin + u.pathname; // the page under one key, whatever its ?b= or ?sc=
   e.respondWith(fetch(r).then(function (x) {
-    if (x.ok && x.type === 'basic') { const y = x.clone(); caches.open(APP).then(function (c) { return c.put(key, y); }).catch(function () { }); }
+    if (x.ok && x.type === 'basic') { const y = x.clone(); currentCache().then(function (c) { return c.put(key, y); }).catch(function () { }); }
     return x;
-  }).catch(function () { return caches.open(APP).then(function (c) { return c.match(key); }).then(function (hit) { return hit || Response.error(); }); }));
+  }).catch(function () { return currentCache().then(function (c) { return c.match(key); }).then(function (hit) { return hit || Response.error(); }); }));
 });
