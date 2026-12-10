@@ -4,7 +4,7 @@
 // can see the match happening in 3D. Still loads Three.js from the CDN as an ES module; still keeps the full 2D
 // pipeline available (hidden by the body.hd2d CSS). URL helpers for PMDCollab walk sheets, PokeAPI item icons and
 // Showdown trainer portraits are kept for Phase 3+ integration.
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js';
+import * as THREE from 'three';
 
 const HD2D = { THREE: THREE, version: '0.187.0' };
 
@@ -237,7 +237,12 @@ let teamBaseGroup = null, structGroup = null, treeGroup = null, grassGroup = nul
 const unitObjs = new Map();
 const unitPortraits = new Map();
 const projObjs = new Map();
+const projLast = new Map();
 const hpCanvases = new WeakMap();
+const particles = [];
+let particlesGroup = null, driftGroup = null;
+const driftParts = [];
+let composer = null, bloomPass = null;
 let shadowTex = null;
 let treeTexCache = null, grassTexCache = null, groundTexCache = null, dirtTexCache = null, sandTexCache = null;
 
@@ -272,7 +277,12 @@ function clearScene() {
   while (scene.children.length) { const o = scene.children[0]; scene.remove(o); disposeNode(o); }
   teamBaseGroup = structGroup = treeGroup = grassGroup = decorGroup = unitsGroup = projGroup = skyDome = null;
   groundMesh = pathMesh = waterA = waterB = sun = hemi = null;
-  unitObjs.clear(); projObjs.clear();
+  particlesGroup = driftGroup = null;
+  particleSys = particleGeom = particleMat = particlePositions = particleColors = particleSizes = null;
+  particles.length = 0; driftParts.length = 0;
+  unitObjs.clear(); projObjs.clear(); projLast.clear();
+  // keep composer across rebuilds but swap its RenderPass to the new scene/camera
+  if (composer) { composer = null; bloomPass = null; }
 }
 
 // Sample whether (x, y) is inside a thicket. Falls back to a procedural mask if the game's map has no wall grid.
@@ -679,7 +689,7 @@ function syncUnits(units, t) {
   });
 }
 
-// ----- projectiles: glowing emissive orbs ----
+// ----- projectiles: glowing emissive orbs; bursts spawn where they disappear ----
 function syncProjectiles(projs) {
   if (!projGroup) { projGroup = new THREE.Group(); scene.add(projGroup); }
   const seen = new Set();
@@ -687,6 +697,7 @@ function syncProjectiles(projs) {
     const p = projs[i]; if (!p) continue;
     const key = p.id || ('_' + i);
     seen.add(key);
+    projLast.set(key, { x: p.x, y: p.y, ty: p.ty, basic: !!p.basic, tower: !!p.tower, r: p.r || 6 });
     let rec = projObjs.get(key);
     if (!rec) {
       const r = Math.max(4, p.r || 6);
@@ -702,11 +713,122 @@ function syncProjectiles(projs) {
     }
     const y = p.basic ? 18 : 24;
     rec.group.position.set(p.x, y, p.y);
-    rec.shadow.position.y = -y + 0.6; // in group-local, puts it just above the ground
+    rec.shadow.position.y = -y + 0.6;
   }
   projObjs.forEach(function (rec, id) {
-    if (!seen.has(id)) { projGroup.remove(rec.group); disposeNode(rec.group); projObjs.delete(id); }
+    if (!seen.has(id)) {
+      const last = projLast.get(id);
+      if (last && !last.tower) spawnBurst(last.x, last.y, last.ty, last.r, last.basic);
+      projLast.delete(id);
+      projGroup.remove(rec.group); disposeNode(rec.group); projObjs.delete(id);
+    }
   });
+}
+
+// ----- particle bursts: a short-lived shower of additive sparks + a ground scorch disc -----
+let particleGeom = null, particleMat = null, particleSys = null, particlePositions = null, particleColors = null, particleSizes = null;
+const PARTICLE_CAP = 240;
+function ensureParticleSystem() {
+  if (particleSys) return;
+  particleGeom = new THREE.BufferGeometry();
+  particlePositions = new Float32Array(PARTICLE_CAP * 3);
+  particleColors = new Float32Array(PARTICLE_CAP * 3);
+  particleSizes = new Float32Array(PARTICLE_CAP);
+  particleGeom.setAttribute('position', new THREE.BufferAttribute(particlePositions, 3));
+  particleGeom.setAttribute('color', new THREE.BufferAttribute(particleColors, 3));
+  particleGeom.setAttribute('size', new THREE.BufferAttribute(particleSizes, 1));
+  particleMat = new THREE.PointsMaterial({ size: 10, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, map: paintShadow(32), alphaTest: 0.02 });
+  particleMat.sizeAttenuation = true;
+  particleSys = new THREE.Points(particleGeom, particleMat);
+  particleSys.frustumCulled = false;
+  scene.add(particleSys);
+}
+function spawnBurst(x, y, ty, r, small) {
+  ensureParticleSystem();
+  const col = typeColor(ty), cr = ((col >> 16) & 0xff) / 255, cg = ((col >> 8) & 0xff) / 255, cb = (col & 0xff) / 255;
+  const n = small ? 8 : 16;
+  for (let i = 0; i < n; i++) {
+    if (particles.length >= PARTICLE_CAP) particles.shift();
+    const ang = Math.random() * Math.PI * 2;
+    const spd = 40 + Math.random() * 120;
+    particles.push({
+      x: x, y: 14 + Math.random() * 8, z: y,
+      vx: Math.cos(ang) * spd,
+      vy: 50 + Math.random() * 90,
+      vz: Math.sin(ang) * spd,
+      life: 0.5 + Math.random() * 0.4,
+      maxLife: 0.9,
+      r: cr, g: cg, b: cb,
+      size: (r || 6) * (small ? 0.7 : 1.1) * (1 + Math.random() * 0.4)
+    });
+  }
+}
+HD2D.spawnBurst = spawnBurst;
+
+function updateParticles(dt) {
+  if (!particleSys || !particles.length) { if (particleSys) particleSys.visible = false; return; }
+  particleSys.visible = true;
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.life -= dt;
+    if (p.life <= 0) { particles.splice(i, 1); continue; }
+    p.x += p.vx * dt;
+    p.z += p.vz * dt;
+    p.vy -= 320 * dt; // gravity
+    p.y += p.vy * dt;
+    if (p.y < 1) { p.y = 1; p.vy *= -0.3; p.vx *= 0.6; p.vz *= 0.6; } // small bounce
+  }
+  const n = Math.min(particles.length, PARTICLE_CAP);
+  for (let i = 0; i < n; i++) {
+    const p = particles[i], k = Math.max(0, p.life / p.maxLife);
+    particlePositions[i * 3] = p.x;
+    particlePositions[i * 3 + 1] = p.y;
+    particlePositions[i * 3 + 2] = p.z;
+    particleColors[i * 3] = p.r * k;
+    particleColors[i * 3 + 1] = p.g * k;
+    particleColors[i * 3 + 2] = p.b * k;
+    particleSizes[i] = p.size * (0.6 + 0.4 * k);
+  }
+  particleGeom.setDrawRange(0, n);
+  particleGeom.attributes.position.needsUpdate = true;
+  particleGeom.attributes.color.needsUpdate = true;
+  particleGeom.attributes.size.needsUpdate = true;
+}
+
+// ----- ambient drift particles: a few drifting motes at eye level, for atmosphere -----
+function ensureDriftSystem() {
+  if (driftGroup) return;
+  driftGroup = new THREE.Group(); scene.add(driftGroup);
+  const geom = new THREE.BufferGeometry();
+  const N = 90;
+  const pos = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) {
+    const x = Math.random() * currentMap.W, z = Math.random() * currentMap.H, y = 20 + Math.random() * 180;
+    pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z;
+    driftParts.push({ x: x, y: y, z: z, vx: (Math.random() - 0.5) * 10, vy: (Math.random() - 0.5) * 4, vz: (Math.random() - 0.5) * 10, phase: Math.random() * Math.PI * 2 });
+  }
+  geom.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const mat = new THREE.PointsMaterial({ size: 5, color: 0xfff2d0, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true });
+  const pts = new THREE.Points(geom, mat); pts.frustumCulled = false;
+  driftGroup.add(pts);
+  driftGroup._pts = pts; driftGroup._geom = geom;
+}
+function updateDrift(dt, t) {
+  if (!driftGroup) return;
+  const pos = driftGroup._geom.attributes.position.array;
+  const N = driftParts.length;
+  for (let i = 0; i < N; i++) {
+    const d = driftParts[i];
+    d.x += d.vx * dt + Math.sin(t * 0.03 + d.phase) * 6 * dt;
+    d.y += d.vy * dt + Math.cos(t * 0.04 + d.phase) * 4 * dt;
+    d.z += d.vz * dt + Math.sin(t * 0.025 + d.phase * 1.3) * 6 * dt;
+    // wrap into the map bounds so motes never leave the view
+    if (d.x < 0) d.x += currentMap.W; else if (d.x > currentMap.W) d.x -= currentMap.W;
+    if (d.z < 0) d.z += currentMap.H; else if (d.z > currentMap.H) d.z -= currentMap.H;
+    if (d.y < 10) d.y = 200; else if (d.y > 200) d.y = 10;
+    pos[i * 3] = d.x; pos[i * 3 + 1] = d.y; pos[i * 3 + 2] = d.z;
+  }
+  driftGroup._geom.attributes.position.needsUpdate = true;
 }
 
 // ----- animation -----
@@ -742,6 +864,7 @@ HD2D.initMatch = function (MAP) {
   if (scene) clearScene();
   buildScene(MAP);
   onResize();
+  setupBloom();
 };
 
 let _lastRenderT = 0;
@@ -756,6 +879,9 @@ HD2D.renderFrame = function (opts) {
   if (opts && opts.units) syncUnits(opts.units, t);
   if (opts && opts.proj) syncProjectiles(opts.proj);
   updateWater(dt);
+  updateParticles(dt);
+  ensureDriftSystem();
+  updateDrift(dt, t);
   // camera: tilt fixed, target follows the player smoothly in XZ
   const tilt = 40 * Math.PI / 180;
   const dist = Math.min(currentMap.W, currentMap.H) * 0.42;
@@ -766,8 +892,32 @@ HD2D.renderFrame = function (opts) {
   camera.position.y += (targetY - camera.position.y) * k;
   camera.position.z += (targetZ - camera.position.z) * k;
   camera.lookAt(camX, 0, camZ);
-  renderer.render(scene, camera);
+  if (composer) composer.render(); else renderer.render(scene, camera);
 };
+
+// ----- post-processing: a gentle Unreal-style bloom over the whole frame -----
+// Loaded lazily from the CDN addon path (resolved via the import map in index.html). If anything goes wrong
+// (offline on first run, CDN down), the renderer falls back to plain .render() — no visual regression beyond
+// losing the glow.
+async function setupBloom() {
+  if (composer || !renderer || !scene || !camera) return;
+  try {
+    const [ec, rp, bp] = await Promise.all([
+      import('three/addons/postprocessing/EffectComposer.js'),
+      import('three/addons/postprocessing/RenderPass.js'),
+      import('three/addons/postprocessing/UnrealBloomPass.js')
+    ]);
+    const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
+    composer = new ec.EffectComposer(renderer);
+    composer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    composer.setSize(w, h);
+    composer.addPass(new rp.RenderPass(scene, camera));
+    bloomPass = new bp.UnrealBloomPass(new THREE.Vector2(w, h), 0.42, 0.6, 0.78);
+    composer.addPass(bloomPass);
+  } catch (e) {
+    composer = null; bloomPass = null; // fall back to plain renderer silently
+  }
+}
 
 function onResize() {
   if (!renderer || !camera) return;
@@ -775,6 +925,8 @@ function onResize() {
   renderer.setSize(w, h, true);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
+  if (composer && composer.setSize) composer.setSize(w, h);
+  if (bloomPass && bloomPass.setSize) bloomPass.setSize(w, h);
 }
 HD2D.resize = onResize;
 window.addEventListener('resize', onResize);
