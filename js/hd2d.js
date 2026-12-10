@@ -276,10 +276,11 @@ function ensureRenderer() {
   renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: false, powerPreference: 'high-performance', alpha: false });
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  // PCFSoftShadowMap was removed in r187; fall back to PCFShadowMap if not available
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap || THREE.PCFShadowMap;
   if ('SRGBColorSpace' in THREE) renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.1;
+  renderer.toneMappingExposure = 0.9;
   renderer.setClearColor(0x6fa4c8, 1);
   shadowTex = paintShadow(64);
 }
@@ -637,8 +638,8 @@ function buildSky(MAP) {
   const n = 64, c = document.createElement('canvas'); c.width = 4; c.height = n;
   const g = c.getContext('2d');
   const gr = g.createLinearGradient(0, 0, 0, n);
-  // a slightly cinematic HD-2D sky: cool indigo zenith, soft teal mid, warm magenta/amber horizon
-  gr.addColorStop(0, '#3a4e7a'); gr.addColorStop(0.35, '#6a8ec0'); gr.addColorStop(0.65, '#d9b4a8'); gr.addColorStop(0.85, '#f0c89a'); gr.addColorStop(1, '#f2b088');
+  // a slightly cinematic HD-2D sky: cool indigo zenith into soft teal mid into muted peach horizon
+  gr.addColorStop(0, '#3a4e7a'); gr.addColorStop(0.4, '#6a8ec0'); gr.addColorStop(0.72, '#a7c2d8'); gr.addColorStop(0.9, '#d9c4b0'); gr.addColorStop(1, '#c69a84');
   g.fillStyle = gr; g.fillRect(0, 0, 4, n);
   const tex = new THREE.CanvasTexture(c);
   tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter;
@@ -746,10 +747,10 @@ function buildPlayerMark() {
 
 function buildScene(MAP) {
   scene = new THREE.Scene();
-  const bg = new THREE.Color(0xa7cae6);
+  const bg = new THREE.Color(0x6a8ec0);
   scene.background = bg;
   const diag = Math.hypot(MAP.W, MAP.H);
-  scene.fog = new THREE.Fog(bg, diag * 0.55, diag * 1.1);
+  scene.fog = new THREE.Fog(bg, diag * 0.65, diag * 1.3);
   buildSky(MAP);
   buildClouds(MAP);
   buildTerrain(MAP);
@@ -777,14 +778,49 @@ function buildScene(MAP) {
 // ----- unit sprites -----
 // Portraits come from the game's own sc/ folder (via window.portrait, declared in assets.js). They are small square
 // pixel art, so NearestFilter + no mipmaps keeps them crisp. A single portrait is loaded per dex and reused.
+// Load the first frame of a PMD Idle-Anim sheet and return it as a crisp, alpha-transparent texture suitable for an
+// in-world billboard sprite. These sheets have real alpha channels, so no keyout is needed and we get crisp cutouts.
+function loadIdleFrameTex(dex) {
+  if (!dex) return Promise.resolve(null);
+  const d4 = ('0000' + (dex | 0)).slice(-4);
+  const url = 'sc/sprite/' + d4 + '/Idle-Anim.png';
+  return loadImage(url, true).then(function (im) {
+    // Walk/Idle-Anim sheets are grids; one cell is typically 32 wide, roughly the full sheet width / 4. We copy the
+    // first cell (top-left row, first frame, usually a south-facing idle) to its own canvas.
+    const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height;
+    // guess cell size - typical layout is 4 or 8 columns and 8 rows; take width/8 if > 100, else width/4.
+    const cols = w >= 192 ? 8 : 4;
+    const rows = h >= 200 ? 8 : h >= 100 ? 5 : 4;
+    const cw = Math.floor(w / cols), ch = Math.floor(h / rows);
+    const c = document.createElement('canvas'); c.width = cw; c.height = ch;
+    const g = c.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    g.drawImage(im, 0, 0, cw, ch, 0, 0, cw, ch);
+    const t = new THREE.CanvasTexture(c);
+    t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
+    if ('SRGBColorSpace' in THREE) t.colorSpace = THREE.SRGBColorSpace;
+    t.needsUpdate = true;
+    return t;
+  });
+}
+
 function getPortraitTex(dex) {
   if (!dex) return null;
   let p = unitPortraits.get(dex);
   if (p !== undefined) return p;
-  const url = (typeof window !== 'undefined' && typeof window.portrait === 'function') ? window.portrait(dex) : null;
-  if (!url) { unitPortraits.set(dex, null); return null; }
   unitPortraits.set(dex, null); // prevent re-fetch while in flight
-  loadPixelTexture(url, { keyout: false }).then(function (tex) { unitPortraits.set(dex, tex); }, function () { unitPortraits.set(dex, null); });
+  // Prefer the idle sheet's first frame (alpha-transparent) over the portrait (opaque face shot).
+  loadIdleFrameTex(dex).then(function (tex) {
+    if (tex) { unitPortraits.set(dex, tex); return; }
+    // fallback: portrait with keyout
+    const url = (typeof window !== 'undefined' && typeof window.portrait === 'function') ? window.portrait(dex) : null;
+    if (!url) return;
+    loadPixelTexture(url, { keyout: true }).then(function (t2) { unitPortraits.set(dex, t2); }, function () { });
+  }, function () {
+    const url = (typeof window !== 'undefined' && typeof window.portrait === 'function') ? window.portrait(dex) : null;
+    if (!url) return;
+    loadPixelTexture(url, { keyout: true }).then(function (t2) { unitPortraits.set(dex, t2); }, function () { });
+  });
   return null;
 }
 
@@ -853,7 +889,7 @@ function makeUnitObj(u) {
   let rimMat = null, rimSp = null;
   if (u.k === 'mon' || (u.k === 'wild' && u.boss)) {
     const rimCol = team === 0 ? 0x80c8ff : team === 1 ? 0xff9898 : 0xffd98a;
-    rimMat = new THREE.SpriteMaterial({ color: rimCol, transparent: true, opacity: 0.45, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending });
+    rimMat = new THREE.SpriteMaterial({ color: rimCol, transparent: true, opacity: 0.45, alphaTest: 0.5, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending });
     rimSp = new THREE.Sprite(rimMat);
     if (rimSp.scale && rimSp.scale.set) rimSp.scale.set(size * 1.35, size * 1.35, 1);
     rimSp.position.y = size / 2;
@@ -862,16 +898,16 @@ function makeUnitObj(u) {
   }
 
   // outline: a dark silhouette sprite scaled slightly larger, drawn first; the portrait sits on top for the HD-2D pop
-  const outMat = new THREE.SpriteMaterial({ color: 0x0a0e1a, transparent: true, alphaTest: 0.1, depthWrite: false, depthTest: false });
+  const outMat = new THREE.SpriteMaterial({ color: 0x0a0e1a, transparent: true, alphaTest: 0.5, depthWrite: false, depthTest: false });
   const outSp = new THREE.Sprite(outMat);
-  const outScale = size * 1.12;
+  const outScale = size * 1.08;
   outSp.scale.set(outScale, outScale, 1);
   outSp.position.y = size / 2;
   outSp.renderOrder = 0;
   group.add(outSp);
 
   // main portrait billboard (placeholder-tinted until the texture arrives)
-  const mat = new THREE.SpriteMaterial({ color: col, transparent: true, alphaTest: 0.1, depthWrite: false });
+  const mat = new THREE.SpriteMaterial({ color: col, transparent: true, alphaTest: 0.5, depthWrite: false });
   const sp = new THREE.Sprite(mat);
   sp.scale.set(size, size, 1);
   sp.position.y = size / 2;
