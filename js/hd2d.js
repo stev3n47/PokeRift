@@ -1201,6 +1201,14 @@ function syncUnits(units, t, dt, humanTeam) {
     rec.group.position.z = u.y;
     if (u.k === 'mon') rec.sprite.position.y = rec.size / 2 + Math.sin((t * 0.1 + (u.id || 0) * 0.37)) * 2;
     rec.outline.position.y = rec.sprite.position.y;
+    // ring pulse: subtle scale + opacity sinusoid so each Pokemon's team ring breathes
+    if (rec.ring && rec.ring.scale && rec.ring.scale.set) {
+      const rp = 1 + Math.sin(t * 0.12 + (u.id || 0) * 0.5) * 0.06;
+      rec.ring.scale.set(rp, rp, 1);
+    }
+    if (rec.ring && rec.ring.material && rec.ring.material.opacity !== undefined) {
+      rec.ring.material.opacity = 0.75 + Math.sin(t * 0.12 + (u.id || 0) * 0.5) * 0.12;
+    }
     if (u.k === 'min' || !u.mhp) { rec.hp.visible = false; }
     else {
       const r = Math.max(0, Math.min(1, u.hp / u.mhp));
