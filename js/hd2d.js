@@ -462,10 +462,34 @@ function buildBases(MAP) {
     ring.rotation.x = -Math.PI / 2;
     ring.position.set(b.x, 0.5, b.y);
     teamBaseGroup.add(ring);
-    // low central pedestal
-    const ped = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.35, r * 0.4, 18, 24), new THREE.MeshLambertMaterial({ color: t === 0 ? 0x5a84d0 : 0xd05a5a }));
-    ped.position.set(b.x, 9, b.y); ped.castShadow = true; ped.receiveShadow = true;
+    // low central pedestal, stepped
+    const pedCol = t === 0 ? 0x5a84d0 : 0xd05a5a;
+    const stone = new THREE.MeshLambertMaterial({ color: 0xcfd4dc });
+    const base1 = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.45, r * 0.5, 8, 24), stone);
+    base1.position.set(b.x, 4, b.y); base1.castShadow = true; base1.receiveShadow = true;
+    teamBaseGroup.add(base1);
+    const base2 = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.38, r * 0.42, 8, 24), new THREE.MeshLambertMaterial({ color: 0xa8b0bc }));
+    base2.position.set(b.x, 12, b.y); base2.castShadow = true;
+    teamBaseGroup.add(base2);
+    const ped = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.3, r * 0.34, 14, 24), new THREE.MeshLambertMaterial({ color: pedCol }));
+    ped.position.set(b.x, 23, b.y); ped.castShadow = true;
     teamBaseGroup.add(ped);
+    // four decorative pillars around the pedestal to read as a shrine / Pokemon Centre podium
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      const px = b.x + Math.cos(a) * r * 0.55, pz = b.y + Math.sin(a) * r * 0.55;
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(6, 28, 6), stone);
+      pillar.position.set(px, 14, pz); pillar.castShadow = true;
+      teamBaseGroup.add(pillar);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(10, 4, 10), new THREE.MeshLambertMaterial({ color: pedCol }));
+      cap.position.set(px, 30, pz); cap.castShadow = true;
+      teamBaseGroup.add(cap);
+    }
+    // a glowing team-coloured orb above the pedestal
+    const orbMat = new THREE.MeshStandardMaterial({ color: pedCol, emissive: pedCol, emissiveIntensity: 0.9, metalness: 0.4, roughness: 0.2 });
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(7, 20, 16), orbMat);
+    orb.position.set(b.x, 38, b.y); orb.castShadow = true;
+    teamBaseGroup.add(orb);
   });
 }
 
