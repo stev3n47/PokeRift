@@ -412,6 +412,16 @@ let drawAcc = 0, S = null, vw = 0, vh = 0, dpr = 1, zoom = 1, camX = 0, camY = 0
 // Game feel: stopT ticks the match holds still after a big hit (hit-stop), slowT drawings left of slow motion after a KO,
 // the camera's lead ahead of where you walk, the enemy your attack would hit, and a move being aimed by dragging its button.
 let stopT = 0, slowT = 0, leadX = 0, leadY = 0, tgtMark = null, aimUI = null;
+// Impact-reaction state. recoil pushes the camera a few pixels in the strike's direction for a few frames; punch zooms the
+// finished frame a hair before springing back (micro-zoom); flashO lays a brief type-colored tint over the whole screen for
+// ults and crits. All are decremented every tick and ignored in calm mode.
+let recoilVX = 0, recoilVY = 0, recoilT = 0, punchT = 0, punchK = 0, flashO = { life: 0, max: 1, c: '#fff' };
+function shoveMotes(x, y, R, mag) { // kicks nearby motes outward from an impact so the stadium reacts physically
+  if (typeof MOTES === 'undefined') return; const R2 = R * R;
+  for (let i = 0; i < MOTES.length; i++) { const m = MOTES[i], dx = m.x - x, dy = m.y - y, d2 = dx * dx + dy * dy;
+    if (d2 > R2) continue; const d = Math.sqrt(d2) || 1, k = 1 - d / R;
+    m.vx += dx / d * mag * k; m.vy += dy / d * mag * k * 0.6; m.life = Math.min(m.life, 40); } // the shove hastens their fade
+}
 const held = { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, basicN: 0, casts: [], recT: 0, pick: null, lh: false, tw: false, mon: false, focus: 0, buy: '', sell: -1, ping: null, smite: 0, item: 0 };
 // CPU teams. Given roles (the Rift), each CPU is drafted for one: a line with a branch whose class suits it best, or well
 // enough if none is left; otherwise the classes just vary (game.js draftPicks). avoid: classes not to draw.
@@ -1019,7 +1029,10 @@ function frame(now) {
   raf = requestAnimationFrame(frame); if (!S) return;
   let dt = now - last; last = now; if (dt > 100) dt = 100;
   if (!paused && !S.over) { acc += slowT > 0 && !st.calm ? dt * 0.35 : dt; let n = 0; while (acc >= 1000 / 60 && n < 4) { acc -= 1000 / 60; n++; snapPrev(); if (stopT > 0) { stopT--; if (!st.calm) continue; } step(S, { human: playerInput() }); if (S.over) { showOver(); break; } } if (n === 4) acc = 0; if (!S.over && S.t - msaveAt >= 30 * 60) saveMatch(); }
-  if (!paused) trauma = Math.max(0, trauma - dt / 1000 * 1.2);
+  if (!paused) { trauma = Math.max(0, trauma - dt / 1000 * 1.2);
+    if (recoilT > 0) { recoilT--; recoilVX *= 0.72; recoilVY *= 0.72; if (recoilT === 0) { recoilVX = recoilVY = 0; } }
+    if (punchT > 0) punchT--; if (flashO.life > 0) flashO.life--;
+  }
   // Units move 60 times a second and every effect advances once per drawing, so a 90 or 120 Hz screen draws at 60 too:
   // effects keep their speed and the phone saves battery.
   drawAcc += dt; if (drawAcc < 1000 / 60 - 3) return; drawAcc = clamp(drawAcc - 1000 / 60, -3, 1000 / 60);
@@ -1080,8 +1093,18 @@ function drainEvents() {
     switch (e.t) {
       case 'snd': if (vis && seen(e.x, e.y, 0)) { if (!msndPlay(e.mn, e.n)) sfx(e.n, e.ty); } break;
       case 'burst': if (vis) { burstParts(e.ty < 0 ? 0 : e.ty, e.x, e.y - 18, e.n); hitSpark(e.ty, e.x, e.y - 18, e.n <= 3); } break;
-      case 'impact': maImpact(e); scarEvent(e); if (vis && e.tw) spr('burst' + (e.tw - 1), e.x, e.y + 22, 0.62); if (vis && e.big && !maHas(e.mn) && (e.ty === T_FIRE || e.ty === T_WATER)) spr(e.ty === T_FIRE ? 'fburst' : 'wburst', e.x, e.y + 4, 2); if (vis && !e.tw && !e.miss) hitSpark(e.ty, e.x, e.y - 4, e.small); if (vis) impactFx({ x: e.x, y: e.y, ty: e.ty < 0 ? 0 : e.ty, vx: e.vx, vy: e.vy, big: e.big, quiet: e.small || !seen(e.x, e.y, 0), lite: maHas(e.mn), mn: e.miss ? '' : e.mn }); break;
-      case 'nova': scarEvent(e); if (vis) { novaFx(maHas(e.mn) ? Object.assign({}, e, { lite: true }) : e); if (e.zone && !maHas(e.mn) && (e.ty === T_FIRE || e.ty === T_WATER)) spr(e.ty === T_FIRE ? 'pillar' : 'geyser', e.x, e.y + 6, 2); if (e.ult) trauma = Math.min(1, trauma + 0.35); } break;
+      case 'impact': maImpact(e); scarEvent(e); if (vis && e.tw) spr('burst' + (e.tw - 1), e.x, e.y + 22, 0.62); if (vis && e.big && !maHas(e.mn) && (e.ty === T_FIRE || e.ty === T_WATER)) spr(e.ty === T_FIRE ? 'fburst' : 'wburst', e.x, e.y + 4, 2); if (vis && !e.tw && !e.miss) hitSpark(e.ty, e.x, e.y - 4, e.small); if (vis) impactFx({ x: e.x, y: e.y, ty: e.ty < 0 ? 0 : e.ty, vx: e.vx, vy: e.vy, big: e.big, quiet: e.small || !seen(e.x, e.y, 0), lite: maHas(e.mn), mn: e.miss ? '' : e.mn });
+        if (vis && e.big && !e.miss && !st.calm) { // stadium reacts to a real hit: tile light pulse, mote shove, directional recoil, micro-zoom
+          const ty = e.ty < 0 ? 0 : e.ty; vfx.push({ k: 'pulse', x: e.x, y: e.y + 12, r: 90, life: 9, max: 9, rgb: TRGB[ty], c: TLT[ty] });
+          shoveMotes(e.x, e.y, 110, 1.8);
+          const sp = Math.hypot(e.vx || 0, e.vy || 0) || 1; recoilVX = (e.vx || 0) / sp * 3.2; recoilVY = (e.vy || 0) / sp * 2.2; recoilT = 7;
+          punchT = 5; punchK = 0.02;
+        } break;
+      case 'nova': scarEvent(e); if (vis) { novaFx(maHas(e.mn) ? Object.assign({}, e, { lite: true }) : e); if (e.zone && !maHas(e.mn) && (e.ty === T_FIRE || e.ty === T_WATER)) spr(e.ty === T_FIRE ? 'pillar' : 'geyser', e.x, e.y + 6, 2); if (e.ult) trauma = Math.min(1, trauma + 0.35);
+          if (!st.calm) { const ty = e.ty < 0 ? 0 : e.ty; vfx.push({ k: 'pulse', x: e.x, y: e.y, r: Math.max(90, e.r * 1.1), life: 12, max: 12, rgb: TRGB[ty], c: TLT[ty], big: !!e.ult });
+            shoveMotes(e.x, e.y, Math.max(160, e.r * 1.2), e.ult ? 3.4 : 2.2);
+            if (e.ult) { flashO = { life: 5, max: 5, c: TLT[ty] }; punchT = 8; punchK = 0.035; }
+          } } break;
       case 'spray': scarEvent(e); if (vis) sprayFx(maHas(e.mn) ? Object.assign({}, e, { lite: true }) : e); break;
       case 'swing': if (vis && !maHas(e.mn) && !slashFx(e)) swingFx(e); break; // a move with its own animation needs no slash
       case 'cast': if (vis || (!S.fog && seen(e.tx, e.ty))) maCast(e); break; // in the fog, only casts you can see the caster of
@@ -1097,7 +1120,12 @@ function drainEvents() {
       case 'land': if (vis) emit('dust', e.x, e.y + 2, 2, 8, { spd: 1.6, up: 0.4, life: 20, s: 5 }); break;
       case 'ram': if (seen(e.x, e.y)) { spr('boom', e.x, e.y + 14, 1.7); spr('v_rocks', e.x, e.y - 30, 3); for (let i = 0; i < 2; i++) emit('debris', e.x, e.y + 4, 30, 9, { spd: 3.2, up: 4.5, life: 36, s: 4.5, jx: 50, c: OBC[i] }); novaFx({ x: e.x, y: e.y, r: 170, ty: 5, ult: true }); trauma = Math.min(1, trauma + 0.6); } sfx(e.team === H.team ? 'good' : 'bad'); break;
       case 'aid': { const a = unitById(e.to); if (a && !a.dead && seen(a.x, a.y)) { spr('v_heal', a.x + (Math.random() - 0.5) * 12, a.y - 34, 1.6); } break; }
-      case 'txt': if (vis && texts.length < 70) { let y = e.y; for (let i = 0; i < texts.length; i++) { const f = texts[i]; if (f.life > 33 && Math.abs(f.x - e.x) < 34 && Math.abs(f.y - y) < 16) y = f.y - 16; } texts.push({ x: e.x, y: y, s: e.s, c: e.c, big: e.big, life: 45 }); if (e.hs && !st.calm) stopT = Math.max(stopT, e.hs); } break; // stacked above any number just shown there; hs freezes the sim for impact weight
+      case 'txt': if (vis && texts.length < 70) { let y = e.y; for (let i = 0; i < texts.length; i++) { const f = texts[i]; if (f.life > 33 && Math.abs(f.x - e.x) < 34 && Math.abs(f.y - y) < 16) y = f.y - 16; } texts.push({ x: e.x, y: y, s: e.s, c: e.c, big: e.big, life: 45 }); if (e.hs && !st.calm) stopT = Math.max(stopT, e.hs);
+        // Crit damage numbers end in '!' in game.js; on one that is big (2x), splash a brief gold edge flash so the hit reads
+        // as punishing even if the camera isn't on it. Foe crits flash gold, human-taking crits flash warm red.
+        if (e.s && e.s.endsWith('!') && e.big && !st.calm && flashO.life <= 0) {
+          const crc = e.c === '#ff6050' ? '#ffb0a0' : '#fff4b0'; flashO = { life: 4, max: 4, c: crc };
+        } } break; // stacked above any number just shown there; hs freezes the sim for impact weight
       case 'die': dieFx(e); if (vis) { emit('dust', e.x, e.y, 2, e.big ? 14 : 6, { spd: 1.6, up: 0.4, life: 20, s: 5 }); emit('spark', e.x, e.y, 14, 5, { spd: 3, up: 2, life: 12 }); } break;
       case 'lvl': { const u = unitById(e.id); if (u && u.k === 'mon' && seen(u.x, u.y) && !hidden(S, H.team, u)) { spr('sparkle', u.x, u.y + 8, 0.9); spr('v_lvlup', u.x, u.y - 6, 2); } } if (e.id === H.id) { sfx('lvl'); toast('Level ' + e.lvl + (UNLOCK[e.lvl] === 'b' ? ': move 2 learned' : UNLOCK[e.lvl] === 'ult' ? ': ultimate unlocked' : '')); } break;
       case 'evo': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { evoFx(u.x, u.y); spr('sparkle', u.x, u.y + 10, 1.4); cry(e.to, 1, 0.45); } scGet(e.to, true); if (e.id === H.id) { if (look.style) scGet(e.to, true, look.style); sfx('evo'); banner(BYDEX[e.from].name + ' evolved into ' + BYDEX[e.to].name + '!', '#ffffff'); pset($('mep'), e.to); $('mep').dataset.dex = e.to; } break; }
@@ -1248,12 +1276,20 @@ function drawUnit(u, t) {
     else if (mv.k === 'wall') { let tx = C.tx, ty = C.ty; const d = Math.hypot(tx - x, ty - y); if (d > q.reach) { tx = x + (tx - x) / d * q.reach; ty = y + (ty - y) / d * q.reach; } ctx.globalAlpha = 0.3 + 0.5 * k; ctx.fillStyle = warn; const h = (q.n - 1) / 2 * q.gap + q.r; pxLine(ctx, tx - C.ay * h, ty + C.ax * h, tx + C.ay * h, ty - C.ax * h, 3, [8, 6]); }
     else if (mv.k === 'leap' || mv.k === 'air' || mv.k === 'burrow' || mv.k === 'blink') { let tx = C.tx, ty = C.ty; const d = Math.hypot(tx - x, ty - y); if (d > q.reach) { tx = x + (tx - x) / d * q.reach; ty = y + (ty - y) / d * q.reach; } reticle(tx, ty, q.r, k, foe, tc); }
     const R = Math.round((4 + k * (mv.ult ? 14 : 8)) / 2); ctx.globalAlpha = 0.35 + 0.4 * k; ctx.fillStyle = tc; pxOval(ctx, x + C.ax * 16, y - 14 + C.ay * 16, R, R); ctx.globalAlpha = 1;
-    if (!paused && mv.ult) light(x, y, 60 + k * 80, '255,210,63', 0.2 + 0.3 * k); }
+    if (!paused && mv.ult) light(x, y, 60 + k * 80, '255,210,63', 0.2 + 0.3 * k);
+    // Pre-hit windup: type-colored motes orbit inward toward the caster during the charge, speeding up as the cast completes.
+    // The caster gets a soft type-colored glow on the light layer so you can feel the energy gathering before the move.
+    if (!paused && k > 0.15) { const nn = mv.ult ? 3 : 1; light(x, y - 10, 40 + k * 60, TRGB[mv.t], 0.18 + 0.35 * k);
+      for (let q = 0; q < nn; q++) { const aa = t * 0.12 + q * 2.094 + u.id, r0 = (26 + 22 * (1 - k)) * (0.8 + Math.random() * 0.4);
+        const sty = TSTY[mv.t], pk = sty === 2 ? 'elec' : (PKIND[sty] === 'fire' || PKIND[sty] === 'ice' || PKIND[sty] === 'magic' || PKIND[sty] === 'shade') ? PKIND[sty] : 'magic';
+        emit(pk, x + Math.cos(aa) * r0, y - 10 + Math.sin(aa) * r0 * 0.7, 10, 1, { spd: 0.2 + k * 0.6, life: 10 + 6 * k, s: 3, ty: mv.t, vx: -Math.cos(aa) * (0.9 + k * 1.2), vy: -Math.sin(aa) * (0.9 + k * 1.2) * 0.7 });
+      } }
+  }
   if (u === tgtMark) { // your attack's target: red corner brackets round its feet
     const bx = rx + 5 + ((t >> 4) & 1), by = ry + 3 + ((t >> 4) & 1), X = Math.round(x / 2), Y = Math.round(y / 2) + 1;
     ctx.globalAlpha = 0.95; [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (c) { const cx = X + c[0] * bx, cy = Y + c[1] * by; pxBox(ctx, c[0] < 0 ? cx : cx - 2, cy, 3, 1, '#ff3b3b'); pxBox(ctx, cx, c[1] < 0 ? cy : cy - 2, 1, 3, '#ff3b3b'); }); ctx.globalAlpha = 1; }
-  // a hit flashes the sprite white and knocks it a pixel back and forth
-  const frozen = u.sts && u.sts[3] > 0, wash = u.flash > 7 ? 'rgba(255,255,255,.7)' : u.flash > 1 ? 'rgba(255,255,255,.45)' : frozen ? 'rgba(170,220,250,.7)' : u.power > 0 && (t >> 3) % 2 ? 'rgba(255,90,60,.3)' : null;
+  // a hit flashes the sprite: first few frames a pure white silhouette like pokearena, then a decaying tint
+  const frozen = u.sts && u.sts[3] > 0, wash = u.flash > 8 ? '#ffffff' : u.flash > 5 ? 'rgba(255,255,255,.72)' : u.flash > 1 ? 'rgba(255,255,255,.4)' : frozen ? 'rgba(170,220,250,.7)' : u.power > 0 && (t >> 3) % 2 ? 'rgba(255,90,60,.3)' : null;
   if (set) {
     u.alen = scAnim(set, u.an).tot;
     let lx = 0, ly = 0; if (u.an === 'Attack' && u.once && !A) { const o = Math.sin(clamp(time / (u.alen || 30), 0, 1) * 3.1416) * 9; lx = (u.lfx || 0) * o; ly = (u.lfy || 0) * o * 0.8; } // the lunge, toward what it struck
@@ -1736,7 +1772,8 @@ function render() {
   const hw = vw / 2 / zoom, hh = vh / 2 / zoom;
   // the view may run a little past the map's edges, painted as forest, so the controls never cover ground you can stand on
   camX = MAP.W + CAM_MG * 2 > hw * 2 ? clamp(camX, hw - CAM_MG, MAP.W - hw + CAM_MG) : MAP.W / 2; camY = MAP.H + CAM_MG * 2 > hh * 2 ? clamp(camY, hh - CAM_MG, MAP.H - hh + CAM_MG) : MAP.H / 2;
-  const sh = st.shake && !paused ? trauma * trauma * 14 : 0, ox = (Math.random() - 0.5) * sh, oy = (Math.random() - 0.5) * sh;
+  const sh = st.shake && !paused ? trauma * trauma * 14 : 0, rk = recoilT > 0 ? recoilT / 7 : 0, rx = -recoilVX * rk * 2.4, ry = -recoilVY * rk * 2.4;
+  const ox = (Math.random() - 0.5) * sh + rx, oy = (Math.random() - 0.5) * sh + ry; // shake is random, recoil aims opposite the strike
   // the view's top-left corner in art pixels: its whole part places the world on the small canvas, the rest places that canvas on screen
   const ax = (camX + ox) / 2 - cv.width / PXN / 2, ay = (camY + oy) / 2 - cv.height / PXN / 2, ix = Math.floor(ax), iy = Math.floor(ay);
   ctx = wg; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = '#21451f'; ctx.fillRect(0, 0, wv.width, wv.height);
@@ -1765,9 +1802,16 @@ function render() {
   drawBars(list); drawCampTimers(); drawPing(); drawTexts();
   // onto the screen, each art pixel PXN device pixels across
   ctx = sctx; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(wv, Math.round((ix - ax) * PXN), Math.round((iy - ay) * PXN), wv.width * PXN, wv.height * PXN);
+  // Final blit, with a brief 2-3% zoom on big hits that springs back over a handful of frames
+  if (punchT > 0 && !paused && !st.calm) { const kk = 1 + punchK * (punchT / 6); const dw = wv.width * PXN, dh = wv.height * PXN, dx0 = Math.round((ix - ax) * PXN), dy0 = Math.round((iy - ay) * PXN);
+    ctx.drawImage(wv, dx0 - Math.round(dw * (kk - 1) / 2), dy0 - Math.round(dh * (kk - 1) / 2), Math.round(dw * kk), Math.round(dh * kk));
+  } else ctx.drawImage(wv, Math.round((ix - ax) * PXN), Math.round((iy - ay) * PXN), wv.width * PXN, wv.height * PXN);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (H.cast && H.cast.mv.ult) { ctx.fillStyle = 'rgba(6,6,24,' + 0.35 * (1 - H.cast.t / H.cast.t0) + ')'; ctx.fillRect(0, 0, vw, vh); }
+  if (flashO.life > 0 && !st.calm) { // the stadium bathed in the move's color for a few frames
+    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.28 * (flashO.life / flashO.max); ctx.fillStyle = flashO.c; ctx.fillRect(0, 0, vw, vh);
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  }
   if (S.intro > 0 && !paused) { const c = ptCanvas(S.intro > 50 ? 'READY' : 'GO!', '#ffd23f', 7, '#16203a'), k = Math.max(2, Math.round(44 * dpr / c.height)); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(c, Math.round(cv.width / 2 - c.width * k / 2), Math.round(cv.height * 0.36 - c.height * k / 2), c.width * k, c.height * k); }
   drawCrest();
   drawMini();
