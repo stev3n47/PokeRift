@@ -11,7 +11,7 @@ test('cross: js/cross.js is the manifest\'s roster, and the page loads it after 
   const G = load(WITH), rows = G.get('CROSS_MONS'), CROSS = G.get('CROSS');
   assert.deepStrictEqual(JSON.parse(JSON.stringify(rows)), MAN.fighters.map(function (f) { return f.row; }), 'run python3 tools/cross/build.py --js js/cross.js');
   MAN.fighters.forEach(function (f) { assert.strictEqual(CROSS[f.row[0]].name, f.row[1]); assert.ok(CROSS[f.row[0]].credit && CROSS[f.row[0]].tag); });
-  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), at = function (f) { return html.indexOf('<script src="' + f); };
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), at = function (f) { return html.search(new RegExp('<script[^>]* src="' + f.replace(/\./g, '\\.') + '[?"]')); }; // with defer or without
   assert.ok(at('js/data.js') >= 0 && at('js/data.js') < at('js/cross.js') && at('js/cross.js') < at('js/game.js'));
 });
 

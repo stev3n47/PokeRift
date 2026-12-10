@@ -144,7 +144,7 @@ function drawBeam(x1, y1, x2, y2, w, ty, t, soft) {
   burstParts(ty, x2, y2 - 16, 1); if (kd === 'fire' && Math.random() < 0.3) emit('smoke', x2, y2 + 12, 14, 1, { spd: 0.6, up: 0.6, life: 26, s: 5 });
 }
 let vfx = []; const VFX_MAX = 48;
-function vfxPush(o) { if (vfx.length < VFX_MAX) vfxPush(o); } // one-stop gate: drops impacts beyond the frame budget so a teamfight can't stall rendering
+function vfxPush(o) { if (vfx.length < VFX_MAX) vfx.push(o); } // one-stop gate: drops impacts beyond the frame budget so a teamfight can't stall rendering
 // A blast erupts as particles in a wave from the centre outward, behind a fast shock ring, and lights the ground.
 function novaFx(e) { // e.lite: the move has its own animation (js/moveanim.js), so this only marks the blast's reach
   const ty = e.ty, sty = TSTY[ty], kd = PKIND[sty], R = e.r, m = e.ult ? 1.6 : 1, x = e.x, y = e.y, L = e.lite ? 0.3 : 1; // an ultimate is made of the Pokemon's own element
