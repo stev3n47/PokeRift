@@ -253,10 +253,17 @@ function typeColor(ty) { if (ty === undefined || ty === null || ty < 0) return 0
 // Structure meshes keyed by their (x, y) rounded, so we can tint them as the sim damages them.
 const structByXY = new Map();
 function structKey(x, y) { return (x | 0) + ':' + (y | 0); }
-// Tall-grass meshes, so a per-frame sway can nudge their UV offsets without touching the vertex shader.
+// Tall-grass meshes, so a per-frame sway can nudge their rotations.
 const swayMeshes = [];
 // Player marker group (selection ring + attack-range disc), re-parented beneath the player's unit sprite each frame.
 let playerMark = null, playerRing = null, playerRange = null;
+// Current weather (one of '', rain, sun, sand, fog, payday). Lives across scene rebuilds.
+let currentWeather = '';
+// Weather-particle state, created on demand.
+let rainSys = null, rainGeom = null, rainPos = null;
+let sandSys = null, sandGeom = null, sandPos = null;
+// Per-unit last position + last HP, for dash trails and hit flashes.
+const unitPrev = new Map();
 
 function ensureRenderer() {
   if (renderer) return;
@@ -290,7 +297,9 @@ function clearScene() {
   particles.length = 0; driftParts.length = 0;
   playerMark = playerRing = playerRange = null;
   structByXY.clear(); swayMeshes.length = 0;
-  unitObjs.clear(); projObjs.clear(); projLast.clear();
+  rainSys = rainGeom = rainPos = null;
+  sandSys = sandGeom = sandPos = null;
+  unitObjs.clear(); projObjs.clear(); projLast.clear(); unitPrev.clear();
   // keep composer across rebuilds but swap its RenderPass to the new scene/camera
   if (composer) { composer = null; bloomPass = null; }
 }
@@ -708,7 +717,7 @@ function makeUnitObj(u) {
   return { group: group, sprite: sp, mat: mat, outline: outSp, outMat: outMat, ring: ring, shadow: sh, hp: hp, dex: 0, size: size };
 }
 
-function syncUnits(units, t) {
+function syncUnits(units, t, dt) {
   if (!unitsGroup) return;
   const seen = new Set();
   for (let i = 0; i < units.length; i++) {
@@ -730,17 +739,123 @@ function syncUnits(units, t) {
     rec.group.position.z = u.y;
     if (u.k === 'mon') rec.sprite.position.y = rec.size / 2 + Math.sin((t * 0.1 + (u.id || 0) * 0.37)) * 2;
     rec.outline.position.y = rec.sprite.position.y;
-    // HP bar: only when hurt and not for minions
     if (u.k === 'min' || !u.mhp) { rec.hp.visible = false; }
     else {
       const r = Math.max(0, Math.min(1, u.hp / u.mhp));
       rec.hp.visible = r < 0.999;
       if (rec.hp.visible) paintHp(rec.hp, r, u.team);
     }
+    // Hit flash + dash trail driven off previous snapshot
+    const prev = unitPrev.get(u.id);
+    if (prev) {
+      // Hit flash: HP just dropped meaningfully → brighten the sprite for a few frames
+      if (u.hp < prev.hp - 0.5 && !u.dead) rec.flash = 6;
+      // Dash trail: moved far since last frame → spawn a ground-hugging soft particle behind
+      const mx = u.x - prev.x, mz = u.y - prev.y, md = Math.hypot(mx, mz);
+      if (md > 2.5 && u.k === 'mon') spawnTrail(u.x - mx * 0.5, u.y - mz * 0.5, u.team);
+    } else if (u.hp !== undefined && !u.dead) {
+      // first sighting; seed snapshot
+    }
+    unitPrev.set(u.id, { x: u.x, y: u.y, hp: u.hp });
+    // Apply the flash tint if active
+    if (rec.flash && rec.flash > 0) {
+      rec.flash -= 1;
+      if (rec.mat.color && rec.mat.color.setRGB) rec.mat.color.setRGB(1.7, 1.7, 1.7);
+    } else if (rec.mat.map && rec.mat.color && rec.mat.color.setHex) {
+      rec.mat.color.setHex(0xffffff);
+    }
   }
   unitObjs.forEach(function (rec, id) {
-    if (!seen.has(id)) { unitsGroup.remove(rec.group); disposeNode(rec.group); unitObjs.delete(id); }
+    if (!seen.has(id)) {
+      // death puff where the unit was
+      const p = unitPrev.get(id);
+      if (p) spawnBurst(p.x, p.y, -1, 10, false);
+      unitPrev.delete(id);
+      unitsGroup.remove(rec.group); disposeNode(rec.group); unitObjs.delete(id);
+    }
   });
+}
+
+// Dash trail: a short-lived low ground sparkle in the unit's team colour.
+function spawnTrail(x, z, team) {
+  if (!particleSys) ensureParticleSystem();
+  if (particles.length >= PARTICLE_CAP) particles.shift();
+  const col = team === 0 ? 0x5ab8ff : team === 1 ? 0xff7a7a : 0xcfcfd4;
+  const cr = ((col >> 16) & 0xff) / 255, cg = ((col >> 8) & 0xff) / 255, cb = (col & 0xff) / 255;
+  particles.push({ x: x, y: 6, z: z, vx: (Math.random() - 0.5) * 20, vy: 10 + Math.random() * 15, vz: (Math.random() - 0.5) * 20, life: 0.25, maxLife: 0.3, r: cr, g: cg, b: cb, size: 4 + Math.random() * 3 });
+}
+
+// ----- weather -----
+function setWeather(k) {
+  if (currentWeather === k) return;
+  currentWeather = k || '';
+  // reset fog near/far for the current map
+  if (scene && scene.fog && currentMap) {
+    const diag = Math.hypot(currentMap.W, currentMap.H);
+    if (k === 'fog') scene.fog.near = diag * 0.22, scene.fog.far = diag * 0.55;
+    else scene.fog.near = diag * 0.55, scene.fog.far = diag * 1.1;
+  }
+  if (sun && hemi) {
+    const set = function (hex, sI, hI) { if (sun.color && sun.color.setHex) sun.color.setHex(hex); sun.intensity = sI; hemi.intensity = hI; };
+    if (k === 'sun') set(0xffd870, 1.55, 0.4);
+    else if (k === 'rain') set(0xa8c0d8, 0.55, 0.75);
+    else if (k === 'sand') set(0xd8a860, 0.85, 0.55);
+    else if (k === 'fog') set(0xd8dce4, 0.5, 0.95);
+    else set(0xffe7b8, 1.3, 0.6);
+  }
+}
+HD2D.setWeather = setWeather;
+
+function ensureRain() {
+  if (rainSys || !scene || !currentMap) return;
+  const N = 400;
+  rainGeom = new THREE.BufferGeometry();
+  rainPos = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) {
+    rainPos[i * 3] = Math.random() * currentMap.W;
+    rainPos[i * 3 + 1] = 100 + Math.random() * 280;
+    rainPos[i * 3 + 2] = Math.random() * currentMap.H;
+  }
+  rainGeom.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+  const mat = new THREE.PointsMaterial({ size: 2.4, color: 0xc8dcff, transparent: true, opacity: 0.75, depthWrite: false, sizeAttenuation: true });
+  rainSys = new THREE.Points(rainGeom, mat); rainSys.frustumCulled = false; scene.add(rainSys);
+}
+function ensureSand() {
+  if (sandSys || !scene || !currentMap) return;
+  const N = 300;
+  sandGeom = new THREE.BufferGeometry();
+  sandPos = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) {
+    sandPos[i * 3] = Math.random() * currentMap.W;
+    sandPos[i * 3 + 1] = 10 + Math.random() * 120;
+    sandPos[i * 3 + 2] = Math.random() * currentMap.H;
+  }
+  sandGeom.setAttribute('position', new THREE.BufferAttribute(sandPos, 3));
+  const mat = new THREE.PointsMaterial({ size: 3.5, color: 0xd8b070, transparent: true, opacity: 0.55, depthWrite: false, sizeAttenuation: true, blending: THREE.AdditiveBlending });
+  sandSys = new THREE.Points(sandGeom, mat); sandSys.frustumCulled = false; scene.add(sandSys);
+}
+function updateWeather(dt) {
+  if (currentWeather === 'rain') {
+    ensureRain();
+    if (rainSys) { rainSys.visible = true;
+      for (let i = 0; i < rainPos.length; i += 3) { rainPos[i + 1] -= 420 * dt; rainPos[i] += 60 * dt;
+        if (rainPos[i + 1] < 0) { rainPos[i + 1] = 380; rainPos[i] = Math.random() * currentMap.W; rainPos[i + 2] = Math.random() * currentMap.H; }
+      }
+      rainGeom.attributes.position.needsUpdate = true;
+    }
+    if (sandSys) sandSys.visible = false;
+  } else if (currentWeather === 'sand') {
+    ensureSand();
+    if (sandSys) { sandSys.visible = true;
+      for (let i = 0; i < sandPos.length; i += 3) { sandPos[i] += 160 * dt; sandPos[i + 1] += Math.sin(sandPos[i + 2] * 0.01 + Date.now() * 0.001) * 6 * dt;
+        if (sandPos[i] > currentMap.W) sandPos[i] = 0; }
+      sandGeom.attributes.position.needsUpdate = true;
+    }
+    if (rainSys) rainSys.visible = false;
+  } else {
+    if (rainSys) rainSys.visible = false;
+    if (sandSys) sandSys.visible = false;
+  }
 }
 
 // ----- projectiles: glowing emissive orbs; bursts spawn where they disappear ----
@@ -959,10 +1074,12 @@ HD2D.renderFrame = function (opts) {
   const now = (typeof performance !== 'undefined') ? performance.now() : Date.now();
   const dt = _lastRenderT ? Math.min(0.1, (now - _lastRenderT) / 1000) : 0.016;
   _lastRenderT = now;
-  if (opts && opts.units) { syncUnits(opts.units, t); syncStructures(opts.units); syncPlayerMark(opts); }
+  if (opts && opts.weather !== undefined) setWeather(opts.weather || '');
+  if (opts && opts.units) { syncUnits(opts.units, t, dt); syncStructures(opts.units); syncPlayerMark(opts); }
   if (opts && opts.proj) syncProjectiles(opts.proj);
   updateWater(dt);
   updateParticles(dt);
+  updateWeather(dt);
   updateSway(dt, t);
   ensureDriftSystem();
   updateDrift(dt, t);
