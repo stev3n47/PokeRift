@@ -180,15 +180,36 @@ function scMeasure(set, dex) {
 }
 function scAnim(set, name) { const f = SC_FALL[name] || SC_FALL.Idle; for (let i = 0; i < f.length; i++) if (set.an[f[i]]) return set.an[f[i]]; return set.an.Walk || set.an.Idle; }
 // One frame, feet at (x, y), sc world units per sprite pixel. Rows run: down, down-right, right, up-right, up, up-left, left, down-left.
-function scDraw(g, set, name, time, row, x, y, sc, wash) {
+const SCP = { a: null, sx: 0, sy: 0 }, SCG = { x: 0, y: 0, w: 0, h: 0 };
+function scPick(set, name, time, row) { // which frame of which sheet
   const a = scAnim(set, name); let col = 0;
   let tm = time < 0 ? 0 : time; if (name === 'Attack' || name === 'Shoot' || name === 'Hurt') tm = Math.min(tm, a.tot - 0.01); else tm %= a.tot; while (col < a.dur.length - 1 && tm >= a.dur[col]) { tm -= a.dur[col]; col++; }
-  const rows = Math.max(1, Math.round(a.img.height / a.fh)), r = rows >= 8 ? row : 0, sx = col * a.fw, sy = r * a.fh, w = a.fw * sc, h = a.fh * sc, dx = Math.round((x - w / 2) / 2) * 2, dy = Math.round((y - set.foot * sc - h / 2) / 2) * 2; // on the art-pixel grid
-  if (!wash) { g.drawImage(a.img, sx, sy, a.fw, a.fh, dx, dy, w, h); return; }
+  const rows = Math.max(1, Math.round(a.img.height / a.fh)); SCP.a = a; SCP.sx = col * a.fw; SCP.sy = (rows >= 8 ? row : 0) * a.fh; return SCP;
+}
+// Where the frame lands, on the art-pixel grid. sq squashes (+) or stretches (-) the body, up to 30%, with the feet kept planted:
+// squashed it is shorter and a little wider, stretched taller and narrower. Sizes stay whole art pixels so the pixels stay square.
+function scGeo(a, set, x, y, sc, sq) {
+  let w = a.fw * sc, h = a.fh * sc, top = y - set.foot * sc - h / 2;
+  if (sq) { const k = sq < -0.3 ? -0.3 : sq > 0.3 ? 0.3 : sq, H2 = Math.max(2, Math.round(h * (1 - k) / 2) * 2), W2 = Math.max(2, Math.round(w * (1 + k * 0.6) / 2) * 2);
+    top = y - (h / 2 + set.foot * sc) * H2 / h; w = W2; h = H2; }
+  SCG.x = Math.round((x - w / 2) / 2) * 2; SCG.y = Math.round(top / 2) * 2; SCG.w = w; SCG.h = h; return SCG;
+}
+function scWash(a, sx, sy, wash) { // the frame filled with one colour in scTmp, its own shape kept
   if (scTmp.width !== a.fw || scTmp.height !== a.fh) { scTmp.width = a.fw; scTmp.height = a.fh; }
   scTG.globalCompositeOperation = 'source-over'; scTG.clearRect(0, 0, a.fw, a.fh); scTG.drawImage(a.img, sx, sy, a.fw, a.fh, 0, 0, a.fw, a.fh);
   scTG.globalCompositeOperation = 'source-atop'; scTG.fillStyle = wash; scTG.fillRect(0, 0, a.fw, a.fh); scTG.globalCompositeOperation = 'source-over';
-  g.drawImage(scTmp, 0, 0, a.fw, a.fh, dx, dy, w, h);
+}
+function scDraw(g, set, name, time, row, x, y, sc, wash, sq) {
+  const P = scPick(set, name, time, row), a = P.a, G = scGeo(a, set, x, y, sc, sq);
+  if (!wash) { g.drawImage(a.img, P.sx, P.sy, a.fw, a.fh, G.x, G.y, G.w, G.h); return; }
+  scWash(a, P.sx, P.sy, wash); g.drawImage(scTmp, 0, 0, a.fw, a.fh, G.x, G.y, G.w, G.h);
+}
+// A rim of colour one art pixel wide round the frame: its silhouette in that colour, drawn four times a pixel out. Draw the
+// sprite over it afterwards. One recolour and four copies, so it costs about what a hit flash does.
+function scOutline(g, set, name, time, row, x, y, sc, col, sq) {
+  const P = scPick(set, name, time, row), a = P.a, G = scGeo(a, set, x, y, sc, sq); scWash(a, P.sx, P.sy, col);
+  g.drawImage(scTmp, 0, 0, a.fw, a.fh, G.x - 2, G.y, G.w, G.h); g.drawImage(scTmp, 0, 0, a.fw, a.fh, G.x + 2, G.y, G.w, G.h);
+  g.drawImage(scTmp, 0, 0, a.fw, a.fh, G.x, G.y - 2, G.w, G.h); g.drawImage(scTmp, 0, 0, a.fw, a.fh, G.x, G.y + 2, G.w, G.h);
 }
 // Keep a Pokémon's files (its sheets and portrait) in the cache without drawing them: Settings, Keep every Pokémon.
 function scKeep(dex) {

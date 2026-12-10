@@ -1097,7 +1097,7 @@ function drainEvents() {
     switch (e.t) {
       case 'snd': if (vis && seen(e.x, e.y, 0)) { if (!msndPlay(e.mn, e.n)) sfx(e.n, e.ty); } break;
       case 'burst': if (vis) { burstParts(e.ty < 0 ? 0 : e.ty, e.x, e.y - 18, e.n); hitSpark(e.ty, e.x, e.y - 18, e.n <= 3); } break;
-      case 'impact': maImpact(e); scarEvent(e); if (vis && e.tw) spr('burst' + (e.tw - 1), e.x, e.y + 22, 0.62); if (vis && e.big && !maHas(e.mn) && (e.ty === T_FIRE || e.ty === T_WATER)) spr(e.ty === T_FIRE ? 'fburst' : 'wburst', e.x, e.y + 4, 2); if (vis && !e.tw && !e.miss) hitSpark(e.ty, e.x, e.y - 4, e.small); if (vis) impactFx({ x: e.x, y: e.y, ty: e.ty < 0 ? 0 : e.ty, vx: e.vx, vy: e.vy, big: e.big, quiet: e.small || !seen(e.x, e.y, 0), lite: maHas(e.mn), mn: e.miss ? '' : e.mn });
+      case 'impact': IMPS.push({ x: e.x, y: e.y, vx: e.vx, vy: e.vy, t: S.t }); if (IMPS.length > 16) IMPS.shift(); maImpact(e); scarEvent(e); if (vis && e.tw) spr('burst' + (e.tw - 1), e.x, e.y + 22, 0.62); if (vis && e.big && !maHas(e.mn) && (e.ty === T_FIRE || e.ty === T_WATER)) spr(e.ty === T_FIRE ? 'fburst' : 'wburst', e.x, e.y + 4, 2); if (vis && !e.tw && !e.miss) hitSpark(e.ty, e.x, e.y - 4, e.small); if (vis) impactFx({ x: e.x, y: e.y, ty: e.ty < 0 ? 0 : e.ty, vx: e.vx, vy: e.vy, big: e.big, quiet: e.small || !seen(e.x, e.y, 0), lite: maHas(e.mn), mn: e.miss ? '' : e.mn });
         if (vis && e.big && !e.miss && !st.calm && seen(e.x, e.y, 0)) { // stadium reacts only to a real hit the camera actually sees
           const ty = e.ty < 0 ? 0 : e.ty; vfxPush({ k: 'pulse', x: e.x, y: e.y + 12, r: 90, life: 9, max: 9, rgb: TRGB[ty], c: TLT[ty] });
           // Water-type move on an actual water tile: scars.js skips painting there, but the water should still react.
@@ -1206,11 +1206,71 @@ function animOf(u, t) {
   const playing = u.once && u.an !== 'Hurt' && (t - u.at0) * 1.4 < u.alen;
   if (!fresh && playing && (nm === 'Walk' || nm === 'Idle')) nm = u.an; else if (fresh || nm !== u.an) { u.an = nm; u.at0 = t; u.once = once; }
   if (fresh) { u.afx = u.ax !== undefined ? u.ax : u.fx; u.afy = u.ay !== undefined ? u.ay : u.fy; } // the way it struck
-  const atk = u.once && (u.an === 'Attack' || u.an === 'Shoot') && (t - u.at0) * 1.4 < (u.alen || 30), fx = atk && u.afx !== undefined ? u.afx : u.fx, fy = atk && u.afx !== undefined ? u.afy : u.fy;
+  const atk = u.once && (u.an === 'Attack' || u.an === 'Shoot') && (t - u.at0) * 1.4 < (u.alen || 30);
+  let fx = atk && u.afx !== undefined ? u.afx : u.fx, fy = atk && u.afx !== undefined ? u.afy : u.fy;
+  if (u.an === 'Idle' && !atk && !u.moving && !u.dead && !(u.sts && stunned(u))) { const L = gazeOf(u, t); if (L) { fx = L.x; fy = L.y; } } // standing still, it looks at something
   if (fx || fy) { const a = Math.atan2(fy, fx), r = ((2 - Math.round(a / 0.7854)) % 8 + 8) % 8; // one of eight rows, held until the direction is well into the next
     if (u.row === undefined || atk) u.row = r; else if (r !== u.row) { let d = a - (2 - u.row) * 0.7854; d = Math.atan2(Math.sin(d), Math.cos(d)); if (Math.abs(d) > 0.3927 + 0.14) u.row = r; } }
   u.lfx = fx; u.lfy = fy;
-  return (t - u.at0) * (u.an === 'Attack' || u.an === 'Shoot' ? 1.4 : 1);
+  const tm = (t - u.at0) * (u.an === 'Attack' || u.an === 'Shoot' ? 1.4 : 1), q = u.sts;
+  // How a status holds the body: frozen solid in the frame it was caught in, asleep in a slow deep breath, paralysed seizing
+  // up for a moment every so often, and a Pokémon down to a quarter of its health idling slower and heavier.
+  if (q && q[3] > 0) { if (u.frzAt === undefined) u.frzAt = tm; return u.frzAt; }
+  u.frzAt = undefined;
+  if (q && q[2] > 0) return (t - u.at0) * 0.35;
+  if (q && q[1] > 0 && parSeize(u, t)) { if (u.parAt === undefined) u.parAt = tm; return u.parAt; }
+  u.parAt = undefined;
+  if (u.an === 'Idle' && u.k === 'mon' && u.hp < u.mhp * 0.25) return (t - u.at0) * 0.7;
+  return tm;
+}
+function parSeize(u, t) { return (t + u.id * 7) % 41 < 7; }
+// Squash and stretch: a spring on each body, kicked by what it does. Stretched tall leaving the ground and squashed flat
+// landing, stretched into a strike, crouched into a wind-up, squashed by a hit (more by a heavy one). Stepped once per sim
+// tick, so it runs the same at any frame rate and holds still through hit-stop and pause. Read off the unit, not the sim.
+const IMPS = []; // the last few impacts, so a hit knocks a body the way the blow travelled
+function sqStep(u, t) {
+  const air = !!(u.air && u.air.k !== 'burrow'), fl = u.flash || 0;
+  if (u.sqT === undefined || t < u.sqT || t - u.sqT > 8) { u.sqT = t; u.sq = 0; u.sqv = 0; u.sqAir = air; u.sqAn = u.an; u.sqFl = fl; return; } // new, or back on screen: start still
+  let n = Math.min(4, t - u.sqT); u.sqT = t;
+  if (air !== u.sqAir) { u.sqAir = air; u.sq += air ? -0.16 : 0.24; }
+  if (u.an !== u.sqAn) { u.sqAn = u.an; if (u.an === 'Attack' || u.an === 'Shoot') u.sq -= 0.12; else if (u.an === 'Charge') u.sq += 0.07; }
+  if (fl > u.sqFl && !u.dead) { u.sq += fl >= 10 ? 0.13 : 0.06; u.hitDir = hitDirOf(u, t); }
+  u.sqFl = fl; u.sq = clamp(u.sq, -0.3, 0.3);
+  while (n-- > 0) { u.sq += u.sqv; u.sqv = u.sqv * 0.72 - u.sq * 0.22; }
+  if (Math.abs(u.sq) < 0.005 && Math.abs(u.sqv) < 0.005) u.sq = u.sqv = 0;
+}
+// Which way a hit pushes: along the blow if an impact landed on it just now, else away from the nearest foe.
+function hitDirOf(u, t) {
+  for (let i = IMPS.length - 1; i >= 0; i--) { const m = IMPS[i]; if (t - m.t > 2 || m.t > t) break; // m.t > t: left over from the last match
+    const dx = u.x - m.x, dy = u.y - m.y; if (dx * dx + dy * dy > 40 * 40) continue;
+    let vx = m.vx || 0, vy = m.vy || 0; if (!vx && !vy) { vx = dx; vy = dy; } const d = Math.hypot(vx, vy); if (d > 0.01) return { x: vx / d, y: vy / d }; }
+  let best = null, bd = 220 * 220;
+  for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.team === u.team) continue;
+    const dx = u.x - w.x, dy = u.y - w.y, d2 = dx * dx + dy * dy; if (d2 < bd && d2 > 1) { bd = d2; best = { x: dx, y: dy }; } }
+  if (!best) return null; const d = Math.sqrt(bd); return { x: best.x / d, y: best.y / d };
+}
+// Awareness: a Pokémon standing still looks at what matters to it instead of staring the way it last walked. You look at
+// what your attack would hit; everyone else at the nearest foe it can see within 300; a wild camp only at Pokémon, not the
+// minions walking past. A foe hidden from either side (tall grass, fog) is never looked at, so where a Pokémon faces can't
+// give away one in hiding. With nobody near it glances aside now and then and back. Re-aimed every 12 ticks, since it scans.
+function gazeOf(u, t) {
+  if (u.k !== 'mon' && u.k !== 'wild') return null;
+  if (u.lkT === undefined) u.lkT = t - (u.id % 12);
+  if (t - u.lkT >= 12 || t < u.lkT) { u.lkT = t; u.lk = gazeFind(u, t); }
+  return u.lk;
+}
+function gazeFind(u, t) {
+  const H = S.human; let best = null, bd = 300 * 300;
+  if (u === H && tgtMark && !tgtMark.dead) best = tgtMark;
+  else for (let i = 0; i < S.units.length; i++) { const w = S.units[i];
+    if (w === u || w.dead || w.team === u.team || isStruct(w) || (u.k === 'wild' && w.k !== 'mon')) continue;
+    if (hidden(S, u.team, w) || hidden(S, H.team, w) || (w.team !== H.team && fogged(w.x, w.y))) continue;
+    const dx = w.x - u.x, dy = w.y - u.y, d2 = dx * dx + dy * dy; if (d2 < bd) { bd = d2; best = w; } }
+  if (best) { u.gl = null; const dx = best.x - u.x, dy = best.y - u.y, d = Math.hypot(dx, dy) || 1; return { x: dx / d, y: dy / d }; }
+  const g = u.gl; // nobody near: rest a few seconds, glance aside for a second, look back
+  if (!g || t >= g.until) u.gl = g && !g.on ? { on: true, until: t + 40 + Math.random() * 50, s: Math.random() < 0.5 ? 1 : -1 } : { on: false, until: t + (g ? 150 + Math.random() * 200 : Math.random() * 300) };
+  if (!u.gl.on) return null;
+  const bx = u.fx || 0, by = u.fy || 0, a = (bx || by ? Math.atan2(by, bx) : 1.5708) + u.gl.s * 0.79; return { x: Math.cos(a), y: Math.sin(a) };
 }
 // Rings and target circles in whole art pixels (pixel.js). w: line width in world units; dash: [on, off, shift].
 function ring(x, y, r, col, w, dash, a) { ctx.globalAlpha = a === undefined ? 1 : a; ctx.fillStyle = col; pxCircle(ctx, x, y, r, w >= 3 ? 2 : 1, dash); ctx.globalAlpha = 1; }
@@ -1307,7 +1367,9 @@ function drawUnit(u, t) {
   if (set) {
     u.alen = scAnim(set, u.an).tot;
     let lx = 0, ly = 0; if (u.an === 'Attack' && u.once && !A) { const o = Math.sin(clamp(time / (u.alen || 30), 0, 1) * 3.1416) * 9; lx = (u.lfx || 0) * o; ly = (u.lfy || 0) * o * 0.8; } // the lunge, toward what it struck
-    if (u.flash > 1 && !u.dead) lx += u.flash & 2 ? 2 : -2;
+    sqStep(u, t);
+    if (u.flash > 1 && !u.dead) { const hd = u.hitDir, k = Math.min(1, u.flash / 8); if (hd) { lx += Math.round(hd.x * k * 3) * 2; ly += Math.round(hd.y * k * 2) * 2; } lx += u.flash & 2 ? 2 : -2; } // knocked back the way the hit went, and a shake
+    if (u.sts && u.sts[1] > 0 && parSeize(u, t)) lx += t & 2 ? 2 : -2; // paralysed: a twitch while it seizes
     // Launch kickback: a projectile just left this caster, so the body recoils 1-2 px opposite the shot for a few frames.
     // kick is ticked down here (paused-aware); the offset falls off over its full life so the spring back looks clean.
     if (u.kick && u.kick.t > 0) { const kk = u.kick.t / u.kick.max; lx += u.kick.dx * kk * 2; ly += u.kick.dy * kk * 1.4; if (!paused) u.kick.t--; }
@@ -1320,20 +1382,32 @@ function drawUnit(u, t) {
     ctx.save(); if (u.dead) ctx.globalAlpha = 0.4; if (u.recall) ctx.globalAlpha = 0.75 + 0.25 * Math.sin(t * 0.3); if (mo) ctx.globalAlpha *= mo.a; if (u.k === 'mon' && u.brush >= 0 && hidden(S, 1 - u.team, u)) ctx.globalAlpha *= 0.6; // hidden in tall grass: see-through (seen, it is drawn solid)
     const wade = !z && !hz && wading(u.x, u.y); if (wade) { ctx.beginPath(); ctx.rect(x - 400, y - 800, 800, 800 - 4); ctx.clip(); } // wading: the water hides its feet
     const md = u.lx === undefined ? 0 : Math.hypot(u.x - u.lx, u.y - u.ly); u.lx = u.x; u.ly = u.y; if (md < 30 && !paused) u.wph = (u.wph || 0) + Math.min(md / 2.3, 1.8);
-    // Dash afterimage: a fast mon leaves 3 fading silhouettes of where it was a few frames ago, tinted with its type color
-    // so the trail reads as motion-blur without us actually blurring. Captured each frame while u.dash is set, cleared when
-    // the dash ends. Only on your team and visible mons so it doesn't thrash CPU on a 10-mon dash cluster.
+    // Dash afterimage: a dashing Pokémon leaves 3 fading silhouettes of where it was a few frames ago, tinted with its move's
+    // type colour, so the trail reads as motion blur without blurring anything. Only drawn units get here, so a crowd of
+    // dashes off screen costs nothing.
     if (u.dash && (u.k === 'mon' || u.k === 'wild') && !paused) { u.trailBuf = u.trailBuf || []; u.trailBuf.push({ x: x, y: y - z, row: u.row, an: u.an, t: time }); if (u.trailBuf.length > 3) u.trailBuf.shift(); }
     else if (u.trailBuf) u.trailBuf = null;
     if (u.trailBuf && u.trailBuf.length) { const tc = u.dash && u.dash.mv ? TCOL[u.dash.mv.t] : TEAMC[u.team];
-      for (let q = 0; q < u.trailBuf.length; q++) { const g = u.trailBuf[q], al = 0.18 + 0.12 * q; ctx.save(); ctx.globalAlpha = al;
-        scDraw(ctx, set, g.an, g.t, g.row, g.x, g.y + 2 - hz, px, tc); ctx.restore(); } ctx.globalAlpha = 1;
+      for (let q = 0; q < u.trailBuf.length; q++) { const g = u.trailBuf[q]; ctx.save(); ctx.globalAlpha *= 0.18 + 0.12 * q;
+        scDraw(ctx, set, g.an, g.t, g.row, g.x, g.y + 2 - hz, px, tc); ctx.restore(); }
     }
-    scDraw(ctx, set, u.an, u.an === 'Walk' ? u.wph || 0 : time, u.row, x + lx, y + 2 - z + ly - hz, px, wash);
+    const ft = u.an === 'Walk' ? u.wph || 0 : time, sy = y + 2 - z + ly - hz;
+    // A rim in its team's colour (gold for you) round each Pokémon, so a crowd reads at a glance as two sides.
+    if (u.k === 'mon' && !u.dead) { const ga = ctx.globalAlpha; ctx.globalAlpha = ga * 0.8; scOutline(ctx, set, u.an, ft, u.row, x + lx, sy, px, u === H ? '#ffd23f' : TEAMC[u.team], u.sq); ctx.globalAlpha = ga; }
+    scDraw(ctx, set, u.an, ft, u.row, x + lx, sy, px, wash, u.sq);
     ctx.restore();
     if (wade) { const k = (t + u.id * 7) % 40 / 40; ctx.fillStyle = '#e8f6ff'; ctx.globalAlpha = 0.55; pxRing(ctx, x, y - 2, rx + 2, Math.max(2, ry)); ctx.globalAlpha = 0.5 * (1 - k); pxRing(ctx, x, y - 2, Math.round(rx + 4 + k * 14), Math.round(ry + 2 + k * 5)); ctx.globalAlpha = 1;
       if (u.moving && !paused && t % 12 === 0) emit('water', x, y - 2, 4, 2, { spd: 1.2, up: 1.6, life: 16, s: 3, c: '#e8f6ff' }); }
     u.top = y - z - hz - set.h * px - 6;
+    // Asleep: z's drift up beside its head (under its health bar), growing as they rise. Badly hurt: a bead of sweat runs down.
+    if (!u.dead && !A) {
+      if (u.sts && u.sts[2] > 0) { for (let i = 0; i < 2; i++) { const k = ((t + u.id * 11 + i * 32) % 64) / 64;
+        ctx.globalAlpha = k < 0.15 ? k / 0.15 : k > 0.7 ? (1 - k) / 0.3 : 1; ptext(ctx, 'z', x + rx + 6 + k * 10, u.top + 32 - k * 20, '#e6ecff', 5, '#262b58', k > 0.45 ? 2 : 1); } ctx.globalAlpha = 1; }
+      else if (u.k === 'mon' && u.hp < u.mhp * 0.25) { const c = (t + u.id * 13) % 64; if (c < 26) {
+        const X = Math.round((x + rx + 4) / 2), Y = Math.round((u.top + 16) / 2) + (c >> 3), dk = '#1b3552';
+        ctx.globalAlpha = c > 18 ? (26 - c) / 8 : 1; pxBox(ctx, X, Y - 1, 1, 1, dk); pxBox(ctx, X - 1, Y, 3, 1, dk); pxBox(ctx, X - 2, Y + 1, 5, 2, dk); pxBox(ctx, X - 1, Y + 3, 3, 1, dk); pxBox(ctx, X, Y + 4, 1, 1, dk);
+        pxBox(ctx, X, Y, 1, 1, '#bfe8ff'); pxBox(ctx, X - 1, Y + 1, 3, 2, '#6fc0ff'); pxBox(ctx, X, Y + 3, 1, 1, '#6fc0ff'); pxBox(ctx, X - 1, Y + 1, 1, 1, '#ffffff'); ctx.globalAlpha = 1; } }
+    }
   } else { ctx.fillStyle = u.flash > 7 ? '#fff' : TCOL[u.ty[0] || 0]; pxOval(ctx, x, y - 14 - z, 7, 7); u.top = y - z - 34; }
   if (u === H && !u.dead && u.brush >= 0) grassEye(u, x + 22, u.top + 12);
   if (u.shield > 0) { gA.globalAlpha = 0.22; gA.fillStyle = '#bfe6fa'; pxOval(gA, x, y - 16, 14, 15); gA.globalAlpha = 0.9; gA.fillStyle = (t >> 2) % 2 ? '#ffffff' : '#8fd0ff'; pxRing(gA, x, y - 16, 14, 15); gA.globalAlpha = 1; }
@@ -1352,7 +1426,6 @@ function drawUnit(u, t) {
       if (q[5] > 0 && t % 8 === 0) emit('magic', x, y, 14, 1, { spd: 0.2, up: 0.5, life: 22, s: 4, jx: 20, jz: 16, ty: T_POISON });
       if (q[1] > 0 && t % 5 === 0) emit('elec', x, y, 6, 1, { spd: 0.5, life: 6, s: 3, jx: 26, jz: 28 });
       if (q[3] > 0 && t % 6 === 0) emit('ice', x, y, 20, 1, { spd: 0.6, up: 0.5, life: 16, s: 3, jx: 22 });
-      if (q[2] > 0 && t % 18 === 0) emit('magic', x + 10, y, 40, 1, { spd: 0.15, up: 0.6, life: 30, s: 3, jx: 8 });
       if (q[6] > 0 && t % 7 === 0) emit('spark', x, y + 2, 2, 1, { spd: 0.3, up: 0.1, life: 14, s: 3, jx: 24, c: '#8fb8d8' }); }
     if ((u.haste > 0 || u.hg > S.t) && u.moving && t % 2 === 0) emit('wind', x - u.fx * 14, y, 4 + Math.random() * 26, 1, { dir: Math.atan2(-u.fy, -u.fx), arc: 0.2, spd: 3, life: 9 });
     if (u.dash && u.dash.mv) { const dt2 = u.dash.mv.t; for (let q = 0; q < 3; q++) trail(PKIND[TSTY[dt2]], dt2, x + (Math.random() - 0.5) * 22, y, 6 + Math.random() * 26, u.dash.dx * 4, u.dash.dy * 4); }
