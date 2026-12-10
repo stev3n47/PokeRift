@@ -918,41 +918,44 @@ function buildScene(MAP) {
 // ----- unit sprites -----
 // Portraits come from the game's own sc/ folder (via window.portrait, declared in assets.js). They are small square
 // pixel art, so NearestFilter + no mipmaps keeps them crisp. A single portrait is loaded per dex and reused.
-// Load the first frame of a PMD Idle-Anim sheet and return it as a crisp, alpha-transparent texture suitable for an
-// in-world billboard sprite. These sheets have real alpha channels, so no keyout is needed and we get crisp cutouts.
+// Load the first row (south-facing idle) of a PMD Idle-Anim sheet as an array of per-frame textures.
+// Sheet layout is typically a grid of N columns x M rows; one cell is one frame, and a row is a direction.
+// By default we take the full first row (south face), up to 4 frames. If only one frame is useful, that's fine too.
 function loadIdleFrameTex(dex) {
   if (!dex) return Promise.resolve(null);
   const d4 = ('0000' + (dex | 0)).slice(-4);
   const url = 'sc/sprite/' + d4 + '/Idle-Anim.png';
   return loadImage(url, true).then(function (im) {
-    // Walk/Idle-Anim sheets are grids; one cell is typically 32 wide, roughly the full sheet width / 4. We copy the
-    // first cell (top-left row, first frame, usually a south-facing idle) to its own canvas.
     const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height;
-    // guess cell size - typical layout is 4 or 8 columns and 8 rows; take width/8 if > 100, else width/4.
     const cols = w >= 192 ? 8 : 4;
     const rows = h >= 200 ? 8 : h >= 100 ? 5 : 4;
     const cw = Math.floor(w / cols), ch = Math.floor(h / rows);
-    const c = document.createElement('canvas'); c.width = cw; c.height = ch;
-    const g = c.getContext('2d');
-    g.imageSmoothingEnabled = false;
-    g.drawImage(im, 0, 0, cw, ch, 0, 0, cw, ch);
-    const t = new THREE.CanvasTexture(c);
-    t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
-    if ('SRGBColorSpace' in THREE) t.colorSpace = THREE.SRGBColorSpace;
-    t.needsUpdate = true;
-    return t;
+    const framesN = Math.min(4, cols); // most Idle anims use the first 1-4 cells
+    const texs = [];
+    for (let f = 0; f < framesN; f++) {
+      const c = document.createElement('canvas'); c.width = cw; c.height = ch;
+      const g = c.getContext('2d');
+      g.imageSmoothingEnabled = false;
+      g.drawImage(im, f * cw, 0, cw, ch, 0, 0, cw, ch);
+      const t = new THREE.CanvasTexture(c);
+      t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
+      if ('SRGBColorSpace' in THREE) t.colorSpace = THREE.SRGBColorSpace;
+      t.needsUpdate = true;
+      texs.push(t);
+    }
+    return texs.length ? texs : null;
   });
 }
 
+// Returns either an array of CanvasTextures (animated idle) or a single CanvasTexture (fallback portrait),
+// whichever is cached for this dex. Returns null until the fetch completes.
 function getPortraitTex(dex) {
   if (!dex) return null;
   let p = unitPortraits.get(dex);
   if (p !== undefined) return p;
-  unitPortraits.set(dex, null); // prevent re-fetch while in flight
-  // Prefer the idle sheet's first frame (alpha-transparent) over the portrait (opaque face shot).
+  unitPortraits.set(dex, null);
   loadIdleFrameTex(dex).then(function (tex) {
     if (tex) { unitPortraits.set(dex, tex); return; }
-    // fallback: portrait with keyout
     const url = (typeof window !== 'undefined' && typeof window.portrait === 'function') ? window.portrait(dex) : null;
     if (!url) return;
     loadPixelTexture(url, { keyout: true }).then(function (t2) { unitPortraits.set(dex, t2); }, function () { });
@@ -962,6 +965,16 @@ function getPortraitTex(dex) {
     loadPixelTexture(url, { keyout: true }).then(function (t2) { unitPortraits.set(dex, t2); }, function () { });
   });
   return null;
+}
+// pick a single frame from a portrait result (texture or array of textures), cycled by time + unit id
+function pickFrame(tex, t, id) {
+  if (!tex) return null;
+  if (Array.isArray(tex)) {
+    if (tex.length === 1) return tex[0];
+    const idx = (Math.floor(t * 0.08) + ((id || 0) * 7)) % tex.length;
+    return tex[idx < 0 ? idx + tex.length : idx];
+  }
+  return tex;
 }
 
 // A health-bar sprite: a canvas we re-paint every frame when the HP ratio changes, wrapped as a tiny texture.
@@ -1100,20 +1113,20 @@ function syncUnits(units, t, dt, humanTeam) {
     if (!rec) { rec = makeUnitObj(u); unitObjs.set(u.id, rec); unitsGroup.add(rec.group); }
     const dex = u.M && u.M.dex ? u.M.dex : 0;
     if (dex && dex !== rec.dex) {
-      const tex = getPortraitTex(dex);
-      if (tex) {
-        rec.mat.map = tex; rec.mat.color.setHex(0xffffff); rec.mat.needsUpdate = true;
-        rec.outMat.map = tex; rec.outMat.needsUpdate = true;
-        if (rec.rimMat) { rec.rimMat.map = tex; rec.rimMat.needsUpdate = true; }
-        rec.dex = dex;
-      }
-    } else if (!rec.mat.map) {
-      const tex = getPortraitTex(dex);
-      if (tex) {
-        rec.mat.map = tex; rec.mat.color.setHex(0xffffff); rec.mat.needsUpdate = true;
-        rec.outMat.map = tex; rec.outMat.needsUpdate = true;
-        if (rec.rimMat) { rec.rimMat.map = tex; rec.rimMat.needsUpdate = true; }
-        rec.dex = dex;
+      const tex0 = getPortraitTex(dex);
+      if (tex0) { rec.tex = tex0; rec.dex = dex; }
+    } else if (!rec.tex) {
+      const tex0 = getPortraitTex(dex);
+      if (tex0) { rec.tex = tex0; rec.dex = dex; }
+    }
+    // pick the current frame and bind it to the three sprite materials (portrait, outline silhouette, rim glow).
+    // When the cached result is a single texture the frame never changes; when it's an array the frame is cycled.
+    if (rec.tex) {
+      const fr = pickFrame(rec.tex, t, u.id);
+      if (fr && rec.mat.map !== fr) {
+        rec.mat.map = fr; rec.mat.color.setHex(0xffffff); rec.mat.needsUpdate = true;
+        rec.outMat.map = fr; rec.outMat.needsUpdate = true;
+        if (rec.rimMat) { rec.rimMat.map = fr; rec.rimMat.needsUpdate = true; }
       }
     }
     // rim pulse so the glow breathes gently (reads as premium polish)
