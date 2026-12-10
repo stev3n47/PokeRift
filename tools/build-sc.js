@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Fills sc/ with the PMD Sprite Collab files the game uses (since v50 the art is hosted with the game): for every Pokémon
-// it can show, AnimData.xml, the six sheets it draws (CopyOf followed), the shiny sheets where there are some, the
-// portrait and credits.txt, plus credit_names.txt. Only missing files are downloaded, so after adding Pokémon to the
+// it can show, AnimData.xml, the six sheets it draws (CopyOf followed), the few extra sheets it has of the ones that bring
+// it to life (EXTRA: asleep, fainting, a pose, a nod, eating), the shiny sheets where there are some, the portrait and
+// credits.txt, plus credit_names.txt. Only missing files are downloaded, so after adding Pokémon to the
 // game, run it again:
 //   node tools/build-sc.js            # download what is missing
 //   node tools/build-sc.js --refresh  # download everything again
@@ -11,7 +12,8 @@
 const fs = require('fs'), path = require('path');
 const { load } = require('../tests/load');
 const BASE = 'https://raw.githubusercontent.com/PMDCollab/SpriteCollab/master/', OUT = path.join(__dirname, '..', 'sc');
-const ANIMS = ['Walk', 'Idle', 'Attack', 'Shoot', 'Charge', 'Hurt'], refresh = process.argv.includes('--refresh');
+const EXTRA = ['Sleep', 'Faint', 'Pose', 'Nod', 'Eat']; // as js/assets.js SC_EXTRA: only some Pokémon have these
+const ANIMS = ['Walk', 'Idle', 'Attack', 'Shoot', 'Charge', 'Hurt'].concat(EXTRA), refresh = process.argv.includes('--refresh');
 const pad4 = function (n) { return ('000' + n).slice(-4); };
 const G = load(), SPRITE = G.get('SPRITE'), LG = G.get('LEGEND');
 const dexes = Object.keys(G.get('BYDEX')).map(Number).filter(function (d) { return LG.indexOf(d) < 0; }).concat([G.get('LEGENDARY').dex, G.get('LEGEND_SK').dex]);

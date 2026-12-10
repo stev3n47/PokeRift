@@ -6,7 +6,7 @@ const test = require('node:test'), assert = require('node:assert'), fs = require
 const { load } = require('./load');
 const ROOT = path.join(__dirname, '..'), SC = path.join(ROOT, 'sc');
 const pad4 = function (n) { return ('000' + n).slice(-4); };
-const ANIMS = ['Walk', 'Idle', 'Attack', 'Shoot', 'Charge', 'Hurt'];
+const ANIMS = ['Walk', 'Idle', 'Attack', 'Shoot', 'Charge', 'Hurt', 'Sleep', 'Faint', 'Pose', 'Nod', 'Eat']; // the six, and assets.js SC_EXTRA where AnimData lists them
 
 // The same folders as js/assets.js spDir and portrait.
 function spDir(SPRITE, dex) { const sp = SPRITE[dex]; return 'sprite/' + pad4(sp ? sp[0] : dex) + '/' + (sp && sp[1] ? sp[1] + '/' : ''); }

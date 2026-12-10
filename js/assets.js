@@ -52,15 +52,21 @@ function netNote(bad) {
 }
 
 // ===== SpriteCollab: the Pokémon art, by Pokédex number =====
-// Since v50 it is hosted with the game in sc/: a copy of the PMD Sprite Collab files the game uses (the six sheets, shiny
-// sheets, portraits, credits), losslessly squeezed, so the game no longer depends on GitHub's raw file server. A file
+// Since v50 it is hosted with the game in sc/: a copy of the PMD Sprite Collab files the game uses (the six sheets and the
+// extras, shiny sheets, portraits, credits), losslessly squeezed, so the game no longer depends on GitHub's raw file server. A file
 // missing there (a Pokémon added later) still comes from the Sprite Collab itself. ?sc= points the game at another copy.
 const SC_ALT = 'https://raw.githubusercontent.com/PMDCollab/SpriteCollab/master/';
 const SC_BASE = new URLSearchParams(location.search).get('sc') || 'sc/';
 function scAsset(url) { return getAsset(url).catch(function (e) { if (e && e.missing && SC_BASE !== SC_ALT && url.indexOf(SC_BASE) === 0) return getAsset(SC_ALT + url.slice(SC_BASE.length)); throw e; }); }
-const SC_ANIMS = ['Walk', 'Idle', 'Attack', 'Shoot', 'Charge', 'Hurt']; // six sheets per Pokémon is all this game draws
-const SC_FALL = { Walk: ['Walk', 'Idle'], Idle: ['Idle', 'Walk'], Attack: ['Attack', 'Shoot', 'Walk'], Shoot: ['Shoot', 'Attack', 'Walk'], Charge: ['Charge', 'Idle', 'Walk'], Hurt: ['Hurt', 'Idle', 'Walk'] };
-const SC = {}, scQ = []; let scBusy = 0;
+const SC_ANIMS = ['Walk', 'Idle', 'Attack', 'Shoot', 'Charge', 'Hurt']; // the six sheets every Pokémon is drawn from
+// And the few that bring one to life, where the Sprite Collab has them (Sleep nearly always; the rest for about one in five):
+// asleep, fainting, a pose and a nod to fidget with, and eating. Fetched after the six, when nothing else is waiting, so a
+// Pokémon never waits on them; until they come, or where there are none, the game falls back as it did without them.
+const SC_EXTRA = ['Sleep', 'Faint', 'Pose', 'Nod', 'Eat'];
+const SC_FALL = { Walk: ['Walk', 'Idle'], Idle: ['Idle', 'Walk'], Attack: ['Attack', 'Shoot', 'Walk'], Shoot: ['Shoot', 'Attack', 'Walk'], Charge: ['Charge', 'Idle', 'Walk'], Hurt: ['Hurt', 'Idle', 'Walk'],
+  Sleep: ['Sleep', 'Idle', 'Walk'], Faint: ['Faint', 'Hurt', 'Idle', 'Walk'], Pose: ['Pose', 'Idle', 'Walk'], Nod: ['Nod', 'Idle', 'Walk'], Eat: ['Eat', 'Idle', 'Walk'] };
+const SC_ONCE = { Attack: 2, Shoot: 2, Hurt: 2, Faint: 1, Pose: 1, Nod: 1, Eat: 1 }; // played once, holding the last frame (1: only on its own sheet, not one it falls back to)
+const SC = {}, scQ = [], scLow = []; let scBusy = 0;
 const scTmp = document.createElement('canvas'), scTG = scTmp.getContext('2d', { willReadFrequently: true });
 // SPRITE (data.js) points a few Pokémon elsewhere: Pyroar's sprites are under its female form, and an evolution the
 // Sprite Collab has no sprites for is drawn as its previous stage, a size bigger.
@@ -80,7 +86,11 @@ function scGet(dex, urgent, style) {
 }
 // Free the sheets a match no longer needs: each species holds about 4.5 MB of decoded pictures, and iOS closes apps that keep too much.
 function scPrune(keep) { Object.keys(SC).forEach(function (d) { if (!keep[d] && SC[d].st !== 0) delete SC[d]; }); }
-function scPump() { while (scBusy < 4 && scQ.length) { scBusy++; scFetch(scQ.shift()); } }
+function scPump() {
+  while (scBusy < 4 && scQ.length) { scBusy++; scFetch(scQ.shift()); }
+  const fin = function () { scBusy--; scPump(); };
+  while (scBusy < 4 && !scQ.length && scLow.length) { scBusy++; scLow.shift()().then(fin, fin); } // the extra sheets, once no Pokémon waits
+}
 // Shiny sheets sit in the form folder's 0001 subfolder (sprite/0025/0000/0001/); a Pokémon without them gets a hue turn
 // instead. The other styles recolour the usual sheets (scTint).
 function shinyDir(dex) { const sp = spSrc(dex), f = (sp && sp[1] ? sp[1] : '0000').split('/'); f[1] = '0001'; return SC_BASE + 'sprite/' + pad4(sp ? sp[0] : dex) + '/' + f.join('/') + '/'; }
@@ -107,10 +117,10 @@ function scSheet(meta, name) { // the sheet an animation is drawn from (CopyOf f
 function scLoad(set, dex, dir, tint) {
   const v = spV(dex);
   return scAsset(dir + 'AnimData.xml' + v).then(function (r) { return r.text(); }).then(function (xml) {
-    const meta = scMeta(xml);
-    return Promise.all(SC_ANIMS.map(function (name) {
+    const meta = scMeta(xml), from = {}; // from: sheet file -> the animation already drawn from it
+    const one = function (name) {
       const sh = scSheet(meta, name); if (!sh) return null;
-      const file = sh.file, m = sh.m;
+      const file = sh.file, m = sh.m; if (from[file]) { set.an[name] = set.an[from[file]]; return null; } from[file] = name;
       return scAsset(dir + file + '-Anim.png' + v).then(function (r) { return r.blob(); }).then(function (b) {
         return new Promise(function (res) {
           const im = new Image(), u = URL.createObjectURL(b);
@@ -119,9 +129,14 @@ function scLoad(set, dex, dir, tint) {
           im.src = u;
         });
       }, function () { });
-    }));
+    };
+    return Promise.all(SC_ANIMS.map(one)).then(function () {
+      const more = SC_EXTRA.filter(function (n) { return scSheet(meta, n); });
+      if (more.length) scLow.push(function () { return SC[scKeyOf(set)] === set ? Promise.all(more.map(one)) : Promise.resolve(); }); // skipped if the set was let go meanwhile
+    });
   });
 }
+function scKeyOf(set) { for (const k in SC) if (SC[k] === set) return k; return ''; }
 // An evolution drawn with its previous stage's sprites is drawn bigger (SPRITE's size factor, 1.2 or 1.44). Pixel art scaled
 // by that straight off gets uneven pixels, so each sheet is doubled once with Scale2x (which rounds off stair-steps the way an
 // artist would) and each frame sampled down from that to the new size. Then it is drawn one pixel to one art pixel like any other.
@@ -183,7 +198,7 @@ function scAnim(set, name) { const f = SC_FALL[name] || SC_FALL.Idle; for (let i
 const SCP = { a: null, sx: 0, sy: 0 }, SCG = { x: 0, y: 0, w: 0, h: 0 };
 function scPick(set, name, time, row) { // which frame of which sheet
   const a = scAnim(set, name); let col = 0;
-  let tm = time < 0 ? 0 : time; if (name === 'Attack' || name === 'Shoot' || name === 'Hurt') tm = Math.min(tm, a.tot - 0.01); else tm %= a.tot; while (col < a.dur.length - 1 && tm >= a.dur[col]) { tm -= a.dur[col]; col++; }
+  let tm = time < 0 ? 0 : time; const o = SC_ONCE[name]; if (o === 2 || (o && a === set.an[name])) tm = Math.min(tm, a.tot - 0.01); else tm %= a.tot; while (col < a.dur.length - 1 && tm >= a.dur[col]) { tm -= a.dur[col]; col++; }
   const rows = Math.max(1, Math.round(a.img.height / a.fh)); SCP.a = a; SCP.sx = col * a.fw; SCP.sy = (rows >= 8 ? row : 0) * a.fh; return SCP;
 }
 // Where the frame lands, on the art-pixel grid. sq squashes (+) or stretches (-) the body, up to 30%, with the feet kept planted:
@@ -216,7 +231,7 @@ function scKeep(dex) {
   const dir = spDir(dex), v = spV(dex), got = function (r) { return r.arrayBuffer(); };
   return scAsset(dir + 'AnimData.xml' + v).then(function (r) { return r.text(); }).then(function (xml) {
     const meta = scMeta(xml), files = {};
-    SC_ANIMS.forEach(function (name) { const sh = scSheet(meta, name); if (sh) files[sh.file] = 1; });
+    SC_ANIMS.concat(SC_EXTRA).forEach(function (name) { const sh = scSheet(meta, name); if (sh) files[sh.file] = 1; });
     return Promise.all(Object.keys(files).map(function (f) { return scAsset(dir + f + '-Anim.png' + v).then(got); }));
   }).then(function () { return scAsset(portrait(dex)).then(got); });
 }
