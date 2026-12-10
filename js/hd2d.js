@@ -259,6 +259,9 @@ const swayMeshes = [];
 let playerMark = null, playerRing = null, playerRange = null;
 // Current weather (one of '', rain, sun, sand, fog, payday). Lives across scene rebuilds.
 let currentWeather = '';
+// Match intro cinematic timer: a smooth pan from map centre, high + wide, down to the follow target.
+let introT = 0;
+const INTRO_DUR = 2.4;
 // Weather-particle state, created on demand.
 let rainSys = null, rainGeom = null, rainPos = null;
 let sandSys = null, sandGeom = null, sandPos = null;
@@ -513,6 +516,58 @@ function syncStructures(units) {
   }
 }
 
+function buildBerriesAndPads(MAP) {
+  // ripe berry bushes: a small green bush with a pulsing red orb that fades when consumed. Sim respawns them.
+  const berryGrp = new THREE.Group(); scene.add(berryGrp);
+  const berryMat = new THREE.MeshLambertMaterial({ color: 0x2d6a2d });
+  const fruitMat = new THREE.MeshStandardMaterial({ color: 0xe84a3a, emissive: 0xe84a3a, emissiveIntensity: 0.6, metalness: 0.2, roughness: 0.4 });
+  (MAP.berries || []).forEach(function (b) {
+    const bush = new THREE.Mesh(new THREE.SphereGeometry(16, 10, 8), berryMat);
+    bush.position.set(b.x, 12, b.y); bush.castShadow = true;
+    berryGrp.add(bush);
+    const fruit = new THREE.Mesh(new THREE.SphereGeometry(5, 8, 6), fruitMat);
+    fruit.position.set(b.x, 24, b.y);
+    berryGrp.add(fruit);
+    const shadow = new THREE.Mesh(new THREE.CircleGeometry(20, 16), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, opacity: 0.5 }));
+    shadow.rotation.x = -Math.PI / 2; shadow.position.set(b.x, 0.3, b.y);
+    berryGrp.add(shadow);
+  });
+
+  // launch pads: a glowing disc with a soft upward light. Team-tinted.
+  const padGrp = new THREE.Group(); scene.add(padGrp);
+  (MAP.pads || []).forEach(function (p) {
+    const col = p.team === 0 ? 0x5ab8ff : 0xff7a7a;
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(28, 24), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
+    disc.rotation.x = -Math.PI / 2; disc.position.set(p.x, 0.5, p.y);
+    padGrp.add(disc);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(26, 32, 32), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.85, depthWrite: false }));
+    ring.rotation.x = -Math.PI / 2; ring.position.set(p.x, 0.7, p.y);
+    padGrp.add(ring);
+    const col3 = new THREE.PointLight(col, 0.5, 220, 2);
+    col3.position.set(p.x, 20, p.y);
+    padGrp.add(col3);
+  });
+}
+const baseAuras = [];
+function buildBaseAuras(MAP) {
+  baseAuras.length = 0;
+  MAP.bases.forEach(function (b, t) {
+    const col = t === 0 ? 0x66c8ff : 0xff6a6a;
+    const aura = new THREE.Mesh(new THREE.RingGeometry(MAP.baseR * 0.55, MAP.baseR * 1.05, 48), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending }));
+    aura.rotation.x = -Math.PI / 2; aura.position.set(b.x, 0.6, b.y);
+    scene.add(aura);
+    baseAuras.push(aura);
+  });
+}
+function updateBaseAuras(t) {
+  for (let i = 0; i < baseAuras.length; i++) {
+    const a = baseAuras[i];
+    const sc = 1 + Math.sin(t * 0.06 + i * 1.7) * 0.06;
+    if (a.scale && a.scale.set) a.scale.set(sc, sc, 1);
+    if (a.material) a.material.opacity = 0.18 + Math.sin(t * 0.06 + i * 1.7) * 0.06;
+  }
+}
+
 function buildDecor(MAP) {
   decorGroup = new THREE.Group(); scene.add(decorGroup);
   // totems: a slim coloured column; banners: a flat sprite; lanterns: a small emissive sphere
@@ -615,6 +670,8 @@ function buildScene(MAP) {
   buildTrees(MAP);
   buildTallGrass(MAP);
   buildDecor(MAP);
+  buildBerriesAndPads(MAP);
+  buildBaseAuras(MAP);
   buildLights(MAP);
   buildPlayerMark();
   const asp = Math.max(1, window.innerWidth) / Math.max(1, window.innerHeight);
@@ -1058,11 +1115,12 @@ HD2D.init = function (mapW, mapH) {
 HD2D.initMatch = function (MAP) {
   if (!HD2D.enabled || !MAP) return;
   ensureRenderer();
-  if (currentMap && currentMap.id === MAP.id) return;
+  if (currentMap && currentMap.id === MAP.id) { introT = INTRO_DUR; return; }
   if (scene) clearScene();
   buildScene(MAP);
   onResize();
   setupBloom();
+  introT = INTRO_DUR;
 };
 
 let _lastRenderT = 0;
@@ -1081,13 +1139,31 @@ HD2D.renderFrame = function (opts) {
   updateParticles(dt);
   updateWeather(dt);
   updateSway(dt, t);
+  updateBaseAuras(t);
   ensureDriftSystem();
   updateDrift(dt, t);
   // camera: tilt fixed, target follows the player smoothly in XZ
-  const tilt = 40 * Math.PI / 180;
-  const dist = Math.min(currentMap.W, currentMap.H) * 0.42;
-  const targetY = Math.sin(tilt) * dist;
-  const targetZ = camZ + Math.cos(tilt) * dist;
+  const baseTilt = 40 * Math.PI / 180;
+  const baseDist = Math.min(currentMap.W, currentMap.H) * 0.42;
+  // match intro cinematic: start from a wide high angle at map centre, ease down to the follow target. Easing is a
+  // smootherstep in both position and tilt so the handoff into the gameplay camera is seamless.
+  if (introT > 0) {
+    introT = Math.max(0, introT - dt);
+    const p = 1 - introT / INTRO_DUR;
+    const s = p * p * p * (p * (p * 6 - 15) + 10); // smootherstep
+    const wideDist = Math.max(currentMap.W, currentMap.H) * 0.78;
+    const wideTilt = 70 * Math.PI / 180;
+    const tilt = wideTilt + (baseTilt - wideTilt) * s;
+    const dist = wideDist + (baseDist - wideDist) * s;
+    const tx = currentMap.W / 2 + (camX - currentMap.W / 2) * s;
+    const tz = currentMap.H / 2 + (camZ - currentMap.H / 2) * s;
+    camera.position.set(tx, Math.sin(tilt) * dist, tz + Math.cos(tilt) * dist);
+    camera.lookAt(tx, 0, tz);
+    if (composer) composer.render(); else renderer.render(scene, camera);
+    return;
+  }
+  const targetY = Math.sin(baseTilt) * baseDist;
+  const targetZ = camZ + Math.cos(baseTilt) * baseDist;
   const k = opts && opts.snap ? 1 : 0.18;
   camera.position.x += (camX - camera.position.x) * k;
   camera.position.y += (targetY - camera.position.y) * k;
