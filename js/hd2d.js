@@ -450,8 +450,9 @@ function buildTallGrass(MAP) {
 }
 
 const baseShafts = [];
+const baseOrbs = [];
 function buildBases(MAP) {
-  teamBaseGroup = new THREE.Group(); scene.add(teamBaseGroup); baseShafts.length = 0;
+  teamBaseGroup = new THREE.Group(); scene.add(teamBaseGroup); baseShafts.length = 0; baseOrbs.length = 0;
   sandTexCache = pixelTexture(16, paintSand); sandTexCache.repeat.set(4, 4);
   MAP.bases.forEach(function (b, t) {
     // a circular platform of sand, slightly raised, with a team-tinted halo ring on top
@@ -489,11 +490,27 @@ function buildBases(MAP) {
       cap.position.set(px, 30, pz); cap.castShadow = true;
       teamBaseGroup.add(cap);
     }
-    // a glowing team-coloured orb above the pedestal
+    // a glowing team-coloured orb above the pedestal, spinning gently
     const orbMat = new THREE.MeshStandardMaterial({ color: pedCol, emissive: pedCol, emissiveIntensity: 0.9, metalness: 0.4, roughness: 0.2 });
-    const orb = new THREE.Mesh(new THREE.SphereGeometry(7, 20, 16), orbMat);
+    const orbGeom = THREE.IcosahedronGeometry ? new THREE.IcosahedronGeometry(7, 1) : new THREE.SphereGeometry(7, 20, 16);
+    const orb = new THREE.Mesh(orbGeom, orbMat);
     orb.position.set(b.x, 38, b.y); orb.castShadow = true;
     teamBaseGroup.add(orb);
+    baseOrbs.push(orb);
+    // outer ring of 8 banner flags around the base perimeter
+    const bannerMat = new THREE.MeshBasicMaterial({ color: pedCol, transparent: true, opacity: 0.95, side: THREE.DoubleSide });
+    const poleMat = new THREE.MeshLambertMaterial({ color: 0x4a3a2a });
+    for (let i = 0; i < 8; i++) {
+      const aa = (i / 8) * Math.PI * 2;
+      const px = b.x + Math.cos(aa) * r * 0.95, pz = b.y + Math.sin(aa) * r * 0.95;
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 36, 8), poleMat);
+      pole.position.set(px, 18, pz); pole.castShadow = true;
+      teamBaseGroup.add(pole);
+      const cloth = new THREE.Mesh(new THREE.PlaneGeometry(12, 16), bannerMat);
+      cloth.position.set(px + 6, 26, pz);
+      if (cloth.rotation && cloth.rotation.y !== undefined) cloth.rotation.y = aa + Math.PI / 2;
+      teamBaseGroup.add(cloth);
+    }
     // a soft volumetric light shaft rising from the orb into the sky (thin cylinder with additive blending)
     const shaftMat = new THREE.MeshBasicMaterial({ color: pedCol, transparent: true, opacity: 0.18, depthWrite: false, blending: THREE.AdditiveBlending });
     const shaft = new THREE.Mesh(new THREE.CylinderGeometry(8, 3, 220, 16, 1, true), shaftMat);
@@ -645,6 +662,13 @@ function updateBaseAuras(t) {
   for (let i = 0; i < baseShafts.length; i++) {
     const s = baseShafts[i];
     if (s.mat && s.mat.opacity !== undefined) s.mat.opacity = 0.14 + Math.sin(t * 0.03 + s.phase) * 0.06;
+  }
+  // slowly rotate each team orb and gently bob it
+  for (let i = 0; i < baseOrbs.length; i++) {
+    const o = baseOrbs[i];
+    if (!o) continue;
+    if (o.rotation && o.rotation.y !== undefined) { o.rotation.y = (t * 0.02) % (Math.PI * 2); }
+    if (o.position && o.position.y !== undefined) { o.position.y = 38 + Math.sin(t * 0.05 + i * 1.3) * 1.5; }
   }
 }
 
