@@ -331,8 +331,11 @@ function inRiver(MAP, x, y) {
 
 // ----- scene builders -----
 function buildTerrain(MAP) {
-  groundTexCache = pixelTexture(16, paintGrass); groundTexCache.repeat.set(MAP.W / 48, MAP.H / 48);
-  groundMesh = new THREE.Mesh(new THREE.PlaneGeometry(MAP.W, MAP.H, 1, 1), new THREE.MeshLambertMaterial({ map: groundTexCache }));
+  // ground plane extends well beyond the map so the camera never catches the horizon seam
+  const over = 3; // extend 1.5x the map on each side
+  const W = MAP.W * over, H = MAP.H * over;
+  groundTexCache = pixelTexture(16, paintGrass); groundTexCache.repeat.set(W / 48, H / 48);
+  groundMesh = new THREE.Mesh(new THREE.PlaneGeometry(W, H, 1, 1), new THREE.MeshLambertMaterial({ map: groundTexCache }));
   groundMesh.rotation.x = -Math.PI / 2; groundMesh.position.set(MAP.W / 2, 0, MAP.H / 2); groundMesh.receiveShadow = true;
   scene.add(groundMesh);
 
@@ -1399,7 +1402,8 @@ async function setupBloom() {
     composer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     composer.setSize(w, h);
     composer.addPass(new rp.RenderPass(scene, camera));
-    bloomPass = new bp.UnrealBloomPass(new THREE.Vector2(w, h), 0.42, 0.6, 0.78);
+    // tuned for HD-2D: subtle highlight bloom. strength, radius, threshold. Higher threshold keeps the sky from blooming.
+    bloomPass = new bp.UnrealBloomPass(new THREE.Vector2(w, h), 0.22, 0.5, 0.92);
     composer.addPass(bloomPass);
   } catch (e) {
     composer = null; bloomPass = null; // fall back to plain renderer silently
