@@ -1224,6 +1224,13 @@ function drawUnit(u, t) {
     // Low-HP tell under the human: a dashed red ring outside the team ring, pulsing in sync with the body's lowhp vignette.
     // Only draws under a fifth HP so it reads as "I'm in trouble", not as ambient warning.
     if (u === H && !u.dead && u.hp < u.mhp * 0.22) { const p = 0.55 + 0.35 * Math.sin(t * 0.3); ctx.globalAlpha = p; ctx.fillStyle = '#f05038'; pxCircle(ctx, x, y + 2, rx * 2 + 12, 2, [5, 4, t * 0.4]); ctx.globalAlpha = 1; }
+    // Status-effect auras under the feet: one ring an active status, pulsed softly and colour-coded to the STAT codex in
+    // game.js. Several at once stack concentrically so a Pokemon carrying burn+poison reads at a glance, like the chips on
+    // the HP bar.
+    if (u.sts && anySt(u)) { let idx = 0; for (let k = 1; k <= NST; k++) if (u.sts[k] > 0 && STAT[k]) {
+      ctx.globalAlpha = (0.55 + 0.25 * Math.sin(t * 0.18 + idx * 0.7)) * Math.max(0.35, 1 - idx * 0.22);
+      ctx.fillStyle = STAT[k].c; pxRing(ctx, x, y + 2, rx + 5 + idx * 2, ry + 3 + idx); idx++;
+    } ctx.globalAlpha = 1; }
     if (S.buff[u.team] > t) { ctx.globalAlpha = 0.45 + 0.35 * Math.sin(t * 0.15); ctx.fillStyle = '#ffd23f'; pxCircle(ctx, x, y + 2, rx * 2 + 16, 1, [6, 6, t * 0.5]); } // the boss's buff
     if (u.bb > t || u.rb > t) { // a buff camp's buff: two orbs circling the feet, blue and red
       [['bb', '#7cc8ff', 0], ['rb', '#ff6a4a', 3.14]].forEach(function (q) { if (!(u[q[0]] > t)) return; const a = t * 0.06 + q[2]; ctx.globalAlpha = 0.95; ctx.fillStyle = q[1]; ctx.fillRect(Math.round(x + Math.cos(a) * (rx + 8)) - 3, Math.round(y + 2 + Math.sin(a) * (ry + 5)) - 3, 6, 6); }); }
@@ -1252,7 +1259,11 @@ function drawUnit(u, t) {
     let lx = 0, ly = 0; if (u.an === 'Attack' && u.once && !A) { const o = Math.sin(clamp(time / (u.alen || 30), 0, 1) * 3.1416) * 9; lx = (u.lfx || 0) * o; ly = (u.lfy || 0) * o * 0.8; } // the lunge, toward what it struck
     if (u.flash > 1 && !u.dead) lx += u.flash & 2 ? 2 : -2;
     const mo = maOff[u.id]; if (mo) { lx += mo.x; ly += mo.y - mo.h; } // moved by its move's animation
-    const hz = u.M.lo === 'f' ? 6 + Math.sin(t * 0.12 + u.id) * 2 : u.M.lo === 'h' ? 4 + Math.sin(t * 0.07 + u.id) * 2.5 : 0;
+    // Flying and hovering mons keep their own bob. Ground mons and wilds get a quiet breath cycle (one art-pixel peak) while
+    // standing still — nothing while moving, casting, firing a beam, dashing or hurt, so the idle looks lived-in without
+    // competing with combat frames. Lot of (u.k === 'mon' || u.k === 'wild') so minions and structures stay rock-steady.
+    const alive = !u.moving && !u.cast && !u.beam && !u.dash && !u.air && !u.dead && u.flash < 4 && (u.k === 'mon' || u.k === 'wild');
+    const hz = u.M.lo === 'f' ? 6 + Math.sin(t * 0.12 + u.id) * 2 : u.M.lo === 'h' ? 4 + Math.sin(t * 0.07 + u.id) * 2.5 : alive ? Math.max(0, Math.sin(t * 0.055 + u.id * 0.7)) * 1.4 : 0;
     ctx.save(); if (u.dead) ctx.globalAlpha = 0.4; if (u.recall) ctx.globalAlpha = 0.75 + 0.25 * Math.sin(t * 0.3); if (mo) ctx.globalAlpha *= mo.a; if (u.k === 'mon' && u.brush >= 0 && hidden(S, 1 - u.team, u)) ctx.globalAlpha *= 0.6; // hidden in tall grass: see-through (seen, it is drawn solid)
     const wade = !z && !hz && wading(u.x, u.y); if (wade) { ctx.beginPath(); ctx.rect(x - 400, y - 800, 800, 800 - 4); ctx.clip(); } // wading: the water hides its feet
     const md = u.lx === undefined ? 0 : Math.hypot(u.x - u.lx, u.y - u.ly); u.lx = u.x; u.ly = u.y; if (md < 30 && !paused) u.wph = (u.wph || 0) + Math.min(md / 2.3, 1.8);
@@ -1380,6 +1391,57 @@ function drawAmbient() {
     const p = AMB[i], d = AMBF[p.k], f = Math.floor(p.a * d.fps / 60); if (f >= d.n) { AMB.splice(i, 1); continue; }
     ctx.globalAlpha = d.al; ctx.drawImage(ART.amb, f * d.w, d.y, d.w, 32, Math.round(p.x / 2) * 2 - d.w, Math.round(p.y / 2) * 2 - 32, d.w * 2, 64);
     if (!paused) { p.a++; p.x += p.vx; p.y += p.vy; }
+  }
+  ctx.globalAlpha = 1;
+}
+// A second ambient layer, independent of the leaves sheet: pollen motes drifting upward across any map, and fireflies
+// clustering around ripe berry bushes. Both are pure Math.random so they never touch the match; both cap at MOTE_MAX so
+// the particle budget stays small on a phone. Motes live only while they are near the camera (culled past ~a screen off).
+const MOTES = [], MOTE_MAX = 36, FIRE_RANGE = 120;
+function spawnMote(k, x, y) {
+  if (MOTES.length >= MOTE_MAX) return;
+  const life = k === 'firefly' ? 220 + Math.random() * 180 : 320 + Math.random() * 240;
+  MOTES.push({ k: k, x: x, y: y, z: k === 'firefly' ? 6 + Math.random() * 28 : 4 + Math.random() * 22,
+    vx: (Math.random() - 0.5) * (k === 'firefly' ? 0.28 : 0.12),
+    vy: (Math.random() - 0.5) * (k === 'firefly' ? 0.2 : 0.06) - (k === 'pollen' ? 0.12 : 0),
+    life: life, max: life, ph: Math.random() * 6.2832, hue: k === 'firefly' ? 0 : Math.random() < 0.6 ? 1 : Math.random() < 0.5 ? 2 : 0 });
+}
+function tickMotes(t) {
+  if (paused) return;
+  // Pollen across the viewable area, denser when flying through grass / jungle; keeps spawn rate low so a stationary camera
+  // isn't choked. The actual spawn point is biased to the camera box but can land just off-screen for a drift-in feel.
+  const hw = vw / 2 / zoom + 60, hh = vh / 2 / zoom + 60;
+  if (MOTES.length < MOTE_MAX && Math.random() < 0.08) {
+    const x = camX + (Math.random() * 2 - 1) * hw, y = camY + (Math.random() * 2 - 1) * hh;
+    if (x > 0 && x < MAP.W && y > 0 && y < MAP.H && !fogged(x, y)) spawnMote('pollen', x, y);
+  }
+  // Fireflies near ripe berry bushes: three to four per bush, spawned slowly so a bush close to the camera always has a
+  // swarm around it. Cheap check: at most two bushes per tick.
+  if (S.berries && Math.random() < 0.15) {
+    const list = S.berries, lim = Math.min(list.length, 2);
+    for (let i = 0; i < lim; i++) {
+      const b = list[(Math.random() * list.length) | 0]; if (!b || S.t < b.at) continue;
+      if (Math.abs(b.x - camX) > hw + 80 || Math.abs(b.y - camY) > hh + 80) continue;
+      if (fogged(b.x, b.y)) continue;
+      if (MOTES.filter(function (m) { return m.k === 'firefly' && Math.abs(m.x - b.x) < FIRE_RANGE && Math.abs(m.y - b.y) < FIRE_RANGE; }).length < 4) {
+        spawnMote('firefly', b.x + (Math.random() - 0.5) * 60, b.y + (Math.random() - 0.5) * 36);
+      }
+    }
+  }
+  // Update positions; cull once they drift off-screen or expire.
+  for (let i = MOTES.length - 1; i >= 0; i--) { const m = MOTES[i];
+    m.x += m.vx; m.y += m.vy; m.z += (m.k === 'pollen' ? 0.04 : Math.sin(t * 0.04 + m.ph) * 0.05);
+    m.ph += 0.03; m.life--;
+    if (m.life <= 0 || Math.abs(m.x - camX) > hw + 80 || Math.abs(m.y - camY) > hh + 80) MOTES.splice(i, 1);
+  }
+}
+const POL_C = ['#fffbd0', '#e8f4ff', '#fff0b0'];
+function drawMotes(t) {
+  for (let i = 0; i < MOTES.length; i++) { const m = MOTES[i], k = m.life / m.max, X = Math.round(m.x / 2) * 2, Y = Math.round((m.y - m.z) / 2) * 2;
+    if (m.k === 'firefly') { const on = Math.sin(t * 0.14 + m.ph) > -0.2; if (!on) continue;
+      ctx.globalAlpha = 0.35; ctx.fillStyle = '#ffcf40'; pdisc(ctx, X, Y, 3); // soft halo first so grass behind picks the glow up
+      ctx.globalAlpha = 1; ctx.fillStyle = '#fff8a0'; ctx.fillRect(X, Y, 2, 2);
+    } else { ctx.globalAlpha = k > 0.3 ? 0.65 : k * 2.1; ctx.fillStyle = POL_C[m.hue]; ctx.fillRect(X, Y, 2, 2); }
   }
   ctx.globalAlpha = 1;
 }
@@ -1697,7 +1759,7 @@ function render() {
   drawOrbs(t); drawLoot(t); drawTethers();
   for (let i = 0; i < S.proj.length; i++) { const p = S.proj[i]; if (seen(p.x, p.y, 60) && !fogged(p.x, p.y)) drawProj(p, t); }
   drawAim();
-  drawAmbient(); drawSlashes(); drawMoveAnims(); drawSprites(); drawVfx(); drawParts();
+  drawAmbient(); tickMotes(t); drawMotes(t); drawSlashes(); drawMoveAnims(); drawSprites(); drawVfx(); drawParts();
   fxBlit(fxA); fxBlit(fxL, 'lighter', 0.45 + 0.55 * BRT);
   drawFog(ix, iy); drawWeather(t, ix, iy);
   drawBars(list); drawCampTimers(); drawPing(); drawTexts();
