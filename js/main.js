@@ -439,7 +439,6 @@ function beginMatch() {
   if (!history.state || !history.state.match) history.pushState({ pr: 1, match: 1 }, '');
   applyLook();
   resize(); placeDecor(); bakeMap(); buildHud(); layoutZone();
-  if (window.HD2D && HD2D.enabled) HD2D.initMatch(MAP);
   hintAt = hintChk = beatAt = 0;
   camX = S.human.x; camY = S.human.y; trauma = 0; parts = []; vfx = []; texts = []; dying = []; clearScars(); wasDead = false;
   endT = 0; endAt = null; crestNow = crestNext = null; multi = {}; cdLast = -1; $('battle').classList.remove('ending'); if ($('cutin')) $('cutin').className = '';
@@ -955,7 +954,7 @@ function bindInput() {
   mini.addEventListener('pointerdown', function (e) { if (!S || paused || !MAP.river) return; e.preventDefault(); e.stopPropagation(); const r = mini.getBoundingClientRect(); held.ping = { x: (e.clientX - r.left) / r.width * MAP.W, y: (e.clientY - r.top) / r.height * MAP.H }; });
   window.addEventListener('pointerup', function (e) { if (e.pointerType === 'mouse' && e.button === 0) held.basic = false; });
   cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
-  window.addEventListener('resize', function () { if (S) { resize(); layoutZone(); if (window.HD2D && HD2D.enabled) HD2D.resize(); } });
+  window.addEventListener('resize', function () { if (S) { resize(); layoutZone(); } });
   $('shopb').addEventListener('click', function () { showShop($('shop').classList.contains('hid')); });
   $('pz').addEventListener('click', togglePause); // on release, so a thumb brushing it on the way past does not pause
   window.addEventListener('blur', function () { keysUp(); releaseAll(false); }); // keys and fingers let go while the window is away may never say so
@@ -1026,7 +1025,6 @@ function frame(now) {
   drawAcc += dt; if (drawAcc < 1000 / 60 - 3) return; drawAcc = clamp(drawAcc - 1000 / 60, -3, 1000 / 60);
   if (slowT > 0 && !paused) slowT--;
   lerpIn(paused || S.over ? 1 : clamp(acc / (1000 / 60), 0, 1)); fogFrame(); drainEvents(); render(); lerpOut(); updateHud();
-  if (window.HD2D && HD2D.enabled) HD2D.renderFrame({ camX: camX, camY: camY, units: S.units, proj: S.proj, human: S.human, trauma: trauma, aim: !!aimUI, weather: S.event && S.event.on ? S.event.k : '', t: S.t });
 }
 // The simulation moves units 60 times a second, and a screen draws when it likes: between two ticks, units and shots are
 // drawn part of the way from where they were to where they are, so movement is smooth whatever the screen's rate.
@@ -1099,7 +1097,7 @@ function drainEvents() {
       case 'land': if (vis) emit('dust', e.x, e.y + 2, 2, 8, { spd: 1.6, up: 0.4, life: 20, s: 5 }); break;
       case 'ram': if (seen(e.x, e.y)) { spr('boom', e.x, e.y + 14, 1.7); spr('v_rocks', e.x, e.y - 30, 3); for (let i = 0; i < 2; i++) emit('debris', e.x, e.y + 4, 30, 9, { spd: 3.2, up: 4.5, life: 36, s: 4.5, jx: 50, c: OBC[i] }); novaFx({ x: e.x, y: e.y, r: 170, ty: 5, ult: true }); trauma = Math.min(1, trauma + 0.6); } sfx(e.team === H.team ? 'good' : 'bad'); break;
       case 'aid': { const a = unitById(e.to); if (a && !a.dead && seen(a.x, a.y)) { spr('v_heal', a.x + (Math.random() - 0.5) * 12, a.y - 34, 1.6); } break; }
-      case 'txt': if (vis && texts.length < 70) { let y = e.y; for (let i = 0; i < texts.length; i++) { const f = texts[i]; if (f.life > 33 && Math.abs(f.x - e.x) < 34 && Math.abs(f.y - y) < 16) y = f.y - 16; } texts.push({ x: e.x, y: y, s: e.s, c: e.c, big: e.big, life: 45 }); } break; // stacked above any number just shown there
+      case 'txt': if (vis && texts.length < 70) { let y = e.y; for (let i = 0; i < texts.length; i++) { const f = texts[i]; if (f.life > 33 && Math.abs(f.x - e.x) < 34 && Math.abs(f.y - y) < 16) y = f.y - 16; } texts.push({ x: e.x, y: y, s: e.s, c: e.c, big: e.big, life: 45 }); if (e.hs && !st.calm) stopT = Math.max(stopT, e.hs); } break; // stacked above any number just shown there; hs freezes the sim for impact weight
       case 'die': dieFx(e); if (vis) { emit('dust', e.x, e.y, 2, e.big ? 14 : 6, { spd: 1.6, up: 0.4, life: 20, s: 5 }); emit('spark', e.x, e.y, 14, 5, { spd: 3, up: 2, life: 12 }); } break;
       case 'lvl': { const u = unitById(e.id); if (u && u.k === 'mon' && seen(u.x, u.y) && !hidden(S, H.team, u)) { spr('sparkle', u.x, u.y + 8, 0.9); spr('v_lvlup', u.x, u.y - 6, 2); } } if (e.id === H.id) { sfx('lvl'); toast('Level ' + e.lvl + (UNLOCK[e.lvl] === 'b' ? ': move 2 learned' : UNLOCK[e.lvl] === 'ult' ? ': ultimate unlocked' : '')); } break;
       case 'evo': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { evoFx(u.x, u.y); spr('sparkle', u.x, u.y + 10, 1.4); cry(e.to, 1, 0.45); } scGet(e.to, true); if (e.id === H.id) { if (look.style) scGet(e.to, true, look.style); sfx('evo'); banner(BYDEX[e.from].name + ' evolved into ' + BYDEX[e.to].name + '!', '#ffffff'); pset($('mep'), e.to); $('mep').dataset.dex = e.to; } break; }
@@ -1479,11 +1477,17 @@ function drawBars(list) {
     if (u.hpLag === undefined || u.hp > u.hpLag) u.hpLag = u.hp;
     if (!paused) { if (u.hp < u.hpWas) u.hpHold = 24; else if (u.hpHold > 0) u.hpHold--; else u.hpLag = Math.max(u.hp, u.hpLag - u.mhp * 0.015); }
     u.hpWas = u.hp;
-    const col = u.k === 'wild' ? '#ffc83f' : u === H ? '#5ae06a' : TEAMC[u.team], lw = Math.ceil(w * clamp(u.hpLag / u.mhp, 0, 1));
+    // HP colour ladder: green above half, yellow below half, red below a fifth. Everyone reads the same scale, with the
+    // wild-pokemon gold kept as its identity marker (see poke2darena.com where every bar flips through the same three stops).
+    // A darker 'shade' is drawn as one row at the bottom so the bar sits in a well, not flat on the ground.
+    const hpF = clamp(u.hp / u.mhp, 0, 1), lowR = hpF <= 0.2, lowY = hpF <= 0.5;
+    const col = u.k === 'wild' ? '#ffc83f' : lowR ? '#f05038' : lowY ? '#f8c838' : u === H ? '#5ae06a' : TEAMC[u.team];
+    const shade = u.k === 'wild' ? '#a87808' : lowR ? '#902018' : lowY ? '#a87808' : u === H ? '#207830' : (u.team ? '#902a28' : '#1a4a90');
+    const lw = Math.ceil(w * clamp(u.hpLag / u.mhp, 0, 1));
     const fin = (u.k === 'min' || u.k === 'wild') && u.team !== H.team && !H.dead && dist(H, u) < H.range + 140 && u.hp <= basicMin(H, u); // your next attack would finish it
     pxBox(g, X - 1, Y - 1, w + 2, h + 2, fin ? '#ffffff' : '#101624');
     if (lw > fw) pxBox(g, X + fw, Y, lw - fw, h, '#f4e4c0');
-    if (fw > 0) { pxBox(g, X, Y, fw, h, col); pxBox(g, X, Y, fw, 1, lit(col)); }
+    if (fw > 0) { pxBox(g, X, Y, fw, h, col); pxBox(g, X, Y, fw, 1, lit(col)); if (h >= 3) pxBox(g, X, Y + h - 1, fw, 1, shade); }
     if (u.shield > 0 && fw < w) pxBox(g, X + fw, Y, Math.min(w - fw, Math.ceil(w * u.shield / u.mhp)), h, '#e8f4ff');
     if (isS && u.bounty) ptext(g, u.bounty, u.x, (Y - 8) * 2, u.team === H.team ? '#ff8a8a' : '#ffd23f', 5, '#101624');
     if (isS && u.team !== H.team && H.energy > 0 && !H.dead && !H.scoring && exposed(S, u)) ptext(g, 'SCORE ◆' + H.energy + ' HERE', u.x, (Y - (u.bounty ? 16 : 8)) * 2, (S.t >> 4) % 2 ? '#8fe3ff' : '#ffffff', 5, '#101624'); // where the energy you carry scores
@@ -1839,7 +1843,13 @@ function updateHud() {
   if (hc.str !== S.stretch) { hc.str = S.stretch; $('stretch').textContent = MAP.river ? 'PUSH' : '×2'; $('stretch').classList.toggle('hid', !S.stretch); }
   hints(H); cues(H);
   setTxt('men', H.M.name); setTxt('mel', 'Lv ' + H.lvl); setTxt('mee', MAP.river || S.mode ? '' : '◆ ' + H.energy + (H.energy >= EN_MAX ? ' full' : '')); setTxt('mek', H.kos + ' / ' + H.deaths + ' / ' + H.assists);
-  const hpw = Math.round(clamp(H.hp / H.mhp, 0, 1) * 100); if (hc.hp !== hpw) { hc.hp = hpw; $('meh').style.width = hpw + '%'; $('meh').style.background = hpw > 50 ? '#48d868' : hpw > 22 ? '#f0c030' : '#f05040'; }
+  const hpw = Math.round(clamp(H.hp / H.mhp, 0, 1) * 100); if (hc.hp !== hpw) { hc.hp = hpw; const m = $('meh'); m.style.width = hpw + '%';
+    // --hp-c and --hp-s drive the fill colour and its shade row (see css/style.css); keeps the DOM bar and the canvas bars
+    // in js/main.js drawBars on the same three-stop ladder (green above half, yellow below, red below a fifth).
+    if (hpw <= 20) { m.style.setProperty('--hp-c', 'var(--hp-red)'); m.style.setProperty('--hp-s', 'var(--hp-red-shade)'); }
+    else if (hpw <= 50) { m.style.setProperty('--hp-c', 'var(--hp-yellow)'); m.style.setProperty('--hp-s', 'var(--hp-yellow-shade)'); }
+    else { m.style.setProperty('--hp-c', 'var(--hp-green)'); m.style.setProperty('--hp-s', 'var(--hp-green-shade)'); }
+  }
   const xw = H.lvl >= MAXLV ? 100 : Math.round((H.xp - XP_AT[H.lvl]) / (XP_AT[H.lvl + 1] - XP_AT[H.lvl]) * 100); if (hc.xp !== xw) { hc.xp = xw; $('mex').style.width = xw + '%'; }
   drawBuffs(H); drawPips(); drawBoss();
   goalPtr(H);

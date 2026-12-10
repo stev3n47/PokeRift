@@ -1,4 +1,9 @@
-:root{--bg:#0f1424;--panel:#1a2138;--panel2:#232c4a;--line:rgba(255,255,255,.08);--txt:#eef1fa;--dim:#8f9ac0;--acc:#ffd23f;--red:#f0503c;--blue:#4aa8ff;--redt:#ff5a5a;--out:cubic-bezier(.23,1,.32,1);--sheet:cubic-bezier(.32,.72,0,1)}
+:root{--bg:#0f1424;--panel:#1a2138;--panel2:#232c4a;--line:rgba(255,255,255,.08);--txt:#eef1fa;--dim:#8f9ac0;--acc:#ffd23f;--red:#f0503c;--blue:#4aa8ff;--redt:#ff5a5a;--out:cubic-bezier(.23,1,.32,1);--sheet:cubic-bezier(.32,.72,0,1);
+/* Pixel-art UI colour codex, keyed to the HP/damage/status ladders in js/main.js and js/game.js. Each 'main' colour has a
+   darker companion (-shade) and the darkest outline is reused across panels for the GBA-era sticker look. */
+--hp-green:#48d048;--hp-green-shade:#207830;--hp-yellow:#f8c838;--hp-yellow-shade:#a87808;--hp-red:#f05038;--hp-red-shade:#902018;--hp-track:#1a2240;
+--dmg-normal:#fff;--dmg-super:#ff8830;--dmg-weak:#a0a8b0;--dmg-crit:#ffe040;--dmg-heal:#60f070;
+--ui-outline:#05060c;--ui-frame:#2a3660;--ui-frame-hi:#78a8f8;--ui-panel-tint:rgba(14,18,36,.86)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{-webkit-text-size-adjust:100%;touch-action:manipulation}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:ui-rounded,-apple-system,BlinkMacSystemFont,"SF Pro Rounded","Segoe UI",system-ui,sans-serif;font-size:14px;overscroll-behavior:none}
@@ -115,23 +120,21 @@ body.brawl :is(.pk,#find,#sets,#chips,#count,#grid,#rand){display:none}body.braw
 #battle{position:fixed;inset:0;background:#0c1020;touch-action:none;user-select:none;-webkit-user-select:none;overflow:hidden}
 #battle,#battle *{touch-action:none}
 #cv{position:absolute;inset:0;width:100%;height:100%;display:block}
-#hd2d-cv{display:none}
-body.hd2d #hd2d-cv{position:absolute;inset:0;width:100%;height:100%;display:block;z-index:1}
-body.hd2d #cv{display:none}
-body.hd2d #hd2d-cv{filter:saturate(1.08) contrast(1.04)}
-body.hd2d #battle.ko #hd2d-cv{filter:grayscale(.85) brightness(.8)}
-body.hd2d #battle.lowhp::after{background:radial-gradient(ellipse at 50% 50%,rgba(0,0,0,0) 40%,rgba(200,20,20,0.35) 95%);mix-blend-mode:multiply}
-@keyframes hd2d-pulse-hp{0%,100%{opacity:.6}50%{opacity:1}}
-body.hd2d #battle.lowhp::after{animation:hd2d-pulse-hp 1.2s ease-in-out infinite}
-body.hd2d #battle::before{content:"";position:absolute;inset:0;pointer-events:none;z-index:2;background:radial-gradient(ellipse at 50% 55%,rgba(0,0,0,0) 45%,rgba(0,0,0,0.28) 82%,rgba(0,0,0,0.55) 100%);mix-blend-mode:multiply}
-body.hd2d #battle::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:2;background:linear-gradient(180deg,rgba(255,220,180,0.06) 0%,rgba(255,220,180,0) 55%,rgba(60,80,120,0.1) 100%);mix-blend-mode:soft-light}
-.glass{background:rgba(16,22,48,.68);border:1px solid rgba(255,255,255,.18);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-radius:14px;color:#fff}
+/* Pixel-sticker panels: a dark hairline outer ring, a thin highlight inner ring, and a hard pixel drop. The 10 px backdrop
+   blur stays for the glass-over-arena feel; no soft 1 px borders (blurry on retina). Each panel still rounds a touch so the
+   corners don't bite thumbs, but the outline is rectangular and reads as pixel-art under every image-rendering:pixelated. */
+.glass{background:var(--ui-panel-tint);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1),0 0 0 2px var(--ui-outline),0 3px 0 0 rgba(6,8,16,.55);-webkit-backdrop-filter:saturate(1.3) blur(8px);backdrop-filter:saturate(1.3) blur(8px);border:0;border-radius:12px;color:#fff}
 #me{position:absolute;left:calc(8px + env(safe-area-inset-left));top:calc(8px + env(safe-area-inset-top));width:min(250px,44vw);display:flex;gap:7px;padding:6px 8px;align-items:center;pointer-events:none}
 #me img{width:42px;height:42px;image-rendering:pixelated;border-radius:10px;background:rgba(255,255,255,.08);flex:none}
 .mi{flex:1;min-width:0}
 .mn{display:flex;align-items:center;gap:5px;font-size:13px}.mn b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mn span{font-size:11px;font-weight:800;color:var(--acc);white-space:nowrap}
-.hp{height:8px;border-radius:99px;background:rgba(255,255,255,.2);overflow:hidden;margin-top:4px}.hp u{display:block;height:100%;width:100%;background:#48d868;border-radius:99px}
-.xp{height:4px;border-radius:99px;background:rgba(255,255,255,.14);overflow:hidden;margin-top:3px}.xp u{display:block;height:100%;width:0;background:#8fd0ff}
+/* HP and XP bars: boxed with a hard pixel outline, a darker 'track' background, a lighter top row baked as a 1 px inset
+   highlight on the fill, and a darker 'shade' row at the bottom. Three-stop HP ladder via custom properties the DOM sets
+   at runtime (updateHud in js/main.js): green above half, yellow below, red below a fifth. */
+.hp{height:8px;border-radius:3px;background:var(--hp-track);box-shadow:inset 0 0 0 1px var(--ui-outline);overflow:hidden;margin-top:4px;position:relative}
+.hp u{display:block;height:100%;width:100%;background:var(--hp-c,var(--hp-green));box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 -1px 0 var(--hp-s,var(--hp-green-shade));transition:width .22s var(--out),background-color .18s var(--out)}
+.xp{height:4px;border-radius:2px;background:rgba(16,22,48,.6);box-shadow:inset 0 0 0 1px var(--ui-outline);overflow:hidden;margin-top:3px}
+.xp u{display:block;height:100%;width:0;background:#8fd0ff;box-shadow:inset 0 1px 0 rgba(255,255,255,.4),inset 0 -1px 0 #1c5898}
 .mrow{display:flex;justify-content:space-between;font-size:11px;margin-top:3px;color:rgba(255,255,255,.85)}
 #mee{color:#8fe3ff;font-weight:800}
 .stt{font-style:normal;font-size:9px;font-weight:800;padding:1px 5px;border-radius:5px;color:#16203a}.stt:empty{display:none}
@@ -254,7 +257,7 @@ body.hd2d #battle::after{content:"";position:absolute;inset:0;pointer-events:non
 .cb{position:absolute;width:var(--d);height:var(--d);right:calc(var(--x) - var(--d) / 2);bottom:calc(var(--y) - var(--d) / 2);border-radius:50%;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;overflow:hidden;transition:transform .14s var(--out),filter .14s var(--out)}
 #battle.lefty .cb{right:auto;left:calc(var(--x) - var(--d) / 2)}
 .cb.dn{transform:scale(.92);filter:brightness(1.3)}
-#basic{--d:var(--A);--x:calc(var(--A) / 2);--y:calc(var(--A) / 2);background:radial-gradient(circle at 50% 30%,rgba(255,255,255,.3),rgba(255,255,255,.08) 72%),rgba(16,22,48,.72);border:0;box-shadow:inset 0 0 0 2px rgba(255,255,255,.6),0 3px 12px rgba(0,0,0,.3)}
+#basic{--d:var(--A);--x:calc(var(--A) / 2);--y:calc(var(--A) / 2);background:radial-gradient(circle at 50% 30%,rgba(255,255,255,.3),rgba(255,255,255,.08) 72%),rgba(16,22,48,.72);border:0;box-shadow:inset 0 0 0 2px rgba(255,255,255,.6),0 0 0 2px var(--ui-outline),0 3px 0 0 rgba(6,8,16,.55),0 4px 12px rgba(0,0,0,.3)}
 #basic b{font-size:14px;font-weight:800;letter-spacing:.04em;text-shadow:0 1px 2px rgba(0,0,0,.5)}
 #m0{--d:var(--M);--x:calc(var(--A) / 2 + var(--R));--y:calc(var(--A) / 2)}
 #m1{--d:var(--M);--x:calc(var(--A) / 2 + var(--R) * .7071);--y:calc(var(--A) / 2 + var(--R) * .7071)}
@@ -283,7 +286,7 @@ body.hd2d #battle::after{content:"";position:absolute;inset:0;pointer-events:non
 @media (orientation:portrait) and (max-width:380px){#battle{--Ro:calc(var(--Ru) + var(--U) / 2 + var(--s) / 2 + 4px)}#stick{width:116px!important;height:116px!important}#stick #knob{width:52px;height:52px}}
 #smb svg{width:22px;height:22px;image-rendering:pixelated}#smb .cdn{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:800;color:#fff;font-style:normal}
 #smb.cool svg{opacity:.35}#smb.fin{box-shadow:0 0 0 2px #c8ff7a,0 0 16px rgba(200,255,122,.7)}
-.mv{border:0;background:radial-gradient(circle at 50% 28%,color-mix(in srgb,var(--c,#59627e) 42%,rgba(16,22,48,.7)),rgba(16,22,48,.8) 74%);box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--c,#59627e) 80%,transparent),0 2px 10px rgba(0,0,0,.28)}
+.mv{border:0;background:radial-gradient(circle at 50% 28%,color-mix(in srgb,var(--c,#59627e) 42%,rgba(16,22,48,.7)),rgba(16,22,48,.8) 74%);box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--c,#59627e) 80%,transparent),0 0 0 2px var(--ui-outline),0 3px 0 0 rgba(6,8,16,.55),0 2px 10px rgba(0,0,0,.28)}
 .mv b{font-size:11px;font-weight:800;line-height:1.05;max-width:84%;text-align:center;position:relative;z-index:1;text-shadow:0 1px 2px rgba(0,0,0,.6);transition:opacity .2s var(--out)}
 .mv b.long{font-size:10px;letter-spacing:-.01em}
 .mv span{font-size:9px;font-weight:700;color:rgba(255,255,255,.78);position:relative;z-index:1;text-transform:uppercase;letter-spacing:.04em;transition:opacity .2s var(--out)}
@@ -296,7 +299,7 @@ body.hd2d #battle::after{content:"";position:absolute;inset:0;pointer-events:non
 #m2.full{box-shadow:inset 0 0 0 2px #ffd23f,0 0 18px rgba(255,210,63,.65)}
 .mv.aim{transform:scale(.92);box-shadow:inset 0 0 0 3px #9fe0ff,0 0 14px rgba(159,224,255,.5)}
 .mv.cancel{transform:scale(.92);background:rgba(255,60,60,.5);box-shadow:inset 0 0 0 3px #ff4a4a}
-.sm{border:0;background:rgba(16,22,48,.72);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.32),0 2px 8px rgba(0,0,0,.25)}
+.sm{border:0;background:rgba(16,22,48,.72);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.32),0 0 0 2px var(--ui-outline),0 3px 0 0 rgba(6,8,16,.5),0 2px 8px rgba(0,0,0,.25)}
 .sm svg{width:24px;height:24px;image-rendering:pixelated;shape-rendering:crispEdges;position:relative;z-index:1}
 .tb.off{opacity:.45}
 #rec::before{content:'';position:absolute;inset:0;border-radius:50%;background:conic-gradient(#8fd0ff calc(var(--rf,0) * 360deg),transparent 0);-webkit-mask:radial-gradient(closest-side,transparent calc(100% - 3.5px),#000 calc(100% - 3px));mask:radial-gradient(closest-side,transparent calc(100% - 3.5px),#000 calc(100% - 3px))}

@@ -514,7 +514,7 @@ function assignRoles(S, humanRole) {
   });
 }
 function ev(S, o) { if (S.ev.length < 400) S.ev.push(o); }
-function txt(S, x, y, s, c, big) { ev(S, { t: 'txt', x: x, y: y, s: s, c: c, big: big }); }
+function txt(S, x, y, s, c, big, hs) { ev(S, { t: 'txt', x: x, y: y, s: s, c: c, big: big, hs: hs || 0 }); }
 function minute(S) { return S.t / 3600; }
 // The last ten seconds of damage a Pokémon took, for the knocked-out screen.
 function hitLog(S, u, id, n, mn, d) { const L = u.log; while (L.length && (S.t - L[0].t > 600 || L.length > 40)) L.shift(); L.push({ t: S.t, id: id, n: n, mn: mn, d: Math.round(d) }); }
@@ -620,8 +620,18 @@ function hurt(S, src, tgt, o) {
   if (o.kind === 'basic' && src.rb > S.t && !isStruct(tgt)) { tgt.rbT = S.t + RIFT.camp.burnT; tgt.rbBy = src.id; } // the red buff
   const show = src === S.human || tgt === S.human || (src.k === 'mon' && tgt.k === 'mon'); // like LoL: your own numbers, and fights between Pokémon
   const big = o.kind === 'ult' || (tgt.k === 'mon' && dmg > tgt.mhp * 0.2);
-  if (show) txt(S, tgt.x + (rnd() - 0.5) * 16, tgt.y - (tgt.r + 22), dmg + (o.crit ? '!' : ''), tgt === S.human ? '#ff8a8a' : o.eff > 1.2 ? '#ffd23f' : '#ffffff', big);
-  if (big && (src === S.human || tgt === S.human)) ev(S, { t: 'jolt', n: 3 }); // the screen holds still for a moment
+  // Damage number colour tracks effectiveness (crit / super / weak), matched to a pixel-art ladder; `hs` freezes the sim for a
+  // few ticks on big hits (crit, super, ult, taking a fifth of HP), which main.js turns into real hit-stop. Human-taking hits
+  // keep a warm red hue so the player still reads "I'm hurt" at a glance.
+  if (show) {
+    const hum = tgt === S.human, eff = o.eff || 1;
+    let c, hs = 0;
+    if (o.crit) { c = hum ? '#ff6050' : '#ffe040'; hs = big ? 3 : 2; }
+    else if (eff > 1.2) { c = hum ? '#ff8660' : '#ff8830'; hs = big ? 2 : 1; }
+    else if (eff < 0.9) { c = hum ? '#ffa0a4' : '#a0a8b0'; hs = 0; }
+    else { c = hum ? '#ff8a8a' : '#ffffff'; hs = big ? 1 : 0; }
+    txt(S, tgt.x + (rnd() - 0.5) * 16, tgt.y - (tgt.r + 22), dmg + (o.crit ? '!' : ''), c, big, hs);
+  }
   if (tgt.k === 'mon' && tgt.items.length) {
     const fs = itemB(tgt, 'sash'); if (fs && tgt.hp <= 0 && !(tgt.sashT > S.t)) { tgt.hp = 1; tgt.sashT = S.t + fs * 60; txt(S, tgt.x, tgt.y - (tgt.r + 44), 'Focus Sash!', '#f08848'); ev(S, { t: 'snd', n: 'block', x: tgt.x, y: tgt.y }); }
     const ej = itemB(tgt, 'eject'); if (ej && tgt.hp > 0 && tgt.hp < tgt.mhp * 0.3 && tgt.hp + dmg >= tgt.mhp * 0.3 && !(tgt.ejT > S.t)) { tgt.haste = Math.max(tgt.haste, Math.round(ej * 60)); tgt.ejT = S.t + 40 * 60; txt(S, tgt.x, tgt.y - (tgt.r + 44), 'Eject!', '#e84848'); } }
