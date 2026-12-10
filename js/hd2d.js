@@ -243,6 +243,7 @@ const particles = [];
 let particlesGroup = null, driftGroup = null;
 const driftParts = [];
 let composer = null, bloomPass = null;
+let _baseFov = 42;
 let shadowTex = null;
 let treeTexCache = null, grassTexCache = null, groundTexCache = null, dirtTexCache = null, sandTexCache = null;
 
@@ -765,6 +766,7 @@ function buildScene(MAP) {
   buildPlayerMark();
   const asp = Math.max(1, window.innerWidth) / Math.max(1, window.innerHeight);
   camera = new THREE.PerspectiveCamera(42, asp, 1, diag * 3);
+  _baseFov = 42;
   const tilt = 40 * Math.PI / 180, dist = Math.min(MAP.W, MAP.H) * 0.45;
   camera.position.set(MAP.W / 2, Math.sin(tilt) * dist, MAP.H / 2 + Math.cos(tilt) * dist);
   camera.lookAt(MAP.W / 2, 0, MAP.H / 2);
@@ -1332,6 +1334,15 @@ HD2D.renderFrame = function (opts) {
   camera.position.x += ox;
   camera.position.z += oz;
   camera.lookAt(camX + ox * 0.35, 0, camZ + oz * 0.35);
+  // gentle cinematic camera FOV breath - 0.3 degrees peak-to-peak at ~0.1 Hz
+  if (camera.fov !== undefined && !isNaN(camera.fov)) {
+    const breath = 0.3 * Math.sin(t * 0.0025);
+    const targetFov = _baseFov + breath;
+    if (Math.abs(camera.fov - targetFov) > 0.001) {
+      camera.fov = targetFov;
+      if (camera.updateProjectionMatrix) camera.updateProjectionMatrix();
+    }
+  }
   if (composer) composer.render(); else renderer.render(scene, camera);
 };
 
