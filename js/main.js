@@ -1437,13 +1437,13 @@ function tickMotes(t) {
 }
 const POL_C = ['#fffbd0', '#e8f4ff', '#fff0b0'];
 function drawMotes(t) {
+  if (!gA || !gL) return;
   for (let i = 0; i < MOTES.length; i++) { const m = MOTES[i], k = m.life / m.max, X = Math.round(m.x / 2) * 2, Y = Math.round((m.y - m.z) / 2) * 2;
     if (m.k === 'firefly') { const on = Math.sin(t * 0.14 + m.ph) > -0.2; if (!on) continue;
-      ctx.globalAlpha = 0.35; ctx.fillStyle = '#ffcf40'; pdisc(ctx, X, Y, 3); // soft halo first so grass behind picks the glow up
-      ctx.globalAlpha = 1; ctx.fillStyle = '#fff8a0'; ctx.fillRect(X, Y, 2, 2);
-    } else { ctx.globalAlpha = k > 0.3 ? 0.65 : k * 2.1; ctx.fillStyle = POL_C[m.hue]; ctx.fillRect(X, Y, 2, 2); }
+      gA.fillStyle = '#fff8a0'; gA.fillRect(X, Y, 2, 2); // crisp body on the ambient layer
+      gL.globalAlpha = 0.5; gL.fillStyle = '#ffcf40'; disc(gL, m.x, m.y - m.z, 6); gL.globalAlpha = 1; // glow on the additive light layer
+    } else { gA.globalAlpha = k > 0.3 ? 0.65 : k * 2.1; gA.fillStyle = POL_C[m.hue]; gA.fillRect(X, Y, 2, 2); gA.globalAlpha = 1; }
   }
-  ctx.globalAlpha = 1;
 }
 // The towers are pre-rendered 3D art. Each is shrunk once to the size it is drawn at, then given hard edges (every pixel
 // solid or empty) and a dark outline, so it sits in the pixel-art map like everything else. One canvas per team and level.
