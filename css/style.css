@@ -127,6 +127,10 @@ body.brawl :is(.pk,#find,#sets,#chips,#count,#grid,#rand){display:none}body.braw
 #battle{position:fixed;inset:0;background:#0c1020;touch-action:none;user-select:none;-webkit-user-select:none;overflow:hidden}
 #battle,#battle *{touch-action:none}
 #cv{position:absolute;inset:0;width:100%;height:100%;display:block}
+/* Low-HP vignette: a soft red edge glow pulses in when the human is under a fifth HP (toggled by updateHud in js/main.js).
+   mix-blend-mode:multiply so it darkens the ground painterly, not overlays a flat red film. */
+#battle.lowhp::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:2;background:radial-gradient(ellipse at 50% 55%,transparent 52%,rgba(200,30,30,.32) 95%);mix-blend-mode:multiply;animation:lowhp 1.1s ease-in-out infinite}
+@keyframes lowhp{0%,100%{opacity:.5}50%{opacity:1}}
 /* Pixel-sticker panels: a dark hairline outer ring, a thin highlight inner ring, and a hard pixel drop. The 10 px backdrop
    blur stays for the glass-over-arena feel; no soft 1 px borders (blurry on retina). Each panel still rounds a touch so the
    corners don't bite thumbs, but the outline is rectangular and reads as pixel-art under every image-rendering:pixelated. */

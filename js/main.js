@@ -1221,6 +1221,9 @@ function drawUnit(u, t) {
   if (u.ram) { ctx.globalAlpha = 0.55 + 0.3 * Math.sin(t * 0.2); ctx.fillStyle = '#7cffb0'; pxCircle(ctx, x, y + 2, rx * 2 + 16, 1, [4, 4, -t * 0.8]); ctx.globalAlpha = 1; } // Terrakion, charging for a team
   if (S.legend && u.team < 2 && S.legend[u.team] > t && (u.k === 'mon' || u.k === 'min')) { ctx.globalAlpha = 0.5 + 0.3 * Math.sin(t * 0.12); ctx.fillStyle = '#7cffb0'; pxCircle(ctx, x, y + 2, rx * 2 + (u.k === 'min' ? 8 : 22), 1, [4, 4, -t * 0.6]); ctx.globalAlpha = 1; } // Rayquaza's blessing
   if (u.k === 'mon') { ctx.globalAlpha = 0.9; ctx.fillStyle = u === H ? '#ffd23f' : TEAMC[u.team]; pxRing(ctx, x, y + 2, rx + 3, ry + 2); if (u === H) pxRing(ctx, x, y + 2, rx + 4, ry + 3);
+    // Low-HP tell under the human: a dashed red ring outside the team ring, pulsing in sync with the body's lowhp vignette.
+    // Only draws under a fifth HP so it reads as "I'm in trouble", not as ambient warning.
+    if (u === H && !u.dead && u.hp < u.mhp * 0.22) { const p = 0.55 + 0.35 * Math.sin(t * 0.3); ctx.globalAlpha = p; ctx.fillStyle = '#f05038'; pxCircle(ctx, x, y + 2, rx * 2 + 12, 2, [5, 4, t * 0.4]); ctx.globalAlpha = 1; }
     if (S.buff[u.team] > t) { ctx.globalAlpha = 0.45 + 0.35 * Math.sin(t * 0.15); ctx.fillStyle = '#ffd23f'; pxCircle(ctx, x, y + 2, rx * 2 + 16, 1, [6, 6, t * 0.5]); } // the boss's buff
     if (u.bb > t || u.rb > t) { // a buff camp's buff: two orbs circling the feet, blue and red
       [['bb', '#7cc8ff', 0], ['rb', '#ff6a4a', 3.14]].forEach(function (q) { if (!(u[q[0]] > t)) return; const a = t * 0.06 + q[2]; ctx.globalAlpha = 0.95; ctx.fillStyle = q[1]; ctx.fillRect(Math.round(x + Math.cos(a) * (rx + 8)) - 3, Math.round(y + 2 + Math.sin(a) * (ry + 5)) - 3, 6, 6); }); }
@@ -1850,6 +1853,8 @@ function updateHud() {
     else if (hpw <= 50) { m.style.setProperty('--hp-c', 'var(--hp-yellow)'); m.style.setProperty('--hp-s', 'var(--hp-yellow-shade)'); }
     else { m.style.setProperty('--hp-c', 'var(--hp-green)'); m.style.setProperty('--hp-s', 'var(--hp-green-shade)'); }
   }
+  // Low-HP vignette: red edge pulse on the match container when the human is critically hurt (css/style.css #battle.lowhp).
+  const low = !H.dead && hpw > 0 && hpw <= 22; if (hc.low !== low) { hc.low = low; $('battle').classList.toggle('lowhp', low); }
   const xw = H.lvl >= MAXLV ? 100 : Math.round((H.xp - XP_AT[H.lvl]) / (XP_AT[H.lvl + 1] - XP_AT[H.lvl]) * 100); if (hc.xp !== xw) { hc.xp = xw; $('mex').style.width = xw + '%'; }
   drawBuffs(H); drawPips(); drawBoss();
   goalPtr(H);
