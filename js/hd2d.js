@@ -490,6 +490,15 @@ function buildBases(MAP) {
     const orb = new THREE.Mesh(new THREE.SphereGeometry(7, 20, 16), orbMat);
     orb.position.set(b.x, 38, b.y); orb.castShadow = true;
     teamBaseGroup.add(orb);
+    // a soft volumetric light shaft rising from the orb into the sky (thin cylinder with additive blending)
+    const shaftMat = new THREE.MeshBasicMaterial({ color: pedCol, transparent: true, opacity: 0.18, depthWrite: false, blending: THREE.AdditiveBlending });
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(8, 3, 220, 16, 1, true), shaftMat);
+    shaft.position.set(b.x, 150, b.y);
+    teamBaseGroup.add(shaft);
+    // point light so the orb actually lights the nearby ground
+    const pl = new THREE.PointLight(pedCol, 1.1, 260, 2);
+    pl.position.set(b.x, 36, b.y);
+    teamBaseGroup.add(pl);
   });
 }
 
