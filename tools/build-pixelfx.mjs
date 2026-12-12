@@ -1,0 +1,152 @@
+#!/usr/bin/env node
+// Bakes the pixelfx effects the game plays (pixelfx by Patch, https://github.com/patch-gg/pixelfx, MIT: img/CREDITS.md)
+// into img/pixelfx.png and writes where each frame is to js/pixelfx.js. In pixelfx an effect is code that paints two
+// buffers each frame, its colour and its light (added on top: what makes hot things look hot); here each is rendered
+// once, at one pixel per art pixel of the map, and both are kept: the colour frames as they are, the light at half size
+// (it is soft glow, and a quarter of the pixels), to be drawn on js/main.js's light layer.
+//
+// Effects are painted round a stand-in character: those that work on its body (a heal tints it, the respawn beam writes
+// it in row by row, sleep shuts its eyes) are given one of the same size with nothing in it, so only the effect is kept
+// and it sits on any Pokemon (the respawn beam's sparks fly off its outline, so it has one pixel at the feet).
+// PFX_TOP is that stand-in's height: where its head is, above the feet. Each effect's colour is kept in two layers,
+// what pixelfx draws behind the character and what in front, as the game draws them either side of the Pokemon.
+//
+//   git clone https://github.com/patch-gg/pixelfx ../pixelfx
+//   node tools/build-pixelfx.mjs ../pixelfx [--sheet DIR]   # --sheet: also a contact sheet of every effect, to look at
+//
+// Then squeeze the picture losslessly as the rest were: oxipng -o 2 --strip safe img/pixelfx.png
+import { writeFileSync, mkdirSync } from 'node:fs';
+import { join, resolve, dirname } from 'node:path';
+import { pathToFileURL, fileURLToPath } from 'node:url';
+
+const args = process.argv.slice(2), SRC = args[0] && !args[0].startsWith('--') ? resolve(args[0]) : null;
+if (!SRC) { console.error('usage: node tools/build-pixelfx.mjs PIXELFX_DIR [--sheet DIR]'); process.exit(1); }
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..'), SHEET = args.includes('--sheet') ? args[args.indexOf('--sheet') + 1] : null;
+const lib = function (p) { return import(pathToFileURL(join(SRC, p)).href); };
+const { loadEffect, edgeFade } = await lib('tools/lib/fxlib.mjs'), { encodePNG } = await lib('tools/lib/png.mjs');
+const { stockActor, createFx, createFrame } = await lib('src/core/index.js');
+
+// The effects: key (as js/main.js plays it), pixelfx id, frames per second baked, seconds kept (one-shots lose their
+// long fade-outs), options (a palette is a dark-to-bright ramp).
+const RAMP = {
+  blue: ['#0a1838', '#163a78', '#2a6ad0', '#4aa8ff', '#a8dcff', '#ffffff'],
+  red: ['#380a10', '#781a22', '#d03a3a', '#ff5a5a', '#ffc4b4', '#ffffff'],
+  green: ['#0a2810', '#1a5a24', '#36a044', '#7ce070', '#d2ffc4', '#ffffff'],
+};
+const FX = [
+  { k: 'sleep', id: 'status/sleep', fps: 15 },
+  { k: 'crit', id: 'impacts/crit-hit', fps: 24, keep: 0.5 },
+  { k: 'land', id: 'impacts/heavy-landing', fps: 20, keep: 0.8 },
+  { k: 'beam0', id: 'spawn/respawn-beam', fps: 15, keep: 1.9, dot: 1, opts: { palette: RAMP.blue } },
+  { k: 'beam1', id: 'spawn/respawn-beam', fps: 15, keep: 1.9, dot: 1, opts: { palette: RAMP.red } },
+  { k: 'poof', id: 'spawn/poof', fps: 15, keep: 1.0 },
+  { k: 'heal', id: 'holy/heal', fps: 15, keep: 1.6, opts: { palette: RAMP.green } },
+  { k: 'lvlup', id: 'ui/level-up', fps: 15, keep: 1.4, opts: { text: '' } }, // the pillar; the game says the level itself
+];
+// dot: one pixel of body, at the feet (under the Pokemon's own), for an effect that throws sparks off its outline
+const ghost = function (dot) {
+  const a = stockActor(2), data = new Uint8Array(a.w * a.h); if (dot) data[(a.h - 1) * a.w + (a.w >> 1)] = 1;
+  return { ...a, mask: { w: a.w, h: a.h, data }, pixels: null, eyes: [] };
+};
+const TOP = stockActor(2).h;
+
+const W = 2048, out = {}, items = [];
+const add = function (a, b) { // light from the two layers, summed
+  const o = new Uint32Array(a.length);
+  for (let i = 0; i < a.length; i++) { const p = a[i], q = b[i]; if (!((p | q) & 0xffffff)) continue; let v = 0xff000000; for (let s = 0; s < 24; s += 8) v |= Math.min(255, ((p >>> s) & 255) + ((q >>> s) & 255)) << s; o[i] = v >>> 0; }
+  return o;
+};
+for (const F of FX) {
+  const fx = await loadEffect(F.id, join(SRC, 'src/fx')), M = fx.meta, [w0, h0] = M.size, [OX, OY] = M.origin;
+  const n = Math.round((F.keep ?? M.duration) * F.fps) + (M.loop ? 0 : 1);
+  const inst = createFx(fx.mod, { x: OX, y: OY, ...F.opts, actor: ghost(F.dot) }), frames = [];
+  for (let i = 0; i < n; i++) {
+    if (i > 0) inst.update(1 / F.fps);
+    const b = createFrame(w0, h0), f = createFrame(w0, h0);
+    inst.draw(b, 'back'); inst.draw(f, 'front');
+    const l = { w: w0, h: h0, light: add(b.light, f.light) }; edgeFade(l); // as pixelfx's own sheets: no glow cut off square
+    frames.push({ b: b.color, f: f.color, l: l.light });
+  }
+  // one cut short fades out over its last quarter second, rather than stopping dead
+  if (F.keep && F.keep < M.duration) frames.forEach(function (fr, i) {
+    const k = Math.min(1, (F.keep - i / F.fps) / 0.25 + 0.15); if (k >= 1) return;
+    for (const L of ['b', 'f']) for (let j = 0; j < fr[L].length; j++) { const c = fr[L][j]; if (c >>> 24) fr[L][j] = ((c & 0xffffff) | (Math.round((c >>> 24) * k) << 24)) >>> 0; }
+    for (let j = 0; j < fr.l.length; j++) { const c = fr.l[j]; if (c & 0xffffff) fr.l[j] = (0xff000000 | Math.round((c & 255) * k) | (Math.round(((c >>> 8) & 255) * k) << 8) | (Math.round(((c >>> 16) & 255) * k) << 16)) >>> 0; }
+  });
+  out[F.k] = { n, fps: F.fps, loop: M.loop ? 1 : 0 };
+  // each layer trimmed to what it ever covers, a pixel spare round it (the light to even bounds, as it halves)
+  for (const L of ['b', 'f', 'l']) {
+    const on = L === 'l' ? function (v) { return v & 0xffffff; } : function (v) { return v >>> 24; };
+    let x0 = w0, y0 = h0, x1 = -1, y1 = -1;
+    for (const fr of frames) for (let y = 0; y < h0; y++) for (let x = 0; x < w0; x++) if (on(fr[L][y * w0 + x])) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 < 0) continue; // nothing on this layer
+    x0 = Math.max(0, x0 - 1); y0 = Math.max(0, y0 - 1); x1 = Math.min(w0 - 1, x1 + 1); y1 = Math.min(h0 - 1, y1 + 1);
+    if (L === 'l') { x0 &= ~1; y0 &= ~1; }
+    let w = x1 - x0 + 1, h = y1 - y0 + 1; if (L === 'l') { w += w & 1; h += h & 1; }
+    const get = function (fr, x, y) { x += x0; y += y0; return x < w0 && y < h0 ? fr[L][y * w0 + x] : 0; };
+    // light: (w/2 + 1) x (h/2 + 1), the extra row and column left dark, so a frame drawn smoothed never takes its neighbour's edge
+    const cw = L === 'l' ? w / 2 + 1 : w, ch = L === 'l' ? h / 2 + 1 : h, rows = Math.ceil(n * cw / W), cols = Math.ceil(n / rows);
+    const it = { k: F.k, L, w, h, cw, ch, cols, bw: cols * cw, bh: rows * ch, frames, get, ax: OX - x0, ay: OY - y0 };
+    items.push(it); out[F.k][L] = it;
+  }
+}
+// shelves: the tallest blocks first, side by side while they fit
+items.sort(function (a, b) { return b.bh - a.bh || b.bw - a.bw; });
+let H = 0; const shelves = [];
+for (const b of items) {
+  let s = shelves.find(function (s) { return s.x + b.bw <= W && b.bh <= s.h; });
+  if (!s) { s = { y: H, h: b.bh, x: 0 }; shelves.push(s); H += b.bh; }
+  b.x = s.x; b.y = s.y; s.x += b.bw;
+}
+const img = new Uint8ClampedArray(W * H * 4);
+for (const b of items) b.frames.forEach(function (fr, i) {
+  const X = b.x + (i % b.cols) * b.cw, Y = b.y + Math.floor(i / b.cols) * b.ch;
+  if (b.L !== 'l') for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) {
+    const c = b.get(fr, x, y); if (!(c >>> 24)) continue;
+    const d = ((Y + y) * W + X + x) * 4; img[d] = c & 255; img[d + 1] = (c >>> 8) & 255; img[d + 2] = (c >>> 16) & 255; img[d + 3] = c >>> 24;
+  } else for (let y = 0; y < b.ch - 1; y++) for (let x = 0; x < b.cw - 1; x++) {
+    let R = 0, G = 0, B = 0; // the average of the four it stands for: the same light, spread
+    for (let j = 0; j < 4; j++) { const l = b.get(fr, x * 2 + (j & 1), y * 2 + (j >> 1)) & 0xffffff; R += l & 255; G += (l >>> 8) & 255; B += (l >>> 16) & 255; }
+    if (!(R + G + B)) continue;
+    const d = ((Y + y) * W + X + x) * 4; img[d] = R / 4; img[d + 1] = G / 4; img[d + 2] = B / 4; img[d + 3] = 255;
+  }
+});
+writeFileSync(join(ROOT, 'img/pixelfx.png'), encodePNG(W, H, img));
+const lay = function (o) { return o ? '[' + [o.x, o.y, o.w, o.h, o.cols, o.ax, o.ay].join(', ') + ']' : 0; };
+const js = '// Generated by tools/build-pixelfx.mjs from pixelfx (https://github.com/patch-gg/pixelfx, MIT; img/CREDITS.md): do not edit.\n' +
+  '// img/pixelfx.png. Each effect: n frames, baked at fps, loop if it plays round; then its layers, each [x, y, w, h, cols,\n' +
+  '// ax, ay]: its frames from x, y, cols to a row, w x h art pixels, with the feet of whoever it is on at ax, ay in a frame.\n' +
+  '// b: colour behind the Pokemon; f: colour in front; l: light, kept at half size (frames w/2 + 1 x h/2 + 1, the extra\n' +
+  '// row and column dark), added on top. 0: none. PFX_TOP: how far above the feet the head is.\n' +
+  'const PFX_TOP = ' + TOP + ', PFX = {\n' + Object.keys(out).map(function (k) { const o = out[k]; return '  ' + k + ': { n: ' + o.n + ', fps: ' + o.fps + ', loop: ' + o.loop + ', b: ' + lay(o.b) + ', f: ' + lay(o.f) + ', l: ' + lay(o.l) + ' }'; }).join(',\n') + ',\n};\n';
+writeFileSync(join(ROOT, 'js/pixelfx.js'), js);
+console.log('img/pixelfx.png ' + W + 'x' + H + ', ' + FX.length + ' effects:');
+for (const k in out) console.log('  ' + k.padEnd(7) + String(out[k].n).padStart(3) + ' frames  ' + ['b', 'f', 'l'].map(function (L) { const o = out[k][L]; return L + ' ' + (o ? o.w + 'x' + o.h : '-'); }).join('  '));
+
+if (SHEET) { // every frame as the game draws it (behind, in front, the light put back at full size), over a lane-green checkerboard
+  mkdirSync(SHEET, { recursive: true });
+  const P = function (x, y) { return (y * W + x) * 4; };
+  for (const k in out) {
+    const o = out[k], ls = ['b', 'f', 'l'].filter(function (L) { return o[L]; });
+    // a cell big enough for every layer, the feet at the same spot
+    let L0 = 0, T0 = 0, R0 = 0, B0 = 0;
+    for (const L of ls) { const q = o[L]; L0 = Math.max(L0, q.ax); T0 = Math.max(T0, q.ay); R0 = Math.max(R0, q.w - q.ax); B0 = Math.max(B0, q.h - q.ay); }
+    const fw = L0 + R0, fh = T0 + B0, z = 3, cw = fw * z, ch = fh * z, cols = Math.min(o.n, Math.max(1, Math.floor(1400 / cw))), rows = Math.ceil(o.n / cols);
+    const S = new Uint8ClampedArray(cols * cw * rows * ch * 4);
+    const sample = function (q, i, x, y) { // the layer's pixel at frame-cell coords (x, y) of frame i, or null
+      x -= L0 - q.ax; y -= T0 - q.ay; if (q.L === 'l') { x /= 2; y /= 2; }
+      if (x < 0 || y < 0 || x >= q.cw - 1 || y >= q.ch - 1) return null;
+      return P(q.x + (i % q.cols) * q.cw + Math.floor(x), q.y + Math.floor(i / q.cols) * q.ch + Math.floor(y));
+    };
+    for (let i = 0; i < o.n; i++) for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+      const ax = Math.floor(x / z), ay = Math.floor(y / z), g = ((x >> 3) + (y >> 3)) & 1 ? 70 : 54, c = [g, g + 10, g + 2];
+      for (const L of ['b', 'f']) { if (!o[L]) continue; const s = sample(o[L], i, ax, ay); if (s === null) continue; const a = img[s + 3] / 255; for (let j = 0; j < 3; j++) c[j] = c[j] * (1 - a) + img[s + j] * a; }
+      if (o.l) { const s = sample(o.l, i, ax, ay); if (s !== null) for (let j = 0; j < 3; j++) c[j] += img[s + j] * 0.8; }
+      const d = ((Math.floor(i / cols) * ch + y) * cols * cw + (i % cols) * cw + x) * 4;
+      S[d] = c[0]; S[d + 1] = c[1]; S[d + 2] = c[2]; S[d + 3] = 255;
+      if (ax === L0 && ay === T0) { S[d] = 255; S[d + 1] = 0; S[d + 2] = 255; } // the feet
+    }
+    writeFileSync(join(SHEET, k + '.png'), encodePNG(cols * cw, rows * ch, S));
+  }
+  console.log('contact sheets in ' + SHEET);
+}

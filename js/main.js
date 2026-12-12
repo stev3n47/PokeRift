@@ -453,7 +453,7 @@ function beginMatch() {
   applyLook();
   resize(); placeDecor(); bakeMap(); buildHud(); layoutZone();
   hintAt = hintChk = beatAt = 0;
-  camX = S.human.x; camY = S.human.y; trauma = 0; parts = []; vfx = []; texts = []; dying = []; clearScars(); wasDead = false;
+  camX = S.human.x; camY = S.human.y; trauma = 0; parts = []; vfx = []; texts = []; dying = []; pfxs.length = 0; clearScars(); wasDead = false;
   recoilVX = recoilVY = 0; recoilT = 0; punchT = 0; punchK = 0; flashO = { life: 0, max: 1, c: '#fff' }; // the new v103 impact state must reset too, or a match-end mid-recoil bleeds into the next match
   endT = 0; endAt = null; crestNow = crestNext = null; multi = {}; cdLast = -1; $('battle').classList.remove('ending'); if ($('cutin')) $('cutin').className = '';
   Object.assign(held, { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, basicN: 0, casts: [], recT: 0, pick: null, lh: false, tw: false, mon: false, focus: 0, buy: '', sell: -1, ping: null, smite: 0, item: 0, ff: false }); aimUI = null; showShop(false); shopArm = -1;
@@ -562,7 +562,7 @@ function resize() {
 // ----- art: sources and licences are listed in img/CREDITS.md; tools/build-art.py cuts these files from the packs -----
 // If the map sheets have not loaded, the map is painted by hand instead and swapped for the art once it arrives.
 const ART = {};
-['sv:serene-village.png', 'wv:serene-waves.png', 'cp:cainos-props.png', 'cs:cainos-stone.png', 'tw:towers.webp', 'fx:fx.webp', 'orb:orbs.webp', 'tot:totems.png', 'ban:banners.png','amb:ambient.png','sl:slashes.webp','ars:arsenal.png','vfx:vfx.png'].forEach(function (s) {
+['sv:serene-village.png', 'wv:serene-waves.png', 'cp:cainos-props.png', 'cs:cainos-stone.png', 'tw:towers.webp', 'fx:fx.webp', 'orb:orbs.webp', 'tot:totems.png', 'ban:banners.png','amb:ambient.png','sl:slashes.webp','ars:arsenal.png','vfx:vfx.png','pfx:pixelfx.png'].forEach(function (s) {
   const k = s.split(':')[0], im = new Image(); im.ok = false; ART[k] = im;
   im.onload = function () { im.ok = true; if (mapArt() && bg && bg.proc) { bg = null; if (S) bakeMap(); } };
   const f = s.split(':')[1]; im.src = 'img/' + f + (window.PR_REV && PR_REV[f] ? '?v=' + PR_REV[f] : ''); // versioned by tools/stamp.js
@@ -1127,19 +1127,19 @@ function drainEvents() {
       case 'wall': if (vis) { for (let i = 0; i < e.n; i++) { const o = (i - (e.n - 1) / 2) * e.gap; emit('debris', e.x - e.ay * o, e.y + e.ax * o, 4, 3, { spd: 2, up: 3, life: 26, s: 4, jx: 20, c: OBC[i % 3] }); } spr('v_rocks', e.x, e.y - 24, 3); trauma = Math.min(1, trauma + 0.15); } break;
       case 'wave': crest('WAVE ' + e.n, e.boss ? '#ff8a8a' : '#ffd23f', 90, 1, 0, 44); sfx(e.boss ? 'bad' : 'tick'); break;
       case 'hill': sfx(e.own === H.team ? 'good' : e.own === 2 ? 'tick' : 'bad'); break;
-      case 'berry': { const eu = unitById(e.id); if (eu) eu.eatAt = S.t; } if (vis) { spr('v_heal', e.x, e.y - 24, 1.6); emit('magic', e.x, e.y, 16, 10, { spd: 1.4, up: 1, life: 20, s: 4, jx: 20, ty: T_GRASS, c: '#ffd86a' }); } if (e.id === H.id) sfx('heal'); break;
+      case 'berry': { const eu = unitById(e.id); if (eu) eu.eatAt = S.t; if (vis && !(eu && seen(eu.x, eu.y) && pfxAdd('heal', eu.x, eu.y, { id: eu.id, s: unitPx(eu) / 2 }))) { spr('v_heal', e.x, e.y - 24, 1.6); emit('magic', e.x, e.y, 16, 10, { spd: 1.4, up: 1, life: 20, s: 4, jx: 20, ty: T_GRASS, c: '#ffd86a' }); } } if (e.id === H.id) sfx('heal'); break;
       case 'pad': if (vis) { emit('wind', e.x, e.y, 2, 10, { spd: 2.4, up: 1.6, life: 16, jx: 20 }); spr('dust', e.x, e.y + 8, 0.8); } if (e.id === H.id) sfx('dash'); break;
-      case 'land': if (vis) emit('dust', e.x, e.y + 2, 2, 8, { spd: 1.6, up: 0.4, life: 20, s: 5 }); break;
+      case 'land': if (vis) { const lu = unitById(e.id); if (!pfxAdd('land', e.x, e.y, { s: lu ? unitPx(lu) / 2 : 1 })) emit('dust', e.x, e.y + 2, 2, 8, { spd: 1.6, up: 0.4, life: 20, s: 5 }); } break; // off a launch pad
       case 'ram': if (seen(e.x, e.y)) { spr('boom', e.x, e.y + 14, 1.7); spr('v_rocks', e.x, e.y - 30, 3); for (let i = 0; i < 2; i++) emit('debris', e.x, e.y + 4, 30, 9, { spd: 3.2, up: 4.5, life: 36, s: 4.5, jx: 50, c: OBC[i] }); novaFx({ x: e.x, y: e.y, r: 170, ty: 5, ult: true }); trauma = Math.min(1, trauma + 0.6); } sfx(e.team === H.team ? 'good' : 'bad'); break;
       case 'aid': { const a = unitById(e.to); if (a && !a.dead && seen(a.x, a.y)) { spr('v_heal', a.x + (Math.random() - 0.5) * 12, a.y - 34, 1.6); } break; }
-      case 'txt': if (vis && texts.length < 70) { let y = e.y; for (let i = 0; i < texts.length; i++) { const f = texts[i]; if (f.life > 33 && Math.abs(f.x - e.x) < 34 && Math.abs(f.y - y) < 16) y = f.y - 16; } texts.push({ x: e.x, y: y, s: e.s, c: e.c, big: e.big, life: 45 }); if (e.hs && !st.calm) stopT = Math.max(stopT, e.hs);
+      case 'txt': if (vis && texts.length < 70) { let y = e.y; for (let i = 0; i < texts.length; i++) { const f = texts[i]; if (f.life > 33 && Math.abs(f.x - e.x) < 34 && Math.abs(f.y - y) < 16) y = f.y - 16; } texts.push({ x: e.x, y: y, s: e.s, c: e.c, big: e.big, life: 45 }); if (e.hs && !st.calm) stopT = Math.max(stopT, e.hs); if (e.s && e.s.endsWith('!')) critFx(e);
         // Crit damage numbers end in '!' in game.js; on one that is big (2x), splash a brief gold edge flash so the hit reads
         // as punishing even if the camera isn't on it. Foe crits flash gold, human-taking crits flash warm red.
         if (e.s && e.s.endsWith('!') && e.big && !st.calm && flashO.life <= 0) {
           const crc = e.c === '#ff6050' ? '#ffb0a0' : '#fff4b0'; flashO = { life: 4, max: 4, c: crc };
         } } break; // stacked above any number just shown there; hs freezes the sim for impact weight
       case 'die': dieFx(e); if (vis) { emit('dust', e.x, e.y, 2, e.big ? 14 : 6, { spd: 1.6, up: 0.4, life: 20, s: 5 }); emit('spark', e.x, e.y, 14, 5, { spd: 3, up: 2, life: 12 }); } break;
-      case 'lvl': { const u = unitById(e.id); if (u && u.k === 'mon' && seen(u.x, u.y) && !hidden(S, H.team, u)) { spr('sparkle', u.x, u.y + 8, 0.9); spr('v_lvlup', u.x, u.y - 6, 2); } } if (e.id === H.id) { sfx('lvl'); toast('Level ' + e.lvl + (UNLOCK[e.lvl] === 'b' ? ': move 2 learned' : UNLOCK[e.lvl] === 'ult' ? ': ultimate unlocked' : '')); } break;
+      case 'lvl': { const u = unitById(e.id); if (u && u.k === 'mon' && seen(u.x, u.y) && !hidden(S, H.team, u) && !(u === H && pfxAdd('lvlup', u.x, u.y, { id: u.id, s: unitPx(u) / 2 }))) { spr('sparkle', u.x, u.y + 8, 0.9); spr('v_lvlup', u.x, u.y - 6, 2); } } // yours: a pillar of light (the toast says the level) if (e.id === H.id) { sfx('lvl'); toast('Level ' + e.lvl + (UNLOCK[e.lvl] === 'b' ? ': move 2 learned' : UNLOCK[e.lvl] === 'ult' ? ': ultimate unlocked' : '')); } break;
       case 'unlock': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { spr('v_crit', u.x, u.y - 22, 1.6); spr('sparkle', u.x, u.y - 10, 1.2); emit('magic', u.x, u.y, 14, 18, { spd: 2, up: 2.4, life: 24, s: 4, jx: 24, ty: 17 }); } if (e.id === H.id) sfx('evo'); break; } // ult unlocked: a silent moment before; now a sparkle and a cry
       case 'rebuilt': { const s = unitById(e.id); if (s && seen(s.x, s.y)) { spr('v_tele', s.x, s.y + 4, 1.8); emit('spark', s.x, s.y, 20, 14, { spd: 3, up: 3, life: 22 }); } sfx(e.team === H.team ? 'good' : 'tick'); break; } // an inhibitor rebuilds: a little sparkle and a note
       case 'evo': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { evoFx(u.x, u.y); spr('sparkle', u.x, u.y + 10, 1.4); cry(e.to, 1, 0.45); } scGet(e.to, true); if (e.id === H.id) { if (look.style) scGet(e.to, true, look.style); sfx('evo'); banner(BYDEX[e.from].name + ' evolved into ' + BYDEX[e.to].name + '!', '#ffffff'); pset($('mep'), e.to); $('mep').dataset.dex = e.to; } break; }
@@ -1158,8 +1158,8 @@ function drainEvents() {
       case 'legend': sfx(e.team === H.team ? 'evo' : 'bad'); trauma = Math.min(1, trauma + 0.3); break;
       case 'loot': if (seen(e.x, e.y)) { emit('spark', e.x, e.y, 14, 10, { spd: 2.6, up: 2.4, life: 14, c: '#ffd23f' }); if (e.id === H.id) sfx('pick'); } break;
       case 'campbuff': if (e.id === H.id) sfx('evo'); break;
-      case 'item': if (e.k === 'potion') { const eu = unitById(e.id); if (eu) eu.eatAt = S.t; } if (vis) { const k = e.k, c = k === 'potion' || k === 'fullheal' ? '#a8ffb8' : k === 'xattack' ? '#ffb090' : k === 'xdefense' ? '#c8f0ff' : '#cfe8ff';
-        emit('magic', e.x, e.y, 20, 12, { spd: 1.6, up: 1.2, life: 22, s: 4, jx: 20, ty: k === 'xattack' ? T_FIRE : k === 'xspeed' || k === 'balloon' ? 2 : k === 'xdefense' ? T_ICE : T_GRASS, c: c });
+      case 'item': if (e.k === 'potion') { const eu = unitById(e.id); if (eu) eu.eatAt = S.t; } if (vis) { const k = e.k, hu = k === 'potion' || k === 'fullheal' ? unitById(e.id) : null, c = k === 'potion' || k === 'fullheal' ? '#a8ffb8' : k === 'xattack' ? '#ffb090' : k === 'xdefense' ? '#c8f0ff' : '#cfe8ff';
+        if (!(hu && pfxAdd('heal', hu.x, hu.y, { id: hu.id, s: unitPx(hu) / 2 }))) emit('magic', e.x, e.y, 20, 12, { spd: 1.6, up: 1.2, life: 22, s: 4, jx: 20, ty: k === 'xattack' ? T_FIRE : k === 'xspeed' || k === 'balloon' ? 2 : k === 'xdefense' ? T_ICE : T_GRASS, c: c });
         sfx(k === 'balloon' ? 'dash' : k === 'xspeed' ? 'swap' : k === 'xattack' ? 'charge' : k === 'xdefense' ? 'block' : 'heal'); } break;
       case 'smite': if (vis) { spr('sparkle', e.x, e.y + 6, 1.4); emit('spark', e.x, e.y, 30, 18, { spd: 4, up: 4, life: 16, c: '#c8ff7a' }); sfx('boom'); stopT = Math.max(stopT, 2); } break;
       case 'pet': if (e.id === H.id) { sfx('evo'); banner(e.st === 2 ? 'Your companion is fully grown: Smite now hits enemy Pokémon and slows them' : 'Your companion grew: you deal more to wild Pokémon and take less', '#c8ff7a'); } break;
@@ -1167,7 +1167,9 @@ function drainEvents() {
       case 'score': if (seen(e.x, e.y)) { scoreFx(e.x, e.y, e.team); sfx('score'); const u = unitById(e.id); if (u) spr('coins', u.x, u.y - 24, 1.3); } if (e.id === H.id) banner('Scored ' + e.pts + '!' + (e.bon ? ' Bounty +' + e.bon : ''), '#8fe3ff'); else if (e.bon && e.team !== H.team) banner('Red claimed a bounty: +' + e.bon, '#ff8a8a'); break;
       case 'struct': scarEvent(e); if (seen(e.x, e.y) || e.k === 'core') { spr('boom', e.x, e.y + 14, e.k === 'core' ? 2.2 : 1.7); for (let i = 0; i < 3; i++) emit('debris', e.x, e.y + 4, 40, 9, { spd: 3.4, up: 5, life: 42, s: 4.5, jx: 60, c: OBC[i] }); spr('v_rocks', e.x, e.y - 30, 4); novaFx({ x: e.x, y: e.y, r: e.k === 'core' ? 260 : 190, ty: e.team ? 9 : 10, ult: true }); trauma = 1; stopT = Math.max(stopT, 6); slowT = 24; } sfx('fall'); sfx(e.team === H.team ? 'bad' : 'good'); break;
       case 'banner': banner(e.s, e.c); break;
-      case 'recalled': case 'spawn': { const u = unitById(e.id); if (u && seen(u.x, u.y)) { spr('dust', u.x, u.y + 10, 0.7); spr('v_tele', u.x, u.y - 18, 2); } if (u === H) { if (look.trail) trailFx(look.trail, u.x, u.y, 16, 3, S.t); if (look.style === 'shiny') spr('sparkle', u.x, u.y - 10, 1.2); } } if (e.t === 'recalled' && e.id === H.id) { camX = H.x; camY = H.y; } break;
+      case 'recalled': case 'spawn': { const u = unitById(e.id); // a puff where it left from, and a beam of its team's colour writes it in at home
+        if (u && e.t === 'recalled' && u.rcT !== undefined && S.t - u.rcT < 6 && seen(u.rcX, u.rcY) && !fogged(u.rcX, u.rcY)) pfxAdd('poof', u.rcX, u.rcY, { s: unitPx(u) / 2 });
+        if (u && seen(u.x, u.y)) { if (pfxAdd(u.team === 1 ? 'beam1' : 'beam0', u.x, u.y, { id: u.id, s: unitPx(u) / 2 })) u.beamIn = S.t; else { spr('dust', u.x, u.y + 10, 0.7); spr('v_tele', u.x, u.y - 18, 2); } } if (u === H) { if (look.trail) trailFx(look.trail, u.x, u.y, 16, 3, S.t); if (look.style === 'shiny') spr('sparkle', u.x, u.y - 10, 1.2); } } if (e.t === 'recalled' && e.id === H.id) { camX = H.x; camY = H.y; } break;
     }
   }
   S.ev.length = 0; PAN = 0;
@@ -1392,8 +1394,18 @@ function drawUnit(u, t) {
     // competing with combat frames. Lot of (u.k === 'mon' || u.k === 'wild') so minions and structures stay rock-steady.
     const alive = !u.moving && !u.cast && !u.beam && !u.dash && !u.air && !u.dead && u.flash < 4 && (u.k === 'mon' || u.k === 'wild');
     const hz = u.M.lo === 'f' ? 6 + Math.sin(t * 0.12 + u.id) * 2 : u.M.lo === 'h' ? 4 + Math.sin(t * 0.07 + u.id) * 2.5 : alive ? Math.max(0, Math.sin(t * 0.055 + u.id * 0.7)) * 1.4 : 0;
+    // Asleep (pixelfx): z's rising off its head, from the start of the loop when it drops off. Placed by the head (half the
+    // sheet's frame up: it is lying down), out past the side of a wide one.
+    const pk = pfxOk() && !u.dead && !A && u.sts && u.sts[2] > 0 && (u.k === 'mon' || u.k === 'wild') ? 'sleep' : null;
+    if (pk !== u.pk) { u.pk = pk; u.pkT = t; }
+    const ps = px / 2, pX = x + Math.max(0, rx - 12), pY = y + 2 - z - hz - set.h * px * 0.5 + PFX_TOP * 2 * ps, pf = pk ? pfxFrame(pk, u.pkT, t) : 0;
+    if (pk) pfxDraw(pk, 'b', pf, pX, pY, ps, false);
     ctx.save(); if (u.dead) ctx.globalAlpha = 0.4; if (u.recall) ctx.globalAlpha = 0.75 + 0.25 * Math.sin(t * 0.3); if (mo) ctx.globalAlpha *= mo.a; if (u.k === 'mon' && u.brush >= 0 && hidden(S, 1 - u.team, u)) ctx.globalAlpha *= 0.6; // hidden in tall grass: see-through (seen, it is drawn solid)
     const wade = !z && !hz && wading(u.x, u.y); if (wade) { ctx.beginPath(); ctx.rect(x - 400, y - 800, 800, 800 - 4); ctx.clip(); } // wading: the water hides its feet
+    // Beamed in (a respawn, a recall home): written in from the feet up under the beam's scan bar, as pixelfx times it
+    // (still for 0.4 s, then 0.95 s to climb 40 art pixels), each row white as it lands.
+    const wi = u.beamIn !== undefined && t >= u.beamIn ? (t - u.beamIn) / 60 : 9, wy = wi < 1.35 ? y + 2 - (1 - Math.cos(Math.PI * clamp((wi - 0.4) / 0.95, 0, 1))) / 2 * 80 * px / 2 : null;
+    if (wy !== null) { ctx.beginPath(); ctx.rect(x - 400, wy, 800, 800); ctx.clip(); }
     const md = u.lx === undefined ? 0 : Math.hypot(u.x - u.lx, u.y - u.ly); u.lx = u.x; u.ly = u.y; if (md < 30 && !paused) u.wph = (u.wph || 0) + Math.min(md / 2.3, 1.8);
     // Dash afterimage: a dashing Pokémon leaves 3 fading silhouettes of where it was a few frames ago, tinted with its move's
     // type colour, so the trail reads as motion blur without blurring anything. Only drawn units get here, so a crowd of
@@ -1408,13 +1420,15 @@ function drawUnit(u, t) {
     // A rim in its team's colour (gold for you) round each Pokémon, so a crowd reads at a glance as two sides.
     if (u.k === 'mon' && !u.dead) { const ga = ctx.globalAlpha; ctx.globalAlpha = ga * 0.8; scOutline(ctx, set, u.an, ft, u.row, x + lx, sy, px, u === H ? '#ffd23f' : TEAMC[u.team], u.sq); ctx.globalAlpha = ga; }
     scDraw(ctx, set, u.an, ft, u.row, x + lx, sy, px, wash, u.sq);
+    if (wy !== null && wi > 0.4) { ctx.save(); ctx.beginPath(); ctx.rect(x - 400, wy, 800, 8); ctx.clip(); scDraw(ctx, set, u.an, ft, u.row, x + lx, sy, px, '#ffffff', u.sq); ctx.restore(); }
     ctx.restore();
+    if (pk) { pfxDraw(pk, 'f', pf, pX, pY, ps, false); pfxDraw(pk, 'l', pf, pX, pY, ps, false); }
     if (wade) { const k = (t + u.id * 7) % 40 / 40; ctx.fillStyle = '#e8f6ff'; ctx.globalAlpha = 0.55; pxRing(ctx, x, y - 2, rx + 2, Math.max(2, ry)); ctx.globalAlpha = 0.5 * (1 - k); pxRing(ctx, x, y - 2, Math.round(rx + 4 + k * 14), Math.round(ry + 2 + k * 5)); ctx.globalAlpha = 1;
       if (u.moving && !paused && t % 12 === 0) emit('water', x, y - 2, 4, 2, { spd: 1.2, up: 1.6, life: 16, s: 3, c: '#e8f6ff' }); }
     u.top = y - z - hz - set.h * px - 6;
     // Asleep: z's drift up beside its head (under its health bar), growing as they rise. Badly hurt: a bead of sweat runs down.
     if (!u.dead && !A) {
-      if (u.sts && u.sts[2] > 0) { for (let i = 0; i < 2; i++) { const k = ((t + u.id * 11 + i * 32) % 64) / 64;
+      if (u.sts && u.sts[2] > 0) { if (pk !== 'sleep') for (let i = 0; i < 2; i++) { const k = ((t + u.id * 11 + i * 32) % 64) / 64;
         ctx.globalAlpha = k < 0.15 ? k / 0.15 : k > 0.7 ? (1 - k) / 0.3 : 1; ptext(ctx, 'z', x + rx + 6 + k * 10, u.top + 32 - k * 20, '#eef2ff', k > 0.45 ? 7 : 5, '#30366a', 1); } ctx.globalAlpha = 1; }
       else if (u.k === 'mon' && u.hp < u.mhp * 0.25) { const c = (t + u.id * 13) % 64; if (c < 26) {
         const X = Math.round((x + rx + 4) / 2), Y = Math.round((u.top + 16) / 2) + (c >> 3), dk = '#1b3552';
@@ -1450,7 +1464,7 @@ function drawUnit(u, t) {
   if (u.beam) { const B = u.beam; drawBeam(x + B.ax * 16, y - 12 + B.ay * 16, x + B.ax * B.len, y - 12 + B.ay * B.len, B.w, B.mv.t, t, maHas(B.mv.n)); }
   // goal attempt and recall: rings filling around the feet
   if (u.scoring) { const k = Math.min(1, u.scoring.t / scoreNeed(S, u)); ctx.globalAlpha = 0.5; ctx.fillStyle = '#101624'; pxCircle(ctx, x, y - 18, 30, 3); ctx.globalAlpha = 1; ctx.fillStyle = S.buff[u.team] > S.t ? '#ffd23f' : '#8fe3ff'; pxCircle(ctx, x, y - 18, 30, 2, null, -1.5708, -1.5708 + 6.2832 * k); }
-  if (u.recall) { const k = u.recall.t / 180; ctx.fillStyle = TEAMC[u.team]; pxCircle(ctx, x, y, 26, 2, null, -1.5708, -1.5708 + 6.2832 * k); if (!paused && t % 3 === 0) emit('magic', x, y, 4, 1, { spd: 0.4, up: 2, life: 22, s: 4, jx: 30, ty: u.team ? 9 : 10 }); }
+  if (u.recall) { u.rcX = u.x; u.rcY = u.y; u.rcT = t; const k = u.recall.t / 180; ctx.fillStyle = TEAMC[u.team]; pxCircle(ctx, x, y, 26, 2, null, -1.5708, -1.5708 + 6.2832 * k); if (!paused && t % 3 === 0) emit('magic', x, y, 4, 1, { spd: 0.4, up: 2, life: 22, s: 4, jx: 30, ty: u.team ? 9 : 10 }); }
 }
 // The towers and core: pre-rendered mage towers, one row per team and level (outer, inner, core), six frames of a turning crystal.
 // TWF: frame size, the ground point under the tower, and the top of each level's crystal (in frame pixels).
@@ -1492,6 +1506,37 @@ function drawSprites() {
   for (let i = sprites.length - 1; i >= 0; i--) { const p = sprites[i], d = FXS[p.k], f = Math.floor(p.a * d.fps / 60); if (f >= d.n) { sprites.splice(i, 1); continue; } ctx.imageSmoothingEnabled = !d.im; fxFrame2(p.k, f, p.x, p.y, p.s); if (!paused) p.a++; }
   ctx.imageSmoothingEnabled = false;
 }
+// pixelfx (img/pixelfx.png, laid out by js/pixelfx.js; tools/build-pixelfx.mjs bakes them from pixelfx, MIT, img/CREDITS.md):
+// effects drawn frame by frame at one of their pixels per art pixel. Each has colour behind whoever it is on, colour in
+// front, and light added on the light layer. They run on the fight's clock, so a pause or a hit-stop holds them too.
+// pfxs: those playing where something happened (a crit, a landing, a respawn), sorted into the map with the units, the back
+// just behind and the front just in front of whoever stands on that spot. A Pokémon's own (asleep) is drawn with it.
+const pfxs = [];
+function pfxOk() { return typeof PFX !== 'undefined' && ART.pfx.ok; }
+// k at x, y (the feet of what it is on). o: id (follow that unit), fl (mirrored), s (scale: 2 on the big ones).
+function pfxAdd(k, x, y, o) { if (!pfxOk() || pfxs.length >= 24) return false; o = o || {}; pfxs.push({ k: k, x: x, y: y, t0: S.t, f: 0, id: o.id, fl: !!o.fl, s: o.s || 1 }); return true; }
+function pfxFrame(k, t0, t) { const d = PFX[k], f = Math.floor((t - t0) * d.fps / 60); return d.loop ? f % d.n : f; }
+// Frame f of effect k's layer L (b: behind, f: in front, l: light) with the feet at X, Y. The light is kept at half size
+// and drawn smoothed: it is glow.
+function pfxDraw(k, L, f, X, Y, s, fl, a) {
+  const q = PFX[k][L]; if (!q || f < 0 || f >= PFX[k].n) return; const lt = L === 'l', g = lt ? gL : ctx;
+  const w = lt ? q[2] / 2 : q[2], h = lt ? q[3] / 2 : q[3], sx = q[0] + (f % q[4]) * (lt ? w + 1 : w), sy = q[1] + Math.floor(f / q[4]) * (lt ? h + 1 : h);
+  g.save(); g.globalAlpha = a === undefined ? 1 : a; g.imageSmoothingEnabled = lt; if (lt) g.globalCompositeOperation = 'lighter';
+  g.translate(Math.round(X / 2) * 2, Math.round(Y / 2) * 2); if (fl) g.scale(-1, 1);
+  g.drawImage(ART.pfx, sx, sy, w, h, -q[5] * 2 * s, -q[6] * 2 * s, q[2] * 2 * s, q[3] * 2 * s); g.restore();
+}
+function pfxList(list, t) {
+  for (let i = pfxs.length - 1; i >= 0; i--) { const p = pfxs[i]; p.f = pfxFrame(p.k, p.t0, t);
+    if (p.f >= PFX[p.k].n || t < p.t0) { pfxs.splice(i, 1); continue; }
+    if (p.id !== undefined) { const u = unitById(p.id); if (!u || u.dead) { pfxs.splice(i, 1); continue; } if (hidden(S, S.human.team, u)) continue; p.x = u.x; p.y = u.y; }
+    if (seen(p.x, p.y, 160) && !fogged(p.x, p.y)) list.push({ pb: p, y: p.y - 0.5 }, { pf: p, y: p.y + 0.5 });
+  }
+}
+function pfxItem(o) { const p = o.pb || o.pf, Y = p.y + 2; if (o.pb) pfxDraw(p.k, 'b', p.f, p.x, Y, p.s, p.fl); else { pfxDraw(p.k, 'f', p.f, p.x, Y, p.s, p.fl); pfxDraw(p.k, 'l', p.f, p.x, Y, p.s, p.fl); } }
+// A critical hit: the burst on whoever the number is over, its sparks flying the way the blow went.
+function critFx(e) { let b = null, bd = 50 * 50;
+  for (let i = 0; i < S.units.length; i++) { const u = S.units[i]; if (u.dead) continue; const dx = u.x - e.x, dy = u.y - (e.y + 36), d = dx * dx + dy * dy; if (d < bd) { bd = d; b = u; } }
+  if (b) { const hd = hitDirOf(b, S.t); pfxAdd('crit', b.x, b.y, { fl: hd && hd.x < 0, s: isStruct(b) ? 1 : unitPx(b) / 2 }); } }
 // Melee slashes (slashes.webp): one strip per slash, turned to face the swing and squashed to lie on the ground.
 // SLS: where each strip's brightest frame lies from the frame's centre (radians) and how far out its arc sits (frame pixels), as tools/build-art.py prints them.
 // SLT: the strip for each type and, for types without a slash of their own, the colour it is tinted to.
@@ -1915,8 +1960,9 @@ function render() {
   for (let i = 0; i < DECOR.length; i++) if (seen(DECOR[i].x, DECOR[i].y, 160)) list.push(DECOR[i]);
   for (let i = 0; i < S.rocks.length; i++) { const r = S.rocks[i]; if (seen(r.x, r.y, 60) && (r.team === H.team || !fogged(r.x, r.y))) list.push(r); }
   dying = dying.filter(function (d) { return t - d.t0 < (d.T || DIE_T) && t >= d.t0; }); for (let i = 0; i < dying.length; i++) list.push(dying[i]);
+  pfxList(list, t);
   list.sort(function (a, b) { return a.y - b.y; });
-  for (let i = 0; i < list.length; i++) { const u = list[i]; if (u.dy) drawDying(u, t); else if (u.rk) drawRock(u); else if (u.dec) drawDecor(u, t); else if (isStruct(u)) drawStruct(u, t); else drawUnit(u, t); }
+  for (let i = 0; i < list.length; i++) { const u = list[i]; if (u.pb || u.pf) pfxItem(u); else if (u.dy) drawDying(u, t); else if (u.rk) drawRock(u); else if (u.dec) drawDecor(u, t); else if (isStruct(u)) drawStruct(u, t); else drawUnit(u, t); }
   for (let i = 0; i < S.zones.length; i++) { const z = S.zones[i]; if (z.team === H.team || !fogged(z.x, z.y)) drawZone(z); }
   drawOrbs(t); drawLoot(t); drawTethers();
   for (let i = 0; i < S.proj.length; i++) { const p = S.proj[i]; if (seen(p.x, p.y, 60) && !fogged(p.x, p.y)) drawProj(p, t); }

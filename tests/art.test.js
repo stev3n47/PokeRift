@@ -45,6 +45,25 @@ test('the art keeps its licence and the names its credits use', function () {
 });
 
 function pngSize(f) { const b = fs.readFileSync(f); assert.strictEqual(b.toString('latin1', 1, 4), 'PNG', f); return [b.readUInt32BE(16), b.readUInt32BE(20)]; }
+
+test('pixelfx: js/pixelfx.js matches img/pixelfx.png, every effect main.js plays is in it, and the credits carry its licence', function () {
+  const c = {}; vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'js/pixelfx.js'), 'utf8') + ';this.PFX = PFX; this.PFX_TOP = PFX_TOP;', c);
+  const [W, H] = pngSize(path.join(ROOT, 'img/pixelfx.png')), main = fs.readFileSync(path.join(ROOT, 'js/main.js'), 'utf8');
+  assert.ok(W <= 2048 && H <= 2048, 'small enough for any phone: ' + W + 'x' + H);
+  assert.ok(c.PFX_TOP > 0);
+  Object.keys(c.PFX).forEach(function (k) {
+    const d = c.PFX[k]; assert.ok(d.n > 0 && d.fps > 0 && (d.f || d.b), k);
+    ['b', 'f', 'l'].forEach(function (L) { const q = d[L]; if (!q) return; const [x, y, w, h, cols] = q, lt = L === 'l';
+      const cw = lt ? w / 2 + 1 : w, ch = lt ? h / 2 + 1 : h, rows = Math.ceil(d.n / cols);
+      assert.ok(!lt || (w % 2 === 0 && h % 2 === 0), k + '.l halves evenly');
+      assert.ok(x >= 0 && y >= 0 && x + cols * cw <= W && y + rows * ch <= H, k + '.' + L + ' lies inside the picture'); });
+  });
+  const used = new Set(); main.replace(/pfxAdd\('(\w+)'/g, function (m, k) { used.add(k); return m; }); ['sleep', 'beam0', 'beam1'].forEach(function (k) { used.add(k); });
+  used.forEach(function (k) { assert.ok(c.PFX[k], 'main.js plays ' + k); });
+  assert.ok(/<script defer src="js\/pixelfx\.js\?v=[^"]+"><\/script>\s*<script defer src="js\/main\.js/.test(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')), 'loaded just before main.js');
+  const cr = fs.readFileSync(path.join(ROOT, 'img/CREDITS.md'), 'utf8');
+  assert.ok(/## pixelfx\.png/.test(cr) && /Copyright \(c\) 2026 Patch/.test(cr) && /Copyright \(c\) 2026 Hugo Duprez/.test(cr) && /Permission is hereby granted, free of charge/.test(cr), 'the MIT notice');
+});
 test('installable: the manifest, its icons, and the page links them', function () {
   const M = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.webmanifest'), 'utf8'));
   assert.strictEqual(M.name, 'PokeRift'); assert.strictEqual(M.start_url, './'); assert.ok(['fullscreen', 'standalone'].includes(M.display));

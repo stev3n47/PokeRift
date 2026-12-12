@@ -1,6 +1,6 @@
 # Image credits
 
-Every image in this folder, except `fx/`, comes from a free asset pack on itch.io. The files here are trimmed, scaled or recoloured copies, cut by `tools/build-art.py`, and they are here only as part of PokeRift.
+Every image in this folder, except `fx/` and `pixelfx.png`, comes from a free asset pack on itch.io. The files here are trimmed, scaled or recoloured copies, cut by `tools/build-art.py`, and they are here only as part of PokeRift.
 
 They are not open for reuse. To use any of this art in something else, download the pack from its own page and follow that pack's licence.
 
@@ -26,6 +26,35 @@ The pictures in `fx/` are copied unchanged from Pokémon Showdown's client (`pla
 
 Showdown's `icicle.png`, `lightning.png` (Clint Bellanger, GPL or CC BY-SA 3.0), `rocks.png`, `rock1.png`, `rock2.png` (Gilad, GPLv3), `bone.png` and `icicle-pink.png` are not CC0 or not clearly so. They are not in this folder; the game downloads them from Showdown's repository when a move uses them.
 
+## pixelfx.png
+
+Baked by `tools/build-pixelfx.mjs` from [pixelfx](https://github.com/patch-gg/pixelfx) (commit 5294518, v0.3.1), whose effects are code that draws each frame; the tool renders the ones the game uses, recoloured where it says, without pixelfx's stand-in character. In the game: a critical hit's burst, the dust and cracks of a landing off a launch pad, the beam of a respawn or a recall home (blue and red) and the puff where a recall left from, the heal of a berry or a potion, the pillar of light of your level-ups, and the z's of a sleeping Pokémon. No text and none of pixelfx's own font (`gallery/fonts`, not under this licence) is used. Several of the effects adapt Sprite Fusion's open-source pixel art VFX (https://www.spritefusion.com/pixel-art-vfx), by Hugo Duprez, under the same licence. Unlike the packs above, this one may be reused under its licence:
+
+```
+MIT License
+
+Copyright (c) 2026 Patch
+Copyright (c) 2026 Hugo Duprez
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## Rebuilding
 
 To rebuild these files, unzip each pack into a folder named after its itch.io page (for example `packs/serenevillagerevamped/`) and run:
@@ -33,4 +62,11 @@ To rebuild these files, unzip each pack into a folder named after its itch.io pa
 ```
 python3 tools/build-art.py packs
 python3 tools/build-vfx.py packs
+```
+
+and for `pixelfx.png` (and `js/pixelfx.js`, which says where each frame is), from a clone of pixelfx:
+
+```
+node tools/build-pixelfx.mjs ../pixelfx
+oxipng -o 2 --strip safe img/pixelfx.png
 ```
