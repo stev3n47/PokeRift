@@ -116,7 +116,7 @@ test('cross: with their own moves, crossover fighters play whole CPU matches and
   const pk = function (dex) { return { base: dex, path: 0 }; };
   for (let k = 0; k * 6 < ids.length; k++) { // every fighter once, three a side
     const six = ids.slice(k * 6, k * 6 + 6); while (six.length < 6) six.push(ids[six.length]);
-    const S = G.newMatch({ blue: six.slice(0, 3).map(pk), red: six.slice(3).map(pk), human: -1, minutes: 3, seed: 70 + k });
+    const S = G.newMatch({ blue: six.slice(0, 3).map(pk), red: six.slice(3).map(pk), human: -1, minutes: 2, seed: 70 + k });
     while (!S.over) { G.step(S, {}); S.ev.forEach(function (e) { if (e.t === 'cast' && XMOVES[e.mn]) seen[e.k] = 1; }); S.ev.length = 0; }
     assert.ok(S.over, 'match ' + k + ' ends');
   }

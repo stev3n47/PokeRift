@@ -49,7 +49,7 @@ test('rift: an inhibitor rebuilds after three minutes at half health, and super 
   const wave = S.wave; while (S.wave === wave) { G.step(S, {}); S.ev.length = 0; }
   const sup = S.units.filter(function (u) { return u.k === 'min' && u.sup && !u.dead; });
   assert.ok(sup.length >= 1 && sup.every(function (u) { return u.team === 0 && u.ln === 2; }), 'a super minion in that lane only');
-  while (S.t < back) { G.step(S, {}); S.ev.length = 0; }
+  skipTo(S, back - 2); while (S.t < back) { G.step(S, {}); S.ev.length = 0; }
   G.step(S, {});
   assert.ok(!inh.dead, 'rebuilt'); assert.strictEqual(inh.hp, Math.round(inh.mhp * R.inhibHp));
 });
@@ -460,12 +460,15 @@ test('fog: none on Skirmish, and off when a match asks', function () {
 
 // ----- the legendary and map events -----
 const runTo = function (G, S, t) { while (S.t < t) { G.step(S, {}); S.ev.length = 0; } };
+// Moves the clock on without playing the time between, when what a test checks comes after it. Minion waves start again
+// from there: otherwise every wave missed comes at once, a few hundred minions that made these tests take half a minute.
+const skipTo = function (S, t) { if (t > S.t) { S.t = t; if (S.nextWave < t) S.nextWave = t; } };
 test('legendary: Rayquaza comes to Snorlax\'s den two thirds of the way through, after a warning, and Snorlax leaves for good', function () {
   const { G, S } = rift(5, { fog: false, events: false }), L = G.get('LEGENDARY');
   assert.strictEqual(S.legendAt, 10 * 3600, 'minute 10 of 15');
   const sn = S.camps.find(function (c) { return c.c.boss === 'snorlax'; }), lc = S.camps.find(function (c) { return c.c.boss === 'legend'; });
   assert.strictEqual(lc.c.x, sn.c.x); assert.strictEqual(lc.c.y, sn.c.y);
-  S.t = S.legendAt - L.warn - 1; sn.alive = 0; sn.at = S.t + 2; // Snorlax comes back just before
+  skipTo(S, S.legendAt - L.warn - 1); sn.alive = 0; sn.at = S.t + 2; // Snorlax comes back just before
   const banners = []; while (S.t < S.legendAt + 1) { G.step(S, {}); S.ev.forEach(function (e) { if (e.t === 'banner') banners.push(e.s); }); S.ev.length = 0; }
   assert.ok(banners.some(function (b) { return /Rayquaza descends .* in one minute/.test(b); }), 'warned');
   assert.ok(banners.indexOf('Snorlax wandered off') >= 0); assert.ok(sn.gone && sn.at > 1e11, 'Snorlax never returns');
@@ -496,8 +499,9 @@ test('events: one every two and a half minutes from minute 3, warned, never the 
   const { G, S } = rift(5, { fog: false, legend: false }), E = G.get('EVENTS'), hurt = G.get('hurt');
   assert.strictEqual(S.evNext, E.first);
   const seen = []; let warned = 0;
-  // the nexuses stay up, so the match runs long enough for four events however the fights go
-  while (S.t < 14 * 3600) { G.step(S, {}); S.structs.forEach(function (s) { if (s.k === 'core') s.hp = s.mhp; }); S.ev.forEach(function (e) { if (e.t === 'weather' && e.k) seen.push([e.k, S.t]); if (e.t === 'banner' && Object.keys(E.kinds).some(function (k) { return E.kinds[k].soon === e.s; })) warned++; }); S.ev.length = 0; if (S.over) break; }
+  // the nexuses stay up, so the match runs long enough for four events however the fights go; the quiet between an event
+  // and the next one's warning is skipped
+  while (S.t < 14 * 3600 && seen.length < 4) { if (!S.event) skipTo(S, S.evNext - E.warn - 1); G.step(S, {}); S.structs.forEach(function (s) { if (s.k === 'core') s.hp = s.mhp; }); S.ev.forEach(function (e) { if (e.t === 'weather' && e.k) seen.push([e.k, S.t]); if (e.t === 'banner' && Object.keys(E.kinds).some(function (k) { return E.kinds[k].soon === e.s; })) warned++; }); S.ev.length = 0; if (S.over) break; }
   assert.ok(seen.length >= 4, seen.length + ' events');
   seen.forEach(function (x, i) { assert.strictEqual(x[1], E.first + i * E.every, 'on time'); if (i) assert.notStrictEqual(x[0], seen[i - 1][0], 'not twice running'); });
   assert.strictEqual(warned, seen.length, 'each one warned');

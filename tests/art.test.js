@@ -70,6 +70,25 @@ test('pixelfx: js/pixelfx.js matches its pictures, every effect main.js plays is
   const cr = fs.readFileSync(path.join(ROOT, 'img/CREDITS.md'), 'utf8');
   assert.ok(/## pixelfx\.png and pixelfx-atk\.png/.test(cr) && /Copyright \(c\) 2026 Patch/.test(cr) && /Copyright \(c\) 2026 Hugo Duprez/.test(cr) && /Permission is hereby granted, free of charge/.test(cr), 'the MIT notice');
 });
+test('pixelfx: the painted copies of crossover attacks are let go: the longest unused past the budget, and all as a match starts', function () {
+  const main = fs.readFileSync(path.join(ROOT, 'js/main.js'), 'utf8'), a = main.indexOf('const xLuts = {}'), b = main.indexOf('\n', main.indexOf('function xClear('));
+  assert.ok(a > 0 && b > a && /pfxs\.length = 0; xClear\(\);/.test(main), 'beginMatch clears them');
+  // the cache's own code, painting into stand-in canvases of 8 MB each
+  const canvas = function () { const c = { width: 0, height: 0, getContext: function () { return { drawImage: function () { }, putImageData: function () { }, getImageData: function () { return { data: new Uint8ClampedArray(c.width * c.height * 4) }; } }; } }; return c; };
+  const PFX = {}; for (let i = 0; i < 8; i++) PFX['k' + i] = { s: 1, n: 1, f: [0, 0, 1000, 2000, 1, 0, 0] };
+  const c = { PFX: PFX, XPAL: { red: ['#000000', '#ff0000'] }, ART: { pfxa: { ok: true } }, XLOOK: { Move: { k: 'k0', pal: 'red', ok: true } }, clamp: function (v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }, document: { createElement: canvas } };
+  vm.runInNewContext(main.slice(a, b) + ';this.T = { xTint: xTint, xClear: xClear, tints: xTints, max: X_TINT_MAX, bytes: function () { return xTintB; } };', c);
+  const T = c.T, paint = function (i) { return T.xTint('k' + i, 'f', 'red'); }, kept = function () { return Object.keys(T.tints).map(function (k) { return k.split('.')[0]; }).sort().join(' '); };
+  assert.ok(T.max >= 32e6 && T.max <= 64e6, 'a budget a phone can hold');
+  for (let i = 0; i < 5; i++) paint(i);
+  assert.strictEqual(T.bytes(), 40e6); assert.strictEqual(kept(), 'k0 k1 k2 k3 k4');
+  const k0 = paint(0); assert.strictEqual(paint(0), k0, 'kept while it is used');
+  paint(5); // 48 MB: the longest unused go, down to three quarters of the budget
+  assert.strictEqual(kept(), 'k0 k3 k4 k5'); assert.ok(T.bytes() <= T.max * 0.75);
+  const k3 = T.tints['k3.f.red']; T.xClear();
+  assert.strictEqual(kept(), ''); assert.strictEqual(T.bytes(), 0); assert.strictEqual(k3.width, 0, 'its memory given back');
+  assert.strictEqual(c.XLOOK.Move.ok, undefined, 'and each look is checked again');
+});
 test('installable: the manifest, its icons, and the page links them', function () {
   const M = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.webmanifest'), 'utf8'));
   assert.strictEqual(M.name, 'PokeRift'); assert.strictEqual(M.start_url, './'); assert.ok(['fullscreen', 'standalone'].includes(M.display));

@@ -411,7 +411,7 @@ const cv = $('cv'), sctx = cv.getContext('2d'), mini = $('mini'), mg = mini.getC
 // whole number PXN of device pixels, so the map, the Pokémon, the towers and the effects all share the same square pixels.
 // ctx is that small canvas while the world is drawn and the screen canvas after.
 const wv = document.createElement('canvas'), wg = wv.getContext('2d', { alpha: false }); let ctx = sctx, PXN = 3;
-let drawAcc = 0, S = null, vw = 0, vh = 0, dpr = 1, zoom = 1, camX = 0, camY = 0, bg = null, paused = false, raf = 0, last = 0, acc = 0, trauma = 0, mouseAim = null, useMouse = false, texts = [], lastTeams = null, wasDead = false;
+let overUp = false, coverN = 0, drawAcc = 0, S = null, vw = 0, vh = 0, dpr = 1, zoom = 1, camX = 0, camY = 0, bg = null, paused = false, raf = 0, last = 0, acc = 0, trauma = 0, mouseAim = null, useMouse = false, texts = [], lastTeams = null, wasDead = false;
 // Game feel: stopT ticks the match holds still after a big hit (hit-stop), slowT drawings left of slow motion after a KO,
 // the camera's lead ahead of where you walk, the enemy your attack would hit, and a move being aimed by dragging its button.
 let stopT = 0, slowT = 0, leadX = 0, leadY = 0, tgtMark = null, aimUI = null;
@@ -448,13 +448,13 @@ function beginMatch() {
   look = lookOf(st.tr, S.human.path[0][0]);
   const keep = {}; S.mons.forEach(function (m) { m.path.forEach(function (e) { keep[e[0]] = 1; if (m === S.human && look.style) keep[scKey(e[0], look.style)] = 1; }); }); MINION.forEach(function (p) { p.forEach(function (d) { keep[d] = 1; }); }); MAP.camps.forEach(function (c) { keep[c.dex] = 1; }); if (S.mode === 'survival') hordeDex().forEach(function (d) { keep[d] = 1; }); scPrune(keep);
   preload(); maReset(); maPreload(S);
-  if (S.mons.some(function (m) { return m.ultMv && XLOOK[m.ultMv.n]; })) xArt(); // a crossover fighter is in it: fetch its attacks' picture now
-  $('menu').classList.add('hid'); $('bar').classList.add('hid'); $('battle').classList.remove('hid'); $('over').classList.add('hid'); $('paused').classList.add('hid'); $('dead').classList.add('hid'); $('board').classList.add('hid'); $('battle').classList.remove('ko');
+  if (S.mons.some(function (m) { return m.ultMv && XLOOK[m.ultMv.n]; }) && xArt()) xWarm(); // a crossover fighter is in it: fetch its attacks' picture now, or have it ready
+  $('menu').classList.add('hid'); $('bar').classList.add('hid'); $('battle').classList.remove('hid'); $('over').classList.add('hid'); overUp = false; $('paused').classList.add('hid'); $('dead').classList.add('hid'); $('board').classList.add('hid'); $('battle').classList.remove('ko');
   if (!history.state || !history.state.match) history.pushState({ pr: 1, match: 1 }, '');
   applyLook();
   resize(); placeDecor(); bakeMap(); buildHud(); layoutZone();
   hintAt = hintChk = beatAt = 0;
-  camX = S.human.x; camY = S.human.y; trauma = 0; parts = []; vfx = []; texts = []; dying = []; pfxs.length = 0; clearScars(); wasDead = false;
+  camX = S.human.x; camY = S.human.y; trauma = 0; parts = []; vfx = []; texts = []; dying = []; pfxs.length = 0; xClear(); clearScars(); wasDead = false;
   recoilVX = recoilVY = 0; recoilT = 0; punchT = 0; punchK = 0; flashO = { life: 0, max: 1, c: '#fff' }; // the new v103 impact state must reset too, or a match-end mid-recoil bleeds into the next match
   endT = 0; endAt = null; crestNow = crestNext = null; multi = {}; cdLast = -1; $('battle').classList.remove('ending'); if ($('cutin')) $('cutin').className = '';
   Object.assign(held, { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, basicN: 0, casts: [], recT: 0, pick: null, lh: false, tw: false, mon: false, focus: 0, buy: '', sell: -1, ping: null, smite: 0, item: 0, ff: false }); aimUI = null; showShop(false); shopArm = -1;
@@ -552,11 +552,11 @@ function resumeMatch(ff) {
 let voteDone = -1;
 function voteOpen() { return !!(S && !S.over && S.human && S.vote && S.vote.team === S.human.team && S.t - S.vote.t < 20 * 60 && voteDone !== S.vote.t); }
 function answerVote(yes) { if (!voteOpen()) return; voteDone = S.vote.t; $('vote').classList.add('hid'); hc.vote = false; if (yes) held.ff = true; }
-function endMatch() { cancelAnimationFrame(raf); clearTimeout(vsT); S = null; $('vs').classList.add('hid'); if (history.state && history.state.match) history.back(); $('battle').classList.add('hid'); $('menu').classList.remove('hid'); $('bar').classList.remove('hid'); drawPick(); drawResume(); }
+function endMatch() { cancelAnimationFrame(raf); clearTimeout(vsT); S = null; overUp = false; $('vs').classList.add('hid'); if (history.state && history.state.match) history.back(); $('battle').classList.add('hid'); $('menu').classList.remove('hid'); $('bar').classList.remove('hid'); drawPick(); drawResume(); }
 function resize() {
   dpr = Math.min(3, window.devicePixelRatio || 1); vw = cv.clientWidth; vh = cv.clientHeight; cv.width = Math.round(vw * dpr); cv.height = Math.round(vh * dpr);
   PXN = Math.max(1, Math.round(clamp(Math.min(vw / 780, vh / 470), 0.5, 1.6) * 2 * dpr)); zoom = PXN / 2 / dpr; // the nearest whole number of device pixels per art pixel
-  wv.width = Math.ceil(cv.width / PXN) + 2; wv.height = Math.ceil(cv.height / PXN) + 2;
+  wv.width = Math.ceil(cv.width / PXN) + 2; wv.height = Math.ceil(cv.height / PXN) + 2; coverN = -1; // a resized canvas is blank: draw it at once, paused or not
   mini.width = Math.round(mini.clientWidth * dpr); mini.height = Math.round(mini.clientHeight * dpr);
 }
 
@@ -1042,6 +1042,10 @@ function frame(now) {
   // effects keep their speed and the phone saves battery.
   drawAcc += dt; if (drawAcc < 1000 / 60 - 3) return; drawAcc = clamp(drawAcc - 1000 / 60, -3, 1000 / 60);
   if (slowT > 0 && !paused) slowT--;
+  // Under the pause or results screen the battle is still, or nearly, and blurred: it is drawn 10 times a second, not 60,
+  // since each drawing makes the browser blur the whole screen again (on the results screen that took a laptop to 25 fps),
+  // and under the results not at all once what was still moving has had two and a half seconds to settle.
+  if ((paused || overUp) && (++coverN % 6 || overUp && coverN > 150)) return;
   lerpIn(paused || S.over ? 1 : clamp(acc / (1000 / 60), 0, 1)); fogFrame(); drainEvents(); render(); lerpOut(); updateHud();
 }
 // The simulation moves units 60 times a second, and a screen draws when it likes: between two ticks, units and shots are
@@ -1551,13 +1555,19 @@ const X_AREA = { pop: 1, slam: 1, burst: 1, dark: 1, pillar: 1, strike: 1, twist
 const X_BLOW = { punch: 1, hit: 1 }; // a blow that lands on whoever is hit
 function xArt() {
   if (typeof PFX_IMG === 'undefined' || !PFX_IMG[1]) return false;
-  if (!ART.pfxa) { const im = ART.pfxa = new Image(), f = PFX_IMG[1]; im.ok = false; im.onload = function () { im.ok = true; }; im.src = 'img/' + f + (window.PR_REV && PR_REV[f] ? '?v=' + PR_REV[f] : ''); }
+  if (!ART.pfxa) { const im = ART.pfxa = new Image(), f = PFX_IMG[1]; im.ok = false; im.onload = function () { im.ok = true; xWarm(); }; im.src = 'img/' + f + (window.PR_REV && PR_REV[f] ? '?v=' + PR_REV[f] : ''); }
   return ART.pfxa.ok && pfxOk();
 }
+// Reading one pixel of the picture back makes the browser decode all of it, about 30 ms: done when it arrives and as a
+// match starts, rather than as the match's first crossover attack is painted.
+function xWarm() { try { const c = document.createElement('canvas'); c.width = c.height = 1; const g = c.getContext('2d'); g.drawImage(ART.pfxa, 0, 0, 1, 1, 0, 0, 1, 1); g.getImageData(0, 0, 1, 1); } catch (er) { } }
 // The look of move mn, once it can be drawn (its picture is in and painting it worked).
 function xLook(mn) { const L = mn && XLOOK[mn]; if (!L || !xArt()) return null; if (L.ok === undefined) L.ok = !!(PFX[L.k] && PFX[L.k].s && xTint(L.k, 'f', L.pal)); return L.ok ? L : null; }
 function xCol(mv, i) { const L = mv && XLOOK[mv.n]; return L && XPAL[L.pal] ? XPAL[L.pal][i === undefined ? 4 : i] : TCOL[mv ? mv.t : 0]; }
-const xLuts = {}, xTints = {};
+// Painted effects are kept while they are in use, up to about 44 MB, enough for ten crossover fighters at once (a match
+// of them painted 52 MB in all, and once each match's were never let go): past that the longest unused go and are
+// painted again if needed, and a match starts with none, so what one match painted is not kept through the next.
+const xLuts = {}, xTints = {}, X_TINT_MAX = 44e6; let xTintB = 0, xUse = 0;
 function xLut(pal, lt) {
   const key = pal + (lt ? '+' : ''); if (xLuts[key]) return xLuts[key];
   const R = XPAL[pal].map(function (c) { const n = parseInt(c.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }), o = new Uint8ClampedArray(768), g0 = typeof PFX_GREY0 !== 'undefined' ? PFX_GREY0 : 0;
@@ -1566,7 +1576,7 @@ function xLut(pal, lt) {
   return (xLuts[key] = o);
 }
 function xTint(k, L, pal) {
-  const key = k + '.' + L + '.' + pal; if (key in xTints) return xTints[key];
+  const key = k + '.' + L + '.' + pal; if (key in xTints) { const h = xTints[key]; if (h) h.u = ++xUse; return h; }
   const d = PFX[k], q = d && d[L]; let c = null;
   if (q && XPAL[pal] && ART.pfxa && ART.pfxa.ok) try {
     const lt = L === 'l', fw = lt ? q[2] / 2 + 1 : q[2], fh = lt ? q[3] / 2 + 1 : q[3];
@@ -1576,8 +1586,12 @@ function xTint(k, L, pal) {
     for (let i = 0; i < a.length; i += 4) if (a[i + 3]) { const j = a[i] * 3; a[i] = lut[j]; a[i + 1] = lut[j + 1]; a[i + 2] = lut[j + 2]; }
     g.putImageData(im, 0, 0);
   } catch (er) { c = null; } // a page opened from disk may not read pictures back: the moves keep their stand-in effects
+  if (c) { c.u = ++xUse; c.b = c.width * c.height * 4; xTintB += c.b; if (xTintB > X_TINT_MAX) xTrim(); }
   return (xTints[key] = c);
 }
+function xFree(key) { const c = xTints[key]; if (c) { xTintB -= c.b; c.width = c.height = 0; } delete xTints[key]; } // a canvas sized to nothing gives its memory back at once
+function xTrim() { Object.keys(xTints).filter(function (k) { return xTints[k]; }).sort(function (a, b) { return xTints[a].u - xTints[b].u; }).forEach(function (k) { if (xTintB > X_TINT_MAX * 0.75) xFree(k); }); }
+function xClear() { Object.keys(xTints).forEach(xFree); xTintB = 0; for (const n in XLOOK) delete XLOOK[n].ok; }
 // How big an effect is drawn: a blast as wide as what it hurts, a step of a quarter so its pixels stay near even.
 function xSize(k, r) { const q = PFX[k].f || PFX[k].l; return Math.max(0.5, Math.round(r / (q[2] * 0.8) * 4) / 4); }
 // One played where something happened, facing the way a was (mirrored rather than upside down when that is to the left).
@@ -2501,7 +2515,7 @@ function showOver() {
   oi.appendChild(tr);
   setTimeout(function () { fill.style.width = (A.to.into / A.to.need * 100) + '%'; if (up || star) sfx('evo'); }, wait + 350);
   }
-  setTimeout(function () { if (S && S.over) $('over').classList.remove('hid'); }, wait);
+  setTimeout(function () { if (S && S.over) { $('over').classList.remove('hid'); overUp = true; coverN = 0; } }, wait);
 }
 
 // The podium: the winners' MVP, the other team's best, and you. A Pokémon's score: 3 a KO, 1.5 an assist, −1 a fall,
