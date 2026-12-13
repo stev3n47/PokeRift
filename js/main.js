@@ -630,7 +630,7 @@ function forfeitSaved() {
   try { R = restore(J.snap); } catch (e) { R = null; }
   dropMatch(); drawResume(); if (!R || R.over || !R.human) return;
   const H = R.human; if (!st.rec) st.rec = { w: 0, l: 0, d: 0 }; st.rec.l = (st.rec.l || 0) + 1;
-  try { award(st.tr, H.path[0][0], { mins: R.t / 3600, kos: H.kos, deaths: H.deaths, assists: H.assists, win: 0, ff: true, day: today(), map: rift(R) ? 'rift' : R.brawl ? 'brawl' : R.mode || 'skirmish' }); } catch (e) { }
+  try { award(st.tr, H.path[0][0], { mins: R.t / 3600, kos: H.kos, deaths: H.deaths, assists: H.assists, win: 0, ff: true, diff: diffKey(R), act: actOf(H), day: today(), map: rift(R) ? 'rift' : R.brawl ? 'brawl' : R.mode || 'skirmish' }); } catch (e) { }
   save(); drawTrainer();
 }
 // The surrender vote: when the player's team is far behind (game.js MERCY) the game asks, for 20 s.
@@ -1125,8 +1125,8 @@ function unitAt(cx, cy) {
 // The first match on each map opens with a card of its rules and the controls for this device.
 const COACH = {
   skirmish: { t: 'Skirmish: one lane', s: ['Push right along the lane with your minions. Hold ATTACK to fight.', 'Beat minions and wild Pokémon for experience and energy ◆.', 'Carry energy into the ring at the enemy tower to score; it hurts the tower too.', 'Destroy the enemy core, or lead on points at the end.'] },
-  survival: { t: 'Survival: hold the lane', s: ['Waves of wild Pokémon come down the lane at your towers: ' + MODES.survival.waves + ' of them, with bosses leading waves 5 and 10. Hold ATTACK to fight.', 'Coins ₽ buy items in the shop (the bag) at your base.', 'Beat the last wave to win. If your core falls, it\'s over.'] },
-  duel: { t: 'Duel: one against one', s: ['No towers, minions or wild Pokémon: just you and one rival. Hold ATTACK to fight.', 'Each KO wins a round, and the next round starts from your sides.', 'The first to ' + MODES.duel.kos + ' KOs wins. If time runs out, the one ahead wins.'] },
+  survival: { t: 'Survival: hold the lane', s: ['Waves of wild Pokémon come down the lane at your towers: ' + MODES.survival.waves + ' of them, with bosses leading waves 5 and 10. Hold ATTACK to fight.', 'Coins ₽ buy items in the shop (the bag) at your base.', 'Your towers hit the wild Pokémon hard only while one of your team is out there with them.', 'Beat the last wave to win. If your core falls, it\'s over.'] },
+  duel: { t: 'Duel: one against one', s: ['No towers, minions or wild Pokémon: just you and one rival. Hold ATTACK to fight.', 'Each KO wins a round, and the next round starts from your sides. Bases neither heal nor hurt here.', 'The first to ' + MODES.duel.kos + ' KOs wins. If time runs out, the one ahead wins.'] },
   hill: { t: 'King of the hill', s: ['Stand in the ring on the bridge. Each second your team holds it alone scores a point. Hold ATTACK to fight.', 'Any rival standing in it stops the count: knock them out or push them off.', 'The first team to ' + MODES.hill.win + ' points wins. If time runs out, the one ahead wins.'] },
   brawl: { t: 'Brawl: random Pokémon', s: ['Three against three on one lane, ' + BRAWL.mins + ' minutes, everyone on a random Pokémon. Hold ATTACK to fight.', 'You start at level ' + BRAWL.lvl + ' with ₽' + BRAWL.coin + ': buy an item in the shop (the bag) before you leave base.', 'Carry energy ◆ into the ring by the enemy tower to score. Destroy the enemy core, or lead on points when time runs out.'] },
   rift: { t: 'The Rift: three lanes and a jungle', s: ['Head for your role\'s lane, or the jungle between the lanes if you are the jungler. Hold ATTACK to fight.', 'Last hits on minions and wild Pokémon pay coins ₽ and experience. Spend coins in the shop (the bag) at your base.', 'Push with your minions: each lane has towers, then an inhibitor guarding the nexus.', 'Destroy the enemy nexus to win. Bosses and Rayquaza help a push, and tall grass hides you.'] }
@@ -2687,7 +2687,7 @@ function showOver() {
   if (st.easyStart && S.diff === DIFF.easy) { st.easyN = (st.easyN | 0) + 1; if (win) st.easyW = (st.easyW | 0) + 1; }
   const easyDone = st.easyStart && ((st.easyW | 0) >= 2 || (st.easyN | 0) >= 8); if (easyDone) { delete st.easyStart; delete st.easyN; delete st.easyW; st.diff = 'normal'; }
   const ranked = S.mons.slice().sort(function (a, b) { return mvpScore(b) - mvpScore(a); }), grade = gradeOf(ranked.indexOf(H), ranked.length);
-  let A = null; try { A = award(st.tr, H.path[0][0], { mins: S.t / 3600, kos: H.kos, deaths: H.deaths, assists: H.assists, win: draw ? -1 : win ? 1 : 0, ff: S.over.why === 'ff', grade: grade, day: today(), map: MAP.river ? 'rift' : S.brawl ? 'brawl' : S.mode || 'skirmish' }); } catch (e) { } save(); drawTrainer(); // the results come up whatever the save holds
+  let A = null; try { A = award(st.tr, H.path[0][0], { mins: S.t / 3600, diff: diffKey(S), act: actOf(H), kos: H.kos, deaths: H.deaths, assists: H.assists, win: draw ? -1 : win ? 1 : 0, ff: S.over.why === 'ff', grade: grade, day: today(), map: MAP.river ? 'rift' : S.brawl ? 'brawl' : S.mode || 'skirmish' }); } catch (e) { } save(); drawTrainer(); // the results come up whatever the save holds
   const oi = $('oi'); oi.textContent = '';
   oi.appendChild(el('div', '', S.over.why === 'ff' ? 'You forfeited. It counts as a loss.' : S.over.why === 'surrender' ? 'Your team surrendered.' : S.over.why === 'mercy' ? 'The red team surrendered.' : S.mode ? modeOverTxt(win) : S.over.why === 'core' ? (win ? 'You destroyed the red ' + (MAP.river ? 'nexus.' : 'core.') : 'Your ' + (MAP.river ? 'nexus' : 'core') + ' was destroyed.') : MAP.river ? riftOverTxt() : 'Time up. Points: blue ' + S.score[0] + ', red ' + S.score[1] + '.'));
   const g = el('div', 'stats'), rf = !!MAP.river; ['Pokémon', '', 'KO / out / ast', rf ? 'Coins' : 'Scored', 'Damage'].forEach(function (h) { g.appendChild(el('span', 'h', h)); });
@@ -2704,6 +2704,7 @@ function showOver() {
   if (A.daily) chips.appendChild(el('em', '', 'First win of the day · +' + A.daily + ' XP')); if (A.bond.to > A.bond.from) chips.appendChild(el('em', '', 'Bond ' + A.bond.to + ' with ' + LBYDEX[H.path[0][0]].m.name));
   if (chips.children.length) tr.appendChild(chips);
   if (A.grade) tr.appendChild(el('small', 'gw', gradeWhy(H, ranked, A.grade)));
+  if (actOf(H) < TRAINER.act) tr.appendChild(el('small', 'gw', 'You were idle for much of the match, so it earned less XP.'));
   fill.style.width = (up || star ? 0 : A.from.into / A.from.need * 100) + '%'; bar.appendChild(fill); tr.appendChild(bar);
   const nu = nextUnlock(A.to.lvl); tr.appendChild(el('small', '', A.to.into + ' of ' + A.to.need + ' XP to ' + (A.to.lvl >= TRAINER.max ? 'the next star' : 'level ' + (A.to.lvl + 1)) + (nu ? '. Level ' + nu.lvl + ' unlocks ' + nu.n + '.' : '')));
   const styl = A.unlocked.some(function (s) { return / (style|trail)$/.test(s); });
@@ -2715,6 +2716,10 @@ function showOver() {
   setTimeout(function () { if (S && S.over) { $('over').classList.remove('hid'); overUp = true; coverN = 0; } }, wait);
 }
 
+// For the trainer XP (js/progress.js matchXP): the match's difficulty by name, and the share of it the player played
+// (js/game.js counts u.act; a match saved before v116 has no count, and counts as played).
+function diffKey(S) { return Object.keys(DIFF).find(function (k) { return DIFF[k] === S.diff; }) || 'normal'; }
+function actOf(H) { return H.act && H.act[1] > 0 ? H.act[0] / H.act[1] : undefined; }
 // What a grade means, and the one thing that would lift it most: the grade is the player's place on the match's MVP score.
 function gradeWhy(H, ranked, g) {
   const n = ranked.length, i = ranked.indexOf(H), ord = i === 0 ? '1st' : i === 1 ? '2nd' : i === 2 ? '3rd' : (i + 1) + 'th';
