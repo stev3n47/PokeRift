@@ -70,6 +70,9 @@ function oggGet(url) {
 }
 // cries[dex]: undefined not asked for, null on its way, false none to be had, else the sound.
 function cryLoad(dex) { if (cries[dex] !== undefined || !AC) return; cries[dex] = null; if (XO[dex] || !OGG) { cries[dex] = false; return; } oggGet(CRY_BASE + dex + '.ogg').then(function (buf) { cries[dex] = buf; }, function (e) { if (e && e.missing) cries[dex] = false; else delete cries[dex]; }); }
+// A new match keeps decoded only the cries of its own Pokémon and their evolutions (v117: they were never let go, and over
+// 12 Rift matches grew 9 → 17 → 25 → 31 MB). Any other is fetched again, from the cache, if it is wanted later.
+function criesKeep(dexes) { const k = {}; dexes.forEach(function (d) { k[d] = 1; }); for (const d in cries) if (cries[d] && !k[d]) delete cries[d]; }
 function cry(dex, rate, vol, dl) { if (!st.snd || st.cries === false || !AC || AC.state !== 'running') return; const b = cries[dex]; if (!b) { cryLoad(dex); if (cries[dex] === false && !XO[dex]) try { cryStand(dex, rate, vol, dl); } catch (e) { } return; } try { const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = b; s.playbackRate.value = rate || 1; g.gain.value = vol || 0.4; s.connect(g); g.connect(bus('voice')); s.start(AC.currentTime + (dl || 0)); } catch (e) { } }
 // Where the cry can't be had (no Ogg, or no file), a short call stands in (v117), pitched by species, so an Ultimate or an
 // evolution still has a voice: two buzzing voices a little apart that rise and fall.

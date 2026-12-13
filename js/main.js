@@ -609,7 +609,7 @@ function preload() {
   MINION.forEach(function (p) { p.forEach(function (d) { scGet(d); }); }); MAP.camps.forEach(function (c) { scGet(c.dex); });
   if (S.mode === 'survival') hordeDex().forEach(function (d) { scGet(d); });
   S.mons.forEach(function (m) { m.path.forEach(function (e) { scGet(e[0]); }); }); if (look.style) H.path.forEach(function (e) { scGet(e[0], false, look.style); });
-  if (AC) { S.mons.forEach(function (m) { m.path.forEach(function (e) { cryLoad(e[0]); }); }); msndWant([H.kit.a, H.kit.b].concat(H.kit.opts[0], H.kit.opts[1]).map(function (i) { return MOVES[i].n; }).concat([H.ultMv.n]));
+  if (AC) { const dx = []; S.mons.forEach(function (m) { m.path.forEach(function (e) { dx.push(e[0]); }); }); criesKeep(dx); dx.forEach(cryLoad); msndWant([H.kit.a, H.kit.b].concat(H.kit.opts[0], H.kit.opts[1]).map(function (i) { return MOVES[i].n; }).concat([H.ultMv.n]));
     S.mons.forEach(function (m) { if (m !== H && m.kit) msndWant([MOVES[m.kit.a].n, m.ultMv.n]); }); } // then everyone else's first move and Ultimate, so theirs don't start as the stand-in
   pset($('mep'), H.M.dex); $('mep').dataset.dex = H.M.dex;
 }
@@ -2553,7 +2553,7 @@ function updateHud() {
   const left = S.mode === 'survival' ? 0 : Math.max(0, Math.ceil((S.end - S.t) / 60)); if (S.mode !== 'survival') setTxt('clock', Math.floor(left / 60) + ':' + ('0' + left % 60).slice(-2));
   const vo = voteOpen(); if (hc.vote !== vo) { hc.vote = vo; $('vote').classList.toggle('hid', !vo); if (vo) { sfx('tick'); say('Your team is far behind. Surrender? Press Y to surrender or N to keep playing'); } }
   const fin = left <= 60 && left > 0 && !S.over; if (hc.fin !== fin) { hc.fin = fin; $('clock').classList.toggle('fin', fin); if (fin) banner(finalTxt(), '#ffd23f'); }
-  if (fin && left <= 10 && left !== cdLast) { cdLast = left; crest(String(left), left <= 3 ? '#ff8a8a' : '#ffd23f', 52, 1, 0, 30, 0.2); sfx('tick'); }
+  if (fin && left <= 10 && left !== cdLast) { cdLast = left; crest(String(left), left <= 3 ? '#ff8a8a' : '#ffd23f', 52, 1, 0, 30, 0.2); sfx(left <= 3 ? 'tickhi' : 'tick'); }
   if (hc.str !== S.stretch) { hc.str = S.stretch; $('stretch').textContent = MAP.river ? 'PUSH' : '×2'; $('stretch').classList.toggle('hid', !S.stretch); }
   hints(H); cues(H);
   setTxt('men', H.M.name); setTxt('mel', 'Lv ' + H.lvl); const nk = H.M.name + '|' + H.lvl + '|' + vw + 'x' + vh; if (hc.menFit !== nk) { hc.menFit = nk; if (!fitName($('men'), H.M.name)) hc.menFit = ''; } setTxt('mee', MAP.river || S.mode ? '' : '◆ ' + H.energy + (H.energy >= EN_MAX ? ' full' : '')); setTxt('mek', H.kos + ' / ' + H.deaths + ' / ' + H.assists);
