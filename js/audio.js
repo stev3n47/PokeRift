@@ -9,16 +9,18 @@ let AC = null, sfxN = 0;
 // to duck it by up to 8 dB in every fight; only a last limiter, near full scale, sits over everything.
 // Levels (v115): the synthesised effects were 6-15 dB under the music, so the effects level is 2 (+6 dB); a move's sample
 // was 14 dB over its synthesised stand-in, so it plays at a third of what it did; cries were 8 dB over the rest, so 0.38. PAN (−1 left to 1 right) places the effects of the event being played where it is on screen.
+// "Quieter sound" (v117) turns down what leaves the compressor (q), not what enters it: before it, a boom was squeezed less
+// and dropped 3.6 dB while the music dropped 7.
 let MIX = null, PAN = 0;
 function bus(k) {
   if (!MIX) {
-    const c = AC.createDynamicsCompressor(), m = AC.createGain(), L = AC.createDynamicsCompressor(), mu = AC.createGain(); c.threshold.value = -16; c.knee.value = 14; c.ratio.value = 4; c.attack.value = 0.004; c.release.value = 0.22; m.connect(c); c.connect(L);
+    const c = AC.createDynamicsCompressor(), m = AC.createGain(), q = AC.createGain(), L = AC.createDynamicsCompressor(), mu = AC.createGain(); c.threshold.value = -16; c.knee.value = 14; c.ratio.value = 4; c.attack.value = 0.004; c.release.value = 0.22; m.connect(c); c.connect(q); q.connect(L);
     L.threshold.value = -3; L.knee.value = 2; L.ratio.value = 20; L.attack.value = 0.002; L.release.value = 0.12; L.connect(AC.destination); mu.connect(L);
-    MIX = { m: m, mus: mu, sfx: AC.createGain(), voice: AC.createGain() }; MIX.sfx.connect(m); MIX.voice.connect(m); mixSet();
+    MIX = { m: m, q: q, mus: mu, sfx: AC.createGain(), voice: AC.createGain() }; MIX.sfx.connect(m); MIX.voice.connect(m); mixSet();
   }
   return MIX[k];
 }
-function mixSet() { if (!MIX) return; MIX.m.gain.value = MIX.mus.gain.value = st.quiet ? 0.45 : 1; MIX.sfx.gain.value = 2; MIX.voice.gain.value = st.cries === false ? 0 : 0.38; }
+function mixSet() { if (!MIX) return; MIX.q.gain.value = MIX.mus.gain.value = st.quiet ? 0.45 : 1; MIX.sfx.gain.value = 2; MIX.voice.gain.value = st.cries === false ? 0 : 0.38; }
 function out(g) { if (PAN && AC.createStereoPanner) { const p = AC.createStereoPanner(); p.pan.value = PAN; g.connect(p); p.connect(bus('sfx')); } else g.connect(bus('sfx')); }
 // Sound switched off: the context is stopped, so it costs no battery; switched on, it starts again.
 function soundSet() { if (st.snd) audio(); else if (AC && AC.state === 'running') AC.suspend().catch(function () { }); }
@@ -30,9 +32,12 @@ function noise(dur, vol, lp) { const a = AC; if (!noiseBuf) { noiseBuf = a.creat
 function nz(dur, vol, type, f0, f1, q, dl) { const a = AC; if (!noiseBuf) noise(0.01, 0.0001, 100); const s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(), t = a.currentTime + (dl || 0); s.buffer = noiseBuf; s.loop = true; f.type = type; f.Q.value = q || 0.8; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t + dur); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + Math.min(0.02, dur * 0.2)); g.gain.exponentialRampToValueAtTime(0.001, t + dur); s.connect(f); f.connect(g); out(g); s.start(t, Math.random() * 0.3); s.stop(t + dur + 0.03); }
 function tn(f0, f1, dur, type, vol, dl, vr, vd) { const a = AC, o = a.createOscillator(), g = a.createGain(), t = a.currentTime + (dl || 0); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur); if (vr) { const l = a.createOscillator(), lg = a.createGain(); l.frequency.value = vr; lg.gain.value = vd; l.connect(lg); lg.connect(o.frequency); l.start(t); l.stop(t + dur + 0.03); } g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.008); g.gain.exponentialRampToValueAtTime(0.001, t + dur); o.connect(g); out(g); o.start(t); o.stop(t + dur + 0.03); }
 function zap(dur, vol, lo, hi, dl) { const a = AC, o = a.createOscillator(), g = a.createGain(), t = a.currentTime + (dl || 0); o.type = 'square'; for (let x = 0; x < dur; x += 0.014) o.frequency.setValueAtTime(lo + Math.random() * (hi - lo), t + x); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur); o.connect(g); out(g); o.start(t); o.stop(t + dur + 0.03); }
-// m: 0 launched, 1 landed, 2 a sustained beam. s scales loudness and length.
-function tsfx(ty, m, s) {
-  const v = 0.11 * Math.min(1.3, 0.55 + s * 0.5), d = m === 2 ? 2.6 : 0.7 + s * 0.4, L = m !== 1;
+// m: 0 launched, 1 landed, 2 a sustained beam. s scales loudness and length; k (v117) scales loudness only.
+// The types' voices were up to 15 dB apart for the same event (a flying shot 12 dB under the music, a fairy one 3 over):
+// TSFX_L (launched) and TSFX_H (landed) bring each most of the way to the middle, in dB (v117).
+const TSFX_L = [4, 4, 8, -2, 1.5, 1, 2, -3.5, -1, 5, 0, 2, -1, -3, -2, 0, -3.5, -4], TSFX_H = [3.5, 4, 6, 0, -2, -2, 4, -2, -1.5, 1.5, 1, 4, 0, -1.5, -1.5, 2, -2, -2.5];
+function tsfx(ty, m, s, k) {
+  const v = 0.11 * Math.min(1.3, 0.55 + s * 0.5) * (k || 1) * Math.pow(10, ((m === 1 ? TSFX_H : TSFX_L)[ty] || 0) / 20), d = m === 2 ? 2.6 : 0.7 + s * 0.4, L = m !== 1;
   if (ty === 9) { if (L) { nz(0.26 * d, v * 1.3, 'lowpass', 500, 3200, 0.7); tn(150, 70, 0.22 * d, 'sawtooth', v * 0.35); } else { nz(0.34 * d, v * 1.6, 'lowpass', 2400, 180, 0.7); for (let i = 0; i < 4; i++) nz(0.03, v * 0.9, 'highpass', 3500, 5000, 1, 0.06 + i * 0.05 + Math.random() * 0.03); } } // fire: a whoosh, then a crackling burn
   else if (ty === 10 || ty === 3) { if (L) { nz(0.2 * d, v * 1.2, 'bandpass', 2200, 500, 2); tn(520, 200, 0.14 * d, 'sine', v * 0.8); } else { nz(0.28 * d, v * 1.6, 'bandpass', 3000, 700, 1.2); tn(320, 110, 0.2, 'sine', v * 0.9); } if (ty === 3) for (let i = 0; i < 3; i++) tn(260 + i * 90, 420 + i * 120, 0.06, 'sine', v * 0.7, 0.05 + i * 0.07); } // water splashes; poison bubbles
   else if (ty === 12) { zap((L ? 0.14 : 0.24) * d, v * 0.55, L ? 500 : 180, L ? 2600 : 2000); nz(0.05, v, 'highpass', 4000, 6000, 1); if (!L) tn(110, 45, 0.18, 'sine', v * 1.2); } // electricity crackles
@@ -49,11 +54,32 @@ function tsfx(ty, m, s) {
 // Each Pokemon's own cry, fetched once per species from the PokeAPI cries archive and replayed from memory.
 const CRY_BASE = srcParam('cry', 'https://raw.githubusercontent.com/PokeAPI/cries/main/cries/pokemon/latest/'), cries = {};
 // The cries and move sounds are Ogg Vorbis, which older iPhones can't play: there they aren't downloaded at all, and the
-// synthesised sounds stand in.
-const OGG = (function () { try { return !!document.createElement('audio').canPlayType('audio/ogg; codecs="vorbis"'); } catch (e) { return true; } })();
-function decodeBuf(b) { return new Promise(function (ok, no) { AC.decodeAudioData(b, ok, function () { no({ missing: true }); }); }); } // a file this browser can't decode is as good as missing
-function cryLoad(dex) { if (cries[dex] !== undefined || !AC) return; cries[dex] = null; if (XO[dex] || !OGG) return; getAsset(CRY_BASE + dex + '.ogg').then(function (r) { return r.arrayBuffer(); }).then(decodeBuf).then(function (buf) { cries[dex] = buf; }, function (e) { if (!(e && e.missing)) delete cries[dex]; }); }
-function cry(dex, rate, vol, dl) { if (!st.snd || st.cries === false || !AC || AC.state !== 'running') return; const b = cries[dex]; if (!b) { cryLoad(dex); return; } try { const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = b; s.playbackRate.value = rate || 1; g.gain.value = vol || 0.4; s.connect(g); g.connect(bus('voice')); s.start(AC.currentTime + (dl || 0)); } catch (e) { } }
+// synthesised sounds stand in. OGG (v117) 1: the browser says it plays Vorbis; -1: it says it doesn't, but some decode it
+// all the same, so one file is tried before any other; 0: it can't (that try failed, or the first two files failed to
+// decode and none had decoded).
+let OGG = (function () { try { return document.createElement('audio').canPlayType('audio/ogg; codecs="vorbis"') ? 1 : -1; } catch (e) { return 1; } })(), oggTry = null, oggOk = 0, oggBad = 0;
+// A file this browser can't decode is as good as missing. decodeAudioData also returns a promise, rejected as well when
+// the error callback runs: caught, or each such file was an unhandled rejection (v117).
+function decodeBuf(b) { return new Promise(function (ok, no) { const p = AC.decodeAudioData(b, ok, function () { no({ missing: true, bad: true }); }); if (p && p.catch) p.catch(function () { }); }); }
+function oggGet(url) {
+  if (OGG < 0 && oggTry) return oggTry.then(function () { return oggGet(url); }); // wait for the try's answer
+  if (!OGG) return Promise.reject({ missing: true });
+  const p = getAsset(url).then(function (r) { return r.arrayBuffer(); }).then(decodeBuf).then(function (b) { OGG = oggOk = 1; return b; }, function (e) { if (e && e.bad && (OGG < 0 || (!oggOk && ++oggBad >= 2))) OGG = 0; throw e; });
+  if (OGG < 0) { const done = function () { oggTry = null; }; oggTry = p.then(done, done); }
+  return p;
+}
+// cries[dex]: undefined not asked for, null on its way, false none to be had, else the sound.
+function cryLoad(dex) { if (cries[dex] !== undefined || !AC) return; cries[dex] = null; if (XO[dex] || !OGG) { cries[dex] = false; return; } oggGet(CRY_BASE + dex + '.ogg').then(function (buf) { cries[dex] = buf; }, function (e) { if (e && e.missing) cries[dex] = false; else delete cries[dex]; }); }
+function cry(dex, rate, vol, dl) { if (!st.snd || st.cries === false || !AC || AC.state !== 'running') return; const b = cries[dex]; if (!b) { cryLoad(dex); if (cries[dex] === false && !XO[dex]) try { cryStand(dex, rate, vol, dl); } catch (e) { } return; } try { const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = b; s.playbackRate.value = rate || 1; g.gain.value = vol || 0.4; s.connect(g); g.connect(bus('voice')); s.start(AC.currentTime + (dl || 0)); } catch (e) { } }
+// Where the cry can't be had (no Ogg, or no file), a short call stands in (v117), pitched by species, so an Ultimate or an
+// evolution still has a voice: two buzzing voices a little apart that rise and fall.
+function cryStand(dex, rate, vol, dl) {
+  const a = AC, t = a.currentTime + (dl || 0), f = (230 + (dex * 73) % 400) * (rate || 1), V = (vol || 0.4) * 1.1, g = a.createGain(), bp = a.createBiquadFilter();
+  bp.type = 'bandpass'; bp.frequency.value = Math.min(4000, f * 3); bp.Q.value = 0.6; bp.connect(g); g.connect(bus('voice'));
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(V, t + 0.03); g.gain.setValueAtTime(V, t + 0.24); g.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+  [1, 1.013].forEach(function (d) { const o = a.createOscillator(), l = a.createOscillator(), lg = a.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f * d, t); o.frequency.linearRampToValueAtTime(f * d * 1.35, t + 0.1); o.frequency.exponentialRampToValueAtTime(f * d * 0.72, t + 0.5);
+    l.frequency.value = 24; lg.gain.value = f * 0.04; l.connect(lg); lg.connect(o.frequency); o.connect(bp); o.start(t); o.stop(t + 0.52); l.start(t); l.stop(t + 0.52); });
+}
 // Move sounds from Pokemon Mystery Dungeon, as PMD Origins assigns them to each move in its Data/Skill files: MSND[name] = [cast, hit], indices into MSND_F (-1 = none).
 // A battle's sounds download two at a time once its sprites are in. Until a sound arrives the synthesised one plays, so a move is never silent or late.
 const MSND_BASE = srcParam('mv', 'https://raw.githubusercontent.com/audinowho/DumpAsset/master/Content/Sound/Battle/');
@@ -64,34 +90,41 @@ function msndWant(names) { if (!AC || !OGG) return; names.forEach(function (n) {
 function msndPump() {
   if (scBusy || scQ.length) { if (!msndT) msndT = setTimeout(function () { msndT = 0; msndPump(); }, 500); return; }
   while (msndBusy < 2 && msndQ.length) { const f = msndQ.shift(); if (msnd[f] !== undefined) continue; msnd[f] = null; msndBusy++;
-    getAsset(MSND_BASE + encodeURIComponent(MSND_F[f]) + '.ogg').then(function (r) { return r.arrayBuffer(); }).then(decodeBuf).then(function (buf) { msnd[f] = buf; }, function (e) { if (!(e && e.missing)) delete msnd[f]; }).then(function () { msndBusy--; msndPump(); }); }
+    oggGet(MSND_BASE + encodeURIComponent(MSND_F[f]) + '.ogg').then(function (buf) { msnd[f] = buf; }, function (e) { if (!(e && e.missing)) delete msnd[f]; }).then(function () { msndBusy--; msndPump(); }); }
 }
 // Cast sound when the move is used, hit sound on contact (a blast uses its hit sound, else its cast sound). Returns false when the synth should play.
 function msndPlay(mn, n) {
   const r = mn && MSND[mn]; if (!r || n === 'tick' || n === 'charge0' || n === 'ult' || !st.snd || !AC || AC.state !== 'running' || sfxN > 5) return false;
   const f = n === 'hit' || n === 'heavy' ? r[1] : n === 'boom' && r[1] >= 0 ? r[1] : r[0]; if (f < 0) return false;
   const b = msnd[f]; if (b === undefined && OGG) { msndQ.push(f); msndPump(); } if (!b) return false;
-  sfxN++; try { const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = b; g.gain.value = n === 'hit' ? 0.1 : 0.13; s.connect(g); out(g); s.start(); } catch (e) { } return true;
+  sfxN++; try { const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = b; g.gain.value = n === 'hit' || n === 'heavy' ? 0.1 : 0.13; s.connect(g); out(g); s.start(); } catch (e) { } return true;
 }
+// Levels (v117), measured through the mixer against the battle music: the loud cues (boom, heavy, KO, evolution, fall,
+// win) were 4-7 dB over it and now about 3; the small ones that tell you something (a basic attack, a shot, a dash, a tower
+// shot, the countdown) were 10-18 dB under it and now at most about 6 under. A move's stand-in, until its sample arrives,
+// was 5-15 dB under the sample (a dash or volley 9, a guard 12, a burrow 15) and a blast 4 over: each kind is now set to
+// its samples, and a heavy hit's sample plays at a plain hit's level.
+// Heartbeat, boom and heavy also have some 150-400 Hz, as a phone's speaker gives nothing much lower.
+// The end fanfare and the ticks are never dropped by the cap on sounds per frame (sfxN).
 function sfx(n, ty) {
-  if (!st.snd || !AC || AC.state !== 'running' || sfxN > 5) return; sfxN++;
+  if (!st.snd || !AC || AC.state !== 'running' || (sfxN > 5 && n !== 'win' && n !== 'lose' && n !== 'tick' && n !== 'tickhi')) return; sfxN++;
   try {
-    if (ty !== undefined && ty >= 0) { if (n === 'shot') { tsfx(ty, 0, 1); return; } if (n === 'pew') { tsfx(ty, 0, 0.55); return; } if (n === 'beam') { tsfx(ty, 2, 1); return; } if (n === 'swing') { noise(0.07, 0.08, 4200); tsfx(ty, 0, 0.4); return; } if (n === 'dash') { noise(0.16, 0.1, 1500); tsfx(ty, 0, 0.6); return; }
-      if (n === 'hit') { noise(0.06, 0.12, 2200); tsfx(ty, 1, 0.6); return; } if (n === 'heavy') { noise(0.2, 0.22, 800); tone(130, 40, 0.25, 'sine', 0.24); tsfx(ty, 1, 1.1); return; } if (n === 'boom') { noise(0.4, 0.26, 520); tone(95, 30, 0.4, 'sine', 0.3); tsfx(ty, 1, 1.4); return; } }
-    if (n === 'hit') { noise(0.08, 0.22, 2200); tone(240, 90, 0.08, 'square', 0.08); } else if (n === 'heavy') { noise(0.22, 0.34, 800); tone(130, 40, 0.25, 'sine', 0.34); } else if (n === 'tick') noise(0.04, 0.08, 3000);
-    else if (n === 'boom') { noise(0.4, 0.4, 520); tone(95, 30, 0.4, 'sine', 0.4); } else if (n === 'shot') tone(720, 300, 0.11, 'square', 0.06); else if (n === 'pew') tone(900, 500, 0.06, 'square', 0.04);
-    else if (n === 'beam') tone(300, 950, 0.38, 'sawtooth', 0.05); else if (n === 'swing') noise(0.07, 0.1, 4200); else if (n === 'dash') noise(0.16, 0.12, 1500); else if (n === 'dig') noise(0.3, 0.2, 380);
-    else if (n === 'ko') tone(520, 70, 0.55, 'triangle', 0.22); else if (n === 'pick') { tone(620, 1240, 0.14, 'sine', 0.16); } else if (n === 'ult') { tone(180, 1300, 0.5, 'sawtooth', 0.09); noise(0.5, 0.3, 900); }
-    else if (n === 'charge') tone(200, 700, 0.6, 'triangle', 0.1); else if (n === 'swap') tone(420, 840, 0.1, 'sine', 0.1); else if (n === 'block') tone(950, 700, 0.06, 'square', 0.07); else if (n === 'status') tone(330, 190, 0.22, 'triangle', 0.12);
-    else if (n === 'tshot') { tone(260, 120, 0.18, 'sawtooth', 0.05); noise(0.12, 0.08, 1200); } else if (n === 'heal') { tone(520, 1040, 0.25, 'sine', 0.1); tone(780, 1560, 0.25, 'sine', 0.06); }
+    if (ty !== undefined && ty >= 0) { if (n === 'shot') { tsfx(ty, 0, 1, 1.8); return; } if (n === 'pew') { tsfx(ty, 0, 0.55, 2.8); return; } if (n === 'beam') { tsfx(ty, 2, 1, 1.6); return; } if (n === 'swing') { noise(0.07, 0.12, 4200); tsfx(ty, 0, 0.4, 1.4); return; } if (n === 'dash') { noise(0.16, 0.25, 1500); tsfx(ty, 0, 0.6, 2.5); return; }
+      if (n === 'hit') { noise(0.06, 0.12, 2200); tsfx(ty, 1, 0.6); return; } if (n === 'heavy') { noise(0.2, 0.16, 800); tone(130, 40, 0.25, 'sine', 0.16); tone(330, 180, 0.2, 'triangle', 0.1); tsfx(ty, 1, 1.1, 0.72); return; } if (n === 'boom') { noise(0.4, 0.12, 520); tone(95, 30, 0.4, 'sine', 0.12); tone(340, 180, 0.3, 'triangle', 0.1); nz(0.3, 0.07, 'bandpass', 450, 250, 1.2); tsfx(ty, 1, 1.4, 0.45); return; } }
+    if (n === 'hit') { noise(0.08, 0.22, 2200); tone(240, 90, 0.08, 'square', 0.08); } else if (n === 'heavy') { noise(0.22, 0.25, 800); tone(130, 40, 0.25, 'sine', 0.22); tone(330, 180, 0.2, 'triangle', 0.11); } else if (n === 'tick') tone(1200, 1200, 0.06, 'square', 0.1); else if (n === 'tickhi') tone(1600, 1600, 0.08, 'square', 0.1);
+    else if (n === 'boom') { noise(0.4, 0.15, 520); tone(95, 30, 0.4, 'sine', 0.13); tone(340, 180, 0.3, 'triangle', 0.1); nz(0.3, 0.08, 'bandpass', 450, 250, 1.2); } else if (n === 'shot') tone(720, 300, 0.11, 'square', 0.08); else if (n === 'pew') tone(900, 500, 0.06, 'square', 0.09);
+    else if (n === 'beam') tone(300, 950, 0.38, 'sawtooth', 0.07); else if (n === 'swing') noise(0.07, 0.2, 4200); else if (n === 'dash') noise(0.16, 0.28, 1500); else if (n === 'dig') { noise(0.3, 0.4, 380); nz(0.28, 0.26, 'bandpass', 1300, 500, 1.2); }
+    else if (n === 'ko') tone(520, 70, 0.55, 'triangle', 0.13); else if (n === 'pick') { tone(620, 1240, 0.14, 'sine', 0.16); } else if (n === 'ult') { tone(180, 1300, 0.5, 'sawtooth', 0.09); noise(0.5, 0.3, 900); }
+    else if (n === 'charge') tone(200, 700, 0.6, 'triangle', 0.1); else if (n === 'swap') tone(420, 840, 0.1, 'sine', 0.18); else if (n === 'block') { tone(950, 700, 0.1, 'square', 0.15); tn(1900, 1400, 0.08, 'triangle', 0.07); } else if (n === 'status') tone(330, 190, 0.22, 'triangle', 0.12);
+    else if (n === 'tshot') { tone(260, 120, 0.18, 'sawtooth', 0.12); noise(0.12, 0.19, 1200); } else if (n === 'heal') { tone(520, 1040, 0.25, 'sine', 0.1); tone(780, 1560, 0.25, 'sine', 0.06); }
     else if (n === 'score') { [784, 988, 1175, 1568].forEach(function (f, i) { tn(f, f, 0.16, 'square', 0.05, i * 0.07); }); } else if (n === 'lvl') { tn(660, 990, 0.12, 'triangle', 0.1); tn(990, 1320, 0.16, 'triangle', 0.1, 0.1); }
-    else if (n === 'evo') { for (let i = 0; i < 8; i++) tn(400 + i * 110, 420 + i * 110, 0.12, 'sine', 0.07, i * 0.06); nz(0.8, 0.05, 'highpass', 3000, 7000, 1, 0.1); } else if (n === 'charge0') tone(300, 520, 0.12, 'triangle', 0.05);
-    else if (n === 'fall') { tone(200, 40, 0.9, 'sawtooth', 0.12); noise(0.9, 0.3, 600); } else if (n === 'crumble') { noise(0.32, 0.2, 700); tone(110, 45, 0.3, 'triangle', 0.14); tn(160, 70, 0.14, 'triangle', 0.08, 0.12); } else if (n === 'bad') { tn(300, 150, 0.3, 'square', 0.06); tn(240, 120, 0.3, 'square', 0.05, 0.12); }
+    else if (n === 'evo') { for (let i = 0; i < 8; i++) tn(400 + i * 110, 420 + i * 110, 0.12, 'sine', 0.058, i * 0.06); nz(0.8, 0.04, 'highpass', 3000, 7000, 1, 0.1); } else if (n === 'charge0') tone(300, 520, 0.12, 'triangle', 0.1);
+    else if (n === 'fall') { tone(200, 40, 0.9, 'sawtooth', 0.11); noise(0.9, 0.27, 600); } else if (n === 'crumble') { noise(0.32, 0.2, 700); tone(110, 45, 0.3, 'triangle', 0.14); tn(160, 70, 0.14, 'triangle', 0.08, 0.12); } else if (n === 'bad') { tn(300, 150, 0.3, 'square', 0.06); tn(240, 120, 0.3, 'square', 0.05, 0.12); }
     else if (n === 'good') { [659, 880, 1175].forEach(function (f, i) { tn(f, f, 0.13, 'square', 0.05, i * 0.08); }); }
     else if (n === 'ready') { tn(880, 880, 0.12, 'triangle', 0.09); tn(1319, 1319, 0.22, 'triangle', 0.09, 0.1); nz(0.3, 0.03, 'highpass', 4000, 8000, 1, 0.1); }
     else if (n === 'lock') { tn(1500, 1500, 0.05, 'square', 0.05); tn(1500, 1500, 0.05, 'square', 0.05, 0.09); }
-    else if (n === 'beat') { tone(75, 48, 0.12, 'sine', 0.28); tn(70, 45, 0.12, 'sine', 0.2, 0.17); }
-    else if (n === 'win') { [523, 659, 784, 1047].forEach(function (f, i) { tn(f, f, 0.16, 'square', 0.05, i * 0.11); }); tn(1047, 1047, 0.7, 'triangle', 0.08, 0.46); tn(1319, 1319, 0.7, 'triangle', 0.06, 0.46); tn(1568, 1568, 0.7, 'triangle', 0.05, 0.46); }
+    else if (n === 'beat') { tone(75, 48, 0.12, 'sine', 0.24); tone(240, 150, 0.08, 'triangle', 0.22); nz(0.05, 0.05, 'bandpass', 700, 400, 1.5); tn(70, 45, 0.12, 'sine', 0.17, 0.17); tn(220, 140, 0.08, 'triangle', 0.16, 0.17); nz(0.05, 0.035, 'bandpass', 650, 380, 1.5, 0.17); }
+    else if (n === 'win') { [523, 659, 784, 1047].forEach(function (f, i) { tn(f, f, 0.16, 'square', 0.042, i * 0.11); }); tn(1047, 1047, 0.7, 'triangle', 0.066, 0.46); tn(1319, 1319, 0.7, 'triangle', 0.05, 0.46); tn(1568, 1568, 0.7, 'triangle', 0.042, 0.46); }
     else if (n === 'lose') { [392, 349, 311, 262].forEach(function (f, i) { tn(f, f * 0.98, 0.3, 'triangle', 0.08, i * 0.22); }); tn(131, 98, 0.9, 'sawtooth', 0.04, 0.88); }
   } catch (e) { }
 }
