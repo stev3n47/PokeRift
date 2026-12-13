@@ -13,10 +13,12 @@ function load(files) {
   G.get = function (name) { return vm.runInContext(name, ctx); };
   return G;
 }
-// A seeded pick of teams, the same every run.
+// A seeded pick of teams, the same every run. The seed is stirred first (v117): the first draw was seed × 16807 / 2³¹,
+// which for any seed under about 200 picked the first line, so every test match led with Bulbasaur.
 function picker(seed) {
-  let s = seed;
+  let s = seed % 2147483647 || 1;
   const r = function () { s = (s * 16807) % 2147483647; return s / 2147483647; };
+  for (let i = 0; i < 3; i++) r();
   return function (G) { const b = G.BASES[Math.floor(r() * G.BASES.length)]; return { base: b.dex, path: Math.floor(r() * G.linePaths(b.dex).length) }; };
 }
 module.exports = { load: load, picker: picker, ROOT: ROOT };

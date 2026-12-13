@@ -3,13 +3,12 @@
 const test = require('node:test'), assert = require('node:assert');
 const { load, picker } = require('./load');
 
-// A 3 v 3 Skirmish with the intro over. With picker(4): blue is Bulbasaur and Omanyte (Attackers, ranged) and Fomantis
-// (All-Rounder, melee); red is Sandshrew and Unown (All-Rounders, melee) and Yamask (Defender). X.rng and X.mel are blue's
-// Bulbasaur and Fomantis. The lane runs along y = 500: blue's front tower at x = 1350, red's at 2250 (reach 310), and
-// their bases at either end.
+// A 3 v 3 Skirmish with the intro over. Blue is Bulbasaur and Omanyte (Attackers, ranged) and Fomantis (All-Rounder,
+// melee); red is Sandshrew and Unown (All-Rounders, melee) and Yamask (Defender): the teams picker(4) drew until v117,
+// named here since it now draws others. X.rng and X.mel are blue's Bulbasaur and Fomantis. The lane runs along y = 500:
+// blue's front tower at x = 1350, red's at 2250 (reach 310), and their bases at either end.
 function stage(o) {
-  const G = load(), pk = picker(4), b = [], r = [];
-  for (let i = 0; i < 3; i++) { b.push(pk(G)); r.push(pk(G)); }
+  const G = load(), b = [1, 138, 753].map(function (d) { return { base: d, path: 0 }; }), r = [27, 201, 562].map(function (d) { return { base: d, path: 0 }; });
   const S = G.newMatch(Object.assign({ blue: b, red: r, human: -1, minutes: 10, seed: 5 }, o || {})); S.intro = 0; S.t = 600;
   const blue = S.mons.filter(function (m) { return m.team === 0; }), red = S.mons.filter(function (m) { return m.team === 1; });
   const X = { G: G, S: S, blue: blue, red: red, get: G.get, rng: blue[0], mel: blue[2] };
@@ -24,11 +23,11 @@ function stage(o) {
   return X;
 }
 
-test('difficulty: your CPU teammates play at the difficulty you pick, as the enemy team does', function () {
+test('difficulty: your CPU teammates play at the difficulty you pick, as the enemy team does, but never below Normal', function () {
   ['easy', 'normal', 'hard'].forEach(function (d) {
-    const X = stage({ human: 0, diff: d }), D = X.get('DIFF')[d];
-    assert.strictEqual(X.S.dif[0], D); assert.strictEqual(X.S.dif[1], D);
-    X.S.mons.forEach(function (m) { if (m.ai) assert.strictEqual(m.ai.D, D, m.M.name); });
+    const X = stage({ human: 0, diff: d }), DIFF = X.get('DIFF'), D = DIFF[d], mates = d === 'easy' ? DIFF.normal : D; // v117: Easy's teammates play Normal
+    assert.strictEqual(X.S.dif[0], mates); assert.strictEqual(X.S.dif[1], D);
+    X.S.mons.forEach(function (m) { if (m.ai) assert.strictEqual(m.ai.D, m.team === 0 ? mates : D, m.M.name); });
     assert.strictEqual(X.S.mons.filter(function (m) { return m.ai; }).length, 5);
   });
   const X = stage({ diff: 'easy', diffRed: 'hard' }), DIFF = X.get('DIFF'); // CPU against CPU (tools/sim.js): a difficulty a side
@@ -619,7 +618,7 @@ test('opts.tune: a copy of a difficulty with the same values plays the same matc
   const plain = run({}), same = run({ tune: [{ think: 22, simple: true }, { think: 5 }] }), none = run({ tune: [null, {}] });
   assert.strictEqual(plain.S.tune, undefined, 'no tune in a normal match');
   assert.strictEqual(none.S.tune, undefined, 'nor when it changes nothing');
-  assert.ok(same.S.tune && same.S.dif[0] !== same.D.easy && same.S.dif[0].simple && same.S.dif[0].wave === 0.8, 'a copy of Easy, with its fields');
+  assert.ok(same.S.tune && same.S.dif[0] !== same.D.easy && same.S.dif[0].simple && same.S.dif[0].wave === same.D.easy.wave, 'a copy of Easy, with its fields');
   assert.strictEqual(same.ev, plain.ev, 'the copy plays exactly as the table');
   const slow = run({ tune: [null, { think: 40 }] });
   assert.strictEqual(slow.S.dif[0], slow.D.easy, 'blue keeps its table'); assert.strictEqual(slow.S.dif[1].think, 40); assert.strictEqual(slow.S.dif[1].err, slow.D.hard.err);
@@ -663,6 +662,15 @@ test('v115 recallSafe: a CPU on its way home starts a recall only with no enemy 
   u.recall = { t: 60 }; assert.ok(think(1800).recall, 'one already under way goes on while none is within 650, as before');
   u.recall = null; X.S.dif[0] = Object.assign({}, X.S.dif[0], { recallSafe: 0 }); u.ai.D = X.S.dif[0]; assert.ok(think(1800).recall, 'as before (v114)');
 });
+test('v117 pad: a CPU at its base\'s edge, on its way up the lane, is thrown by its pad within 2 s, from either side of it', function () {
+  [[327, 424], [327, 576], [345, 500], [250, 500]].forEach(function (p) {
+    ['normal', 'hard'].forEach(function (d) {
+      const X = stage({ diff: d }), u = X.rng; X.only(u); X.put(u, p[0], p[1], 1); u.ai.think = 0; u.ai.mode = 'lane';
+      let t = 0; for (; t < 120 && !(u.air && u.air.k === 'pad'); t++) { X.G.step(X.S, {}); X.S.ev.length = 0; }
+      assert.ok(t < 120, d + ' from ' + p + ': still at ' + Math.round(u.x) + ', ' + Math.round(u.y));
+    });
+  });
+});
 test('v115 steer: a CPU walking into a structure turns along it, on the side it is already on', function () {
   const X = stage(), tw = X.tower(0), u = X.rng, steer = X.get('steerAround'); X.only(u);
   u.x = tw.x - tw.r - u.r - 10; u.y = tw.y + 3; const inp = { mx: 1, my: 0 }; steer(X.S, u, inp, 600);
@@ -670,4 +678,41 @@ test('v115 steer: a CPU walking into a structure turns along it, on the side it 
   const near = { mx: 1, my: 0 }; steer(X.S, u, near, 30); assert.strictEqual(JSON.stringify(near), '{"mx":1,"my":0}', 'not when it is going no further');
   u.y = tw.y - 3; const up = { mx: 1, my: 0 }; steer(X.S, u, up, 600); assert.ok(up.my < -0.3, 'the other side');
   u.x = tw.x - tw.r - u.r - 200; const far = { mx: 1, my: 0 }; steer(X.S, u, far, 600); assert.strictEqual(far.my, 0, 'not from afar');
+});
+test('v117 Ultimate: below a quarter of its health a CPU uses a full damaging Ultimate on anything it would hurt', function () {
+  const X = stage(), u = X.rng, a = X.red[0], S = X.S, ultNow = X.get('ultNow');
+  X.only(u, a); X.put(u, 1600, 500, 1); X.put(a, 1800, 500, 1); giveUlt(X, u, 'shot'); u.mv[0] = u.mv[1] = null;
+  const e = X.get('mvEst')(S, u, a, u.ultMv); a.mhp = a.hp = Math.round(e * 10);
+  assert.strictEqual(ultNow(S, u, a), null, 'healthy, against a healthy enemy it would barely scratch: kept');
+  X.put(u, 1600, 500, 0.2); assert.ok(ultNow(S, u, a), 'about to go down: used'); assert.ok(ultNow(S, u, a, true), 'backing away too');
+});
+test('v117 Survival: allies use their Ultimate on the horde\'s boss or a crowd of it, recall with none of it within 500, shop between waves, and swap no items to counter nobody', function () {
+  const X = stage(), G = X.G, ultNow = G.get('ultNow'), think = function (S, u) { u.ai.think = 0; return G.get('aiInput0')(S, u); };
+  const V = G.newMatch({ blue: [{ base: 1 }], red: [], human: -1, minutes: 30, mode: 'survival', seed: 4, diff: 'hard' }), v = V.mons[0]; V.intro = 0; V.t = 600;
+  const mk = function (x, y, o) { const w = G.get('mkUnit')(Object.assign({ k: 'min', team: 1, horde: true, x: x, y: y, hp: 3000, mhp: 3000, ln: 0 }, o || {})); V.units.push(w); return w; };
+  assert.strictEqual(JSON.stringify(G.get('cpuBuild')(v, V)), JSON.stringify(G.get('cpuBuild')(v, null)), 'no counters to an enemy team that is not there');
+  giveUlt(X, v, 'shot'); v.x = 1600; v.y = 500;
+  const one = mk(1800, 500); assert.strictEqual(ultNow(V, v, one), null, 'one of the horde: kept');
+  mk(1850, 520); mk(1850, 480); assert.ok(ultNow(V, v, one), 'three of it together');
+  const boss = mk(1600, 800, { hb: true, big: true }); assert.ok(ultNow(V, v, boss), 'its boss');
+  V.units = V.units.filter(function (w) { return !w.horde; });
+  v.ai.mode = 'back'; v.x = 1000; v.hp = Math.round(v.mhp * 0.2); v.lastHurt = -999;
+  const w = mk(1400, 500); assert.ok(!think(V, v).recall, 'one of the horde 400 away: it walks');
+  w.x = 1700; assert.ok(think(V, v).recall, '700 away: it recalls');
+  V.units = V.units.filter(function (x) { return !x.horde; }); v.recall = null; v.ai.mode = 'lane'; v.hp = v.mhp; v.coin = 5000; V.hwAt = V.t + 1200;
+  assert.ok(think(V, v).recall && v.ai.why === 'shopTrip', 'between waves, with coins to spend: a trip to the shop (' + v.ai.why + ')');
+  v.ai.shopT = 0; V.hwAt = V.t + 200; assert.notStrictEqual(think(V, v).recall && v.ai.why, 'shopTrip', 'not with the next wave due');
+});
+test('v117: between thinks a CPU keeps its input, but not a recall, so one broken by a hit is not started again at once', function () {
+  const X = stage(), u = X.rng; X.only(u); X.put(u, 1000, 500, 0.2); u.ai.mode = 'back'; u.lastHurt = -999;
+  assert.ok(X.think(u).recall, 'it thinks: a recall'); u.ai.think = 5;
+  const kept = X.get('aiInput0')(X.S, u); assert.strictEqual(kept, u.ai.inp, 'the input it kept'); assert.ok(!kept.recall, 'without the recall');
+});
+test('v117: a CPU Attacker\'s second item goes by its line: a Scope Lens, a Life Orb or a Razor Claw', function () {
+  const G = load(), build = G.get('cpuBuild'), seen = {};
+  G.BASES.filter(function (b) { return G.classOf(G.linePaths(b.dex)[0]) === 'Attacker'; }).slice(0, 30).forEach(function (b) {
+    const S = G.newMatch({ blue: [{ base: b.dex }], red: [{ base: 4 }], human: -1, minutes: 5, seed: 3 }), u = S.mons[0];
+    const two = build(u, null)[1]; seen[two] = (seen[two] || 0) + 1; assert.strictEqual(JSON.stringify(build(u, null)), JSON.stringify(build(u, null)), 'the same every time');
+  });
+  ['scope', 'orb', 'razor'].forEach(function (k) { assert.ok(seen[k] >= 5, k + ': ' + JSON.stringify(seen)); });
 });

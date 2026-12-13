@@ -57,8 +57,10 @@ test('items: Scope Lens crits, Life Orb and Expert Belt add damage, Power Herb s
   const base = mean({ kind: 'move' }), baseB = mean({ kind: 'basic' });
   a.items = [{ k: 'scope', l: 3 }]; const sc = mean({ kind: 'basic' }); assert.ok(sc > baseB * 1.08 && sc < baseB * 1.18, 'Scope Lens: about 12% more on average (' + (sc / baseB).toFixed(3) + ')');
   a.items = [{ k: 'orb', l: 3 }]; assert.ok(mean({ kind: 'move' }) > base * 1.17, 'Life Orb: moves'); assert.ok(Math.abs(mean({ kind: 'basic' }) / baseB - 1.22) < 0.05, 'and basic attacks (v115)');
-  a.items = [{ k: 'belt', l: 3 }]; assert.ok(Math.abs(mean({ kind: 'move' }) / base - 1.55) < 0.06, 'Expert Belt: Fire on Grass is super effective');
-  a.items = [{ k: 'belt', l: 3 }]; const nb = mean({ kind: 'move', t: 10 }); a.items = []; assert.ok(Math.abs(nb / mean({ kind: 'move', t: 10 }) - 1) < 0.06, 'nothing when it is not');
+  const bt = G.get('IBY').belt.t[2], se = G.get('BELT_SE'); // v117: every move, three times as much when super effective
+  a.items = [{ k: 'belt', l: 3 }]; assert.ok(Math.abs(mean({ kind: 'move' }) / base - (1 + bt * se)) < 0.06, 'Expert Belt: Fire on Grass is super effective');
+  a.items = [{ k: 'belt', l: 3 }]; const nb = mean({ kind: 'move', t: 10 }), nbB = mean({ kind: 'basic', t: -1 }); a.items = []; assert.ok(Math.abs(nb / mean({ kind: 'move', t: 10 }) - (1 + bt)) < 0.06, 'less when it is not');
+  assert.ok(Math.abs(nbB / mean({ kind: 'basic', t: -1 }) - 1) < 0.06, 'nothing on a basic attack, which has no type');
   // Life Orb's cost and Power Herb
   a.items = [{ k: 'orb', l: 1 }, { k: 'herb', l: 3 }]; a.cds[0] = 0; a.hp = a.mhp; const cd = a.mv[0].q.cd;
   G.get('startCast')(S, a, 0, null); assert.ok(Math.abs(a.hp - a.mhp * 0.97) < 1, 'pays 3% HP'); assert.strictEqual(a.cds[0], Math.round(cd * (a.mv[0].plus ? 0.85 : 1) * 0.84));
@@ -300,4 +302,100 @@ test('damage numbers name their unit and say when the player dealt or took them;
   e = nums(ally, foe); assert.ok(e.length && e.every(function (x) { return x.me === 0; }), 'a fight the player is not in');
   const named = function (u) { S.ev.length = 0; u.bi = 'potion'; u.biCd = 0; u.hp = u.mhp / 2; assert.ok(useItem(S, u, {})); return S.ev.some(function (x) { return x.t === 'txt' && x.s === G.get('BITEMS').potion.n; }); };
   assert.ok(named(H), 'the player\'s own item is named'); assert.ok(!named(ally), 'a CPU\'s is not');
+});
+
+// Fixes from the v116 audit (v117).
+test('v117: a knocked-out Pokémon\'s last shot still does its type\'s effect to the target, but nothing for itself, and no Moxie', function () {
+  const G = load(), ride = G.get('ride'), kill = G.get('kill');
+  const S = G.newMatch({ blue: [{ base: 1 }, { base: 714 }, { base: 227 }], red: [{ base: 4 }, { base: 570 }], human: -1, minutes: 5, seed: 3 });
+  const bulba = S.mons[0], noibat = S.mons[1], skarm = S.mons[2], foe = S.mons[3], zorua = S.mons[4];
+  ride(S, noibat, foe, 100); assert.ok(noibat.haste > 0, 'standing: Noibat\'s hit hastes it'); noibat.haste = 0;
+  [bulba, noibat, skarm].forEach(function (u) { kill(S, u, foe); ride(S, u, foe, 100); });
+  assert.strictEqual(bulba.hp, 0, 'no drain'); assert.strictEqual(noibat.haste, 0, 'no haste'); assert.strictEqual(skarm.shield || 0, 0, 'no shield');
+  const ally = S.mons[1]; ally.dead = false; ally.hp = ally.mhp; kill(S, zorua, foe); kill(S, ally, zorua);
+  assert.strictEqual(zorua.power, 0, 'a KO landing after Zorua\'s own: no Moxie');
+  zorua.dead = false; zorua.hp = zorua.mhp; ally.dead = false; ally.hp = ally.mhp; kill(S, ally, zorua); assert.ok(zorua.power > 0, 'standing, Moxie as before');
+});
+test('v117: Survival run out of time is lost, whatever was beaten', function () {
+  const G = load(), S = G.newMatch({ blue: [{ base: 1 }], red: [], human: 0, minutes: 30, mode: 'survival', seed: 4 }); S.intro = 0;
+  S.hw = 9; S.score[0] = 8; S.hwAt = 1e12; S.t = S.end - 1; G.step(S, { human: G.get('idleInp')() });
+  assert.strictEqual(JSON.stringify(S.over), '{"win":1,"why":"time"}');
+});
+test('v117: a difficulty must be a real one', function () {
+  const G = load(), DIFF = G.get('DIFF');
+  ['__proto__', 'constructor', 'toString', 'nonsense'].forEach(function (d) {
+    const S = G.newMatch({ blue: [{ base: 1 }], red: [{ base: 4 }], human: -1, minutes: 5, seed: 3, diff: d, diffRed: d });
+    assert.strictEqual(S.dif[0], DIFF.normal, d); assert.strictEqual(S.dif[1], DIFF.normal, d);
+  });
+});
+test('v117: holding ATTACK, a battle item and Smite count as playing; standing idle still does not', function () {
+  const G = load(), idle = G.get('idleInp');
+  const S = G.newMatch({ blue: [{ base: 1 }], red: [{ base: 4 }], human: 0, minutes: 5, seed: 7 }), H = S.human, foe = S.mons[1];
+  S.intro = 0; foe.ai = null;
+  for (let i = 0; i < 30 * 60; i++) { H.x = 1700; H.y = 500; foe.x = 1700 + H.range - 20; foe.y = 500; foe.hp = foe.mhp; const inp = idle(); inp.basic = true; G.step(S, { human: inp }); }
+  assert.strictEqual(H.act[1], 30); assert.ok(H.act[0] >= 29, 'held ATTACK, hitting: ' + H.act[0] + ' of 30 s');
+  H.inT = -9999; H.bi = 'potion'; H.biCd = 0; H.hp = H.mhp / 2; assert.ok(G.get('useItem')(S, H, idle())); assert.strictEqual(H.inT, S.t, 'a battle item');
+  const T = G.newMatch({ blue: [{ base: 1 }], red: [{ base: 4 }], human: 0, minutes: 5, seed: 7 }), I = T.human; T.intro = 0;
+  for (let i = 0; i < 30 * 60; i++) G.step(T, { human: idle() });
+  assert.ok(I.act[0] <= 11, 'standing idle: only the first 10 s count (' + I.act[0] + ')');
+});
+test('v117: no KO XP in a duel; a duellist shops anywhere during the countdown; a Speedster carries a Potion there', function () {
+  const G = load(), kill = G.get('kill'), buy = G.get('buyItem');
+  const D = G.newMatch({ blue: [{ base: 1 }], red: [{ base: 4 }], human: -1, minutes: 5, seed: 7, mode: 'duel' }), a = D.mons[0], b = D.mons[1];
+  const xp = a.xp; D.intro = 0; kill(D, b, a); assert.strictEqual(a.xp, xp, 'no XP for the KO'); assert.ok(a.kos === 1);
+  b.dead = false; b.hp = b.mhp; D.intro = 30; a.dead = false; a.x = D.map.W / 2; assert.ok(!G.get('inBase')(a, 0));
+  assert.ok(buy(D, a, 'band'), 'in the countdown, away from base'); D.intro = 0; assert.ok(!buy(D, a, 'scope'), 'not once the round is on');
+  const K = G.newMatch({ blue: [{ base: 1 }], red: [{ base: 4 }], human: -1, minutes: 5, seed: 7 }), k = K.mons[0]; K.intro = 30; k.x = K.map.W / 2;
+  assert.ok(!buy(K, k, 'band'), 'Skirmish: base and KO only');
+  const spd = G.BASES.find(function (x) { return G.classOf(G.linePaths(x.dex)[0]) === 'Speedster'; });
+  const S2 = G.newMatch({ blue: [{ base: spd.dex }], red: [{ base: spd.dex }], human: 0, minutes: 5, seed: 7, mode: 'duel' });
+  assert.strictEqual(S2.mons[0].cls, 'Speedster'); assert.strictEqual(S2.mons[0].bi, 'potion', 'the player with no pick'); assert.strictEqual(S2.mons[1].bi, 'potion', 'a CPU');
+  const S3 = G.newMatch({ blue: [{ base: spd.dex }], red: [{ base: 4 }], human: 0, minutes: 5, seed: 7 }); assert.strictEqual(S3.mons[0].bi, 'balloon', 'Skirmish: its Air Balloon');
+});
+test('v117: coins keep the part a payment leaves over, so a cut on the 2 ₽ trickle is a cut', function () {
+  const G = load(), gain = G.get('gainCoin');
+  const S = G.newMatch({ blue: [{ base: 1 }], red: [{ base: 4 }], human: -1, minutes: 5, seed: 3 }), u = S.mons[0], v = S.mons[1];
+  u.earned = 3000; v.earned = 0; const k = G.get('coinK')(S, 0); assert.ok(k < 0.95, 'the team ahead earns less: ' + k);
+  const c0 = u.coin; for (let i = 0; i < 100; i++) gain(S, u, 2); const got = u.coin - c0;
+  assert.ok(Math.abs(got - 200 * k) < 1.01, '100 payments of 2 at ' + k.toFixed(3) + ': ' + got);
+  assert.ok(u.coinF > 0 && u.coinF < 1); const T = load().restore(G.snapshot(S)); assert.strictEqual(T.mons[0].coinF, u.coinF, 'the part over is saved');
+});
+test('v117: Survival\'s waves 7-9 are `late` times as tough, and Hard\'s last boss is as tough as its `last` says', function () {
+  const G = load(), K = G.get('MODES').survival, DIFF = G.get('DIFF'), horde = G.get('horde');
+  const wave = function (n, diff) { const S = G.newMatch({ blue: [{ base: 1 }, { base: 4 }], red: [], human: -1, minutes: 30, mode: 'survival', seed: 4, diff: diff });
+    S.intro = 0; S.hw = n - 1; S.hwAt = S.t; horde(S); return S.units.filter(function (w) { return w.horde; }); };
+  assert.ok(K.late > 1 && DIFF.hard.last < DIFF.hard.wave && DIFF.easy.wave < DIFF.normal.wave);
+  const r = wave(7, 'normal')[0].mhp / wave(6, 'normal')[0].mhp; assert.ok(Math.abs(r - 1000 / 900 * K.late) < 0.01, 'wave 7 against wave 6: ' + r.toFixed(3));
+  assert.ok(Math.abs(wave(10, 'normal')[0].mhp / wave(9, 'normal')[0].mhp - 1300 / 1200 / K.late) < 0.01, 'wave 10\'s Pokémon as before');
+  const boss = function (d) { return wave(10, d).find(function (w) { return w.hb; }).mhp; };
+  assert.ok(Math.abs(boss('hard') / boss('normal') - DIFF.hard.last / DIFF.normal.wave) < 0.01, 'Hard\'s last boss');
+  assert.ok(Math.abs(wave(5, 'hard').find(function (w) { return w.hb; }).mhp / wave(5, 'normal').find(function (w) { return w.hb; }).mhp - DIFF.hard.wave / DIFF.normal.wave) < 0.01, 'its first as its waves');
+});
+test('v117: "block" and "miss" name their target and say when the player is in it, as damage numbers do', function () {
+  const G = load(), S = G.newMatch({ blue: [{ base: 1 }, { base: 7 }], red: [{ base: 4 }], human: 0, minutes: 5, seed: 3 }), hurt = G.get('hurt');
+  const H = S.human, ally = S.mons[1], foe = S.mons[2];
+  const said = function (src, tgt) { S.ev.length = 0; tgt.shield = 1e6; hurt(S, src, tgt, { t: -1, sp: false, pow: 40, kind: 'basic' }); tgt.shield = 0; return S.ev.find(function (e) { return e.t === 'txt' && e.s === 'block'; }); };
+  let e = said(H, foe); assert.ok(e && e.id === foe.id && e.me === 1, 'the player\'s hit blocked');
+  e = said(foe, H); assert.ok(e && e.id === H.id && e.me === 1, 'a hit on the player blocked');
+  e = said(ally, foe); assert.ok(e && e.id === foe.id && e.me === 0, 'a fight the player is not in');
+});
+test('v117: on the hill a Supporter\'s aid heals half as much', function () {
+  const G = load(), aid = G.get('aid'), AID = G.get('AID'), sup = G.BASES.find(function (b) { return G.classOf(G.linePaths(b.dex)[0]) === 'Supporter'; });
+  const healed = function (mode) { const S = G.newMatch({ blue: [{ base: sup.dex }, { base: 4 }], red: [{ base: 7 }], human: -1, minutes: 5, seed: 3, mode: mode }), s = S.mons[0], m = S.mons[1];
+    assert.strictEqual(s.cls, 'Supporter'); m.x = s.x + 20; m.y = s.y; m.mhp = 2000; m.hp = 1000; aid(S, s); return m.hp - 1000; };
+  const a = healed(undefined), b = healed('hill'); assert.ok(a > 0); assert.ok(Math.abs(b / a - AID.hill) < 0.02, 'hill ' + b + ' against ' + a);
+});
+test('v117: in a duel max HP goes by class (MODES.duel.hp); in other modes it does not', function () {
+  const G = load(), K = G.get('MODES').duel.hp, restat = G.get('restat');
+  ['Supporter', 'Attacker', 'Defender', 'Speedster', 'All-Rounder'].forEach(function (cls) {
+    const b = G.BASES.find(function (x) { return G.classOf(G.linePaths(x.dex)[0]) === cls; });
+    const D = G.newMatch({ blue: [{ base: b.dex }], red: [{ base: 4 }], human: -1, minutes: 5, seed: 3, mode: 'duel' }), u = D.mons[0], m = u.mhp;
+    u.dhp = 1; restat(u); assert.ok(Math.abs(m / u.mhp - (K[cls] || 1)) < 0.005, cls + ': ' + (m / u.mhp).toFixed(3));
+    const S = G.newMatch({ blue: [{ base: b.dex }], red: [{ base: 4 }], human: -1, minutes: 5, seed: 3 }); assert.strictEqual(S.mons[0].dhp, 1, cls + ' in Skirmish');
+  });
+});
+test('v117: a crossover fighter\'s stats are scaled XNORM of a Pokémon line\'s with the same stats', function () {
+  const G = load(['js/data.js', 'js/cross.js', 'js/abilities.js', 'js/maps.js', 'js/game.js']), norm = G.get('statNorm'), BYDEX = G.get('BYDEX'), X = G.get('XNORM');
+  assert.ok(X < 1 && X > 0.9);
+  [20102, 20096].forEach(function (d) { const m = BYDEX[d], twin = { dex: 1, st: m.st }; assert.ok(Math.abs(norm(m) / norm(twin) - X) < 1e-9, m.name); });
 });
