@@ -29,8 +29,10 @@ const TRACKS = {
 // menu: the menus. early: a match's opening. battle: the rest of it. final: the last stretch (the last two minutes, a
 // core under siege, one KO or wave from the end). boss: a boss fight the player is near (Survival: a boss wave). win, lose.
 const MOODS = { menu: ['town'], early: ['winds', 'forest'], battle: ['battle1', 'battle2'], final: ['decisive'], boss: ['calamity'], win: ['victory'], lose: ['defeat'] };
-// The tracks a mood may lead to, fetched while it plays so the change is not late.
-const MUSIC_NEXT = { menu: ['winds'], early: ['battle1', 'decisive'], battle: ['victory', 'defeat', 'battle2', 'decisive', 'calamity'], final: ['victory', 'defeat', 'calamity'], boss: ['victory', 'defeat', 'decisive'], win: ['town'], lose: ['town'] };
+// The tracks a mood may lead to, fetched while it plays so the change is not late; the first are fetched first and kept
+// longest. A mood's own other track is listed too, where it ranks (v117): in the opening, the one whose turn is over gives
+// way to the battle music, which until v117 it pushed out in the Rift's four minutes (the change then came 2 s late).
+const MUSIC_NEXT = { menu: ['winds'], early: ['battle1', 'defeat', 'winds', 'forest', 'decisive'], battle: ['victory', 'defeat', 'battle2', 'battle1', 'decisive', 'calamity'], final: ['victory', 'defeat', 'calamity'], boss: ['victory', 'defeat', 'decisive'], win: ['town'], lose: ['town'] };
 
 // ----- which music fits the match (S null: the menus) -----
 function musicMood(S) {
@@ -71,7 +73,7 @@ function musicLoop(k) { const T = TRACKS[k]; return T.l ? [(T.s + MUSIC_IN) / MU
 // MU: the track playing { k, s (its source), g (its level), t0 (when its second 0 was) }. A track fades out over a second
 // and a new one fades in over the same second; one left within 90 s picks up where it was. Paused, the music is muffled;
 // while the player's Pokémon is knocked out, a little less so.
-let MU = null, mIn = null, mOut = null, mMood = '', mHoldK = '', mHoldT = 0, mWarm = 0;
+let MU = null, mIn = null, mOut = null, mMood = '', mHoldK = '', mHoldT = 0, mWarm = 0, mSoon = '', mEndNo = 0;
 const mBuf = {}, mLoad = {}, mUsed = {}, mLeft = {}, mTurn = {};
 function musicLevel() { return 0.42 * (st.mquiet ? 0.5 : 1); }
 function musicOn() { return !!(st.snd && st.music !== false); }
@@ -81,25 +83,30 @@ function musicBus() {
 }
 function musicSet() { if (!AC) return; if (mOut) mOut.gain.setTargetAtTime(musicOn() ? musicLevel() : 0, AC.currentTime, 0.1); if (!musicOn() && MU) { musicStop(MU, 0.4); MU = null; } }
 // A decoded track, or null while it downloads (one at a time, and not while the Pokémon pictures are still coming).
+// now: a track wanted now, fetched beside another, but it too waits for the pictures (v117): on a slow connection the
+// first match's music (1 MB) was what held its VS screen to the full 8 s. What played before plays on meanwhile.
 function musicGet(k, now) {
   if (mBuf[k]) { mUsed[k] = Date.now(); return mBuf[k]; }
-  if (mLoad[k] || (!now && Object.keys(mLoad).some(function (j) { return mLoad[j] === 1; })) || (!now && (scBusy || scQ.length))) return null;
+  if (mLoad[k] || (!now && Object.keys(mLoad).some(function (j) { return mLoad[j] === 1; })) || scBusy || scQ.length) return null;
   mLoad[k] = 1;
   getAsset('music/' + k + '.mp3?v=' + MUSIC_V).then(function (r) { return r.arrayBuffer(); }).then(decodeBuf).then(function (b) { mBuf[k] = b; mDur[k] = b.duration; mUsed[k] = Date.now(); delete mLoad[k]; musicTrim(); },
     function (e) { mLoad[k] = e && e.missing ? 2 : 0; if (!mLoad[k]) delete mLoad[k]; }); // missing: not asked for again; else tried again later
   return null;
 }
-// Decoded music takes about 0.4 MB a second: keep at most MUSIC_MAX seconds of it (about 80 MB). What plays now and its
-// mood's other track always stay; then the tracks the mood may lead to, in MUSIC_NEXT's order (the end music first); what
-// played longest ago goes first. Fetching ahead (musicTick) only takes a track that fits beside those and the next tracks
-// before it, so nothing it fetched is dropped to make room for another: until v114 a battle's five next tracks overflowed
-// and were decoded over and over (8 decodes of 14-38 MB in 45 s).
+// Decoded music takes about 0.4 MB a second: keep at most MUSIC_MAX seconds of it (about 80 MB). The track the mood wants
+// now always stays, and what plays until that one is in; then the tracks the mood may lead to, in MUSIC_NEXT's order (the
+// end music first); what played longest ago goes first. Fetching ahead (musicTick) only takes a track that fits beside
+// those and the next tracks before it, so nothing it fetched is dropped to make room for another: until v114 a battle's
+// five next tracks overflowed and were decoded over and over (8 decodes of 14-38 MB in 45 s). A track counts only once
+// decoded (v117): v114 counted the mood's other track from the start, so the battle music never fitted beside the
+// opening's and every change of mood waited 2-2.5 s for a 26-38 MB decode.
 const MUSIC_MAX = 200, mDur = {};
 function musicLen(k) { if (mDur[k]) return mDur[k]; const T = TRACKS[k]; return T.l ? (T.s + T.l + MUSIC_IN + MUSIC_PAD) / MUSIC_SR : 10; } // before its first decode, from the loop points
-function musicKeep() { const keep = {}; if (MU) keep[MU.k] = 1; (MOODS[mMood] || []).forEach(function (k) { keep[k] = 1; }); return keep; }
+function musicWant() { if (mSoon) return mSoon; const L = MOODS[mMood] || []; return L.length ? L[(mTurn[mMood] || 0) % L.length] : ''; }
+function musicKeep() { const keep = {}, w = musicWant(); if (w) keep[w] = 1; if (MU && !(w && mBuf[w])) keep[MU.k] = 1; return keep; }
 function musicFits(j) {
   const keep = musicKeep(), next = MUSIC_NEXT[mMood] || []; let t = musicLen(j);
-  Object.keys(keep).forEach(function (k) { if (k !== j) t += musicLen(k); });
+  Object.keys(keep).forEach(function (k) { if (k !== j && mBuf[k]) t += musicLen(k); });
   next.slice(0, Math.max(0, next.indexOf(j))).forEach(function (k) { if (!keep[k] && mBuf[k]) t += musicLen(k); });
   return t <= MUSIC_MAX;
 }
@@ -133,6 +140,13 @@ function musicHold(mood, now) {
   if (R[mood] > 1) { mHoldK = mood; mHoldT = now + 8000; }
   return mood;
 }
+// The last stretch begins on the clock (musicFinal's time rule) unless something else brings it first, so its track is
+// fetched in the battle's last 10 s before it, past the budget if need be: what plays is then let go (it plays on from
+// memory to its fade), as it would be at the change (v117).
+function musicSoon(S, mood) {
+  if (mood !== 'battle' || !S || S.over || S.mode === 'survival') return '';
+  const left = S.end - S.t - Math.min(120 * 60, S.end * 0.25); return left > 0 && left <= 600 ? MOODS.final[0] : '';
+}
 let mWake = 0;
 function musicTick() {
   // the system can stop the sound (a phone call, another app's audio, iOS's 'interrupted'): ask for it back every 2 s
@@ -142,25 +156,32 @@ function musicTick() {
   const mood = musicHold(musicMood(S), Date.now()), list = MOODS[mood], end = mood === 'win' || mood === 'lose';
   if (mood !== mMood) {
     if (mood === 'menu') { Object.keys(mTurn).forEach(function (j) { mTurn[j] = 0; }); Object.keys(mLeft).forEach(function (j) { if (j !== 'town') delete mLeft[j]; }); } // the next match starts afresh
-    mMood = mood; musicTrim();
+    mMood = mood; mSoon = ''; musicTrim();
   }
+  if (!end) mEndNo = 0;
+  const soon = musicSoon(S, mood); if (soon !== mSoon) { mSoon = soon; if (soon && mBuf[soon]) musicTrim(); }
+  if (mSoon && !mBuf[mSoon]) musicGet(mSoon, true);
   let i = mTurn[mood] || 0;
-  if (MU && list.length > 1 && MU.k === list[i % list.length] && musicAt(MU).loops >= 2) mTurn[mood] = ++i; // its turn is over
+  if (!mSoon && MU && list.length > 1 && MU.k === list[i % list.length] && musicAt(MU).loops >= 2) mTurn[mood] = ++i; // its turn is over
   const k = list[i % list.length];
-  if (!MU || MU.k !== k) {
-    if (musicGet(k, true)) {
+  if ((!MU || MU.k !== k) && !(mSoon && !mBuf[k])) { // with the last stretch due, what plays (a boss fight's music) plays on rather than decode a track for 10 s
+    if (!(end && mEndNo) && musicGet(k, true)) {
       const was = mLeft[k]; if (MU) musicStop(MU, end ? 0.5 : 1);
       musicPlay(k, !end && was && Date.now() - was.t < 90000 ? was.at : 0, end || !MU ? 0.03 : 1);
-    } else if (MU && end && MU.k !== 'victory' && MU.k !== 'defeat') { musicStop(MU, 0.8); MU = null; } // the match is over: its music stops while the end music loads
+    } else if (MU && end && MU.k !== 'victory' && MU.k !== 'defeat') { musicStop(MU, 0.8); MU = null; } // the match is over: its music stops while the end music loads (or for good: mEndNo)
   }
   // muffled while paused or knocked out
   const H = S && S.human, lp = !S || S.over ? 20000 : paused ? 700 : H && H.dead ? 1600 : 20000;
   if (mIn) mIn.frequency.setTargetAtTime(lp, AC.currentTime, lp < 20000 ? 0.12 : 0.3);
-  // fetch what may come next, one file at a time
-  if (++mWarm % 4 === 0) (MUSIC_NEXT[mood] || []).some(function (j) { return !mBuf[j] && musicFits(j) && !musicGet(j); });
+  // fetch what may come next, one file at a time; the mood's other track only once this one is on its second loop (v117):
+  // fetched sooner, a boss fight in between let it go unheard, a 23 MB decode wasted
+  const near = MU && list.indexOf(MU.k) >= 0 && musicAt(MU).loops >= 1;
+  if (++mWarm % 4 === 0) (MUSIC_NEXT[mood] || []).some(function (j) { return !mBuf[j] && mLoad[j] !== 2 && (near || list.indexOf(j) < 0) && musicFits(j) && !musicGet(j); });
 }
 // Whether the end of a match has music ready (main.js then leaves out its own short fanfare). A draw gets the defeat music.
-function musicEnd(win) { return musicOn() && !!AC && AC.state === 'running' && !!mBuf[win ? 'victory' : 'defeat']; }
+// When it hasn't, main.js plays its fanfare and the end music is left out of that match (mEndNo): until v117 it started
+// whenever it arrived, a second fanfare 1-2 s after the first.
+function musicEnd(win) { const r = musicOn() && !!AC && AC.state === 'running' && !!mBuf[win ? 'victory' : 'defeat']; if (!r) mEndNo = 1; return r; }
 // Called once by main.js: the music follows the game four times a second, and stops while the page is hidden.
 function musicInit() {
   setInterval(musicTick, 250);
