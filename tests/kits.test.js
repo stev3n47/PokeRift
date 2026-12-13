@@ -138,3 +138,14 @@ test('a blink takes you to the spot at once and strikes there; the new kinds kee
   const NEWK = G.NEWK; M.forEach(function (m) { if (m.k !== m.k0) assert.ok(NEWK[m.k] && NEWK[m.k].indexOf(m.n) >= 0, m.n); });
   assert.ok(M.filter(function (m) { return m.k !== m.k0; }).length >= 10);
 });
+test('v117: a line starts with moves of its better attack stat where it has them: Gallade with Zen Headbutt, not Draining Kiss', function () {
+  const G = load(), MOVES = G.get('MOVES'), BYDEX = G.get('BYDEX'), FIT = G.get('KIT_FIT');
+  const gallade = G.linePaths(280).find(function (p) { return BYDEX[p[p.length - 1][0]].name === 'Gallade'; }), k = G.makeKit(gallade);
+  assert.strictEqual(MOVES[k.a].sp, false, MOVES[k.a].n); assert.ok(!(MOVES[k.b].p > 0 && MOVES[k.b].sp), MOVES[k.b].n);
+  let n = 0, bad = [];
+  G.BASES.forEach(function (b) { G.linePaths(b.dex).forEach(function (p) { const f = BYDEX[p[p.length - 1][0]], s = f.st, top = Math.max(s[1], s[3]), K = G.makeKit(p), m = MOVES[K.a];
+    const fits = function (x) { return !(x.p > 0) || (x.sp ? s[3] : s[1]) / top >= FIT; };
+    const could = [].concat.apply([], p.map(function (e) { return BYDEX[e[0]].mv; })).some(function (i) { const x = MOVES[i]; return x.p > 0 && x.p <= 90 && fits(x) && p.some(function (e) { return BYDEX[e[0]].ty.indexOf(x.t) >= 0; }); });
+    n++; if (could && !fits(m)) bad.push(f.name + ' ' + m.n); }); });
+  assert.deepStrictEqual(bad, [], 'of ' + n + ' lines');
+});
