@@ -22,7 +22,7 @@ const MA_EASE = {
 };
 const maRec = {}, maImg = {}, maLive = [], maOff = {};
 let maLastT = -1;
-function maId(n) { return String(n || '').toLowerCase().replace(/[^a-z0-9]/g, ''); }
+function maId(n) { return typeof XMOVES !== 'undefined' && XMOVES[n] ? '' : String(n || '').toLowerCase().replace(/[^a-z0-9]/g, ''); } // a crossover fighter's move (js/crossmoves.js) is drawn by js/main.js, not by a Pokémon move of the same name
 function maHas(n) { return typeof SDX !== 'undefined' && !!SDX.moves[maId(n)]; }
 
 // --- recording: run Showdown's animation against stand-ins and keep what it asked for ---

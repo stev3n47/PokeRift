@@ -84,3 +84,41 @@ test('cross: the pick screen\'s series row has a chip per franchise, and CPU dra
   for (let k = 0; k < 300; k++) G.get('draftPicks')(5, new Set(), k % 2 ? null : ['top', 'jungle', 'mid', 'bot', 'support'], rand).forEach(function (p) { n++; if (XO[p.base]) x++; });
   assert.ok(x / n > 0.05 && x / n < 0.16, 'crossover share ' + (x / n).toFixed(3));
 });
+
+// js/crossmoves.js: each fighter's own moves (Kamehameha, Hadouken...) in place of the Pokémon moves its row stands in with.
+const WITHX = ['js/data.js', 'js/cross.js', 'js/crossmoves.js', 'js/abilities.js', 'js/maps.js', 'js/game.js'];
+test('cross: with js/crossmoves.js every fighter fights with its own moves and Ultimate, in the class its row gave it', function () {
+  const G = load(WITHX), B = load(WITH), BYDEX = G.get('BYDEX'), MOVES = G.get('MOVES'), XKIT = G.get('XKIT'), XMOVES = G.get('XMOVES'), types = G.get('DATA').types;
+  const used = new Set();
+  MAN.fighters.forEach(function (f) {
+    const dex = f.row[0], m = BYDEX[dex], k = XKIT[dex], name = m.name, path = G.linePaths(dex)[0];
+    assert.ok(k && k.length === 5, name + ' has four moves and an Ultimate');
+    k.forEach(function (n) { assert.ok(XMOVES[n], name + ': ' + n + ' is in XMOVES'); used.add(n); });
+    assert.deepStrictEqual(m.mv.map(function (i) { return MOVES[i].n; }), k.slice(0, 4), name + ' knows them');
+    assert.strictEqual(G.classOf(path), B.classOf(B.linePaths(dex)[0]), name + ' keeps its class');
+    const kit = G.makeKit(path);
+    assert.strictEqual(kit.ult.n, k[4], name + '\'s Ultimate');
+    assert.ok(k.slice(0, 4).indexOf(MOVES[kit.a].n) >= 0 && m.ty.indexOf(MOVES[kit.a].t) >= 0, name + ' starts with one of its own moves, of its own type');
+  });
+  Object.keys(XMOVES).forEach(function (n) { assert.ok(used.has(n), n + ' is in some fighter\'s kit'); assert.ok(types.indexOf(XMOVES[n][0]) >= 0, n + '\'s type'); });
+  // a Pokémon move of the same name would take its animation and sound, and be drawn with the fighter's effect
+  const pk = new Set(G.get('DATA').moves.map(function (r) { return r[0]; })); Object.keys(XMOVES).forEach(function (n) { assert.ok(!pk.has(n), n + ' is not also a Pokémon move'); });
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), at = function (f) { return html.search(new RegExp('<script[^>]* src="' + f.replace(/\./g, '\\.') + '[?"]')); };
+  assert.ok(at('js/cross.js') < at('js/crossmoves.js') && at('js/crossmoves.js') < at('js/game.js'), 'the page loads it after cross.js and before game.js');
+});
+test('cross: each signature move has a look main.js can draw: an effect from the grey picture and an 8-step ramp', function () {
+  const vm = require('vm'), c = {}; vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'js/pixelfx.js'), 'utf8') + ';' + fs.readFileSync(path.join(ROOT, 'js/crossmoves.js'), 'utf8') + ';this.PFX = PFX; this.XMOVES = XMOVES; this.XPAL = XPAL;', c);
+  Object.keys(c.XPAL).forEach(function (p) { assert.ok(c.XPAL[p].length === 8 && c.XPAL[p].every(function (h) { return /^#[0-9a-f]{6}$/.test(h); }), p); });
+  Object.keys(c.XMOVES).forEach(function (n) { const l = c.XMOVES[n][4].split(':'); assert.ok(c.PFX[l[0]] && c.PFX[l[0]].s === 1, n + ': ' + l[0] + ' is on the grey picture'); assert.ok(c.XPAL[l[1]], n + ': ramp ' + l[1]); });
+});
+test('cross: with their own moves, crossover fighters play whole CPU matches and use every kind of move they have', function () {
+  const G = load(WITHX), ids = MAN.fighters.map(function (f) { return f.row[0]; }), XMOVES = G.get('XMOVES'), seen = {};
+  const pk = function (dex) { return { base: dex, path: 0 }; };
+  for (let k = 0; k * 6 < ids.length; k++) { // every fighter once, three a side
+    const six = ids.slice(k * 6, k * 6 + 6); while (six.length < 6) six.push(ids[six.length]);
+    const S = G.newMatch({ blue: six.slice(0, 3).map(pk), red: six.slice(3).map(pk), human: -1, minutes: 3, seed: 70 + k });
+    while (!S.over) { G.step(S, {}); S.ev.forEach(function (e) { if (e.t === 'cast' && XMOVES[e.mn]) seen[e.k] = 1; }); S.ev.length = 0; }
+    assert.ok(S.over, 'match ' + k + ' ends');
+  }
+  ['shot', 'beam', 'melee', 'flurry', 'dash', 'cone', 'nova', 'power'].forEach(function (k) { assert.ok(seen[k], 'a fighter cast a ' + k + ' of its own'); });
+});

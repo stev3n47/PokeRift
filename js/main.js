@@ -448,6 +448,7 @@ function beginMatch() {
   look = lookOf(st.tr, S.human.path[0][0]);
   const keep = {}; S.mons.forEach(function (m) { m.path.forEach(function (e) { keep[e[0]] = 1; if (m === S.human && look.style) keep[scKey(e[0], look.style)] = 1; }); }); MINION.forEach(function (p) { p.forEach(function (d) { keep[d] = 1; }); }); MAP.camps.forEach(function (c) { keep[c.dex] = 1; }); if (S.mode === 'survival') hordeDex().forEach(function (d) { keep[d] = 1; }); scPrune(keep);
   preload(); maReset(); maPreload(S);
+  if (S.mons.some(function (m) { return m.ultMv && XLOOK[m.ultMv.n]; })) xArt(); // a crossover fighter is in it: fetch its attacks' picture now
   $('menu').classList.add('hid'); $('bar').classList.add('hid'); $('battle').classList.remove('hid'); $('over').classList.add('hid'); $('paused').classList.add('hid'); $('dead').classList.add('hid'); $('board').classList.add('hid'); $('battle').classList.remove('ko');
   if (!history.state || !history.state.match) history.pushState({ pr: 1, match: 1 }, '');
   applyLook();
@@ -1095,9 +1096,9 @@ function drainEvents() {
     const e = S.ev[i], vis = e.x === undefined || (seen(e.x, e.y) && !fogged(e.x, e.y));
     PAN = e.x === undefined ? 0 : clamp((e.x - camX) * zoom / (vw / 2), -1, 1) * 0.6;
     switch (e.t) {
-      case 'snd': if (vis && seen(e.x, e.y, 0)) { if (!msndPlay(e.mn, e.n)) sfx(e.n, e.ty); } break;
-      case 'burst': if (vis) { burstParts(e.ty < 0 ? 0 : e.ty, e.x, e.y - 18, e.n); hitSpark(e.ty, e.x, e.y - 18, e.n <= 3); } break;
-      case 'impact': IMPS.push({ x: e.x, y: e.y, vx: e.vx, vy: e.vy, t: S.t }); if (IMPS.length > 16) IMPS.shift(); maImpact(e); scarEvent(e); if (vis && e.tw) spr('burst' + (e.tw - 1), e.x, e.y + 22, 0.62); if (vis && e.big && !maHas(e.mn) && (e.ty === T_FIRE || e.ty === T_WATER)) spr(e.ty === T_FIRE ? 'fburst' : 'wburst', e.x, e.y + 4, 2); if (vis && !e.tw && !e.miss) hitSpark(e.ty, e.x, e.y - 4, e.small); if (vis) impactFx({ x: e.x, y: e.y, ty: e.ty < 0 ? 0 : e.ty, vx: e.vx, vy: e.vy, big: e.big, quiet: e.small || !seen(e.x, e.y, 0), lite: maHas(e.mn), mn: e.miss ? '' : e.mn });
+      case 'snd': if (vis && e.n === 'dash' && e.id !== undefined) xEvent(e); if (vis && seen(e.x, e.y, 0)) { if (!msndPlay(e.mn, e.n)) sfx(e.n, e.ty); } break;
+      case 'burst': if (vis) { const xb = !!e.mn && xEvent(e); burstParts(e.ty < 0 ? 0 : e.ty, e.x, e.y - 18, xb ? Math.ceil(e.n / 3) : e.n); if (!xb) hitSpark(e.ty, e.x, e.y - 18, e.n <= 3); } break; // xb: a crossover fighter's blow, drawn as its own
+      case 'impact': { IMPS.push({ x: e.x, y: e.y, vx: e.vx, vy: e.vy, t: S.t }); if (IMPS.length > 16) IMPS.shift(); maImpact(e); scarEvent(e); const xi = vis && xEvent(e); if (vis && e.tw) spr('burst' + (e.tw - 1), e.x, e.y + 22, 0.62); if (vis && e.big && !maHas(e.mn) && !xi && (e.ty === T_FIRE || e.ty === T_WATER)) spr(e.ty === T_FIRE ? 'fburst' : 'wburst', e.x, e.y + 4, 2); if (vis && !e.tw && !e.miss && !xi) hitSpark(e.ty, e.x, e.y - 4, e.small); if (vis) impactFx({ x: e.x, y: e.y, ty: e.ty < 0 ? 0 : e.ty, vx: e.vx, vy: e.vy, big: e.big, quiet: e.small || !seen(e.x, e.y, 0), lite: maHas(e.mn) || xi, mn: e.miss ? '' : e.mn }); }
         if (vis && e.big && !e.miss && !st.calm && seen(e.x, e.y, 0)) { // stadium reacts only to a real hit the camera actually sees
           const ty = e.ty < 0 ? 0 : e.ty; vfxPush({ k: 'pulse', x: e.x, y: e.y + 12, r: 90, life: 9, max: 9, rgb: TRGB[ty], c: TLT[ty] });
           // Water-type move on an actual water tile: scars.js skips painting there, but the water should still react.
@@ -1109,21 +1110,21 @@ function drainEvents() {
           if (sp > 0.5) { recoilVX += (e.vx / sp) * 3.2 * 0.6; recoilVY += (e.vy / sp) * 2.2 * 0.6; recoilVX = clamp(recoilVX, -4.5, 4.5); recoilVY = clamp(recoilVY, -3.2, 3.2); recoilT = Math.max(recoilT, 7); }
           if (punchT < 5) { punchT = 5; punchK = 0.02; }
         } break;
-      case 'nova': scarEvent(e); if (vis) { novaFx(maHas(e.mn) ? Object.assign({}, e, { lite: true }) : e); if (e.zone && !maHas(e.mn) && (e.ty === T_FIRE || e.ty === T_WATER)) spr(e.ty === T_FIRE ? 'pillar' : 'geyser', e.x, e.y + 6, 2); if (e.ult) trauma = Math.min(1, trauma + 0.35);
+      case 'nova': scarEvent(e); if (vis) { const xn = xEvent(e); novaFx(maHas(e.mn) || xn ? Object.assign({}, e, { lite: true }) : e); if (e.zone && !maHas(e.mn) && !xn && (e.ty === T_FIRE || e.ty === T_WATER)) spr(e.ty === T_FIRE ? 'pillar' : 'geyser', e.x, e.y + 6, 2); if (e.ult) trauma = Math.min(1, trauma + 0.35);
           if (!st.calm) { const ty = e.ty < 0 ? 0 : e.ty; vfxPush({ k: 'pulse', x: e.x, y: e.y, r: Math.max(90, e.r * 1.1), life: 12, max: 12, rgb: TRGB[ty], c: TLT[ty], big: !!e.ult });
             shoveMotes(e.x, e.y, Math.max(160, e.r * 1.2), e.ult ? 3.4 : 2.2);
             if (e.ult) { flashO = { life: 5, max: 5, c: TLT[ty] }; punchT = 8; punchK = 0.035; }
           } } break;
-      case 'spray': scarEvent(e); if (vis) sprayFx(maHas(e.mn) ? Object.assign({}, e, { lite: true }) : e); break;
-      case 'swing': if (vis && !maHas(e.mn) && !slashFx(e)) swingFx(e); break; // a move with its own animation needs no slash
-      case 'cast': if (vis || (!S.fog && seen(e.tx, e.ty))) maCast(e); break; // in the fog, only casts you can see the caster of
+      case 'spray': scarEvent(e); if (vis) sprayFx(maHas(e.mn) || xEvent(e) ? Object.assign({}, e, { lite: true }) : e); break;
+      case 'swing': if (vis && !maHas(e.mn) && !xEvent(e) && !slashFx(e)) swingFx(e); break; // a move with its own animation needs no slash
+      case 'cast': if (vis || (!S.fog && seen(e.tx, e.ty))) maCast(e); if (vis) xEvent(e); break; // in the fog, only casts you can see the caster of
       case 'shot': maShot(e); { // small visual kickback on the caster: 1-2 px opposite the projectile, springs out over 6 frames
         const u = unitById(e.id), p = S.proj.find(function (pj) { return pj.id === e.pid; });
         if (u && p && !st.calm) { const sp = Math.hypot(p.vx, p.vy) || 1; u.kick = { dx: -p.vx / sp, dy: -p.vy / sp, t: 6, max: 6 }; }
       } break;
       case 'rally': if (vis) { rallyFx(e); healCrosses(e); } break;
       case 'hook': { tethers.push({ id: e.id, to: e.to, T: e.T, t0: S.t, c: TCOL[e.ty] }); const b = unitById(e.to); if (b && seen(b.x, b.y) && !fogged(b.x, b.y)) { sfx('dash'); emit('dust', b.x, b.y, 2, 6, { spd: 1.4, up: 0.3, life: 16, s: 4 }); } break; }
-      case 'blink': if (vis || seen(e.tx, e.ty)) { emit('magic', e.x, e.y, 14, 12, { spd: 1.8, up: 0.8, life: 18, s: 4, jx: 20, ty: e.ty2 }); emit('magic', e.tx, e.ty, 14, 12, { spd: 2.4, up: 1, life: 16, s: 4, jx: 16, ty: e.ty2 }); spr('sparkle', e.tx, e.ty + 8, 1); } break;
+      case 'blink': if ((vis || seen(e.tx, e.ty)) && !xEvent(e)) { emit('magic', e.x, e.y, 14, 12, { spd: 1.8, up: 0.8, life: 18, s: 4, jx: 20, ty: e.ty2 }); emit('magic', e.tx, e.ty, 14, 12, { spd: 2.4, up: 1, life: 16, s: 4, jx: 16, ty: e.ty2 }); spr('sparkle', e.tx, e.ty + 8, 1); } break;
       case 'wall': if (vis) { for (let i = 0; i < e.n; i++) { const o = (i - (e.n - 1) / 2) * e.gap; emit('debris', e.x - e.ay * o, e.y + e.ax * o, 4, 3, { spd: 2, up: 3, life: 26, s: 4, jx: 20, c: OBC[i % 3] }); } spr('v_rocks', e.x, e.y - 24, 3); trauma = Math.min(1, trauma + 0.15); } break;
       case 'wave': crest('WAVE ' + e.n, e.boss ? '#ff8a8a' : '#ffd23f', 90, 1, 0, 44); sfx(e.boss ? 'bad' : 'tick'); break;
       case 'hill': sfx(e.own === H.team ? 'good' : e.own === 2 ? 'tick' : 'bad'); break;
@@ -1355,7 +1356,7 @@ function drawUnit(u, t) {
     ctx.globalAlpha = 1; }
   else if (u.k === 'min') { ctx.globalAlpha = 0.55; ctx.fillStyle = TEAMC[u.team]; pxRing(ctx, x, y + 2, rx + 1, ry + 1); ctx.globalAlpha = 1; }
   // telegraphs for a move being wound up
-  if (u.cast) { const C = u.cast, mv = C.mv, q = mv.q, k = 1 - C.t / C.t0, tc = TCOL[mv.t], warn = foe ? '#ff4040' : '#8fd0ff', an = Math.atan2(C.ay, C.ax);
+  if (u.cast) { const C = u.cast, mv = C.mv, q = mv.q, k = 1 - C.t / C.t0, tc = xCol(mv), warn = foe ? '#ff4040' : '#8fd0ff', an = Math.atan2(C.ay, C.ax);
     if (mv.k === 'nova' || mv.k === 'rally') reticle(x, y, q.r, k, foe, tc);
     else if (mv.k === 'cone') { ctx.globalAlpha = 0.14 + 0.2 * k; ctx.fillStyle = tc; ctx.beginPath(); ctx.moveTo(x, y - 10); ctx.arc(x, y - 10, q.range, an - q.half, an + q.half); ctx.closePath(); ctx.fill();
       ctx.globalAlpha = 0.9; ctx.fillStyle = warn; [an - q.half, an + q.half].forEach(function (b) { pxLine(ctx, x, y - 10, x + Math.cos(b) * q.range, y - 10 + Math.sin(b) * q.range); }); pxCircle(ctx, x, y - 10, q.range, 1, null, an - q.half, an + q.half); }
@@ -1412,7 +1413,7 @@ function drawUnit(u, t) {
     // dashes off screen costs nothing.
     if (u.dash && (u.k === 'mon' || u.k === 'wild') && !paused) { u.trailBuf = u.trailBuf || []; u.trailBuf.push({ x: x, y: y - z, row: u.row, an: u.an, t: time }); if (u.trailBuf.length > 3) u.trailBuf.shift(); }
     else if (u.trailBuf) u.trailBuf = null;
-    if (u.trailBuf && u.trailBuf.length) { const tc = u.dash && u.dash.mv ? TCOL[u.dash.mv.t] : TEAMC[u.team];
+    if (u.trailBuf && u.trailBuf.length) { const tc = u.dash && u.dash.mv ? xCol(u.dash.mv) : TEAMC[u.team];
       for (let q = 0; q < u.trailBuf.length; q++) { const g = u.trailBuf[q]; ctx.save(); ctx.globalAlpha *= 0.18 + 0.12 * q;
         scDraw(ctx, set, g.an, g.t, g.row, g.x, g.y + 2 - hz, px, tc); ctx.restore(); }
     }
@@ -1461,7 +1462,7 @@ function drawUnit(u, t) {
     if (u.ram && u.moving && t % 2 === 0) emit('dust', x - u.fx * 22, y + 4, 2, 2, { spd: 1.2, up: 0.6, life: 18, s: 5, jx: 20, dir: Math.atan2(-u.fy, -u.fx), arc: 0.6 });
     if (u === H && !u.dead) { if (look.style) styleFx(look.style, x, y, t); if (look.trail && (u.moving || u.recall) && t % 2 === 0) trailFx(look.trail, x - u.fx * 10, y, 2, u.recall ? 2 : 1, t); }
   }
-  if (u.beam) { const B = u.beam; drawBeam(x + B.ax * 16, y - 12 + B.ay * 16, x + B.ax * B.len, y - 12 + B.ay * B.len, B.w, B.mv.t, t, maHas(B.mv.n)); }
+  if (u.beam) { const B = u.beam, L = xLook(B.mv.n); if (L && L.k === 'beam') xBeam(u, B, L, x, y, t); else drawBeam(x + B.ax * 16, y - 12 + B.ay * 16, x + B.ax * B.len, y - 12 + B.ay * B.len, B.w, B.mv.t, t, maHas(B.mv.n)); }
   // goal attempt and recall: rings filling around the feet
   if (u.scoring) { const k = Math.min(1, u.scoring.t / scoreNeed(S, u)); ctx.globalAlpha = 0.5; ctx.fillStyle = '#101624'; pxCircle(ctx, x, y - 18, 30, 3); ctx.globalAlpha = 1; ctx.fillStyle = S.buff[u.team] > S.t ? '#ffd23f' : '#8fe3ff'; pxCircle(ctx, x, y - 18, 30, 2, null, -1.5708, -1.5708 + 6.2832 * k); }
   if (u.recall) { u.rcX = u.x; u.rcY = u.y; u.rcT = t; const k = u.recall.t / 180; ctx.fillStyle = TEAMC[u.team]; pxCircle(ctx, x, y, 26, 2, null, -1.5708, -1.5708 + 6.2832 * k); if (!paused && t % 3 === 0) emit('magic', x, y, 4, 1, { spd: 0.4, up: 2, life: 22, s: 4, jx: 30, ty: u.team ? 9 : 10 }); }
@@ -1513,26 +1514,115 @@ function drawSprites() {
 // just behind and the front just in front of whoever stands on that spot. A Pokémon's own (asleep) is drawn with it.
 const pfxs = [];
 function pfxOk() { return typeof PFX !== 'undefined' && ART.pfx.ok; }
-// k at x, y (the feet of what it is on). o: id (follow that unit), fl (mirrored), s (scale: 2 on the big ones).
-function pfxAdd(k, x, y, o) { if (!pfxOk() || pfxs.length >= 24) return false; o = o || {}; pfxs.push({ k: k, x: x, y: y, t0: S.t, f: 0, id: o.id, fl: !!o.fl, s: o.s || 1 }); return true; }
+// k at x, y (the feet of what it is on). o: id (follow that unit), fl (mirrored), s (scale: 2 on the big ones); for the
+// crossover attacks also pal (its ramp in XPAL), rot (turned, radians), h (raised that far off the ground) and T (how
+// long a loop plays, in ticks, fading out over the last ten) and la (its light dimmed to that).
+function pfxAdd(k, x, y, o) { if (!pfxOk() || pfxs.length >= 32 || !PFX[k]) return false; o = o || {}; pfxs.push({ k: k, x: x, y: y, t0: S.t, f: 0, id: o.id, fl: !!o.fl, s: o.s || 1, pal: o.pal, rot: o.rot || 0, h: o.h || 0, T: o.T || 0, a: 1, la: o.la || 1 }); return true; }
 function pfxFrame(k, t0, t) { const d = PFX[k], f = Math.floor((t - t0) * d.fps / 60); return d.loop ? f % d.n : f; }
 // Frame f of effect k's layer L (b: behind, f: in front, l: light) with the feet at X, Y. The light is kept at half size
-// and drawn smoothed: it is glow.
-function pfxDraw(k, L, f, X, Y, s, fl, a) {
-  const q = PFX[k][L]; if (!q || f < 0 || f >= PFX[k].n) return; const lt = L === 'l', g = lt ? gL : ctx;
-  const w = lt ? q[2] / 2 : q[2], h = lt ? q[3] / 2 : q[3], sx = q[0] + (f % q[4]) * (lt ? w + 1 : w), sy = q[1] + Math.floor(f / q[4]) * (lt ? h + 1 : h);
+// and drawn smoothed: it is glow. An effect from the grey picture is drawn from its copy painted in ramp pal (xTint), turned
+// by rot about its pivot (or its feet) and stretched sx along its length; g: where its colour goes (the map's, by default).
+function pfxDraw(k, L, f, X, Y, s, fl, a, pal, rot, sx, g0) {
+  const d = PFX[k], q = d[L]; if (!q || f < 0 || f >= d.n) return; const lt = L === 'l', g = lt ? gL : g0 || ctx, src = d.s ? xTint(k, L, pal) : ART.pfx; if (!src) return;
+  const w = lt ? q[2] / 2 : q[2], h = lt ? q[3] / 2 : q[3], fx = (f % q[4]) * (lt ? w + 1 : w) + (d.s ? 0 : q[0]), fy = Math.floor(f / q[4]) * (lt ? h + 1 : h) + (d.s ? 0 : q[1]);
   g.save(); g.globalAlpha = a === undefined ? 1 : a; g.imageSmoothingEnabled = lt; if (lt) g.globalCompositeOperation = 'lighter';
-  g.translate(Math.round(X / 2) * 2, Math.round(Y / 2) * 2); if (fl) g.scale(-1, 1);
-  g.drawImage(ART.pfx, sx, sy, w, h, -q[5] * 2 * s, -q[6] * 2 * s, q[2] * 2 * s, q[3] * 2 * s); g.restore();
+  g.translate(Math.round(X / 2) * 2, Math.round(Y / 2) * 2); if (rot) g.rotate(rot); if (fl) g.scale(-1, 1); if (sx) g.scale(sx, 1); if (d.piv) g.translate(-d.piv[0] * 2 * s, -d.piv[1] * 2 * s);
+  g.drawImage(src, fx, fy, w, h, -q[5] * 2 * s, -q[6] * 2 * s, q[2] * 2 * s, q[3] * 2 * s); g.restore();
 }
 function pfxList(list, t) {
   for (let i = pfxs.length - 1; i >= 0; i--) { const p = pfxs[i]; p.f = pfxFrame(p.k, p.t0, t);
-    if (p.f >= PFX[p.k].n || t < p.t0) { pfxs.splice(i, 1); continue; }
+    if ((p.T ? t - p.t0 >= p.T : p.f >= PFX[p.k].n) || t < p.t0) { pfxs.splice(i, 1); continue; }
+    if (p.T) p.a = Math.min(1, (p.T - (t - p.t0)) / 10);
     if (p.id !== undefined) { const u = unitById(p.id); if (!u || u.dead) { pfxs.splice(i, 1); continue; } if (hidden(S, S.human.team, u)) continue; p.x = u.x; p.y = u.y; }
     if (seen(p.x, p.y, 160) && !fogged(p.x, p.y)) list.push({ pb: p, y: p.y - 0.5 }, { pf: p, y: p.y + 0.5 });
   }
 }
-function pfxItem(o) { const p = o.pb || o.pf, Y = p.y + 2; if (o.pb) pfxDraw(p.k, 'b', p.f, p.x, Y, p.s, p.fl); else { pfxDraw(p.k, 'f', p.f, p.x, Y, p.s, p.fl); pfxDraw(p.k, 'l', p.f, p.x, Y, p.s, p.fl); } }
+function pfxItem(o) { const p = o.pb || o.pf, Y = p.y + 2 - p.h; if (o.pb) pfxDraw(p.k, 'b', p.f, p.x, Y, p.s, p.fl, p.a, p.pal, p.rot); else { pfxDraw(p.k, 'f', p.f, p.x, Y, p.s, p.fl, p.a, p.pal, p.rot); pfxDraw(p.k, 'l', p.f, p.x, Y, p.s, p.fl, p.a * p.la, p.pal, p.rot); } }
+// ----- The crossover fighters' own attacks (js/crossmoves.js) -----
+// Each of their moves has a look, 'effect:ramp': an effect from the grey picture (img/pixelfx-atk.png, fetched once a
+// match has a fighter in it) painted in one of XPAL's ramps. The paint is done the first time a look plays: each layer's
+// frames are copied off the picture and every grey turned to the colour at its place along the ramp (the light to the
+// colour at its brightness, as bright as it was). What the effect stands in for (the type's particles, slashes and
+// rings) is then drawn faint or not at all, as for a Pokémon move with its own animation.
+const XLOOK = {};
+if (typeof XMOVES !== 'undefined' && typeof XPAL !== 'undefined') Object.keys(XMOVES).forEach(function (n) { const l = XMOVES[n][4].split(':'); XLOOK[n] = { k: l[0], pal: l[1] }; });
+const X_SHOT = { orb: 1, fire: 1, disc: 1, bolt: 1, lance: 1 }; // flown as a shot, turned the way it goes
+const X_AREA = { pop: 1, slam: 1, burst: 1, dark: 1, pillar: 1, strike: 1, twist: 1 }; // sized to the blast
+const X_BLOW = { punch: 1, hit: 1 }; // a blow that lands on whoever is hit
+function xArt() {
+  if (typeof PFX_IMG === 'undefined' || !PFX_IMG[1]) return false;
+  if (!ART.pfxa) { const im = ART.pfxa = new Image(), f = PFX_IMG[1]; im.ok = false; im.onload = function () { im.ok = true; }; im.src = 'img/' + f + (window.PR_REV && PR_REV[f] ? '?v=' + PR_REV[f] : ''); }
+  return ART.pfxa.ok && pfxOk();
+}
+// The look of move mn, once it can be drawn (its picture is in and painting it worked).
+function xLook(mn) { const L = mn && XLOOK[mn]; if (!L || !xArt()) return null; if (L.ok === undefined) L.ok = !!(PFX[L.k] && PFX[L.k].s && xTint(L.k, 'f', L.pal)); return L.ok ? L : null; }
+function xCol(mv, i) { const L = mv && XLOOK[mv.n]; return L && XPAL[L.pal] ? XPAL[L.pal][i === undefined ? 4 : i] : TCOL[mv ? mv.t : 0]; }
+const xLuts = {}, xTints = {};
+function xLut(pal, lt) {
+  const key = pal + (lt ? '+' : ''); if (xLuts[key]) return xLuts[key];
+  const R = XPAL[pal].map(function (c) { const n = parseInt(c.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }), o = new Uint8ClampedArray(768), g0 = typeof PFX_GREY0 !== 'undefined' ? PFX_GREY0 : 0;
+  for (let v = 0; v < 256; v++) { const p = clamp(lt ? v / 255 : (v - g0) / (255 - g0), 0, 1) * (R.length - 1), i = Math.min(R.length - 2, Math.floor(p)), f = p - i, m = lt ? v / 255 : 1;
+    for (let c = 0; c < 3; c++) o[v * 3 + c] = (R[i][c] * (1 - f) + R[i + 1][c] * f) * m; }
+  return (xLuts[key] = o);
+}
+function xTint(k, L, pal) {
+  const key = k + '.' + L + '.' + pal; if (key in xTints) return xTints[key];
+  const d = PFX[k], q = d && d[L]; let c = null;
+  if (q && XPAL[pal] && ART.pfxa && ART.pfxa.ok) try {
+    const lt = L === 'l', fw = lt ? q[2] / 2 + 1 : q[2], fh = lt ? q[3] / 2 + 1 : q[3];
+    c = document.createElement('canvas'); c.width = fw * Math.min(q[4], d.n); c.height = fh * Math.ceil(d.n / q[4]);
+    const g = c.getContext('2d'); g.drawImage(ART.pfxa, q[0], q[1], c.width, c.height, 0, 0, c.width, c.height);
+    const im = g.getImageData(0, 0, c.width, c.height), a = im.data, lut = xLut(pal, lt);
+    for (let i = 0; i < a.length; i += 4) if (a[i + 3]) { const j = a[i] * 3; a[i] = lut[j]; a[i + 1] = lut[j + 1]; a[i + 2] = lut[j + 2]; }
+    g.putImageData(im, 0, 0);
+  } catch (er) { c = null; } // a page opened from disk may not read pictures back: the moves keep their stand-in effects
+  return (xTints[key] = c);
+}
+// How big an effect is drawn: a blast as wide as what it hurts, a step of a quarter so its pixels stay near even.
+function xSize(k, r) { const q = PFX[k].f || PFX[k].l; return Math.max(0.5, Math.round(r / (q[2] * 0.8) * 4) / 4); }
+// One played where something happened, facing the way a was (mirrored rather than upside down when that is to the left).
+// A blast's light is dimmed: spread that wide, it would wash the ground out.
+function xAt(L, k, x, y, o) { o = o || {}; o.pal = L.pal; if (X_AREA[k] && !o.la) o.la = 0.55; if (o.a !== undefined) { const left = Math.cos(o.a) < 0; o.fl = left; o.rot = left ? o.a - Math.PI : o.a; } return pfxAdd(k, x, y, o); }
+// A shot in flight: its effect turned the way it flies, looping, a size up on an ultimate.
+function xShot(p, L, t) {
+  const d = PFX[L.k], a = Math.atan2(p.vy, p.vx), left = Math.cos(a) < 0, f = Math.floor(t * d.fps / 60 + p.id * 3) % d.n, s = p.mv.ult ? 2 : p.small ? 0.75 : 1;
+  light(p.x, p.y + 12, 60 * s, xRgb(L.pal), 0.3);
+  gA.globalAlpha = 0.22; gA.fillStyle = '#000'; gA.beginPath(); gA.ellipse(p.x, p.y + 13, 8 * s, 3.5 * s, 0, 0, 6.2832); gA.fill(); gA.globalAlpha = 1;
+  if (p.hook && p.src && !p.src.dead) chain(p.src.x, p.src.y - 14, p.x, p.y, xCol(p.mv));
+  pfxDraw(L.k, 'f', f, p.x, p.y, s, left, 1, L.pal, left ? a - Math.PI : a, 0, gA); pfxDraw(L.k, 'l', f, p.x, p.y, s, left, 1, L.pal, left ? a - Math.PI : a);
+}
+function xRgb(pal) { const n = parseInt(XPAL[pal][4].slice(1), 16); return (n >> 16) + ',' + ((n >> 8) & 255) + ',' + (n & 255); }
+// A beam: its effect from the hand the way it was fired, stretched to the beam's reach, as thick as the beam.
+function xBeam(u, B, L, x, y, t) {
+  const d = PFX.beam, a = Math.atan2(B.ay, B.ax), left = B.ax < 0, f = Math.floor(t * d.fps / 60) % d.n, s = clamp(B.w / 14, 1, 2), reach = (d.f[2] - d.f[5] - d.piv[0]) * 2 * s;
+  const X = x + B.ax * 16, Y = y - 12 + B.ay * 16, sx = B.len / reach;
+  light(X, Y + 12, 50 * s, xRgb(L.pal), 0.35); light(x + B.ax * B.len * 0.5, y + B.ay * B.len * 0.5, B.len * 0.5, xRgb(L.pal), 0.2); light(x + B.ax * B.len, y + B.ay * B.len, 70 * s, xRgb(L.pal), 0.4);
+  pfxDraw('beam', 'f', f, X, Y, s, left, 1, L.pal, left ? a - Math.PI : a, sx, gA); pfxDraw('beam', 'l', f, X, Y, s, left, 1, L.pal, left ? a - Math.PI : a, sx);
+}
+// What each kind of event plays, for a move with a look. Returns whether it did, so the stand-in can be drawn faint.
+function xEvent(e) {
+  const L = xLook(e.mn); if (!L) return false; const k = L.k;
+  switch (e.t) {
+    case 'impact': if (e.miss) return false; // a shot that hits: a blast for an energy ball, a spark for a blade or a bolt
+      if (k === 'orb' || k === 'fire') return xAt(L, 'pop', e.x, e.y + 14, { s: e.big ? 0.5 : 0.35, h: 14 });
+      return xAt(L, X_BLOW[k] ? k : 'hit', e.x, e.y + 14, { a: Math.atan2(e.vy, e.vx), h: 14 });
+    case 'swing': { const a = e.a, fx = Math.cos(a), fy = Math.sin(a), u = unitById(e.id), s = u && u.ultMv && u.ultMv.n === e.mn ? 1 : 0.75;
+      if (X_BLOW[k] || X_AREA[k]) return e.n ? true : xAt(L, X_BLOW[k] ? k : 'hit', e.x + fx * e.r * 0.6, e.y + fy * e.r * 0.45, { fl: fx < 0 }); // a blow shows on whoever it hits
+      return xAt(L, k, e.x + fx * 8, e.y + fy * 6, { id: e.id, fl: fx < 0, s: s }); }
+    case 'burst': return xAt(L, X_AREA[k] ? k : X_BLOW[k] ? k : 'hit', e.x, e.y + 1, { fl: !!e.fl, s: X_AREA[k] ? 0.5 : 1 });
+    case 'nova': { const a = X_AREA[k] ? k : 'burst'; return xAt(L, a, e.x, e.y, { s: xSize(a, e.r) }); } // a blast, a landing, a strike from above
+    case 'spray': { const d = PFX.breath.f, s = clamp(e.r / ((d[2] - d[5]) * 2), 0.5, 1.5);
+      return xAt(L, 'breath', e.x + Math.cos(e.a) * 14, e.y + Math.sin(e.a) * 14, { a: e.a, s: s, h: 12, T: 40 }); }
+    case 'blink': xAt(L, 'warpout', e.x, e.y); return xAt(L, 'warpin', e.tx, e.ty);
+    case 'snd': { const u = unitById(e.id); if (!u || (k !== 'spin' && k !== 'thrust' && k !== 'upper' && k !== 'slash' && k !== 'xslash' && k !== 'claw')) return false; // a dash: its blow goes with it
+      return xAt(L, k, u.x, u.y, { id: u.id, fl: u.dash ? u.dash.dx < 0 : u.fx < 0, s: u.dash && u.dash.mv.ult ? 1 : 0.85 }); }
+    case 'cast': { const u = unitById(e.id); if (!u) return false; const self = e.k === 'power' || e.k === 'haste' || e.k === 'guard' || e.k === 'heal' || e.k === 'rally';
+      if (self) return xAt(L, k === 'charge' || k === 'burst' || k === 'warpout' ? k : 'charge', u.x, u.y, { id: u.id, fl: u.fx < 0, T: k === 'charge' ? Math.max(40, e.w + 30) : 0 });
+      if (e.k === 'beam' || (u.cast && u.cast.s === 2)) return xAt(L, 'charge', u.x, u.y, { id: u.id, fl: e.ax < 0, T: e.w + 6 }); // gathering itself for a beam or an ultimate
+      return false; }
+  }
+  return false;
+}
 // A critical hit: the burst on whoever the number is over, its sparks flying the way the blow went.
 function critFx(e) { let b = null, bd = 50 * 50;
   for (let i = 0; i < S.units.length; i++) { const u = S.units[i]; if (u.dead) continue; const dx = u.x - e.x, dy = u.y - (e.y + 36), d = dx * dx + dy * dy; if (d < bd) { bd = d; b = u; } }
@@ -1848,8 +1938,9 @@ function drawRock(r) {
   ctx.globalAlpha = 1;
 }
 function drawProj(p, t) {
+  const L = p.mv && xLook(p.mv.n); if (L && X_SHOT[L.k]) { xShot(p, L, t); return; } // a crossover fighter's shot, as its own
   if (p.mv && maTracks(p.id)) { gA.globalAlpha = 0.35; gA.fillStyle = TCOL[p.mv.t]; disc(gA, p.x, p.y, Math.max(4, p.r * 0.6)); gA.globalAlpha = 1; return; } // the move's own animation draws it
-  if (p.hook && p.src && !p.src.dead) chain(p.src.x, p.src.y - 14, p.x, p.y, TCOL[p.mv.t]);
+  if (p.hook && p.src && !p.src.dead) chain(p.src.x, p.src.y - 14, p.x, p.y, xCol(p.mv));
   if (p.mv) { if (p.hex && !p.c) p.c = TCOL[p.mv.t]; drawShot(p, t); return; }
   const col = p.tower ? (p.team ? '#ff6a4a' : '#5ab8ff') : TCOL[p.ty || 0], r = p.tower ? 8 : p.r;
   light(p.x, p.y + 12, r * 5, p.tower ? TEAMRGB[p.team] : TRGB[p.ty || 0], p.tower ? 0.4 : 0.18);

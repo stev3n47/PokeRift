@@ -6,6 +6,12 @@
 const TY = DATA.types, EFF = DATA.eff;
 const MOVES = DATA.moves.map(function (m) { return { n: m[0], t: m[1], p: m[2], k: m[3], sp: !!m[4], drain: m[5] ? 50 : 0, ail: m[6] || 0, ch: m[7] || 0 }; });
 (DATA.hom || []).forEach(function (i) { if (MOVES[i]) MOVES[i].hm = true; }); // never-miss moves (Swift, Aura Sphere...) home in
+// The crossover fighters' own moves (js/crossmoves.js: Kamehameha, Hadouken...), after the Pokémon's, by name in XMI.
+const XMI = {};
+if (typeof XMOVES !== 'undefined' && typeof CROSS_MONS !== 'undefined') Object.keys(XMOVES).forEach(function (n) {
+  const r = XMOVES[n]; XMI[n] = MOVES.length;
+  MOVES.push({ n: n, t: TY.indexOf(r[0]), p: r[1], k: r[2], sp: !!r[3], drain: r[7] ? 50 : 0, ail: r[5] || 0, ch: r[6] || 0 }); // js/main.js draws it by its look, r[4]
+});
 // Crossover fighters (js/cross.js, built by tools/cross/build.py): fighters from other games, numbered from 20001, picked
 // and played like any Pokémon. The tests and tools/sim.js leave js/cross.js out, so their rosters are Pokémon only.
 const XO = typeof CROSS === 'undefined' ? {} : CROSS;
@@ -13,6 +19,8 @@ if (typeof CROSS_MONS !== 'undefined') CROSS_MONS.forEach(function (r) { DATA.mo
 const XSETS = Object.keys(XO).reduce(function (o, d) { if (o.indexOf(XO[d].set) < 0) o.push(XO[d].set); return o; }, []); // the pick screen's series row: Pokémon, then each crossover franchise (Jump Ultimate, SEGA, Capcom)
 const MONS = DATA.mons.map(function (m, i) { return { i: i, dex: m[0], name: m[1], ty: m[2], st: m[3], mv: m[4], h: m[6] || 10, ult: m[7], lo: m[8] || 'w', bst: m[3].reduce(function (a, b) { return a + b; }, 0) }; });
 const BYDEX = {}; MONS.forEach(function (m) { BYDEX[m.dex] = m; });
+// A fighter plays with its own four moves in place of the Pokémon moves its row stands in with, and its own Ultimate (xu).
+if (typeof XKIT !== 'undefined') MONS.forEach(function (m) { const k = XO[m.dex] && XKIT[m.dex]; if (!k || k.some(function (n) { return XMI[n] === undefined; })) return; m.mv = k.slice(0, 4).map(function (n) { return XMI[n]; }); m.xu = XMI[k[4]]; });
 // Evolutions only a regional form makes (Galarian Meowth into Perrserker, Paldean Wooper into Clodsire...). The game has the
 // normal forms, so these lines stop before them, and the regional Pokémon are lines of their own.
 const REGIONAL = { 52: 863, 83: 865, 122: 866, 194: 980, 211: 904, 215: 903, 222: 864, 264: 862, 550: 902, 562: 867 };
@@ -150,8 +158,9 @@ function makeKit(path) {
   if (a === undefined) a = pool.find(function (i) { return MOVES[i].p > 0; }); if (a === undefined) a = pool[0];
   const rest = pool.filter(function (i) { return i !== a; }), b = rest.length ? rest[0] : a, r = rest.slice(1), n = r.length;
   // a Supporter line that knows a healing move gets the team heal as its ultimate
-  const healer = classOf(path) === 'Supporter' ? pool.filter(function (i) { return MOVES[i].k === 'heal'; }).pop() : undefined;
-  return { a: a, b: b, opts: [[r[n - 1], r[n - 3]].filter(function (x) { return x !== undefined; }), [r[n - 2], r[n - 4]].filter(function (x) { return x !== undefined; })], ult: ultOf(BYDEX[path[path.length - 1][0]], pool, healer) };
+  // (a crossover fighter's is the one its kit names)
+  const fm = BYDEX[path[path.length - 1][0]], healer = fm.xu !== undefined ? fm.xu : classOf(path) === 'Supporter' ? pool.filter(function (i) { return MOVES[i].k === 'heal'; }).pop() : undefined;
+  return { a: a, b: b, opts: [[r[n - 1], r[n - 3]].filter(function (x) { return x !== undefined; }), [r[n - 2], r[n - 4]].filter(function (x) { return x !== undefined; })], ult: ultOf(fm, pool, healer) };
 }
 function mvObj(i, plus) { const m = MOVES[i]; return { i: i, n: m.n, t: m.t, p: m.p * (plus ? 1.2 : 1), k: m.k, sp: m.sp, drain: m.drain, ail: m.ail, ch: m.ch, hm: m.hm, q: m.q, plus: !!plus }; }
 // Level milestones. Everything else a level gives is stats.
@@ -1193,7 +1202,7 @@ function fire(S, u, C) {
   if (k === 'melee' || k === 'flurry') {
     if (k === 'flurry') { u.flurry = { mv: mv, n: q.hits, gap: q.gap, t: 0, ax: ax, ay: ay }; return; }
     swing(S, u, mv, ax, ay, q.range, q.arc, 1);
-  } else if (k === 'dash') { u.dash = { mv: mv, t: q.t, dx: ax * q.spd, dy: ay * q.spd, hit: {} }; ev(S, { t: 'snd', n: 'dash', ty: mv.t, mn: mv.n, x: u.x, y: u.y }); }
+  } else if (k === 'dash') { u.dash = { mv: mv, t: q.t, dx: ax * q.spd, dy: ay * q.spd, hit: {} }; ev(S, { t: 'snd', n: 'dash', ty: mv.t, mn: mv.n, x: u.x, y: u.y, id: u.id }); }
   else if (k === 'shot' || k === 'multi' || k === 'hex' || k === 'hook') {
     const n = k === 'multi' ? q.count : 1;
     for (let i = 0; i < n; i++) { const a = Math.atan2(ay, ax) + (n > 1 ? (i - (n - 1) / 2) * 0.17 : 0); S.pid = (S.pid | 0) + 1; S.proj.push({ id: S.pid, x: u.x + Math.cos(a) * 20, y: u.y - 14 + Math.sin(a) * 20, vx: Math.cos(a) * q.spd, vy: Math.sin(a) * q.spd, r: q.r, life: q.life, src: u, team: u.team, mv: mv, hex: k === 'hex', hook: k === 'hook', small: k === 'multi', home: mv.hm ? C.tid || 0 : 0, frac: k === 'multi' ? 0.6 : 1 }); }
@@ -1207,9 +1216,9 @@ function fire(S, u, C) {
     enemiesIn(S, u, u.x, u.y, q.r).forEach(function (w) { hurt(S, u, w, hitOpts(u, mv)); });
     ev(S, { t: 'nova', x: u.x, y: u.y, r: q.r, ty: mv.t, ult: !!mv.ult, mn: mv.n }); ev(S, { t: 'snd', n: 'boom', ty: mv.t, mn: mv.n, x: u.x, y: u.y });
   } else if (k === 'blink') { // there at once, striking what is around the spot if the move has power
-    const L = landAt(u, C.tx, C.ty, q.reach); ev(S, { t: 'blink', id: u.id, x: u.x, y: u.y, tx: L.x, ty: L.y, ty2: mv.t });
+    const L = landAt(u, C.tx, C.ty, q.reach); ev(S, { t: 'blink', id: u.id, x: u.x, y: u.y, tx: L.x, ty: L.y, ty2: mv.t, mn: mv.n });
     u.x = L.x; u.y = L.y; settle(S, u);
-    if (mv.p > 0) { let n = 0; enemiesIn(S, u, u.x, u.y, q.r).forEach(function (w) { if (n++ < 3) { hurt(S, u, w, hitOpts(u, mv)); ev(S, { t: 'burst', ty: mv.t, x: w.x, y: w.y, n: 8 }); } }); }
+    if (mv.p > 0) { let n = 0; enemiesIn(S, u, u.x, u.y, q.r).forEach(function (w) { if (n++ < 3) { hurt(S, u, w, hitOpts(u, mv)); ev(S, { t: 'burst', ty: mv.t, x: w.x, y: w.y, n: 8, mn: mv.n, fl: w.x < u.x ? 1 : 0 }); } }); }
     ev(S, { t: 'snd', n: 'swap', ty: mv.t, mn: mv.n, x: u.x, y: u.y });
   } else if (k === 'wall') { // a line of rocks across the way it was aimed, hurting what is under it
     const L = landAt(u, C.tx, C.ty, q.reach), half = (q.n - 1) / 2 * q.gap;
@@ -1239,8 +1248,8 @@ function fire(S, u, C) {
 }
 function swing(S, u, mv, ax, ay, range, half, frac) {
   let n = 0;
-  enemiesIn(S, u, u.x, u.y, range).forEach(function (w) { if (n < 4 && inArc(u, w, range, ax, ay, half)) { n++; hurt(S, u, w, hitOpts(u, mv, frac)); ev(S, { t: 'burst', ty: mv.t, x: w.x, y: w.y, n: 8 }); } });
-  ev(S, { t: 'swing', x: u.x, y: u.y, a: Math.atan2(ay, ax), r: range, ty: mv.t, mn: mv.n }); ev(S, { t: 'snd', n: n ? 'hit' : 'swing', ty: mv.t, mn: mv.n, x: u.x, y: u.y });
+  enemiesIn(S, u, u.x, u.y, range).forEach(function (w) { if (n < 4 && inArc(u, w, range, ax, ay, half)) { n++; hurt(S, u, w, hitOpts(u, mv, frac)); ev(S, { t: 'burst', ty: mv.t, x: w.x, y: w.y, n: 8, mn: mv.n, fl: ax < 0 ? 1 : 0 }); } });
+  ev(S, { t: 'swing', x: u.x, y: u.y, a: Math.atan2(ay, ax), r: range, ty: mv.t, mn: mv.n, id: u.id, n: n }); ev(S, { t: 'snd', n: n ? 'hit' : 'swing', ty: mv.t, mn: mv.n, x: u.x, y: u.y });
 }
 // The least u's next basic attack can do to t, for the HUD to mark a minion it would finish: the same sum as hurt() with the
 // lowest roll. A ranged attack's shot always uses Sp. Atk.
@@ -1427,7 +1436,7 @@ function stepMon(S, u, inp) {
   // moves in progress
   if (u.cast) { if (stunned(u)) { const C = u.cast; u.cast = null; if (C.s === 2) u.ult = 100; else u.cds[C.s] = 0; } else if (--u.cast.t <= 0) { const C = u.cast; u.cast = null; fire(S, u, C); } u.moving = false; }
   if (u.flurry) { const F = u.flurry; if (F.t % F.gap === 0) { swing(S, u, F.mv, F.ax, F.ay, F.mv.q.range, F.mv.q.arc, F.mv.ult ? 0.38 : 0.5); u.sn++; } F.t++; if (F.t >= F.n * F.gap) u.flurry = null; u.moving = false; }
-  if (u.dash) { const D = u.dash; moveUnit(S, u, D.dx, D.dy); u.moving = true; if (D.mv) enemiesIn(S, u, u.x, u.y, u.r + 6).forEach(function (w) { if (!D.hit[w.id]) { D.hit[w.id] = 1; hurt(S, u, w, hitOpts(u, D.mv)); ev(S, { t: 'burst', ty: D.mv.t, x: w.x, y: w.y, n: 10 }); ev(S, { t: 'snd', n: 'heavy', ty: D.mv.t, mn: D.mv.n, x: w.x, y: w.y }); } }); if (--D.t <= 0) u.dash = null; return; }
+  if (u.dash) { const D = u.dash; moveUnit(S, u, D.dx, D.dy); u.moving = true; if (D.mv) enemiesIn(S, u, u.x, u.y, u.r + 6).forEach(function (w) { if (!D.hit[w.id]) { D.hit[w.id] = 1; hurt(S, u, w, hitOpts(u, D.mv)); ev(S, { t: 'burst', ty: D.mv.t, x: w.x, y: w.y, n: 10, mn: D.mv.n, fl: D.dx < 0 ? 1 : 0 }); ev(S, { t: 'snd', n: 'heavy', ty: D.mv.t, mn: D.mv.n, x: w.x, y: w.y }); } }); if (--D.t <= 0) u.dash = null; return; }
   if (u.beam) { const B = u.beam; if (B.t % B.every === 0) enemiesIn(S, u, u.x, u.y, B.len).forEach(function (w) { const px = w.x - u.x, py = w.y - u.y, along = px * B.ax + py * B.ay; if (along < 0 || along > B.len) return; if (Math.abs(px * B.ay - py * B.ax) < B.w + w.r) hurt(S, u, w, hitOpts(u, B.mv, 0.24)); }); if (--B.t <= 0) u.beam = null; u.moving = false; return; }
   if (u.air) { const A = u.air; A.t++; const k = A.t / A.T, e = A.k === 'leap' ? k : A.k === 'pad' ? k * k * (3 - 2 * k) : k < 0.25 ? 0 : k > 0.8 ? 1 : (k - 0.25) / 0.55; u.x = A.sx + (A.tx - A.sx) * e; u.y = A.sy + (A.ty - A.sy) * e; u.moving = true;
     if (A.t >= A.T && !A.mv) { u.air = null; moveUnit(S, u, 0, 0); ev(S, { t: 'land', id: u.id, x: u.x, y: u.y }); return; } // off a launch pad

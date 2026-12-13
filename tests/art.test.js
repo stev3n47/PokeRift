@@ -46,23 +46,29 @@ test('the art keeps its licence and the names its credits use', function () {
 
 function pngSize(f) { const b = fs.readFileSync(f); assert.strictEqual(b.toString('latin1', 1, 4), 'PNG', f); return [b.readUInt32BE(16), b.readUInt32BE(20)]; }
 
-test('pixelfx: js/pixelfx.js matches img/pixelfx.png, every effect main.js plays is in it, and the credits carry its licence', function () {
-  const c = {}; vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'js/pixelfx.js'), 'utf8') + ';this.PFX = PFX; this.PFX_TOP = PFX_TOP;', c);
-  const [W, H] = pngSize(path.join(ROOT, 'img/pixelfx.png')), main = fs.readFileSync(path.join(ROOT, 'js/main.js'), 'utf8');
-  assert.ok(W <= 2048 && H <= 2048, 'small enough for any phone: ' + W + 'x' + H);
-  assert.ok(c.PFX_TOP > 0);
+test('pixelfx: js/pixelfx.js matches its pictures, every effect main.js plays is in it, and the credits carry its licence', function () {
+  const c = {}; vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'js/pixelfx.js'), 'utf8') + ';this.PFX = PFX; this.PFX_TOP = PFX_TOP; this.PFX_IMG = PFX_IMG; this.PFX_GREY0 = PFX_GREY0;', c);
+  const main = fs.readFileSync(path.join(ROOT, 'js/main.js'), 'utf8');
+  assert.deepStrictEqual(Array.from(c.PFX_IMG), ['pixelfx.png', 'pixelfx-atk.png']);
+  const size = c.PFX_IMG.map(function (f) { const [W, H] = pngSize(path.join(ROOT, 'img', f)); assert.ok(W <= 2048 && H <= 4096, 'small enough for any phone: ' + f + ' ' + W + 'x' + H); return [W, H]; });
+  // the attacks' picture is in greys (PNG colour type 4: grey and alpha), its ramps running from PFX_GREY0 to white
+  assert.strictEqual(fs.readFileSync(path.join(ROOT, 'img', c.PFX_IMG[1]))[25], 4, 'the attacks are in greys');
+  assert.ok(c.PFX_TOP > 0 && c.PFX_GREY0 > 0 && c.PFX_GREY0 < 128);
   Object.keys(c.PFX).forEach(function (k) {
-    const d = c.PFX[k]; assert.ok(d.n > 0 && d.fps > 0 && (d.f || d.b), k);
+    const d = c.PFX[k], [W, H] = size[d.s]; assert.ok(d.n > 0 && d.fps > 0 && (d.f || d.b) && size[d.s], k);
     ['b', 'f', 'l'].forEach(function (L) { const q = d[L]; if (!q) return; const [x, y, w, h, cols] = q, lt = L === 'l';
       const cw = lt ? w / 2 + 1 : w, ch = lt ? h / 2 + 1 : h, rows = Math.ceil(d.n / cols);
       assert.ok(!lt || (w % 2 === 0 && h % 2 === 0), k + '.l halves evenly');
       assert.ok(x >= 0 && y >= 0 && x + cols * cw <= W && y + rows * ch <= H, k + '.' + L + ' lies inside the picture'); });
   });
-  const used = new Set(); main.replace(/pfxAdd\('(\w+)'/g, function (m, k) { used.add(k); return m; }); ['sleep', 'beam0', 'beam1'].forEach(function (k) { used.add(k); });
-  used.forEach(function (k) { assert.ok(c.PFX[k], 'main.js plays ' + k); });
+  const used = new Set(), grey = new Set(); main.replace(/pfxAdd\('(\w+)'/g, function (m, k) { used.add(k); return m; }); ['sleep', 'beam0', 'beam1'].forEach(function (k) { used.add(k); });
+  main.replace(/xAt\(L, '(\w+)'|PFX\.(\w+)\b|pfxDraw\('(\w+)'/g, function (m, a, b, d) { grey.add(a || b || d); return m; });
+  used.forEach(function (k) { assert.ok(c.PFX[k] && c.PFX[k].s === 0, 'main.js plays ' + k); });
+  grey.forEach(function (k) { assert.ok(c.PFX[k] && c.PFX[k].s === 1, 'main.js paints ' + k + ' off the grey picture'); });
+  assert.ok(grey.has('beam') && grey.has('pop') && grey.has('warpin'));
   assert.ok(/<script defer src="js\/pixelfx\.js\?v=[^"]+"><\/script>\s*<script defer src="js\/main\.js/.test(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')), 'loaded just before main.js');
   const cr = fs.readFileSync(path.join(ROOT, 'img/CREDITS.md'), 'utf8');
-  assert.ok(/## pixelfx\.png/.test(cr) && /Copyright \(c\) 2026 Patch/.test(cr) && /Copyright \(c\) 2026 Hugo Duprez/.test(cr) && /Permission is hereby granted, free of charge/.test(cr), 'the MIT notice');
+  assert.ok(/## pixelfx\.png and pixelfx-atk\.png/.test(cr) && /Copyright \(c\) 2026 Patch/.test(cr) && /Copyright \(c\) 2026 Hugo Duprez/.test(cr) && /Permission is hereby granted, free of charge/.test(cr), 'the MIT notice');
 });
 test('installable: the manifest, its icons, and the page links them', function () {
   const M = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.webmanifest'), 'utf8'));
