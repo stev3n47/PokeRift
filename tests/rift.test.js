@@ -626,7 +626,7 @@ test('v69 band: a CPU team ahead in levels thinks, aims and dodges worse, one be
   const up = at(2), down = at(-2), level = at(0), you = at(-2, true);
   assert.strictEqual(up.b, -1); assert.strictEqual(up.d, 0); assert.ok(up.t >= 21, 'thinks as seldom as Easy: ' + up.t);
   assert.strictEqual(down.b, 1); assert.strictEqual(down.d, 0.7); assert.ok(down.t <= 12, 'thinks more often: ' + down.t);
-  assert.strictEqual(level.b, 0); assert.strictEqual(level.d, 0.3);
+  assert.strictEqual(level.b, 0); assert.strictEqual(level.d, 0.15); // Normal's own (0.3 until v115)
   assert.strictEqual(you.b, 0, 'the player\'s own team is never changed');
   assert.strictEqual(up.red, 2, 'the other side, behind, at its table\'s band');
   const X = lone(true, { band: 1, simple: true }); X.S.mons.forEach(function (m) { m.lvl = m.team === 0 ? 5 : 7; });

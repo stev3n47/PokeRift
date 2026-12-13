@@ -8,7 +8,12 @@
 // XP for a match: perMin a minute played, ko a KO, assist an assist, and win more for a win (draw for a draw), plus a bonus
 // for a good grade and, once a day, for the first win. A forfeit earns its minutes only. Level 1 to 2 takes first XP,
 // each level step more than the one before, up to cap a level. Past the top level, every cap XP earns a star.
-const TRAINER = { perMin: 10, ko: 5, assist: 2, win: 50, draw: 25, first: 100, step: 40, cap: 900, max: 50, daily: 100, grade: { S: 20, A: 10 } };
+// Since v115 (matchXP): the bonuses scale with the match's length, so a minute of any mode earns about the same (a
+// one-minute duel had paid 54-89 XP a minute, a Skirmish 13-14); Hard pays more and Easy less (DIFFXP); and a player
+// who was active for less than `act` of the match (js/game.js counts it: u.act) gets that share of it, so standing idle
+// while the CPUs play earns nothing.
+const TRAINER = { perMin: 10, ko: 5, assist: 2, win: 50, draw: 25, first: 100, step: 40, cap: 900, max: 50, daily: 100, grade: { S: 20, A: 10 }, act: 0.6 };
+const DIFFXP = { easy: 0.8, normal: 1, hard: 1.25 };
 const STYLES = [
   { id: '', n: 'Normal', lvl: 1, d: 'As it comes' },
   { id: 'shiny', n: 'Shiny', lvl: 2, d: 'Its rare colours' },
@@ -45,14 +50,19 @@ function titleOf(lvl) { let n = TITLES[0].n; TITLES.forEach(function (t) { if (t
 const BOND = [1, 3, 6, 10, 15, 21, 28];
 function bondOf(g) { let b = 0; BOND.forEach(function (n) { if ((g | 0) >= n) b++; }); return b; }
 // A match's grade, from where you placed among every Pokémon in it (rank 0 is the best of n): S for the best, then A for
-// the top third or so, B for the middle and C for the rest.
+// the top third or so, B for the middle and C for the rest. Alone (solo Survival) there is no one to place against, so no
+// grade (v115: it was always S).
 const GRADES = ['C', 'B', 'A', 'S'];
-function gradeOf(rank, n) { const p = n > 1 ? 1 - rank / (n - 1) : 1; return p >= 0.9 ? 'S' : p >= 0.6 ? 'A' : p >= 0.3 ? 'B' : 'C'; }
-// r: { mins, kos, assists, win: 1 won, 0 lost, -1 drawn, ff: forfeited }
+function gradeOf(rank, n) { if (!(n > 1)) return ''; const p = 1 - rank / (n - 1); return p >= 0.9 ? 'S' : p >= 0.6 ? 'A' : p >= 0.3 ? 'B' : 'C'; }
+// r: { mins, kos, assists, win: 1 won, 0 lost, -1 drawn, ff: forfeited, grade, diff: 'easy'|'normal'|'hard', act: the share
+// of the match played (0 to 1; left out, all of it) }. The win, draw and grade bonuses count len = mins / 10 times (from 0.1
+// to 2: a 10-minute Skirmish as before), KOs and assists at most once.
 function matchXP(r) {
-  const T = TRAINER, base = Math.round(T.perMin * Math.max(0, r.mins || 0));
-  if (r.ff) return base;
-  return base + T.ko * (r.kos || 0) + T.assist * (r.assists || 0) + (r.win === 1 ? T.win : r.win === -1 ? T.draw : 0) + (T.grade[r.grade] || 0);
+  const T = TRAINER, mins = Math.max(0, +r.mins || 0), len = Math.min(2, Math.max(0.1, mins / 10));
+  const k = (DIFFXP[r.diff] || 1) * (r.act === undefined ? 1 : Math.min(1, Math.max(0, +r.act || 0) / T.act));
+  let xp = T.perMin * mins;
+  if (!r.ff) xp += Math.min(1, len) * (T.ko * (r.kos || 0) + T.assist * (r.assists || 0)) + len * ((r.win === 1 ? T.win : r.win === -1 ? T.draw : 0) + (T.grade[r.grade] || 0));
+  return Math.round(xp * k);
 }
 // The level for total XP, with the XP into it and the XP it takes to reach the next. At the top level, the stars earned
 // past it, and the XP into the next star.
@@ -82,7 +92,7 @@ function startXP(rec) { rec = rec || {}; return 120 * (rec.w | 0) + 80 * (rec.l 
 function award(tr, base, r) {
   tr = trainerOf(tr); r = r || {}; if (r.ff) r = Object.assign({}, r, { grade: '' }); // a forfeit has no grade
   const from = levelOf(tr.xp), ln = lineOf(tr, base), b0 = bondOf(ln.g), won = r.win === 1 && !r.ff;
-  const daily = won && r.day && tr.day !== r.day ? TRAINER.daily : 0; if (daily) tr.day = r.day;
+  const daily = won && r.day && tr.day !== r.day && !(r.act < TRAINER.act) ? TRAINER.daily : 0; if (daily) tr.day = r.day; // not for a win stood through
   const xp = matchXP(r) + daily;
   tr.xp += xp; ln.g = (ln.g | 0) + 1; if (won) ln.w = (ln.w | 0) + 1;
   if (!r.ff && (r.kos | 0) > (ln.bk | 0)) ln.bk = r.kos | 0;
@@ -93,6 +103,6 @@ function award(tr, base, r) {
   const to = levelOf(tr.xp), now = function (s) { return s.lvl > from.lvl && s.lvl <= to.lvl; };
   const got = STYLES.filter(now).map(function (s) { return s.n + ' style'; }).concat(TRAILS.filter(now).map(function (s) { return s.n + ' trail'; }))
     .concat(TITLES.filter(now).map(function (s) { return 'the title ' + s.n; }));
-  return { xp: xp, from: from, to: to, unlocked: got, daily: daily, grade: r.grade || '', gradeXP: TRAINER.grade[r.grade] || 0, bond: { from: b0, to: bondOf(ln.g) } };
+  return { xp: xp, from: from, to: to, unlocked: got, daily: daily, grade: r.grade || '', gradeXP: r.grade ? matchXP(r) - matchXP(Object.assign({}, r, { grade: '' })) : 0, bond: { from: b0, to: bondOf(ln.g) } };
 }
-if (typeof module !== 'undefined' && module.exports) Object.assign(module.exports, { TRAINER: TRAINER, STYLES: STYLES, TRAILS: TRAILS, TITLES: TITLES, titleOf: titleOf, BOND: BOND, bondOf: bondOf, gradeOf: gradeOf, matchXP: matchXP, startXP: startXP, levelOf: levelOf, lookOf: lookOf, award: award, lineOf: lineOf, trainerOf: trainerOf });
+if (typeof module !== 'undefined' && module.exports) Object.assign(module.exports, { TRAINER: TRAINER, STYLES: STYLES, TRAILS: TRAILS, TITLES: TITLES, titleOf: titleOf, BOND: BOND, bondOf: bondOf, gradeOf: gradeOf, matchXP: matchXP, DIFFXP: DIFFXP, startXP: startXP, levelOf: levelOf, lookOf: lookOf, award: award, lineOf: lineOf, trainerOf: trainerOf });

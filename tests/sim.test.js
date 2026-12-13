@@ -29,9 +29,10 @@ test('shop: buying, raising a tier, the slot limit, selling and where you may sh
 test('economy: the team behind on points or coins earns more, the team ahead less', function () {
   const G = load(), S = G.newMatch({ blue: [{ base: 1 }], red: [{ base: 4 }], human: -1, minutes: 5, seed: 3 }), k = G.get('coinK');
   assert.strictEqual(k(S, 0), 1);
-  S.score = [0, 100]; assert.ok(k(S, 0) > 1.5 && k(S, 1) < 1);
-  S.score = [0, 0]; S.mons[0].earned = 3000; S.mons[1].earned = 1000; assert.ok(k(S, 1) > 1.2 && k(S, 0) < 0.8);
-  assert.ok(k(S, 1) <= 1.6 && k(S, 0) >= 0.7, 'within bounds');
+  S.score = [0, 30]; assert.ok(Math.abs(k(S, 0) - 1.1) < 1e-9 && Math.abs(k(S, 1) - 0.9) < 1e-9, '30 points behind: 10% more (v115: a points gap counts half what it did)');
+  S.score = [0, 100]; assert.ok(k(S, 0) > 1.25 && k(S, 1) < 1);
+  S.score = [0, 0]; S.mons[0].earned = 3000; S.mons[1].earned = 1000; assert.ok(k(S, 1) > 1.25 && k(S, 0) < 0.9);
+  assert.ok(k(S, 1) <= 1.3 && k(S, 0) >= 0.85, 'within bounds: 30% more, 15% less at most (v115; it was 60% and 30%)');
 });
 
 test('knocked out: cooldowns keep running, a level up does not heal, and a basic attack never hits an ally', function () {
@@ -55,8 +56,8 @@ test('items: Scope Lens crits, Life Orb and Expert Belt add damage, Power Herb s
   const mean = function (o) { let d = 0; for (let i = 0; i < 200; i++) { const h = b.hp; b.shield = 0; hurt(S, a, b, Object.assign({ t: 9, pow: 60, sp: true }, o)); d += h - b.hp; b.hp = h; } return d / 200; };
   const base = mean({ kind: 'move' }), baseB = mean({ kind: 'basic' });
   a.items = [{ k: 'scope', l: 3 }]; const sc = mean({ kind: 'basic' }); assert.ok(sc > baseB * 1.08 && sc < baseB * 1.18, 'Scope Lens: about 12% more on average (' + (sc / baseB).toFixed(3) + ')');
-  a.items = [{ k: 'orb', l: 3 }]; assert.ok(mean({ kind: 'move' }) > base * 1.17, 'Life Orb: moves'); assert.ok(Math.abs(mean({ kind: 'basic' }) / baseB - 1) < 0.05, 'not basic attacks');
-  a.items = [{ k: 'belt', l: 3 }]; assert.ok(Math.abs(mean({ kind: 'move' }) / base - 1.35) < 0.06, 'Expert Belt: Fire on Grass is super effective');
+  a.items = [{ k: 'orb', l: 3 }]; assert.ok(mean({ kind: 'move' }) > base * 1.17, 'Life Orb: moves'); assert.ok(Math.abs(mean({ kind: 'basic' }) / baseB - 1.22) < 0.05, 'and basic attacks (v115)');
+  a.items = [{ k: 'belt', l: 3 }]; assert.ok(Math.abs(mean({ kind: 'move' }) / base - 1.55) < 0.06, 'Expert Belt: Fire on Grass is super effective');
   a.items = [{ k: 'belt', l: 3 }]; const nb = mean({ kind: 'move', t: 10 }); a.items = []; assert.ok(Math.abs(nb / mean({ kind: 'move', t: 10 }) - 1) < 0.06, 'nothing when it is not');
   // Life Orb's cost and Power Herb
   a.items = [{ k: 'orb', l: 1 }, { k: 'herb', l: 3 }]; a.cds[0] = 0; a.hp = a.mhp; const cd = a.mv[0].q.cd;
@@ -205,6 +206,57 @@ test('held items: each line can use all but a few, and one that can do nothing s
   assert.strictEqual(noUse(two, k2, 'egg', { path: two, pi: 0, lvl: 2 }), '');
 });
 
+// Balance and progression fixes from the v113 audit (v115). Their CPU rules are tested in tests/cpu.test.js.
+test('rules (v115): a line\'s stats are scaled by a total that counts Speed half and its other attack stat a quarter', function () {
+  const G = load(), sn = G.get('statNorm');
+  assert.strictEqual(sn({ st: [80, 100, 80, 50, 80, 100] }), sn({ st: [80, 100, 80, 50, 130, 0] }), 'Speed counts half');
+  assert.strictEqual(sn({ st: [80, 100, 80, 40, 80, 60] }), sn({ st: [80, 100, 80, 0, 90, 60] }), 'the other attack stat a quarter');
+  assert.strictEqual(sn({ st: [80, 100, 80, 40, 80, 60] }), sn({ st: [80, 40, 80, 100, 80, 60] }), 'whichever attack stat is the better');
+  const fins = G.get('BASES').map(function (b) { const p = G.linePaths(b.dex)[0]; return G.get('BYDEX')[p[p.length - 1][0]]; }), ns = fins.map(sn);
+  const mean = ns.reduce(function (a, b) { return a + b; }, 0) / ns.length; assert.ok(Math.abs(mean - 1) < 0.03, 'the average scale stays about 1: ' + mean.toFixed(3));
+  const S = G.newMatch({ blue: [{ base: 746 }], red: [{ base: 287 }], human: -1, minutes: 5, seed: 3 });
+  assert.ok(S.mons[0].n > 2.4 && S.mons[0].n <= 2.5, 'Wishiwashi\'s Solo Form is no longer cut short: ' + S.mons[0].n.toFixed(2));
+  assert.ok(S.mons[1].n >= 0.75 && S.mons[1].n < 0.8, 'nor Slaking: ' + S.mons[1].n.toFixed(2));
+});
+test('rules (v115): an Ultimate is the line\'s move of its better attack stat, with its power set by its kind', function () {
+  const G = load(), UK = G.get('UK'), MOVES = G.get('MOVES'), k = G.makeKit(G.linePaths(129)[0]).ult, mv = MOVES.find(function (m) { return m.n === k.n; });
+  assert.strictEqual(k.n, 'Waterfall', 'Gyarados (Attack 125, Sp. Atk 60) no longer takes Hydro Pump'); assert.ok(!k.sp);
+  assert.ok(Math.abs(k.p - Math.min(240, Math.max(110, mv.p) * 1.6) * UK[k.k]) < 1e-9, 'power ' + k.p);
+  assert.ok(UK.dash > 1 && UK.shot > 1 && UK.beam < 1 && UK.rain < 1, 'a single hit that is easy to dodge pays more than a sure area');
+});
+test('rules (v115): E. Honda and Zangief are built as Defenders, with the totals of their rows', function () {
+  const G = load(['js/data.js', 'js/cross.js', 'js/abilities.js', 'js/maps.js', 'js/game.js']), BYDEX = G.get('BYDEX'), rows = G.get('CROSS_MONS');
+  [20102, 20096].forEach(function (d) { const m = BYDEX[d], row = rows.find(function (r) { return r[0] === d; }), sum = function (a) { return a.reduce(function (x, y) { return x + y; }, 0); };
+    assert.strictEqual(G.classOf([[d, 1]]), 'Defender', m.name); assert.strictEqual(m.bst, sum(row[3]), m.name + ' keeps its total'); });
+});
+test('rules (v115): in a duel the bases neither heal nor hurt nor speed you up, and the spots are 120 from the middle', function () {
+  const G = load(), stepMon = G.get('stepMon'), idle = G.get('idleInp'), walk = G.get('walkSpeed');
+  const S = G.newMatch({ blue: [{ base: 1 }], red: [{ base: 4 }], human: -1, minutes: 5, seed: 7, mode: 'duel' }), a = S.mons[0], b = S.mons[1], B = S.map.bases[0];
+  assert.strictEqual(Math.abs(a.x - b.x), 2 * G.get('MODES').duel.gap); assert.strictEqual(G.get('MODES').duel.gap, 120);
+  S.intro = 0; a.x = B.x; a.y = B.y; b.x = B.x + 20; b.y = B.y; a.hp = Math.round(a.mhp / 2); const hb = b.hp;
+  for (let i = 0; i < 120; i++) { S.t++; a.lastHurt = b.lastHurt = S.t; stepMon(S, a, idle()); stepMon(S, b, idle()); }
+  assert.strictEqual(a.hp, Math.round(a.mhp / 2), 'no healing at your base'); assert.strictEqual(b.hp, hb, 'no harm at the other one');
+  const K = G.newMatch({ blue: [{ base: 1 }], red: [{ base: 4 }], human: -1, minutes: 5, seed: 7 }), k = K.mons[0], ratio = function (T, u) { u.hg = 0; u.x = B.x; u.y = B.y; const w = walk(T, u); u.x = T.map.W / 2; return w / walk(T, u); };
+  assert.ok(Math.abs(ratio(K, k) - 1.4) < 1e-9 && Math.abs(ratio(S, a) - 1) < 1e-9, 'the base\'s speed is Skirmish\'s, not a duel\'s');
+});
+test('rules (v115): the sim counts the seconds the player was active, for the trainer XP', function () {
+  const G = load(), S = G.newMatch({ blue: [{ base: 1 }], red: [{ base: 4 }], human: 0, minutes: 5, seed: 7 }), H = S.human, idle = G.get('idleInp');
+  assert.strictEqual(JSON.stringify(H.act), '[0,0]'); assert.ok(!S.mons[1].act, 'only the player\'s');
+  S.intro = 0; for (let i = 0; i < 30 * 60; i++) G.step(S, { human: idle() });
+  assert.strictEqual(H.act[1], 30); assert.ok(H.act[0] <= 11, 'standing still: only the first 10 s count (' + H.act[0] + ')');
+  const a0 = H.act[0]; for (let i = 0; i < 20 * 60; i++) { const inp = idle(); if (i % 300 === 0) inp.mx = 1; G.step(S, { human: inp }); }
+  assert.strictEqual(H.act[1], 50); assert.strictEqual(H.act[0] - a0, 20, 'a step every 5 s keeps every second active');
+});
+test('rules (v115): in Survival a tower hits the horde hard only with one of its team\'s Pokémon out fighting near it', function () {
+  const G = load(), K = G.get('MODES').survival, stepTower = G.get('stepTower');
+  const S = G.newMatch({ blue: [{ base: 1 }], red: [], human: -1, minutes: 30, mode: 'survival', seed: 4 }); S.intro = 0;
+  const tw = S.structs.find(function (s) { return s.team === 0 && s.k === 'tow' && s.o === 0; }), u = S.mons[0];
+  const w = G.get('mkUnit')({ k: 'min', team: 1, horde: true, x: tw.x + 100, y: tw.y, hp: 1000, mhp: 1000, ln: 0 }); S.units.push(w);
+  const shot = function () { tw.cd = 0; tw.tgt = 0; S.proj.length = 0; stepTower(S, tw); return S.proj[0].flat / w.mhp; };
+  u.x = S.map.bases[0].x; u.y = S.map.bases[0].y; assert.ok(Math.abs(shot() - K.tow) < 1e-9, 'its Pokémon idle in base: ' + K.tow);
+  u.x = tw.x - K.near + 50; u.y = tw.y; assert.ok(Math.abs(shot() - 0.42) < 1e-9, 'its Pokémon near it: a lane minion\'s share');
+  u.dead = true; assert.ok(Math.abs(shot() - K.tow) < 1e-9, 'knocked out: no help');
+});
 // Fixes from the v113 audit (v114).
 test('rules: a save\'s battle item must be a real one, and seed 0 is a seed like any other', function () {
   const G = load(), S = G.newMatch({ blue: [{ base: 1, bi: 'constructor' }], red: [{ base: 4, bi: '__proto__' }], human: -1, minutes: 5, seed: 3 });

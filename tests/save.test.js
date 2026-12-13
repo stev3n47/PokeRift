@@ -21,8 +21,8 @@ const CASES = [
   { name: 'Skirmish 1 v 1, Hard against Easy', seed: 2, size: 1, at: 4 * 3600, opts: { diff: 'easy', diffRed: 'hard' } },
   { name: 'the Rift 5 v 5', seed: 3, size: 5, at: 5 * 3600, cap: 2 * 3600, opts: { map: 'rift', minutes: 20 } },
   { name: 'Survival', seed: 4, size: 2, at: 2 * 3600, opts: { mode: 'survival' } },
-  { name: 'Duel', seed: 5, size: 1, at: 50 * 60, opts: { mode: 'duel' } },
-  { name: 'King of the hill', seed: 6, at: 3 * 3600, cap: 2 * 3600, opts: { mode: 'hill', minutes: 10 } }
+  { name: 'Duel', seed: 5, size: 1, at: 15 * 60, opts: { mode: 'duel' } }, // v115: this duel is over in 28 s now
+  { name: 'King of the hill', seed: 6, at: 80 * 60, cap: 2 * 3600, opts: { mode: 'hill', minutes: 10 } } // and this hill in 151 s
 ];
 CASES.forEach(function (c) {
   test('a saved match plays on exactly as it would have: ' + c.name, function () {

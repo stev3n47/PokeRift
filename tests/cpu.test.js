@@ -590,7 +590,7 @@ test('King of the hill: an enemy on the ring comes first, and a fight by the rin
   assert.ok(run(stage()) > 300, 'in a standard match it walks up to it');
 });
 
-// A duel: Bulbasaur (blue) against Sandshrew, each 350 from the middle (1800, 500) when a round starts; the bases are at either end.
+// A duel: Bulbasaur (blue) against Sandshrew, each 120 from the middle (1800, 500) when a round starts (350 until v115); the bases are at either end.
 function duelStage() {
   const G = load(), pk = picker(4), S = G.newMatch({ blue: [pk(G)], red: [pk(G)], human: -1, minutes: 5, seed: 5, mode: 'duel' }); S.intro = 0; S.t = 600;
   const X = { G: G, S: S, get: G.get, u: S.mons[0], e: S.mons[1] };
@@ -598,16 +598,13 @@ function duelStage() {
   X.think = function (m) { m.ai.think = 0; return G.get('aiInput0')(S, m); };
   return X;
 }
-test('a duel: a hurt CPU fights on; it goes home only while the other Pokémon is at its base, and doesn\'t follow it in', function () {
-  const X = duelStage(), S = X.S, u = X.u, e = X.e, eb = S.map.bases[1], spot = S.map.W / 2 - X.get('MODES').duel.gap;
+test('a duel: a hurt CPU fights on, never goes home, and follows the other Pokémon to its base (v115)', function () {
+  const X = duelStage(), S = X.S, u = X.u, e = X.e, eb = S.map.bases[1];
   X.put(u, 1700, 500, 0.2); X.put(e, 1800, 500, 1);
   let inp = X.think(u); assert.strictEqual(u.ai.mode, 'lane', 'at 20% it stays (it walked home to heal before)'); assert.ok(inp.basic && inp.target === e.id, 'and fights');
-  // the other one has gone home to heal: so does it, when hurt
-  X.put(e, eb.x, eb.y, 0.5); inp = X.think(u); assert.strictEqual(u.ai.mode, 'back'); assert.ok(inp.mx < 0 || inp.recall, 'home it goes');
-  // healthy, it waits on its own spot instead of walking into the other base
-  u.ai.mode = 'lane'; X.put(u, 2600, 500, 1); walkFor(X, u, 500); assert.ok(Math.abs(u.x - spot) < 40, 'back on its spot (' + u.x.toFixed(0) + ')'); assert.strictEqual(u.ai.mode, 'lane');
-  // and when the other one comes out again, the fight is on
-  X.put(e, 1700, 500, 1); inp = X.think(u); assert.ok(inp.mx > 0 || inp.basic, 'it goes for it');
+  // the other one has gone back to its base, which no longer heals it there: it follows it in, hurt or not
+  X.put(e, eb.x, eb.y, 0.5); inp = X.think(u); assert.strictEqual(u.ai.mode, 'lane'); assert.ok(inp.mx > 0.5 && !inp.recall, 'after it');
+  X.put(u, eb.x - 400, eb.y, 1); walkFor(X, u, 200); assert.ok(Math.hypot(u.x - e.x, u.y - e.y) < u.range + e.r + 20, 'up to its base, in reach of it (' + u.x.toFixed(0) + '; it used to wait on its spot)');
 });
 
 // Settings for comparing CPUs (v66, tools/ab.js): opts.tune replaces a team's difficulty values, and the difficulty
@@ -645,4 +642,32 @@ test('u.ai.why names the rule that decided a think', function () {
   X.put(X.rng, 1700, 500, 1); X.put(X.red[0], 3600, 500, 1); // nobody near: it works its lane
   X.think(X.rng); assert.ok(typeof X.rng.ai.why === 'string' && X.rng.ai.why.length, 'a name: ' + X.rng.ai.why);
   X.put(X.rng, 1700, 500, 0.15); X.rng.lastHurt = X.S.t; X.think(X.rng); assert.strictEqual(X.rng.ai.mode, 'back'); assert.ok(['back', 'recall', 'turn'].indexOf(X.rng.ai.why) >= 0, 'retreating: ' + X.rng.ai.why);
+});
+
+// v115, from the v113 audit: each new rule is a 0/1 switch in DIFF, on at every difficulty, so tools/ab.js can compare it.
+test('v115 switches: reach, recallSafe and steer are on at every difficulty', function () {
+  const D = load().get('DIFF');
+  ['easy', 'normal', 'hard'].forEach(function (k) { ['reach', 'recallSafe', 'steer'].forEach(function (f) { assert.strictEqual(D[k][f], 1, k + ' ' + f); }); });
+});
+test('v115 reach: a laner steps up to the minion it means to hit when that is just out of its reach', function () {
+  const go = function (on) { const X = stage({ tune: [{ reach: on }, null] }), u = X.mel; X.only(u); X.put(u, 1700, 500, 1); const w = X.minion(1, 1700 + u.range + 30);
+    const inp = X.think(u); return { mx: inp.mx, hit: inp.basic && inp.target === w.id }; };
+  const on = go(1), off = go(0);
+  assert.ok(on.hit && off.hit, 'it means to hit the minion either way');
+  assert.ok(on.mx > 0.5, 'it steps up to it: ' + on.mx.toFixed(2)); assert.ok(!(off.mx > 0), 'as before (v114): it stays back on its lane spot');
+});
+test('v115 recallSafe: a CPU on its way home starts a recall only with no enemy in sight within 1000', function () {
+  const X = stage(), u = X.rng, e = X.red[0]; X.only(u, e);
+  const think = function (ex) { X.put(u, 1000, 500, 0.2); u.ai.mode = 'back'; u.lastHurt = -999; X.put(e, ex, 500, 1); return X.think(u); };
+  assert.ok(!think(1800).recall, 'an enemy 800 away: it walks'); assert.ok(think(2150).recall, '1150 away: it recalls');
+  u.recall = { t: 60 }; assert.ok(think(1800).recall, 'one already under way goes on while none is within 650, as before');
+  u.recall = null; X.S.dif[0] = Object.assign({}, X.S.dif[0], { recallSafe: 0 }); u.ai.D = X.S.dif[0]; assert.ok(think(1800).recall, 'as before (v114)');
+});
+test('v115 steer: a CPU walking into a structure turns along it, on the side it is already on', function () {
+  const X = stage(), tw = X.tower(0), u = X.rng, steer = X.get('steerAround'); X.only(u);
+  u.x = tw.x - tw.r - u.r - 10; u.y = tw.y + 3; const inp = { mx: 1, my: 0 }; steer(X.S, u, inp, 600);
+  assert.ok(inp.my > 0.3 && inp.mx > 0, 'round it, on its own side: ' + inp.mx.toFixed(2) + ', ' + inp.my.toFixed(2));
+  const near = { mx: 1, my: 0 }; steer(X.S, u, near, 30); assert.strictEqual(JSON.stringify(near), '{"mx":1,"my":0}', 'not when it is going no further');
+  u.y = tw.y - 3; const up = { mx: 1, my: 0 }; steer(X.S, u, up, 600); assert.ok(up.my < -0.3, 'the other side');
+  u.x = tw.x - tw.r - u.r - 200; const far = { mx: 1, my: 0 }; steer(X.S, u, far, 600); assert.strictEqual(far.my, 0, 'not from afar');
 });
