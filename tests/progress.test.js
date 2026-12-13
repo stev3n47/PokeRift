@@ -9,9 +9,9 @@ const eq = function (a, b) { assert.deepStrictEqual(JSON.parse(JSON.stringify(a)
 
 test('progress: a match earns XP for its minutes, KOs, assists and result; a forfeit earns its minutes only', function () {
   const T = P.TRAINER;
-  assert.strictEqual(P.matchXP({ mins: 12, kos: 3, assists: 4, win: 1 }), 12 * T.perMin + 3 * T.ko + 4 * T.assist + T.win);
-  assert.strictEqual(P.matchXP({ mins: 12, kos: 3, assists: 4, win: 0 }), 12 * T.perMin + 3 * T.ko + 4 * T.assist);
-  assert.strictEqual(P.matchXP({ mins: 12, win: -1 }), 12 * T.perMin + T.draw);
+  assert.strictEqual(P.matchXP({ mins: 10, kos: 3, assists: 4, win: 1 }), 10 * T.perMin + 3 * T.ko + 4 * T.assist + T.win);
+  assert.strictEqual(P.matchXP({ mins: 10, kos: 3, assists: 4, win: 0 }), 10 * T.perMin + 3 * T.ko + 4 * T.assist);
+  assert.strictEqual(P.matchXP({ mins: 10, win: -1 }), 10 * T.perMin + T.draw);
   assert.strictEqual(P.matchXP({ mins: 2.5, kos: 9, assists: 9, win: 0, ff: true }), 25);
   assert.strictEqual(P.matchXP({ mins: -1 }), 0);
 });
@@ -85,13 +85,37 @@ test('progress: every level from 2 to 50 unlocks something, and the title is the
 test('progress: grades go by place, S and A earn more, and a forfeit has none', function () {
   assert.strictEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(function (r) { return P.gradeOf(r, 10); }).join(''), 'SAAABBBCCC');
   assert.strictEqual([0, 1, 2, 3, 4, 5].map(function (r) { return P.gradeOf(r, 6); }).join(''), 'SAABCC');
-  assert.strictEqual(P.gradeOf(0, 2) + P.gradeOf(1, 2) + P.gradeOf(0, 1), 'SCS');
+  assert.strictEqual(P.gradeOf(0, 2) + P.gradeOf(1, 2), 'SC');
+  assert.strictEqual(P.gradeOf(0, 1), '', 'alone (solo Survival): no grade (v115)');
   const T = P.TRAINER, r = { mins: 10, kos: 2, win: 0 };
   assert.strictEqual(P.matchXP(Object.assign({ grade: 'S' }, r)) - P.matchXP(r), T.grade.S);
   assert.strictEqual(P.matchXP(Object.assign({ grade: 'A' }, r)) - P.matchXP(r), T.grade.A);
   assert.strictEqual(P.matchXP(Object.assign({ grade: 'C' }, r)), P.matchXP(r));
   const tr = P.trainerOf(null), a = P.award(tr, 4, { mins: 3, win: 0, ff: true, grade: 'S' });
   assert.strictEqual(a.grade, ''); assert.strictEqual(a.xp, 30); assert.strictEqual(tr.hist[0].g, '');
+});
+
+test('progress (v115): the bonuses scale with the match\'s length, so a minute of any mode earns about the same', function () {
+  const T = P.TRAINER, win = function (mins, kos, grade) { return P.matchXP({ mins: mins, kos: kos, win: 1, grade: grade }); };
+  assert.strictEqual(win(10, 2, 'S'), 10 * T.perMin + 2 * T.ko + T.win + T.grade.S, 'a 10-minute Skirmish as before');
+  assert.strictEqual(win(1, 3, 'S'), Math.round(T.perMin + 0.1 * (3 * T.ko + T.win + T.grade.S)), 'a one-minute duel: a tenth of them');
+  assert.strictEqual(win(4, 0, ''), Math.round(4 * T.perMin + 0.4 * T.win), 'a four-minute hill');
+  assert.strictEqual(win(20, 4, ''), 20 * T.perMin + 4 * T.ko + 2 * T.win, 'a 20-minute Rift: the win twice, KOs once');
+  assert.strictEqual(win(60, 0, ''), 60 * T.perMin + 2 * T.win, 'at most twice');
+  const perMin = [1, 4, 10, 15].map(function (m) { return win(m, 0, 'A') / m; });
+  assert.ok(Math.max.apply(null, perMin) / Math.min.apply(null, perMin) < 1.25, 'XP a minute, won with an A: ' + perMin.map(function (x) { return x.toFixed(1); }).join(' '));
+});
+
+test('progress (v115): Hard earns more and Easy less; an idle player earns its share of the match only', function () {
+  const r = { mins: 10, kos: 2, assists: 1, win: 1, grade: 'A' }, base = P.matchXP(r), with_ = function (o) { return P.matchXP(Object.assign({}, r, o)); };
+  assert.strictEqual(with_({ diff: 'normal' }), base); assert.strictEqual(with_({ diff: 'hard' }), Math.round(base * P.DIFFXP.hard)); assert.strictEqual(with_({ diff: 'easy' }), Math.round(base * P.DIFFXP.easy));
+  assert.ok(P.DIFFXP.hard > 1 && P.DIFFXP.easy < 1);
+  assert.strictEqual(with_({ act: 1 }), base); assert.strictEqual(with_({ act: P.TRAINER.act }), base, 'active enough');
+  assert.strictEqual(with_({ act: P.TRAINER.act / 2 }), Math.round(base / 2)); assert.strictEqual(with_({ act: 0 }), 0, 'stood idle: nothing');
+  assert.strictEqual(P.matchXP({ mins: 10, win: 1, ff: true, act: 0 }), 0);
+  const tr = P.trainerOf(null), a = P.award(tr, 4, Object.assign({ day: '2026-12-05', act: 0.1 }, r));
+  assert.strictEqual(a.daily, 0, 'no first-win bonus for a win stood through'); assert.strictEqual(P.award(tr, 4, Object.assign({ day: '2026-12-05', act: 0.9 }, r)).daily, P.TRAINER.daily);
+  assert.strictEqual(a.gradeXP, P.matchXP(Object.assign({ act: 0.1 }, r)) - P.matchXP(Object.assign({ act: 0.1 }, r, { grade: '' })), 'the grade\'s XP as earned');
 });
 
 test('progress: the first win of each day earns more, once', function () {

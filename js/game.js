@@ -15,7 +15,10 @@ if (typeof XMOVES !== 'undefined' && typeof CROSS_MONS !== 'undefined') Object.k
 // Crossover fighters (js/cross.js, built by tools/cross/build.py): fighters from other games, numbered from 20001, picked
 // and played like any Pokémon. The tests and tools/sim.js leave js/cross.js out, so their rosters are Pokémon only.
 const XO = typeof CROSS === 'undefined' ? {} : CROSS;
-if (typeof CROSS_MONS !== 'undefined') CROSS_MONS.forEach(function (r) { DATA.mons.push(r); });
+// Two wrestlers built to hold a lane whose rows fell just short of a Defender's bulk (HP + Def + Sp. Def of at least 56% of the
+// total) and so played as All-Rounders (v115): a few points of Attack moved into HP, the total unchanged.
+const XSTAT = { 'E. Honda': [124, 116, 100, 60, 85, 65], 'Zangief': [127, 128, 100, 50, 80, 60] };
+if (typeof CROSS_MONS !== 'undefined') CROSS_MONS.forEach(function (r) { if (XSTAT[r[1]]) { r = r.slice(); r[3] = XSTAT[r[1]].slice(); } DATA.mons.push(r); });
 const XSETS = Object.keys(XO).reduce(function (o, d) { if (o.indexOf(XO[d].set) < 0) o.push(XO[d].set); return o; }, []); // the pick screen's series row: Pokémon, then each crossover franchise (Jump Ultimate, SEGA, Capcom)
 const MONS = DATA.mons.map(function (m, i) { return { i: i, dex: m[0], name: m[1], ty: m[2], st: m[3], mv: m[4], h: m[6] || 10, ult: m[7], lo: m[8] || 'w', bst: m[3].reduce(function (a, b) { return a + b; }, 0) }; });
 const BYDEX = {}; MONS.forEach(function (m) { BYDEX[m.dex] = m; });
@@ -134,18 +137,28 @@ MOVES.forEach(function (m) { m.q = mp(m); });
 // Ultimates: each line's final form's biggest move at full scale. Some famous moves fall from the sky or race along the ground.
 const USTYLE = { 'Thunder': 'rain', 'Draco Meteor': 'rain', 'Origin Pulse': 'rain', 'Rock Slide': 'rain', 'Ancient Power': 'rain', 'Meteor Beam': 'rain', 'Make It Rain': 'rain', 'Wildbolt Storm': 'rain', 'Doom Desire': 'rain', 'Future Sight': 'rain', 'Icicle Crash': 'rain', 'Star Assault': 'rain', 'Diamond Storm': 'rain', 'Rock Wrecker': 'rain', 'Seed Flare': 'rain', 'Judgment': 'rain', 'Thunderbolt': 'rain', 'Hurricane': 'rain', 'Power Gem': 'rain', 'Blizzard': 'rain',
   'Blast Burn': 'erupt', 'Frenzy Plant': 'erupt', 'Eruption': 'erupt', 'Earth Power': 'erupt', 'Precipice Blades': 'erupt', 'Stone Edge': 'erupt', 'Magma Storm': 'erupt', 'Power Whip': 'erupt', 'Solar Beam': 'beam', 'Leaf Storm': 'erupt', 'Overheat': 'erupt', 'Fire Blast': 'erupt', 'Sludge Wave': 'erupt', 'Water Spout': 'erupt', 'Surf': 'erupt', 'Muddy Water': 'erupt', 'Inferno': 'erupt', 'Earthquake': 'nova', 'Petal Blizzard': 'nova', 'Explosion': 'nova' };
+// UK: an Ultimate's power by its kind (v115), so that each kind deals nearer the same in a match. In 120 CPU Skirmish
+// matches (with v115's other changes), one cast dealt this much to enemy Pokémon, in full hits on the Pokémon it was aimed
+// at: shot 0.58 and dash 0.68 (one hit, often dodged), flurry 0.93, erupt 1.16, nova 1.16, air 1.14, rain 1.39, beam 1.45,
+// leap 1.52 (several hits, or several Pokémon); 1.08 on average (v114, before the CPUs held their fights: 0.57 to 1.20).
+// The factors close half of each kind's gap to the average, so one that is hard to land still pays less than a sure one,
+// and an Ultimate's average power stays as it was (1.01 over the casts measured).
+const UK = { shot: 1.35, dash: 1.25, flurry: 1.1, cone: 1.05, erupt: 0.95, nova: 0.95, air: 0.95, burrow: 0.95, rain: 0.88, beam: 0.86, leap: 0.85 };
 const UQ = { rain: { wind: 40, n: 6, r: 85, frac: 0.45, range: 420 }, erupt: { wind: 40, n: 7, r: 70, frac: 0.6, range: 450 }, beam: { wind: 40, dur: 40, len: 560, w: 26, every: 5, range: 540 }, nova: { wind: 40, r: 210, range: 190 }, cone: { wind: 40, range: 290, half: 0.7 }, shot: { wind: 40, spd: 12, r: 34, life: 53, range: 560 }, dash: { wind: 40, t: 22, spd: 13, range: 280 }, flurry: { wind: 40, hits: 5, gap: 7, range: 96, arc: 1.4 }, air: { wind: 30, T: 64, r: 165, reach: 380, range: 370 }, leap: { wind: 30, T: 28, r: 150, reach: 360, range: 350 }, burrow: { wind: 30, T: 56, r: 160, reach: 360, range: 350 }, rally: { wind: 30, r: 170, ally: 440, range: 9999 } };
 function ultOf(m, pool, force) {
   // the line's strongest move of its own types (its first type counts a fifth more), so Lycanroc's ultimate is a rock move
   // rather than Giga Impact, and Gengar's a ghost move rather than a poison one.
   // force: a healing move, which a Supporter line turns into a team heal instead
+  // Since v115 the attack stat a move uses counts too, as for an upgrade (moveWorth): a move of the line's weaker attack
+  // stat is worth that much less, so Gyarados no longer takes Hydro Pump, which hit with 48% of its Attack. Not for a
+  // crossover fighter, whose row names its Ultimate (and which plays its own, xu, with js/crossmoves.js).
   let bi = force !== undefined ? force : m.ult === undefined ? m.mv[0] : m.ult, bv = -1;
   if (force === undefined) {
-    const all = [bi].concat(pool || []).filter(function (i) { return MOVES[i].p > 0; }), own = all.filter(function (i) { return m.ty.indexOf(MOVES[i].t) >= 0; });
-    (own.length ? own : all).forEach(function (i) { const x = MOVES[i], v = x.p * (x.t === m.ty[0] ? 1.2 : 1) * (x.t === 0 && m.ty.indexOf(0) < 0 ? 0.8 : 1); if (v > bv) { bv = v; bi = i; } }); }
+    const all = [bi].concat(pool || []).filter(function (i) { return MOVES[i].p > 0; }), own = all.filter(function (i) { return m.ty.indexOf(MOVES[i].t) >= 0; }), s = m.st, top = Math.max(s[1], s[3], 1), wt = !XO[m.dex];
+    (own.length ? own : all).forEach(function (i) { const x = MOVES[i], v = x.p * (x.t === m.ty[0] ? 1.2 : 1) * (x.t === 0 && m.ty.indexOf(0) < 0 ? 0.8 : 1) * (wt ? (x.sp ? s[3] : s[1]) / top : 1); if (v > bv) { bv = v; bi = i; } }); }
   const b = MOVES[bi];
   const bk = b.k0 || b.k, k = SUP_K[bk] && bk !== 'hex' ? 'rally' : USTYLE[b.n] || (bk === 'melee' ? 'flurry' : bk === 'multi' || bk === 'hex' ? 'shot' : UQ[bk] ? bk : 'nova');
-  return { n: b.n, t: b.t, p: k === 'rally' ? 90 : Math.min(240, Math.max(110, b.p) * 1.6), k: k, sp: b.sp, drain: b.drain, ail: b.ail, ch: b.ch, ult: true, q: UQ[k] };
+  return { n: b.n, t: b.t, p: k === 'rally' ? 90 : Math.min(240, Math.max(110, b.p) * 1.6) * (UK[k] || 1), k: k, sp: b.sp, drain: b.drain, ail: b.ail, ch: b.ch, ult: true, q: UQ[k] };
 }
 // A line's moves: the weakest attack of its own types and the weakest other move to start with, the strongest offered as
 // upgrades at levels 5 and 7, the ultimate at 9.
@@ -200,8 +213,8 @@ const ITEMS = [
   { k: 'band', a: 'MB', n: 'Muscle Band', d: 'Attack', t: [0.08, 0.14, 0.2], s: 'Attack', c: '#f07040', g: 'atk' },
   { k: 'glasses', a: 'WG', n: 'Wise Glasses', d: 'Sp. Atk', t: [0.08, 0.14, 0.2], s: 'Sp. Atk', c: '#a070f0', g: 'atk' },
   { k: 'scope', a: 'SL', n: 'Scope Lens', d: 'chance of a critical hit (1.5x damage) on Pokémon and wild Pokémon', t: [0.1, 0.17, 0.25], s: 'crit chance', c: '#e85a5a', g: 'atk' },
-  { k: 'orb', a: 'LO', n: 'Life Orb', d: 'move damage; each damaging move costs 3% of your max HP', t: [0.1, 0.16, 0.22], s: 'move damage', c: '#9a5ad0', g: 'atk' },
-  { k: 'belt', a: 'XB', n: 'Expert Belt', d: 'damage when it is super effective', t: [0.15, 0.25, 0.35], s: 'super-effective damage', c: '#d0a040', g: 'atk' },
+  { k: 'orb', a: 'LO', n: 'Life Orb', d: 'damage from your attacks and moves; each damaging move costs 3% of your max HP', t: [0.1, 0.16, 0.22], s: 'damage', c: '#9a5ad0', g: 'atk' },
+  { k: 'belt', a: 'XB', n: 'Expert Belt', d: 'damage when it is super effective', t: [0.25, 0.4, 0.55], s: 'super-effective damage', c: '#d0a040', g: 'atk' },
   { k: 'claw', a: 'QC', n: 'Quick Claw', d: 'faster attacks', t: [0.06, 0.11, 0.16], s: 'attack speed', c: '#e8d040', g: 'atk' },
   { k: 'barb', a: 'PB', n: 'Poison Barb', d: 'Your hits on enemy Pokémon cut the healing they get by 40% for', t: [1.5, 2.5, 3.5], u: 's', s: 'heal cut', c: '#b060c0', g: 'atk' },
   { k: 'weight', a: 'PW', n: 'Power Weight', d: 'Max HP', t: [0.06, 0.1, 0.14], s: 'max HP', c: '#a0a8b8', g: 'def' },
@@ -218,8 +231,9 @@ const ITEMS = [
   { k: 'eject', a: 'EJ', n: 'Eject Button', d: 'Falling below 30% HP gives a burst of speed for', t: [1.5, 2, 2.5], u: 's', s: 'burst of speed', c: '#e84848', g: 'other' },
   { k: 'egg', a: 'LE', n: 'Lucky Egg', d: 'Experience (sells back in full at the top level)', t: [0.1, 0.18, 0.25], s: 'experience', c: '#f4e8c8', g: 'other' },
   // since v56, the answer to defense items: a share of the target's Defense and Sp. Def ignored, twice that against one holding
-  // Rocky Helmet, Assault Vest or Eviolite (last in the list, so that matches saved by earlier versions keep their items)
-  { k: 'razor', a: 'RC', n: 'Razor Claw', d: 'of the target\'s Defense and Sp. Def ignored (twice that against a Rocky Helmet, Assault Vest or Eviolite)', t: [0.06, 0.1, 0.14], s: 'defense ignored', c: '#b8c4d8', g: 'atk' }
+  // the item that raises the defense the hit is taken on (razorCut; any of Rocky Helmet, Assault Vest or Eviolite until v115)
+  // (last in the list, so that matches saved by earlier versions keep their items)
+  { k: 'razor', a: 'RC', n: 'Razor Claw', d: 'of the target\'s Defense and Sp. Def ignored (twice that against the item that raises the one you hit: a Rocky Helmet for physical hits, an Assault Vest for special ones, an Eviolite for both)', t: [0.06, 0.1, 0.14], s: 'defense ignored', c: '#b8c4d8', g: 'atk' }
 ];
 const IBY = {}; ITEMS.forEach(function (it) { IBY[it.k] = it; });
 // Why an item can do nothing for a Pokémon (since v53), or '' when it can help: for the shop and the Pokémon page, never the
@@ -241,17 +255,21 @@ function itemNoUse(path, kit, k, u) {
 }
 const ITEM_COST = [200, 400, 650], ITEM_SLOTS = 3, COIN_TICK = 2; // the trickle: 2 ₽ a second
 // Razor Claw's cut of a target's defenses (v56): its share, doubled against a defense item; not on structures.
+// Since v115 only against the item that raises the defense the hit is taken on: a Rocky Helmet (Defense) for a physical hit,
+// an Assault Vest (Sp. Def) for a special one, an Eviolite (both) for either.
 const DEF_ITEMS = ['helmet', 'vest', 'evio'];
-function razorCut(src, tgt) { const r = itemB(src, 'razor'); return r && tgt.items && tgt.items.some(function (h) { return DEF_ITEMS.indexOf(h.k) >= 0; }) ? r * 2 : r; }
+function razorCut(src, tgt, sp) { const r = itemB(src, 'razor'); return r && tgt.items && tgt.items.some(function (h) { return h.k === 'evio' || h.k === (sp ? 'vest' : 'helmet'); }) ? r * 2 : r; }
 function itemB(u, k) { const L = u.items; if (L) for (let i = 0; i < L.length; i++) if (L[i].k === k) return IBY[k].t[L[i].l - 1]; return 0; }
 function itemCost(u, k) { const L = u.items; let l = 0; for (let i = 0; i < L.length; i++) if (L[i].k === k) l = L[i].l; return l >= 3 || (!l && L.length >= ITEM_SLOTS) ? 0 : ITEM_COST[l]; }
 function itemRefund(it, u) { let c = 0; for (let l = 0; l < it.l; l++) c += ITEM_COST[l]; return it.k === 'egg' && u && u.lvl >= MAXLV ? c : Math.floor(c / 2); } // a Lucky Egg is no use at the top level: it sells back in full
 function canShop(u) { return u.dead || inBase(u, u.team); }
-// Catch-up, so items don't snowball: a team behind on points or on coins earned gets up to 60% more, one ahead up to 30% less.
+// Catch-up, so items don't snowball: a team behind on points or on coins earned gets up to 30% more, one ahead up to 15%
+// less. Until v115 it was 60% more and 30% less, with the points gap counting twice as much (/ 150), and in Skirmish the
+// losing team out-earned the winners in 73% of 120 CPU matches (43% with these values).
 function coinK(S, team) {
   let a = 0, b = 0; S.mons.forEach(function (m) { if (m.team === team) a += m.earned; else b += m.earned; });
-  const g = (rift(S) ? 0 : (S.score[1 - team] - S.score[team]) / 150) + (b - a) / (a + b + 1500) * 2; // on the Rift, S.score counts KOs
-  return clamp(1 + g, 0.7, 1.6);
+  const g = (rift(S) ? 0 : (S.score[1 - team] - S.score[team]) / 300) + (b - a) / (a + b + 1500) * 2; // on the Rift, S.score counts KOs
+  return clamp(1 + g, 0.85, 1.3);
 }
 function gainCoin(S, u, n, show) { if (!u.items || n <= 0) return; n = Math.round(n * coinK(S, u.team) * S.mk.coin); u.coin += n; u.earned += n; if (show && u === S.human) txt(S, u.x - 18, u.y - 70, '+' + n + '₽', '#ffd23f'); }
 function buyItem(S, u, k) {
@@ -347,15 +365,17 @@ function mkUnit(o) {
 // Difficulty applies to every CPU in the match: the enemy team and, since v57, your CPU teammates (who always played on
 // Normal before). Easy also hits softer and comes back slower.
 const DIFF = {
-  easy: { think: 22, err: 0.35, engage: 0.75, scoreAt: 30, ult: 0.4, dodge: 0, dmg: 0.85, resp: 1.25, item: false, counter: 0, simple: true, wave: 0.8, padSafe: 1, callSafe: 1, band: 2 }, // Easy CPUs leave their battle items alone
-  normal: { think: 12, err: 0.15, engage: 1, scoreAt: 20, ult: 0.75, dodge: 0.3, dmg: 1, resp: 1, counter: 1, wave: 1, padSafe: 1, callSafe: 1, band: 2 },
-  hard: { think: 5, err: 0.03, engage: 1.15, scoreAt: 14, ult: 1, dodge: 0.7, dmg: 1, resp: 1, counter: 2, wave: 1.25, padSafe: 1, callSafe: 1, band: 2 } // counter: CPU builds answer the other team (cpuBuild)
+  easy: { think: 22, err: 0.35, engage: 0.75, scoreAt: 30, ult: 0.4, dodge: 0, dmg: 0.85, resp: 1.25, item: false, counter: 0, simple: true, wave: 0.8, padSafe: 1, callSafe: 1, band: 2, reach: 1, recallSafe: 1, steer: 1 }, // Easy CPUs leave their battle items alone
+  normal: { think: 12, err: 0.15, engage: 1, scoreAt: 20, ult: 0.75, dodge: 0.15, dmg: 0.9, resp: 1, counter: 1, wave: 1, padSafe: 1, callSafe: 1, band: 2, reach: 1, recallSafe: 1, steer: 1 },
+  hard: { think: 5, err: 0.03, engage: 1.15, scoreAt: 14, ult: 1, dodge: 0.7, dmg: 1, resp: 1, counter: 2, wave: 1.25, padSafe: 1, callSafe: 1, band: 2, reach: 1, recallSafe: 1, steer: 1 } // counter: CPU builds answer the other team (cpuBuild)
 };
 // simple: Easy's team play (no plan noise, no 2 v 1 rotations, bosses or power spikes); wave: Survival's waves against that
 // difficulty. Two rules against lone knock-outs on the Rift (v67, on at every difficulty since v68), each a 0/1 switch so
 // it can be compared on one team (tools/ab.js, opts.tune): padSafe, a launch pad's landing spot; callSafe, a gank target
 // or a boss den ahead of the team. Both on the Rift only (team calls are the Rift's; Skirmish's pad is left as measured).
 // band: the rubber band on the Rift (bandOf, v69). See DESIGN.md, "What was measured".
+// Normal's dodge (0.3) and dmg (1) were lowered in v115: a simple scripted player won 58% of duels against Easy, 28% against
+// Normal and 18% against Hard, so Normal was much nearer Hard than Easy; with these, 36% of 120 (25% before, same duels).
 // Fields, not tests of which table it is, so a tuned copy of a table (opts.tune, below) plays as the table.
 // Brawl: a quick match on the one lane, 3 v 3 for 6 minutes with random Pokémon. Everyone starts at level 3 with ₽450 to
 // spend before leaving base, and comes back 40% sooner. Each day brings one twist from MUTATORS (main.js picks it by date).
@@ -363,7 +383,10 @@ const BRAWL = { size: 3, mins: 6, lvl: 3, coin: 450, resp: 0.6 };
 // More modes on Skirmish's lane (v48), each with rules of its own; none of them has energy to score.
 // - survival: your team (1 to 3) against ten waves of wild Pokémon from the far end, with your towers and core and no enemy
 //   ones. A wave comes `gap` after the last is beaten (the first at `first`), or `maxGap` after it began whatever happens.
-//   Beat the tenth to win; lose the core and it's over. Everyone starts at level lvl with ₽coin.
+//   Beat the tenth to win; lose the core and it's over. Everyone starts at level lvl with ₽coin. A tower's shot takes a
+//   lane minion's 42% of a horde Pokémon's health only with one of its team's Pokémon out of their base and within `near`
+//   of it; without, `tow` (v115: until then the towers of a player who stood idle in base beat 8-9 of the 10 waves; now
+//   5-6, and teams that fight play as before).
 // - duel: 1 v 1 with no towers, minions or wild Pokémon, in rounds from spots `gap` either side of the middle. First to kos
 //   KOs wins (when time runs out, the one ahead). Both start at level lvl with ₽coin; a new round `round` ticks after a KO.
 // - hill: a ring of radius r on the bridge. Each second a team with Pokémon on it and the other with none scores a point;
@@ -375,8 +398,8 @@ const BRAWL = { size: 3, mins: 6, lvl: 3, coin: 450, resp: 0.6 };
 // the end, for the balance runs and the golden master), and none in Survival, a duel or on the hill.
 const MERCY = { at: 0.6, k: 3, pts: 60, min: 8, fell: 6, every: 600, again: 2 * 3600 };
 const MODES = {
-  survival: { waves: 10, lvl: 3, coin: 300, first: 8 * 60, gap: 10 * 60, maxGap: 50 * 60, xpK: 1.3, resp: 0.8, hp: 2.4, atk: 1.7 },
-  duel: { kos: 3, lvl: 9, coin: 450, gap: 350, round: 3 * 60, resp: 1 },
+  survival: { waves: 10, lvl: 3, coin: 300, first: 8 * 60, gap: 10 * 60, maxGap: 50 * 60, xpK: 1.3, resp: 0.8, hp: 2.4, atk: 1.7, tow: 0.15, near: 800 },
+  duel: { kos: 3, lvl: 9, coin: 450, gap: 120, round: 3 * 60, resp: 1 },
   hill: { x: 1800, y: 490, r: 180, win: 100, resp: 0.6 }
 };
 // Survival's waves: melee and ranged Pokémon by stage (waves 1-3, 4-6, 7-10), and the bosses that lead waves 5 and 10.
@@ -389,13 +412,20 @@ const MUTATORS = {
   glass: { n: 'Glass cannons', d: 'Pokémon hit 25% harder', dmg: 1.25 }
 };
 function mutK(k) { const M = MUTATORS[k] || {}; return { spd: M.spd || 1, cd: M.cd || 1, coin: M.coin || 1, ult: M.ult || 1, dmg: M.dmg || 1 }; }
+// How much a line's stats are scaled (u.n), so every line's final form has about the same total that counts (v115): its
+// HP, better attack stat and both defences in full, half its Speed and a quarter of its other attack stat. Until v115 it
+// was the plain base-stat total, which counted Speed and the attack stat a line doesn't use at full value, so fast lines
+// came out weakest (Speedsters won 21% of 1,000 CPU duels). 0.813 keeps the average scale as it was; the bounds hold
+// every line, Slaking (0.77) to Wishiwashi's Solo Form (2.47), which the old 0.8-1.8 cut short.
+function statNorm(m) { const s = m.st, w = s[0] + Math.max(s[1], s[3]) + s[2] + s[4] + 0.5 * s[5] + 0.25 * Math.min(s[1], s[3]); return clamp(Math.pow(500 * 0.813 / w, 0.85), 0.75, 2.5); }
 function mkMon(S, team, pick, ctl) {
   const paths = linePaths(pick.base), path = paths[clamp(pick.path || 0, 0, paths.length - 1)], fin = BYDEX[path[path.length - 1][0]], cls = classOf(path);
   const u = mkUnit({ k: 'mon', team: team, r: 18, ctl: ctl, path: path, pi: 0, M: BYDEX[path[0][0]], lvl: 1, xp: 0, cls: cls, CL: CLS[cls],
-    n: clamp(Math.pow(500 / fin.bst, 0.85), 0.8, 1.8), single: path.length === 1, kit: null, mv: [null, null], up: [0, 0], pend: [], ultOn: false, ultMv: null, ult: 0,
+    n: statNorm(fin), single: path.length === 1, kit: null, mv: [null, null], up: [0, 0], pend: [], ultOn: false, ultMv: null, ult: 0,
     cds: [0, 0, 0], basicCd: 0, basicN: 0, energy: 0, scoring: null, recall: null, cast: null, dash: null, beam: null, flurry: null, air: null,
     haste: 0, power: 0, respawn: 0, coin: 0, earned: 0, items: [], bi: hasOwn(BITEMS, pick.bi) ? pick.bi : BI_CLS[cls] || 'potion', biCd: 0, kos: 0, deaths: 0, assists: 0, dealt: 0, taken: 0, scored: 0, log: [], ko: null, hitBy: {}, mhit: -9999, inp: null, ai: null });
   u.kit = makeKit(path); u.ultMv = u.kit.ult; u.mv[0] = mvObj(u.kit.a);
+  if (ctl === 'human') { u.act = [0, 0]; u.inT = 0; } // how much of the match the player played (stepMon, v115)
   if (ctl === 'cpu') { const D = S.dif[team]; u.ai = { D: D, think: (rnd() * 20) | 0, mode: 'lane', scoreAt: D.scoreAt + ((rnd() * 12) | 0), inp: idleInp(), jungle: 0, side: rnd() < 0.5 ? -1 : 1 }; }
   restat(u); u.hp = u.mhp; place(u, MAP.bases[team]);
   return u;
@@ -562,7 +592,7 @@ function hurt(S, src, tgt, o) {
     // held items are for fights between Pokémon: a tower's shot takes as big a share of a Power Weight's extra HP
     if (o.kind === 'tower' && tgt.k === 'mon' && tgt.items.length) dmg *= 1 + itemB(tgt, 'weight'); }
   else {
-    const A = (o.sp ? src.spa : src.atk) * (src.power > 0 ? 1.25 : 1), D = (o.sp ? tgt.sdf : tgt.def) * (src.k === 'mon' && !isS && src.items.length ? 1 - razorCut(src, tgt) : 1);
+    const A = (o.sp ? src.spa : src.atk) * (src.power > 0 ? 1.25 : 1), D = (o.sp ? tgt.sdf : tgt.def) * (src.k === 'mon' && !isS && src.items.length ? 1 - razorCut(src, tgt, o.sp) : 1);
     const stab = src.k === 'mon' && o.t >= 0 && src.ty.indexOf(o.t) >= 0 ? 1.2 : 1, eff = o.t >= 0 && tgt.ty.length ? typeMul(o.t, tgt.ty) : 1;
     dmg = o.pow * 0.7 * A / D * stab * eff * (0.92 + rnd() * 0.16);
     if (isS && src.k === 'min') dmg *= 0.75;
@@ -597,7 +627,7 @@ function hurt(S, src, tgt, o) {
     if (S.event && S.event.on && (o.t === T_WATER || o.t === T_FIRE)) { const w = S.event.k; if (w === 'rain' || w === 'sun') dmg *= 1 + ((o.t === T_WATER) === (w === 'rain') ? EVENTS.typeK : -EVENTS.typeK); } // the weather
     if (rift(S)) { if (src.pet && tgt.k === 'wild') dmg *= PET.dmg[petStage(src)]; else if (tgt.pet && src.k === 'wild') dmg *= PET.taken[petStage(tgt)]; } // the jungler's companion
     if (src.k === 'mon' && !isS && src.items.length) { // held items that change damage
-      const lo = itemB(src, 'orb'); if (lo && (o.kind === 'move' || o.kind === 'ult')) dmg *= 1 + lo;
+      const lo = itemB(src, 'orb'); if (lo && (o.kind === 'move' || o.kind === 'ult' || o.kind === 'basic')) dmg *= 1 + lo; // since v115 basic attacks too
       const eb = itemB(src, 'belt'); if (eb && eff > 1.05) dmg *= 1 + eb;
     }
     if (src.k === 'mon' && !isS && !(ta && ta.e === 'armor')) { // critical hits: the Scope Lens and abilities
@@ -1157,7 +1187,17 @@ function pickTarget(S, u, range, monsFirst, noStruct) {
   }
   return monsFirst && bm ? bm : best;
 }
-function byId(S, id) { for (let i = 0; i < S.units.length; i++) if (S.units[i].id === id) return S.units[i]; return null; }
+// A unit by its id. Since v115 each match remembers where in S.units it last found each id and looks there first (the list
+// changes only by units added at its end and by the dead being filtered out, and ids are never reused), scanning only when
+// that misses: it was a full scan, about 1,100 a step. The memory is kept outside S, so it is never saved and a restored
+// match starts without it; the answer is the same unit either way.
+const BYID = new WeakMap();
+function byId(S, id) {
+  const U = S.units; let ix = BYID.get(S);
+  if (!ix) BYID.set(S, ix = new Map()); else { const i = ix.get(id); if (i !== undefined && i < U.length && U[i].id === id) return U[i]; }
+  for (let i = 0; i < U.length; i++) if (U[i].id === id) { ix.set(id, i); return U[i]; }
+  return null;
+}
 
 // ----- using moves -----
 function moveRange(mv) { return mv.q.range || 300; }
@@ -1414,9 +1454,13 @@ function route(S, u, x, y, shy) {
 }
 function inBase(u, team) { return Math.hypot(u.x - MAP.bases[team].x, u.y - MAP.bases[team].y) < MAP.baseR; }
 // How far a Pokémon walks in a tick at full stick.
-function walkSpeed(S, u) { return u.spd * (u.haste > 0 ? 1.3 : 1) * (u.sts[1] > 0 ? 0.6 : 1) * (u.sts[6] > 0 ? 0.7 : 1) * abSpeed(S, u) * (u.rbT > S.t ? RIFT.camp.slow : 1) * (u.smSlow > S.t ? SMITE.slowK : 1) * Math.max(inBase(u, u.team) ? 1.4 : 1, u.hg > S.t ? HOMEGUARD.k : 1) * S.mk.spd; }
+function walkSpeed(S, u) { return u.spd * (u.haste > 0 ? 1.3 : 1) * (u.sts[1] > 0 ? 0.6 : 1) * (u.sts[6] > 0 ? 0.7 : 1) * abSpeed(S, u) * (u.rbT > S.t ? RIFT.camp.slow : 1) * (u.smSlow > S.t ? SMITE.slowK : 1) * Math.max(inBase(u, u.team) && S.mode !== 'duel' ? 1.4 : 1, u.hg > S.t ? HOMEGUARD.k : 1) * S.mk.spd; }
 function stepMon(S, u, inp) {
   u.inp = inp;
+  // The player's activity, for the trainer XP (js/progress.js matchXP, v115): u.act counts the seconds after the intro, and
+  // of them those in which it had moved, used a move, recalled, shopped or picked an upgrade within the last 10 s, or was
+  // knocked out.
+  if (u.act && S.intro <= 0) { if (inp.mx || inp.my || inp.cast >= 0 || inp.recall || inp.buy || inp.pick) u.inT = S.t; if (S.t % 60 === 0) { u.act[1]++; if (u.dead || S.t - u.inT < 600) u.act[0]++; } }
   if (inp.ping && rift(S)) ping(S, u, inp.ping.x, inp.ping.y);
   if (MAP.brush) u.brush = brushAt(MAP, u.x, u.y);
   if (S.t % 60 === 0 && S.intro <= 0) gainCoin(S, u, COIN_TICK);
@@ -1430,9 +1474,11 @@ function stepMon(S, u, inp) {
   if (S.t % 40 === 0) gainXp(S, u, 1);
   if (u.ultOn && u.ult < 100 && S.t % 6 === 0) u.ult = Math.min(100, u.ult + 0.12 * S.mk.ult);
   if (inp.pick && u.pend.indexOf(inp.pick[0]) >= 0) pickUpgrade(S, u, inp.pick[0], inp.pick[1]);
-  // the base heals your team and drives the other team out
-  if (inBase(u, u.team)) { if (u.hp < u.mhp) u.hp = Math.min(u.mhp, u.hp + u.mhp * BASE_HEAL); }
-  else if (inBase(u, 1 - u.team) && S.t % 10 === 0) { u.hp -= u.mhp * 0.03; u.lastHurt = S.t; hitLog(S, u, 0, 'Enemy base', '', u.mhp * 0.03); if (u.hp <= 0) kill(S, u, null); if (u.dead) return; }
+  // the base heals your team and drives the other team out; not in a duel (v115), where a Pokémon one KO up could sit in
+  // its base, out of reach, until time ran out
+  const bases = S.mode !== 'duel';
+  if (bases && inBase(u, u.team)) { if (u.hp < u.mhp) u.hp = Math.min(u.mhp, u.hp + u.mhp * BASE_HEAL); }
+  else if (bases && inBase(u, 1 - u.team) && S.t % 10 === 0) { u.hp -= u.mhp * 0.03; u.lastHurt = S.t; hitLog(S, u, 0, 'Enemy base', '', u.mhp * 0.03); if (u.hp <= 0) kill(S, u, null); if (u.dead) return; }
   if (S.t - u.lastHurt > 300 && u.hp < u.mhp) u.hp = Math.min(u.mhp, u.hp + u.mhp * 0.00018);
   if (S.t % 60 === 0 && u.hp < u.mhp) { const lf = itemB(u, 'left'); if (lf) u.hp = Math.min(u.mhp, u.hp + u.mhp * lf * healK(S, u));
     const ra = ab(u); if (ra && ra.e === 'regen' && (!ra.idle || S.t - u.lastHurt > ra.idle)) u.hp = Math.min(u.mhp, u.hp + u.mhp * ra.k * healK(S, u)); } // Leftovers
@@ -1748,7 +1794,7 @@ function stepTower(S, u) {
   u.cd = 66; u.sn++;
   if (rift(S)) { u.heat = t.k === 'mon' && t.id === u.heatOn ? Math.min(RIFT.heatMax, u.heat + 1) : 0; u.heatOn = t.id; } // on the Rift, shots at the same Pokémon grow stronger
   const m = minute(S), dx = t.x - u.x, dy = t.y - u.y - 60, l = Math.hypot(dx, dy) || 1;
-  S.proj.push({ x: u.x, y: u.y - 70, vx: dx / l * 9, vy: dy / l * 9, r: 8, life: 120, src: u, team: u.team, basic: true, home: t.id, tower: true, flat: t.k === 'min' ? t.mhp * (t.hb ? 0.03 : t.sup ? 0.08 : t.big ? 0.15 : rift(S) ? RIFT.towMin : 0.42) : (150 + 14 * m) * (1 + RIFT.heat * (u.heat || 0)), ty: u.team ? 9 : 10 });
+  S.proj.push({ x: u.x, y: u.y - 70, vx: dx / l * 9, vy: dy / l * 9, r: 8, life: 120, src: u, team: u.team, basic: true, home: t.id, tower: true, flat: t.k === 'min' ? t.mhp * (t.hb ? 0.03 : t.sup ? 0.08 : t.big ? 0.15 : t.horde ? (MODES.survival.near && S.mons.some(function (m) { return m.team === u.team && !m.dead && !inBase(m, m.team) && dist(m, u) < MODES.survival.near; }) ? 0.42 : MODES.survival.tow) : rift(S) ? RIFT.towMin : 0.42) : (150 + 14 * m) * (1 + RIFT.heat * (u.heat || 0)), ty: u.team ? 9 : 10 });
   ev(S, { t: 'snd', n: 'tshot', x: u.x, y: u.y });
 }
 function hasMinionNear(S, u, R) { for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (!w.dead && w.k === 'min' && w.team !== u.team && dist(u, w) < R) return true; } return false; }
@@ -2092,12 +2138,12 @@ function splitter(S, team, mine, P, foes) {
 // About what a hit would do: hurt()'s sum without its random spread, critical hits and the rarer abilities.
 function estDmg(S, src, tgt, o) {
   if (o.flat) return o.flat;
-  const A = (o.sp ? src.spa : src.atk) * (src.power > 0 ? 1.25 : 1), D = (o.sp ? tgt.sdf : tgt.def) * (src.items && src.items.length && tgt.k === 'mon' ? 1 - razorCut(src, tgt) : 1);
+  const A = (o.sp ? src.spa : src.atk) * (src.power > 0 ? 1.25 : 1), D = (o.sp ? tgt.sdf : tgt.def) * (src.items && src.items.length && tgt.k === 'mon' ? 1 - razorCut(src, tgt, o.sp) : 1);
   const stab = o.t >= 0 && src.ty.indexOf(o.t) >= 0 ? 1.2 : 1, eff = o.t >= 0 && tgt.ty.length ? typeMul(o.t, tgt.ty) : 1;
   let dmg = o.pow * 0.7 * A / D * stab * eff * S.mk.dmg * (src.ai ? src.ai.D.dmg : 1);
   if (src.sts[4] > 0 && !o.sp) dmg *= STATUS.burnK;
   if (rift(S)) dmg *= (1 + RIFT.dragonK * S.stacks[src.team]) * (S.buff[src.team] > S.t ? 1.15 : 1);
-  if (src.items && src.items.length) { const lo = itemB(src, 'orb'); if (lo && o.kind !== 'basic') dmg *= 1 + lo; const eb = itemB(src, 'belt'); if (eb && eff > 1.05) dmg *= 1 + eb; }
+  if (src.items && src.items.length) { const lo = itemB(src, 'orb'); if (lo) dmg *= 1 + lo; const eb = itemB(src, 'belt'); if (eb && eff > 1.05) dmg *= 1 + eb; }
   return dmg;
 }
 // About what it can do to m in the next second or two: two basic attacks and each damaging move that is ready.
@@ -2124,6 +2170,16 @@ function aiInput(S, u) {
   if (inp.basic && !inp.only && towerNear(S, u, u)) { const t = inp.target ? byId(S, inp.target) : null; if (!t || t.k !== 'mon') inp.only = 'pick'; }
   return inp;
 }
+// A structure in the way of a CPU's walk (v115, DIFF steer): it turns along it on the side it is already on, as a minion
+// does (stepMinion), rather than pressing into it while settle() pushes it back out. CPUs spent about 16 s a match each
+// side rubbing against their own nexus. d: how far it is going; a structure not short of that is not in the way.
+function steerAround(S, u, inp, d) {
+  let tx = inp.mx, ty = inp.my;
+  for (let i = 0; i < S.structs.length; i++) { const st = S.structs[i]; if (st.dead) continue; const ox = st.x - u.x, oy = st.y - u.y, od = Math.hypot(ox, oy);
+    if (od > st.r + u.r + 50 || d < od + 20 || ox * tx + oy * ty <= 0) continue;
+    const sx = -ty, sy = tx, sg = ox * sx + oy * sy <= 0 ? 1 : -1, k = clamp(1 - (od - st.r - u.r) / 50, 0, 1);
+    tx += sx * sg * k; ty += sy * sg * k; const l = Math.hypot(tx, ty) || 1; inp.mx = tx / l; inp.my = ty / l; return; }
+}
 function aiInput0(S, u) {
   const A = u.ai; if (!A || u.dead) return idleInp();
   const D = A.D;
@@ -2136,15 +2192,14 @@ function aiInput0(S, u) {
   if (u.pend.length) inp.pick = [u.pend[0], cpuPick(u, u.pend[0])];
   const C = A.call || null, dir = u.team ? -1 : 1, hpF = effHp(u) / u.mhp, home = MAP.bases[u.team], ln = A.lnNow = C && C.ln !== undefined ? C.ln : A.ln || 0, L = MAP.lanes[ln], P = laneProject(L, u.x, u.y); // its lane (or the one its team called it to), and where it is along it
   // King of the hill and a duel (v61). H: the ring; hold: it is by the ring (HILLCPU); leash: walking, but not off the
-  // ring. In a duel it no longer walks home to heal on its own (the base heals a quarter of its health a
-  // second, so rounds dragged on): only while the other Pokémon (dfoe) is at its own base doing so (dAway), where it
-  // doesn't follow it.
+  // ring. In a duel it never walks home: since v115 the bases neither heal nor hurt there, so it follows the other
+  // Pokémon anywhere (until then it waited outside while that one healed at its base, and one a KO up could wait out the clock).
   const H = S.mode === 'hill' ? S.hill : null, hold = !!H && Math.hypot(u.x - H.x, u.y - H.y) < HILLCPU.hold, duel = S.mode === 'duel';
-  const dfoe = duel ? S.mons.find(function (m) { return m.team !== u.team && !m.dead; }) || null : null, dAway = !!dfoe && inBase(dfoe, dfoe.team);
   const go = function (x, y, near) { const pd = padFor(S, u, x, y); if (pd) { const l = Math.hypot(pd.tx - pd.x, pd.ty - pd.y) || 1; x = pd.x + (pd.tx - pd.x) / l * 24; y = pd.y + (pd.ty - pd.y) / l * 24; near = 2; } // the pad, crossing it its way
     const dx = x - u.x, dy = y - u.y, d = Math.hypot(dx, dy); if (d > (near || 12)) {
     if (MAP.walls) { const w = route(S, u, x, y, true), ex = w.x - u.x, ey = w.y - u.y, l = Math.hypot(ex, ey) || 1; inp.mx = ex / l; inp.my = ey / l; } // around the thickets
-    else { inp.mx = dx / d; inp.my = dy / d; } } };
+    else { inp.mx = dx / d; inp.my = dy / d; }
+    if (D.steer) steerAround(S, u, inp, d); } };
   const leash = function (x, y, near) { const dx = x - H.x, dy = y - H.y, d = Math.hypot(dx, dy), R = H.r - 20; if (d > R) { x = H.x + dx / d * R; y = H.y + dy / d * R; } go(x, y, near); };
   const foes = S.mons.filter(function (m) { return m.team !== u.team && !m.dead && dist(m, u) < 700 && !hidden(S, u.team, m); });
   const tower = frontOf(S, 1 - u.team, ln), myFront = frontOf(S, u.team, ln);
@@ -2170,7 +2225,7 @@ function aiInput0(S, u) {
   if (A.mode === 'back' && hpF > 0.95) A.mode = 'lane';
   const hs = A.hs || (A.hs = []); hs.push(S.t, u.hp); while (hs.length > 4 && S.t - hs[2] >= 120) hs.splice(0, 2); // HP about two seconds ago
   const lost = S.t - hs[0] >= 100 ? (hs[1] - u.hp) / u.mhp : 0;
-  if (duel) { if (dAway && hpF < 0.9) A.mode = 'back'; } // a duel: home only while the other one is at its base
+  if (duel) A.mode = 'lane'; // a duel: never home
   else if (hold) { if (hpF < HILLCPU.back) A.mode = 'back'; } // by the ring: it holds on
   else {
     if (lost > 0.3 && hpF < 0.7 && foes.some(function (m) { return dist(m, u) < 450; })) A.mode = 'back'; // losing a fight fast: leave before it is too late
@@ -2180,7 +2235,10 @@ function aiInput0(S, u) {
   if (A.mode === 'back') {
     if (inBase(u, u.team)) return out('base');
     const near = foes.filter(function (m) { return dist(m, u) < 650; });
-    if (!near.length && S.t - u.lastHurt > 90) { A.recall = inp.recall = true; return out('recall'); }
+    // recall (three seconds standing still): since v115 (recallSafe) it starts one only with no enemy in sight within 1000
+    // (and keeps on while none is within 650, as before); before, 239 of 427 recalls were broken off, most by an enemy
+    // already in view
+    if (!near.length && S.t - u.lastHurt > 90 && !(D.recallSafe && !u.recall && S.mons.some(function (m) { return m.team !== u.team && !m.dead && dist(m, u) < 1000 && !hidden(S, u.team, m); }))) { A.recall = inp.recall = true; return out('recall'); }
     // a berry or an orb on the way, when no enemy is close, none is nearer to it, and no enemy tower covers it
     const orb = nearOrb(S, u, 110), bb = ripeBerry(S, u, 420), first = function (o) { const d = Math.hypot(o.x - u.x, o.y - u.y); return !towerAt(o.x, o.y, 0) && !near.some(function (m) { return Math.hypot(m.x - o.x, m.y - o.y) < d; }); };
     if (bb && first(bb) && !near.some(function (m) { return dist(m, u) < 300; })) go(bb.x, bb.y, 4); else if (orb && first(orb) && !near.some(function (m) { return dist(m, u) < 260; })) go(orb.x, orb.y, 4); else go(home.x, home.y);
@@ -2192,7 +2250,6 @@ function aiInput0(S, u) {
       if (near.length === 1 && effHp(ch) < effHp(u) * 0.8 && !towerAt(ch.x, ch.y, 0) && !S.mons.some(function (m) { return m.team !== u.team && !m.dead && m !== ch && dist(m, u) < 900 && !hidden(S, u.team, m); })) return out('turn', fight(S, u, ch, inp, go)); }
     return out('back');
   }
-  if (dAway) { go(MAP.W / 2 + (u.team ? 1 : -1) * MODES.duel.gap, MAP.LY || MAP.H / 2, 30); if (dist(dfoe, u) - dfoe.r < u.range + 8) { inp.basic = true; inp.target = dfoe.id; fightMoves(S, u, dfoe, inp, true); } return out('duelAway'); }
   const bossJob = function () { const b = bossUnit(S, C.camp); if (!b) return false;
     const near = S.mons.filter(function (m) { return m.team === u.team && !m.dead && dist(m, b) < 650; }).length;
     if (D.callSafe && rift(S) && !near && !allies) { // nobody at the den or beside it (v67): not among more enemies than it brings, nor ahead of the team
@@ -2307,6 +2364,10 @@ function aiInput0(S, u) {
   if (mia && dir * (px - L.len / 2) > -100) px = L.len / 2 - dir * 100; // not past the middle of its lane
   const at = lanePoint(L, px, A.side * 50); go(at.x, at.y, 24);
   lanePoke(S, u, inp);
+  // the minion it means to hit is just out of its reach (lanePoke looks a little beyond it): it steps up to it, unless an
+  // enemy tower covers it (reach, v115). Until then a melee laner on the Rift stood idle for 13% of its lane time, about
+  // 19 px short.
+  if (D.reach && inp.basic && inp.target) { const t = byId(S, inp.target); if (t && t.k === 'min' && dist(u, t) - t.r >= u.range + 8 && !towerAt(t.x, t.y, 0)) go(t.x, t.y, u.range + t.r); }
   return out('lane');
 }
 // What a CPU would buy next at the shop (as cpuShop does), as its cost: 0 when there is nothing left to buy.

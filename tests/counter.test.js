@@ -12,19 +12,20 @@ function rift5(o) {
 // The same hit twice with the same random numbers, so two results differ only by what changed between them.
 const hitWith = function (G, S, a, b, o) { G.get('seed = 777'); b.hp = b.mhp; b.shield = 0; return G.get('hurt')(S, a, b, Object.assign({ t: -1, pow: 200, kind: 'move' }, o)); }; // big enough that rounding to whole HP hardly counts
 
-test('Razor Claw: ignores a share of Defense and Sp. Def, twice that against a defense item, and nothing on structures', function () {
+test('Razor Claw: ignores a share of Defense and Sp. Def, twice that against the item that raises it, and nothing on structures', function () {
   const { G, S, blue, red } = rift5(), a = blue[0], b = red[0], cut = G.get('razorCut'), IBY = G.get('IBY');
   assert.ok(IBY.razor && G.get('ITEMS')[G.get('ITEMS').length - 1].k === 'razor', 'last in the list, for matches saved before it');
   a.items = []; b.items = [];
   [1, 2, 3].forEach(function (l) { a.items = [{ k: 'razor', l: l }]; assert.strictEqual(cut(a, b), IBY.razor.t[l - 1]); });
-  ['helmet', 'vest', 'evio'].forEach(function (k) { b.items = [{ k: k, l: 1 }]; assert.strictEqual(cut(a, b), IBY.razor.t[2] * 2, k); });
+  // twice against the item that raises the defense the hit is taken on (v115): a Rocky Helmet for physical, an Assault Vest for special, an Eviolite for both
+  [['helmet', 2, 1], ['vest', 1, 2], ['evio', 2, 2]].forEach(function (c) { b.items = [{ k: c[0], l: 1 }]; assert.strictEqual(cut(a, b, false), IBY.razor.t[2] * c[1], c[0] + ' physical'); assert.strictEqual(cut(a, b, true), IBY.razor.t[2] * c[2], c[0] + ' special'); });
   b.items = [{ k: 'weight', l: 3 }]; assert.strictEqual(cut(a, b), IBY.razor.t[2], 'Assault Vest, Rocky Helmet, Eviolite only');
   // damage: the defense stat counts for (1 - cut), physical and special alike
   [false, true].forEach(function (sp) {
     b.items = []; a.items = []; const d0 = hitWith(G, S, a, b, { sp: sp }); a.items = [{ k: 'razor', l: 3 }]; const d1 = hitWith(G, S, a, b, { sp: sp });
     assert.ok(Math.abs(d1 / d0 - 1 / (1 - 0.14)) < 0.01, (sp ? 'special ' : 'physical ') + (d1 / d0).toFixed(3));
     b.items = [{ k: 'helmet', l: 1 }]; a.items = []; const h0 = hitWith(G, S, a, b, { sp: sp }); a.items = [{ k: 'razor', l: 3 }]; const h1 = hitWith(G, S, a, b, { sp: sp });
-    assert.ok(Math.abs(h1 / h0 - 1 / (1 - 0.28)) < 0.01, 'against a Rocky Helmet ' + (h1 / h0).toFixed(3));
+    assert.ok(Math.abs(h1 / h0 - 1 / (1 - (sp ? 0.14 : 0.28))) < 0.01, 'against a Rocky Helmet ' + (h1 / h0).toFixed(3));
   });
   // a tower takes the same from a Pokémon with or without it
   const tw = S.structs.find(function (s) { return s.team === 1 && G.get('exposed')(S, s); }), hit = function () { G.get('seed = 9'); const h = tw.hp; G.get('hurt')(S, a, tw, { t: -1, pow: 40, kind: 'basic' }); const d = h - tw.hp; tw.hp = h; return d; };
