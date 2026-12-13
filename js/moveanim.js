@@ -74,6 +74,17 @@ function maRecord(n) {
   const files = {}; fx.forEach(function (f) { if (f.url) files[f.url] = 1; });
   return (maRec[id] = { fx: fx, bg: bg, A: A.q, D: D.q, T: Math.max(T, shake), hit: hit, shake: shake, files: Object.keys(files) });
 }
+// Each picture shrunk once to the art-pixel grid at its usual size, with a few alpha steps and fewer shades, then drawn
+// unsmoothed and snapped to whole art pixels: Showdown's soft paintings take the sprites' pixel grain (v115: drawn
+// smoothed, they looked blurry beside the crossover effects).
+const maPxC = {};
+function maPx(file, im) {
+  let c = maPxC[file]; if (c) return c;
+  const w = Math.max(1, Math.round(im.naturalWidth * MA_SIZE / 2)), h = Math.max(1, Math.round(im.naturalHeight * MA_SIZE / 2));
+  c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, w, h);
+  try { const D = g.getImageData(0, 0, w, h), d = D.data; for (let i = 0; i < d.length; i += 4) { const a = d[i + 3]; d[i + 3] = a >= 190 ? 255 : a >= 110 ? 170 : a >= 45 ? 90 : 0; for (let k = 0; k < 3; k++) d[i + k] = Math.min(255, Math.round(d[i + k] / 20) * 20); } g.putImageData(D, 0, 0); } catch (er) { }
+  return (maPxC[file] = c);
+}
 function maPic(file) {
   let im = maImg[file]; if (im) return im;
   im = maImg[file] = new Image(); im.ok = false;
@@ -161,7 +172,7 @@ function drawMoveAnims() {
   for (const k in maOff) delete maOff[k];
   const dt = maLastT < 0 ? 0 : (S.t - maLastT) * 1000 / 60; maLastT = S.t;
   if (!maLive.length) return;
-  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingEnabled = false;
   for (let i = maLive.length - 1; i >= 0; i--) {
     const a = maLive[i], r = a.rec;
     if (!paused) {
@@ -178,7 +189,7 @@ function drawMoveAnims() {
     if (!seen((F.ax + a.tx) / 2, (F.ay + a.ty) / 2, F.len / 2 + 200)) continue;
     if (r.shake && !a.shook && t >= r.hit) { a.shook = true; if (st.shake) trauma = Math.min(1, trauma + 0.3); }
     // background flashes: a soft wash of colour around the target
-    for (let j = 0; j < r.bg.length; j++) {
+    for (let j = 0; j < r.bg.length && !st.calm; j++) { // Fewer effects: no washes
       const b = r.bg[j]; if (t < b.t0 || t > b.t1) continue;
       const env = Math.min(1, (t - b.t0) / 250, (b.t1 - t) / 250), cx = F.ax + F.ux * F.len * 0.6, cy = F.ay + F.uy * F.len * 0.6, R = 150 + F.len * 0.5;
       const gr = ctx.createRadialGradient(cx, cy, 0, cx, cy, R); gr.addColorStop(0, b.c); gr.addColorStop(1, 'rgba(0,0,0,0)');
@@ -194,8 +205,8 @@ function drawMoveAnims() {
       }
       const im = maPic(f.url); if (!im.ok) continue;
       const w = f.w * o.xs * MA_SIZE, hh = f.h * o.ys * MA_SIZE; if (w < 1 || hh < 1) continue;
-      ctx.globalAlpha = Math.min(1, o.op);
-      ctx.drawImage(im, P.x - w / 2, P.y - MA_Y0 - h - hh / 2 + f.oy * o.ys * MA_SIZE, w, hh);
+      ctx.globalAlpha = Math.min(1, o.op); const dw = Math.max(2, Math.round(w / 2) * 2), dh = Math.max(2, Math.round(hh / 2) * 2);
+      ctx.drawImage(maPx(f.url, im), Math.round((P.x - dw / 2) / 2) * 2, Math.round((P.y - MA_Y0 - h - dh / 2 + f.oy * o.ys * MA_SIZE) / 2) * 2, dw, dh);
     }
     maNudge(F, r.A, { x: 0, y: 0, z: 0, opacity: 1 }, t, a.u.id);
     if (a.tg) maNudge(F, r.D, { x: 0, y: 0, z: 200, opacity: 1 }, t, a.tg.id);

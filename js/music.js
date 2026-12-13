@@ -76,7 +76,7 @@ const mBuf = {}, mLoad = {}, mUsed = {}, mLeft = {}, mTurn = {};
 function musicLevel() { return 0.42 * (st.mquiet ? 0.5 : 1); }
 function musicOn() { return !!(st.snd && st.music !== false); }
 function musicBus() {
-  if (!mIn) { mIn = AC.createBiquadFilter(); mIn.type = 'lowpass'; mIn.frequency.value = 20000; mIn.Q.value = 0.5; mOut = AC.createGain(); mOut.gain.value = musicLevel(); mIn.connect(mOut); mOut.connect(bus('m')); }
+  if (!mIn) { mIn = AC.createBiquadFilter(); mIn.type = 'lowpass'; mIn.frequency.value = 20000; mIn.Q.value = 0.5; mOut = AC.createGain(); mOut.gain.value = musicLevel(); mIn.connect(mOut); mOut.connect(bus('mus')); }
   return mIn;
 }
 function musicSet() { if (!AC) return; if (mOut) mOut.gain.setTargetAtTime(musicOn() ? musicLevel() : 0, AC.currentTime, 0.1); if (!musicOn() && MU) { musicStop(MU, 0.4); MU = null; } }

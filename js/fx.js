@@ -26,7 +26,29 @@ function fxFrame() {
 }
 function fxBlit(c, op, al) { ctx.globalAlpha = al || 1; ctx.globalCompositeOperation = op || 'source-over'; ctx.drawImage(c, vL, vT, fW * PXS, fH * PXS); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; }
 function light(x, y, r, rgb, a) { if (lightsNext.length < 300) lightsNext.push(x, y, r, rgb, a * BRT); }
-function drawLights() { ctx.globalCompositeOperation = 'lighter'; for (let i = 0; i < lights.length; i += 5) { const x = lights[i], y = lights[i + 1], r = lights[i + 2], gr = ctx.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(' + lights[i + 3] + ',' + lights[i + 4] + ')'); gr.addColorStop(1, 'rgba(' + lights[i + 3] + ',0)'); ctx.fillStyle = gr; ctx.save(); ctx.translate(x, y); ctx.scale(1, 0.66); ctx.translate(-x, -y); ctx.fillRect(x - r, y - r, r * 2, r * 2); ctx.restore(); } ctx.globalCompositeOperation = 'source-over'; lights = lightsNext; lightsNext = []; }
+// Lights add into a small buffer (one pixel per 4 world units) that is then added to the scene at LMAX. The buffer can't
+// pass full brightness, so however many lights stack (an Ultimate, a tower falling and a crowd of hits at once) they
+// add at most LMAX: before v115 they summed without limit and washed the fight out to white. Each colour's glow is a
+// cached sprite rather than a new gradient per light per frame.
+const LK = 4, LMAX = 0.5; let lightC = null, lightG = null, lW = 0, lH = 0, lightSpr = {}, lightSprN = 0;
+function lightSprite(rgb) {
+  let c = lightSpr[rgb]; if (c) return c; if (++lightSprN > 64) { lightSpr = {}; lightSprN = 1; }
+  c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(' + rgb + ',1)'); gr.addColorStop(1, 'rgba(' + rgb + ',0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return (lightSpr[rgb] = c);
+}
+function drawLights() {
+  if (lights.length) {
+    if (!lightC) { lightC = document.createElement('canvas'); lightG = lightC.getContext('2d'); }
+    const w = Math.ceil(fW * PXS / LK) + 2, h = Math.ceil(fH * PXS / LK) + 2, g = lightG; if (w !== lW || h !== lH) { lW = lightC.width = w; lH = lightC.height = h; }
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, lW, lH);
+    g.setTransform(1 / LK, 0, 0, 1 / LK, -vL / LK, -vT / LK); g.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < lights.length; i += 5) { const x = lights[i], y = lights[i + 1], r = lights[i + 2]; g.globalAlpha = Math.min(1, lights[i + 4] / LMAX); g.drawImage(lightSprite(lights[i + 3]), x - r, y - r * 0.66, r * 2, r * 1.32); }
+    g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+    const sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = true; ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = LMAX;
+    ctx.drawImage(lightC, vL, vT, lW * LK, lH * LK); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.imageSmoothingEnabled = sm;
+  }
+  lights = lightsNext; lightsNext = [];
+}
 function disc(g, x, y, r) { g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.fill(); }
 function P2(o) { if (parts.length < 720) parts.push(o); }
 // n particles of one kind. o: dir/arc (aimed) or all round, spd, up (rise speed), life, s (size), jx/jy/jz (scatter), delay, ty (type), c (colour)
@@ -128,9 +150,12 @@ function impactFx(e) { // e.lite: the move has its own animation, so this is a s
   if (!e.quiet && !(e.mn && msndPlay(e.mn, 'hit')) && AC && st.snd && AC.state === 'running' && sfxN < 6) { sfxN++; try { tsfx(ty, 1, e.big ? 0.8 : 0.4); } catch (er) { } }
 }
 function drawBeam(x1, y1, x2, y2, w, ty, t, soft) {
-  if (soft) { // the move has its own animation: only a faint band shows where the beam hurts
-    gA.globalAlpha = 0.22; gA.strokeStyle = TCOL[ty]; gA.lineWidth = w * 1.6; gA.beginPath(); gA.moveTo(x1, y1); gA.lineTo(x2, y2); gA.stroke();
-    gA.globalAlpha = 0.45; gA.strokeStyle = TLT[ty]; gA.lineWidth = w * 0.3; gA.stroke(); gA.globalAlpha = 1; return;
+  if (soft) { // the move has its own animation on top: a solid core in the type's colours shows where the beam hurts (v115:
+    // a faint 22% band here looked washed out next to the crossover fighters' beams)
+    const pu = 1 + Math.sin(t * 1.4) * 0.1; gA.beginPath(); gA.moveTo(x1, y1); gA.lineTo(x2, y2);
+    gA.globalAlpha = 0.5; gA.strokeStyle = TDK[ty]; gA.lineWidth = w * 1.5 * pu; gA.stroke();
+    gA.globalAlpha = 0.9; gA.strokeStyle = TCOL[ty]; gA.lineWidth = w * 0.95 * pu; gA.stroke(); gA.strokeStyle = TLT[ty]; gA.lineWidth = w * 0.42 * pu; gA.stroke();
+    gA.globalAlpha = 1; gL.fillStyle = '#ffffff'; disc(gL, x1, y1, w * 0.5); light(x2, y2 + 12, w * 4, TRGB[ty], 0.25); return;
   }
   const sty = TSTY[ty], kd = PKIND[sty], dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len, n = Math.max(3, Math.floor(len / 16));
   light(x1, y1 + 12, w * 4, TRGB[ty], 0.3); light((x1 + x2) / 2, (y1 + y2) / 2 + 12, len * 0.55, TRGB[ty], 0.2); light(x2, y2 + 12, w * 7, TRGB[ty], 0.42);

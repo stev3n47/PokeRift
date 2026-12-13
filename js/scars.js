@@ -44,65 +44,68 @@ const SCLIFE = { scorch: [960, 150], puddle: [600, 0], sludge: [720, 0], frost: 
 const SCARS = [], SCAR_MAX = 44;
 
 // Paints one mark. R: its radius in art pixels. Returns the canvases and where the centre sits in them.
+// The marks' fixed colours, made once rather than as a new array for every pixel painted (v115).
+const SCK = [[22, 14, 10, 0.78], [34, 22, 14, 0.62], [52, 34, 20, 0.45], [60, 40, 24, 0.35], [255, 214, 70, 1], [255, 140, 42, 1], [224, 70, 26, 1], [240, 90, 30, 0.55], [30, 86, 190, 0.8], [58, 132, 226, 0.72], [22, 44, 40, 0.34], [200, 236, 255, 0.95], [96, 36, 120, 0.72], [140, 60, 160, 0.62], [40, 20, 40, 0.32], [224, 168, 236, 0.9], [255, 255, 255, 0.8], [255, 255, 255, 0.95], [60, 20, 70, 0.6], [236, 248, 255, 0.6], [212, 238, 255, 0.5], [196, 230, 252, 0.42], [255, 255, 255, 0.6], [26, 20, 14, 0.75], [40, 30, 18, 0.5], [255, 255, 230, 1], [176, 136, 88, 0.95], [120, 92, 60, 0.95], [168, 173, 182, 0.95], [106, 110, 120, 0.95], [40, 28, 18, 0.42], [52, 38, 24, 0.3], [236, 218, 180, 0.4], [30, 20, 12, 0.45], [0, 0, 0, 0.35], [44, 32, 22, 0.32], [0, 0, 0, 0.1], [0, 0, 0, 0.28], [255, 255, 255, 1], [20, 12, 28, 0.3]];
 function paintScar(st, ty, R) {
   const rx = R, ry = Math.max(2, Math.round(R * 0.66)), hx = Math.ceil(R * 1.6) + 2, hy = Math.ceil(R * 1.6 * 0.66) + 2, cx = hx, cy = hy;
   const B = pbuf(hx * 2 + 1, hy * 2 + 1); let H = null; const sp = [];
   const hot = function () { return H || (H = pbuf(B.w, B.h)); };
   if (st === 'scorch') {
     pblob(cx, cy, rx, ry, 0.24, 1.3, function (x, y, d) {
-      if (d < 0.45) pput(B, x, y, [22, 14, 10, 0.78]); else if (d < 0.8) pput(B, x, y, [34, 22, 14, 0.62]);
-      else if (d < 1) { if (dith(x, y, 0.8)) pput(B, x, y, [52, 34, 20, 0.45]); } else if (dith(x, y, (1.3 - d) / 0.3 * 0.45)) pput(B, x, y, [60, 40, 24, 0.35]);
-      if (d < 0.72 && Math.random() < 0.13) pput(hot(), x, y, d < 0.32 ? [255, 214, 70, 1] : Math.random() < 0.5 ? [255, 140, 42, 1] : [224, 70, 26, 1]);
-      else if (d > 0.3 && d < 0.55 && dith(x, y, 0.3)) pput(hot(), x, y, [240, 90, 30, 0.55]);
+      if (d < 0.45) pput(B, x, y, SCK[0]); else if (d < 0.8) pput(B, x, y, SCK[1]);
+      else if (d < 1) { if (dith(x, y, 0.8)) pput(B, x, y, SCK[2]); } else if (dith(x, y, (1.3 - d) / 0.3 * 0.45)) pput(B, x, y, SCK[3]);
+      if (d < 0.72 && Math.random() < 0.13) pput(hot(), x, y, d < 0.32 ? SCK[4] : Math.random() < 0.5 ? SCK[5] : SCK[6]);
+      else if (d > 0.3 && d < 0.55 && dith(x, y, 0.3)) pput(hot(), x, y, SCK[7]);
     });
     for (let i = 0, n = 6 + (Math.random() * 4 | 0); i < n; i++) { const a = i / n * 6.2832 + Math.random() * 0.5; pcrack(cx + Math.cos(a) * rx * 0.6, cy + Math.sin(a) * ry * 0.6, a, Math.round(rx * (0.5 + Math.random() * 0.6)), 0.5, 0, function (x, y, k) { if (dith(x, y, 1 - k * 0.8)) pput(B, x, y, [34, 22, 14, 0.55 * (1 - k * 0.6)]); }); }
   } else if (st === 'puddle' || st === 'sludge') {
-    const W = st === 'puddle' ? { deep: [30, 86, 190, 0.8], body: [58, 132, 226, 0.72], rim: [22, 44, 40, 0.34], hl: [200, 236, 255, 0.95] } : { deep: [96, 36, 120, 0.72], body: [140, 60, 160, 0.62], rim: [40, 20, 40, 0.32], hl: [224, 168, 236, 0.9] };
+    const W = st === 'puddle' ? { deep: SCK[8], body: SCK[9], rim: SCK[10], hl: SCK[11] } : { deep: SCK[12], body: SCK[13], rim: SCK[14], hl: SCK[15] };
     pblob(cx, cy, rx, ry, 0.16, 1.14, function (x, y, d, a) {
       if (d < 0.5) pput(B, x, y, W.deep); else if (d < 0.86) pput(B, x, y, W.body); else if (dith(x, y, d < 1 ? 0.75 : 0.35)) pput(B, x, y, W.rim);
-      if (d > 0.52 && d < 0.7 && a > -2.7 && a < -1.5) { pput(B, x, y, W.hl); pput(hot(), x, y, [255, 255, 255, 0.8]); }
+      if (d > 0.52 && d < 0.7 && a > -2.7 && a < -1.5) { pput(B, x, y, W.hl); pput(hot(), x, y, SCK[16]); }
     });
-    pput(B, cx - Math.round(rx * 0.3), cy - Math.round(ry * 0.4), [255, 255, 255, 0.95]);
-    if (st === 'sludge') for (let i = 0; i < 3; i++) { const bx = cx + Math.round((Math.random() - 0.5) * rx), by = cy + Math.round((Math.random() - 0.5) * ry * 0.8); pput(B, bx - 1, by, W.hl); pput(B, bx + 1, by, W.hl); pput(B, bx, by - 1, W.hl); pput(B, bx, by + 1, [60, 20, 70, 0.6]); }
+    pput(B, cx - Math.round(rx * 0.3), cy - Math.round(ry * 0.4), SCK[17]);
+    if (st === 'sludge') for (let i = 0; i < 3; i++) { const bx = cx + Math.round((Math.random() - 0.5) * rx), by = cy + Math.round((Math.random() - 0.5) * ry * 0.8); pput(B, bx - 1, by, W.hl); pput(B, bx + 1, by, W.hl); pput(B, bx, by - 1, W.hl); pput(B, bx, by + 1, SCK[18]); }
   } else if (st === 'frost') {
     pblob(cx, cy, rx, ry, 0.32, 1.22, function (x, y, d) {
-      if (d < 0.55) pput(B, x, y, [236, 248, 255, 0.6]); else if (d < 0.92) pput(B, x, y, [212, 238, 255, 0.5]); else if (dith(x, y, (1.22 - d) / 0.3 * 0.7)) pput(B, x, y, [196, 230, 252, 0.42]);
+      if (d < 0.55) pput(B, x, y, SCK[19]); else if (d < 0.92) pput(B, x, y, SCK[20]); else if (dith(x, y, (1.22 - d) / 0.3 * 0.7)) pput(B, x, y, SCK[21]);
       if (d < 0.85 && Math.random() < 0.012) sp.push(x, y);
     });
     for (let i = 0; i < 6; i++) { const a = i * 1.0472 + Math.random() * 0.35, L = Math.round(rx * (0.9 + Math.random() * 0.45));
       pcrack(cx, cy, a, L, 0.15, 0, function (x, y, k) { pput(B, x, y, [255, 255, 255, 0.75 * (1 - k * 0.5)]); });
-      const bx = cx + Math.cos(a) * L * 0.55, by = cy + Math.sin(a) * L * 0.55 * 0.66; [0.8, -0.8].forEach(function (o) { pcrack(bx, by, a + o, Math.round(L * 0.25), 0.1, 0, function (x, y) { pput(B, x, y, [255, 255, 255, 0.6]); }); });
+      const bx = cx + Math.cos(a) * L * 0.55, by = cy + Math.sin(a) * L * 0.55 * 0.66; [0.8, -0.8].forEach(function (o) { pcrack(bx, by, a + o, Math.round(L * 0.25), 0.1, 0, function (x, y) { pput(B, x, y, SCK[22]); }); });
     }
   } else if (st === 'burn') {
-    pblob(cx, cy, rx * 0.38, ry * 0.38, 0.3, 1.2, function (x, y, d) { if (d < 0.6) pput(B, x, y, [26, 20, 14, 0.75]); else if (dith(x, y, 0.7)) pput(B, x, y, [40, 30, 18, 0.5]); if (d < 0.5) pput(hot(), x, y, [255, 255, 255, 0.8]); });
-    for (let i = 0, n = 5 + (Math.random() * 3 | 0); i < n; i++) pcrack(cx, cy, i / n * 6.2832 + Math.random() * 0.6, Math.round(rx * (0.8 + Math.random() * 0.5)), 1.1, 2, function (x, y, k) { pput(B, x, y, [30, 24, 16, 0.72 * (1 - k * 0.5)]); pput(hot(), x, y, k < 0.3 ? [255, 255, 230, 1] : [255, 226, 80, 1 - k * 0.5]); });
+    pblob(cx, cy, rx * 0.38, ry * 0.38, 0.3, 1.2, function (x, y, d) { if (d < 0.6) pput(B, x, y, SCK[23]); else if (dith(x, y, 0.7)) pput(B, x, y, SCK[24]); if (d < 0.5) pput(hot(), x, y, SCK[16]); });
+    for (let i = 0, n = 5 + (Math.random() * 3 | 0); i < n; i++) pcrack(cx, cy, i / n * 6.2832 + Math.random() * 0.6, Math.round(rx * (0.8 + Math.random() * 0.5)), 1.1, 2, function (x, y, k) { pput(B, x, y, [30, 24, 16, 0.72 * (1 - k * 0.5)]); pput(hot(), x, y, k < 0.3 ? SCK[25] : [255, 226, 80, 1 - k * 0.5]); });
   } else if (st === 'crack') {
-    const dirt = ty === T_GROUND, pb = dirt ? [[176, 136, 88, 0.95], [120, 92, 60, 0.95]] : [[168, 173, 182, 0.95], [106, 110, 120, 0.95]];
+    const dirt = ty === T_GROUND, pb = dirt ? [SCK[26], SCK[27]] : [SCK[28], SCK[29]];
     pblob(cx, cy, rx * 0.62, ry * 0.62, 0.22, 1.12, function (x, y, d, a) {
-      if (d < 0.62) pput(B, x, y, [40, 28, 18, 0.42]); else if (d < 0.92) pput(B, x, y, [52, 38, 24, 0.3]);
-      if (d >= 0.88 && a > 0.25 && a < 2.9) pput(B, x, y, [236, 218, 180, 0.4]); else if (d >= 0.84 && d < 1 && a < -0.2 && a > -2.95) pput(B, x, y, [30, 20, 12, 0.45]); // the near lip catches the light, the far one is in shadow
+      if (d < 0.62) pput(B, x, y, SCK[30]); else if (d < 0.92) pput(B, x, y, SCK[31]);
+      if (d >= 0.88 && a > 0.25 && a < 2.9) pput(B, x, y, SCK[32]); else if (d >= 0.84 && d < 1 && a < -0.2 && a > -2.95) pput(B, x, y, SCK[33]); // the near lip catches the light, the far one is in shadow
     });
     for (let i = 0, n = 4 + (Math.random() * 3 | 0); i < n; i++) { const a = i / n * 6.2832 + Math.random() * 0.7;
       pcrack(cx + Math.cos(a) * rx * 0.4, cy + Math.sin(a) * ry * 0.4, a, Math.round(rx * (0.7 + Math.random() * 0.5)), 0.8, 1, function (x, y, k) { pput(B, x, y, [24, 16, 10, 0.8 * (1 - k * 0.6)]); pput(B, x, y + 1, [240, 224, 190, 0.2 * (1 - k)]); });
     }
     for (let i = 0, n = Math.max(3, Math.round(R * 0.45)); i < n; i++) { const a = Math.random() * 6.2832, q = 0.6 + Math.random() * 0.8, x = Math.round(cx + Math.cos(a) * rx * q), y = Math.round(cy + Math.sin(a) * ry * q), c = pb[i % 2];
-      pput(B, x, y, c); if (i % 3 === 0) pput(B, x + 1, y, c); pput(B, x, y + 1, [0, 0, 0, 0.35]); }
+      pput(B, x, y, c); if (i % 3 === 0) pput(B, x + 1, y, c); pput(B, x, y + 1, SCK[34]); }
   } else if (st === 'scuff' || st === 'gust') {
     pblob(cx, cy, rx, ry, 0.36, 1.2, function (x, y, d) { if (dith(x, y, d < 1 ? 0.45 : (1.2 - d) / 0.2 * 0.25)) pput(B, x, y, [216, 204, 176, st === 'gust' ? 0.22 : 0.3]); });
     if (st === 'gust') for (let j = 0; j < 3; j++) { const r = 0.45 + 0.27 * j, a0 = Math.random() * 6.2832; for (let s = 0; s < 1.7; s += 0.6 / (rx * r + 1)) { const a = a0 + s; pput(B, cx + Math.cos(a) * rx * r, cy + Math.sin(a) * ry * r, [236, 228, 204, 0.55 * Math.sin(s / 1.7 * 3.1416)]); } }
-    else for (let i = 0; i < 5; i++) { const a = Math.random() * 6.2832; pcrack(cx + Math.cos(a) * rx * 0.3, cy + Math.sin(a) * ry * 0.3, a, Math.round(rx * 0.6), 0.3, 0, function (x, y, k) { if (dith(x, y, 1 - k)) pput(B, x, y, [44, 32, 22, 0.32]); }); }
+    else for (let i = 0; i < 5; i++) { const a = Math.random() * 6.2832; pcrack(cx + Math.cos(a) * rx * 0.3, cy + Math.sin(a) * ry * 0.3, a, Math.round(rx * 0.6), 0.3, 0, function (x, y, k) { if (dith(x, y, 1 - k)) pput(B, x, y, SCK[35]); }); }
   } else if (st === 'leaf') {
     const C = [rgbA(TCOL[ty], 0.95), rgbA(TLT[ty], 0.95), rgbA(TDK[ty], 0.95)];
-    pblob(cx, cy, rx, ry, 0.3, 1, function (x, y) { if (dith(x, y, 0.4)) pput(B, x, y, [0, 0, 0, 0.1]); });
+    pblob(cx, cy, rx, ry, 0.3, 1, function (x, y) { if (dith(x, y, 0.4)) pput(B, x, y, SCK[36]); });
     for (let i = 0, n = Math.round(R * 1.2) + 3; i < n; i++) { const a = Math.random() * 6.2832, q = Math.sqrt(Math.random()) * 1.3, x = Math.round(cx + Math.cos(a) * rx * q), y = Math.round(cy + Math.sin(a) * ry * q), c = C[i % 3], dx = Math.random() < 0.5 ? 1 : -1;
-      pput(B, x, y + 1, [0, 0, 0, 0.28]); pput(B, x, y, c); pput(B, x + dx, y + (i % 2), c); if (ty === T_FAIRY && i % 4 === 0) { pput(B, x, y, [255, 255, 255, 1]); sp.push(x, y); } }
-  } else { // sigil: a ring of the type's colour with ticks, the residue of a spell
-    const c = rgbA(TCOL[ty], 0.6), l = rgbA(TLT[ty], 1);
-    pblob(cx, cy, rx, ry, 0, 1.01, function (x, y, d) { if (d < 0.22) pput(B, x, y, [20, 12, 28, 0.35]); });
-    for (let s = 0; s < 6.2832; s += 0.5 / rx) { const ca = Math.cos(s), sa = Math.sin(s);
-      pput(B, cx + ca * rx * 0.92, cy + sa * ry * 0.92, c); pput(hot(), cx + ca * rx * 0.92, cy + sa * ry * 0.92, l);
-      const ix = Math.round(cx + ca * rx * 0.55), iy = Math.round(cy + sa * ry * 0.55); if (dith(ix, iy, 0.5)) { pput(B, ix, iy, rgbA(TCOL[ty], 0.45)); pput(hot(), ix, iy, l); } }
-    for (let i = 0; i < 6; i++) { const a = i * 1.0472 + 0.5; for (let q = 0.6; q < 0.9; q += 0.6 / rx) { pput(B, cx + Math.cos(a) * rx * q, cy + Math.sin(a) * ry * q, c); pput(hot(), cx + Math.cos(a) * rx * q, cy + Math.sin(a) * ry * q, l); } }
+      pput(B, x, y + 1, SCK[37]); pput(B, x, y, c); pput(B, x + dx, y + (i % 2), c); if (ty === T_FAIRY && i % 4 === 0) { pput(B, x, y, SCK[38]); sp.push(x, y); } }
+  } else { // sigil: the residue of a spell, a broken scatter of glyph marks in the type's colour. Until v115 it was a solid
+    // ring with six ticks, which read as an attack warning (the reticles in main.js); now nothing closes into a circle.
+    const c = rgbA(TCOL[ty], 0.5), l = rgbA(TLT[ty], 1);
+    pblob(cx, cy, rx, ry, 0, 1.01, function (x, y, d) { if (d < 0.22) pput(B, x, y, SCK[39]); });
+    for (let s = 0; s < 6.2832; s += 0.5 / rx) { if (Math.floor(s * rx / 3) % 3 !== 0) continue; const ca = Math.cos(s), sa = Math.sin(s), rr = 0.7 + 0.25 * Math.sin(s * 5);
+      pput(B, cx + ca * rx * rr, cy + sa * ry * rr, c); }
+    for (let i = 0, n = Math.round(rx * 0.8) + 3; i < n; i++) { const a = Math.random() * 6.2832, q = Math.sqrt(Math.random()) * 0.8, x = Math.round(cx + Math.cos(a) * rx * q), y = Math.round(cy + Math.sin(a) * ry * q);
+      pput(B, x, y, rgbA(TCOL[ty], 0.45)); if (i % 3 === 0) pput(hot(), x, y, l); }
   }
   return { c: pcanvas(B), h: H ? pcanvas(H) : null, ox: cx, oy: cy, sp: sp };
 }
@@ -116,20 +119,29 @@ function addScar(x, y, ty, R, o) {
   // a hit where the same kind of mark already lies refreshes it rather than piling another on top
   if (!perm) for (let i = 0; i < SCARS.length; i++) { const q = SCARS[i]; if (!q.perm && q.st === st && q.R >= R * 0.7 && Math.abs(q.x - x) < q.R * 1.3 && Math.abs(q.y - y) < q.R * 0.9) { q.age = Math.min(q.age, 4); return; } }
   if (SCARS.length >= SCAR_MAX) { const i = SCARS.findIndex(function (q) { return !q.perm; }); if (i < 0) return; SCARS.splice(i, 1); }
-  const P = paintScar(st, ty, R), L = SCLIFE[st];
-  const s = { x: x, y: y, ty: ty, st: st, R: R, c: P.c, h: P.h, ox: P.ox, oy: P.oy, sp: P.sp, age: 0, life: L[0], hot: L[1] * (o && o.hot ? o.hot : 1), perm: perm, rgb: st === 'scorch' ? '255,140,50' : st === 'burn' ? '255,230,90' : st === 'frost' ? '190,235,255' : TRGB[ty] };
+  const L = SCLIFE[st];
+  const s = { x: x, y: y, ty: ty, st: st, R: R, c: null, h: null, ox: 0, oy: 0, sp: [], age: 0, life: L[0], hot: L[1] * (o && o.hot ? o.hot : 1), perm: perm, rgb: st === 'scorch' ? '255,140,50' : st === 'burn' ? '255,230,90' : st === 'frost' ? '190,235,255' : TRGB[ty] };
   if (perm) { let i = 0; while (i < SCARS.length && SCARS[i].perm) i++; SCARS.splice(i, 0, s); } else SCARS.push(s); // lasting craters lie under everything else
+  SCQ.push(s);
 }
-function clearScars() { SCARS.length = 0; }
+// Marks are painted a frame or two after they are made: one a frame, more while under a millisecond, so a big hit's
+// handful of marks doesn't land in one frame (v115: up to 2 ms at once on a desktop, several times that on a phone).
+const SCQ = [];
+function scarPaint() {
+  const t0 = performance.now();
+  while (SCQ.length) { const s = SCQ.shift(); if (s.c || SCARS.indexOf(s) < 0) continue; const P = paintScar(s.st, s.ty, s.R); s.c = P.c; s.h = P.h; s.ox = P.ox; s.oy = P.oy; s.sp = P.sp; if (performance.now() - t0 > 1) break; }
+}
+function clearScars() { SCARS.length = 0; SCQ.length = 0; }
 
 // Drawn on the ground after the map and the river, before anything standing on it.
 function drawScars(t) {
+  if (SCQ.length) scarPaint();
   let n = 0;
   for (let i = 0; i < SCARS.length; i++) {
     const s = SCARS[i]; if (!paused) s.age++;
     if (!s.perm && s.age >= s.life) continue; SCARS[n++] = s;
-    if (!seen(s.x, s.y, s.R * 4 + 24)) continue;
-    const a = Math.min(1, s.age / 4) * (s.perm ? 1 : Math.min(1, (s.life - s.age) / 180)), X = (Math.round(s.x / 2) - s.ox) * 2, Y = (Math.round(s.y / 2) - s.oy) * 2;
+    if (!s.c || !seen(s.x, s.y, s.R * 4 + 24)) continue;
+    const a = Math.min(1, s.age / 4) * (s.perm ? 1 : Math.min(1, (s.life - s.age) / (s.life * 0.6))), /* fades over most of its life, not only its last 3 s (v115) */ X = (Math.round(s.x / 2) - s.ox) * 2, Y = (Math.round(s.y / 2) - s.oy) * 2;
     ctx.globalAlpha = a; ctx.drawImage(s.c, X, Y, s.c.width * 2, s.c.height * 2);
     const k = s.hot > 0 && s.age < s.hot ? 1 - s.age / s.hot : 0;
     if (s.h && (k > 0 || s.st === 'puddle' || s.st === 'sludge')) { // fresh marks glow as they cool; puddles glint

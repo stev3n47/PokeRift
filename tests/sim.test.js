@@ -238,3 +238,14 @@ test('rules: the first ending stands; no final stretch where there are no goals;
   R.mons.forEach(function (m) { m.lvl = m.team === 0 ? 4 : 9; });
   assert.ok(G.get('dodgeOf')(R, R.mons[0]) <= 0.7 + 1e-9, 'a Normal CPU five levels behind dodges as Hard, not more');
 });
+
+test('damage numbers name their unit and say when the player dealt or took them; only the player\'s item is named', function () {
+  const G = load(), S = G.newMatch({ blue: [{ base: 1 }, { base: 7 }], red: [{ base: 4 }], human: 0, minutes: 5, seed: 3 }), hurt = G.get('hurt'), useItem = G.get('useItem');
+  const H = S.human, ally = S.mons.find(function (m) { return m.team === 0 && m !== H; }), foe = S.mons.find(function (m) { return m.team === 1; });
+  const nums = function (src, tgt) { S.ev.length = 0; hurt(S, src, tgt, { t: -1, sp: false, pow: 40, kind: 'basic' }); return S.ev.filter(function (e) { return e.t === 'txt' && e.id === tgt.id; }); };
+  let e = nums(H, foe); assert.ok(e.length && e.every(function (x) { return x.me === 1; }), 'the player hitting');
+  e = nums(foe, H); assert.ok(e.length && e.every(function (x) { return x.me === 1; }), 'the player hit');
+  e = nums(ally, foe); assert.ok(e.length && e.every(function (x) { return x.me === 0; }), 'a fight the player is not in');
+  const named = function (u) { S.ev.length = 0; u.bi = 'potion'; u.biCd = 0; u.hp = u.mhp / 2; assert.ok(useItem(S, u, {})); return S.ev.some(function (x) { return x.t === 'txt' && x.s === G.get('BITEMS').potion.n; }); };
+  assert.ok(named(H), 'the player\'s own item is named'); assert.ok(!named(ally), 'a CPU\'s is not');
+});

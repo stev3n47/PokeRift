@@ -7,9 +7,9 @@ const SAVE = 'pokerift-v1';
 let st = { pick: null, map: 'skirmish', smode: '', size: 3, rsize: 5, role: 'mid', diff: 'normal', mins: 10, rmins: 15, snd: true, quiet: false, cries: true, music: true, mquiet: false, shake: true, left: false, weak: false, big: false, thin: false, calm: false, seen: false, rec: { w: 0, l: 0, d: 0 }, tr: null };
 try { if (!localStorage.getItem(SAVE)) { st.diff = 'easy'; st.easyStart = true; } } catch (e) { } // a new player starts on Easy
 try { const raw = localStorage.getItem(SAVE); let o = null; try { o = JSON.parse(raw || 'null'); } catch (e) { try { localStorage.setItem(SAVE + '-bad', raw); } catch (e2) { } } if (o && typeof o === 'object') st = Object.assign(st, o); } catch (e) { } // a save that can't be read is kept aside, never just overwritten
-// Respect the OS-level reduced-motion preference on first boot: if the user has it set and hasn't yet opted into motion
-// themselves (no saved preference), turn on calm mode (no shake, dimmer impact-reactions). A later Settings toggle wins.
-try { if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches && !st.seen) { st.calm = true; st.shake = false; } } catch (e) { }
+// Respect the OS-level reduced-motion preference: while it is set, calm mode is on (no shake, dimmer impact-reactions)
+// at every start, not just the first, unless the player has set Screen shake or Fewer effects themselves (st.mset).
+try { if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches && !st.mset) { st.calm = true; st.shake = false; } } catch (e) { }
 (function () { // a save edited by hand, or from an old or broken version: anything out of range goes back to its default
   const one = function (k, list, d) { if (list.indexOf(st[k]) < 0) st[k] = d; };
   one('map', ['skirmish', 'rift', 'brawl'], 'skirmish'); one('smode', ['', 'survival', 'duel', 'hill'], ''); one('size', [1, 2, 3], 3); one('rsize', [3, 4, 5], 5); one('mins', [5, 10, 15], 10); one('rmins', [10, 15, 20], 15);
@@ -21,6 +21,8 @@ st.tr = trainerOf(st.tr || { xp: startXP(st.rec) }); // trainer XP and each line
 let saveWarned = false;
 function save() { try { localStorage.setItem(SAVE, JSON.stringify(st)); } catch (e) { if (!saveWarned) { saveWarned = true; setTimeout(function () { if (typeof toast === 'function') toast('Your progress could not be saved on this device', 240); }, 0); } } }
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { } // ask the browser not to clear the save
+// A button that is one of a set of choices: its look and what a screen reader hears change together.
+function pressed(b, on) { b.classList.toggle('on', !!on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
 function el(tag, cls, txt) { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; }
 const KLABEL = { melee: 'strike', flurry: 'combo', dash: 'charge', shot: 'shot', multi: 'volley', beam: 'beam', cone: 'spray', nova: 'blast', air: 'fly', leap: 'leap', burrow: 'burrow', rain: 'barrage', erupt: 'eruption', hex: 'status', heal: 'heal', guard: 'shield', haste: 'speed up', power: 'power up', rally: 'team heal', hook: 'hook', wall: 'wall', blink: 'blink' };
 const TEAMC = ['#4aa8ff', '#ff5a5a'], TEAMRGB = ['74,168,255', '255,90,90'];
@@ -36,7 +38,7 @@ let fCls = '', fSet = '', fQ = '';
 const cards = {};
 function segRow(id, items, key, then) {
   const row = $(id); row.textContent = '';
-  items.forEach(function (it) { const b = el('button', st[key] === it[0] ? 'on' : '', it[1]); b.type = 'button'; b.setAttribute('aria-pressed', st[key] === it[0] ? 'true' : 'false'); b.onclick = function () { st[key] = it[0]; if (key === 'diff') delete st.easyStart; save(); if (then) then(); else segRow(id, items, key); drawPick(); }; row.appendChild(b); });
+  items.forEach(function (it) { const b = el('button', st[key] === it[0] ? 'on' : '', it[1]); b.type = 'button'; b.setAttribute('aria-pressed', st[key] === it[0] ? 'true' : 'false'); b.onclick = function () { const at = Array.prototype.indexOf.call(row.children, b); st[key] = it[0]; if (key === 'diff') delete st.easyStart; save(); if (then) then(); else segRow(id, items, key); drawPick(); const nb = $(id).children[at]; if (nb && !b.isConnected) nb.focus(); /* the row is rebuilt: keep the keyboard on the same choice */ }; row.appendChild(b); });
 }
 // The match chosen in the menu. Skirmish (one lane, 1 v 1 to 3 v 3) and the Rift (three lanes, 3 v 3 to 5 v 5, with a
 // role) keep their own size and length, so switching maps does not lose either. Brawl is Skirmish's lane, always 3 v 3 for
@@ -71,19 +73,21 @@ function buildMenu() {
   const chips = $('chips');
   // series row: Pokémon or one crossover franchise; it combines with the class chips below it
   const sets = $('sets');
-  ['', 'Pokémon'].concat(XSETS).forEach(function (c) { const b = el('button', 'chip' + (c === fSet ? ' on' : ''), c || 'All series'); b.type = 'button'; b.onclick = function () { fSet = c; sets.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); filter(); }; sets.appendChild(b); });
-  [''].concat(CLASSES).forEach(function (c) { const b = el('button', 'chip' + (c === fCls ? ' on' : ''), c || 'All classes'); b.type = 'button'; if (c && CLS[c]) b.style.setProperty('--c', CLS[c].c); b.onclick = function () { fCls = c; chips.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); filter(); }; chips.appendChild(b); });
+  ['', 'Pokémon'].concat(XSETS).forEach(function (c) { const b = el('button', 'chip' + (c === fSet ? ' on' : ''), c || 'All series'); b.type = 'button'; pressed(b, c === fSet); b.onclick = function () { fSet = c; sets.querySelectorAll('.chip').forEach(function (x) { pressed(x, x === b); }); filter(); }; sets.appendChild(b); });
+  [''].concat(CLASSES).forEach(function (c) { const b = el('button', 'chip' + (c === fCls ? ' on' : ''), c || 'All classes'); b.type = 'button'; if (c && CLS[c]) b.style.setProperty('--c', CLS[c].c); pressed(b, c === fCls); b.onclick = function () { fCls = c; chips.querySelectorAll('.chip').forEach(function (x) { pressed(x, x === b); }); filter(); }; chips.appendChild(b); });
   const grid = $('grid');
   LINES.forEach(function (L) {
     const c = el('button', 'card'), m = L.m; c.type = 'button'; c.style.setProperty('--c', TCOL[m.ty[0]]); // a button, so Tab and a screen reader reach it
     c.appendChild(el('em', '', XO[m.dex] ? XO[m.dex].tag : '#' + m.dex)); c.appendChild(pimg(m.dex)); c.appendChild(el('span', '', m.name));
     const tg = el('i', 'ctag', L.cls); tg.style.setProperty('--c', CLS[L.cls].c); c.appendChild(tg);
     c.onclick = function () { openDetail(L, st.pick.base === m.dex ? st.pick.path : 0); };
+    if (XO[m.dex] && !$('xsep')) { const d = el('div', 'gsep', 'Crossover fighters, from other games'); d.id = 'xsep'; grid.appendChild(d); } // they come after every Pokémon: say where they start
     cards[m.dex] = c; grid.appendChild(c);
   });
   const q = $('q'); q.addEventListener('input', function () { fQ = q.value.trim().toLowerCase(); $('qx').classList.toggle('hid', !fQ); filter(); });
   $('qx').onclick = function () { q.value = ''; fQ = ''; $('qx').classList.add('hid'); filter(); };
   $('pick').onclick = function () { if (mode().brawl) return; openDetail(LBYDEX[st.pick.base], st.pick.path); };
+  $('tolist').onclick = function () { $('find').previousElementSibling.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); };
   $('pick').tabIndex = 0; $('pick').setAttribute('role', 'button'); $('pick').addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('pick').click(); } });
   $('trn').onclick = openTrainer;
   $('rand').onclick = function () { const pool = LINES.filter(function (L) { return !cards[L.m.dex].classList.contains('hid'); }), from = pool.length ? pool : LINES, L = from[(Math.random() * from.length) | 0], ok = L.paths.map(function (p, i) { return i; }).filter(function (i) { return !fCls || classOf(L.paths[i]) === fCls; }); st.pick = { base: L.m.dex, path: ok.length ? ok[(Math.random() * ok.length) | 0] : (Math.random() * L.paths.length) | 0 }; save(); drawPick(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
@@ -102,7 +106,7 @@ function buildMenu() {
   $('tipsb').onclick = function () { st.seen = false; st.seenRift = false; st.seenM = {}; save(); $('tipsb').textContent = 'Tips will show at your next match'; };
   $('bakb').onclick = function () { swapSheet('settings', 'backup'); bkReset(); }; buildBackup();
   $('howx').onclick = function () { closeSheet('how'); }; $('credx').onclick = function () { closeSheet('credits'); };
-  setPills($('setrow')); setPills($('ppills')); musicInit();
+  setPills($('setrow')); setPills($('ppills')); keyRows(); musicInit();
   filter(); drawPick();
 }
 // The version (tools/stamp.js numbers each release): shown in Settings and the pause menu. Opening Settings checks
@@ -147,6 +151,7 @@ function buildBackup() {
     const fall = function () { const x = $('bktx'); x.value = t; x.select(); try { if (document.execCommand('copy')) { done(); return; } } catch (e) { } $('bkmsg').textContent = 'Copy the text in the box below.'; };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, fall); else fall();
   };
+  $('bkl').onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('bkfile').click(); } }; // the label is the button: Enter and Space open the file picker
   $('bkfile').onchange = function () { const f = this.files && this.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = function () { $('bktx').value = String(rd.result || ''); bkCheck(rd.result); }; rd.readAsText(f); this.value = ''; };
   $('bktx').addEventListener('input', function () { bkCheck(this.value); });
   $('bkgo').onclick = function () {
@@ -168,15 +173,50 @@ function checkVersion() {
   }, function () { drawVersion('Couldn\'t check (offline?)'); });
 }
 function loadBuild(b) { const q = new URLSearchParams(location.search); q.set('b', b); location.replace(location.pathname + '?' + q + location.hash); }
+// Keyboard keys. Each action has a default letter; st.keys holds the player's own choices (default letter -> chosen key),
+// and a choice already used by another action swaps with it, so no key ever does two things. Arrow keys, Space, 1 2 3,
+// Tab and Escape always keep their jobs.
+const KEYACT = [['w', 'Move up'], ['s', 'Move down'], ['a', 'Move left'], ['d', 'Move right'], ['q', 'Move 1'], ['e', 'Move 2'], ['r', 'Ultimate'], ['f', 'Attack'], ['z', 'Attack minions'], ['x', 'Attack the tower'], ['c', 'Attack Pokémon only'], ['b', 'Recall'], ['v', 'Smite'], ['t', 'Use your item'], ['g', 'Ping the map'], ['i', 'Shop'], ['p', 'Pause']];
+const KEYDEF = {}; KEYACT.forEach(function (a) { KEYDEF[a[0]] = 1; });
+let KEYIN = {};
+function curKey(a) { const u = st.keys && st.keys[a]; return typeof u === 'string' && /^[a-z0-9;,.\/'\[\]\-=`]$/.test(u) ? u : a; }
+function keyMap() { KEYIN = {}; KEYACT.forEach(function (a) { KEYIN[curKey(a[0])] = a[0]; }); }
+function keyOf(k) { return k in KEYIN ? KEYIN[k] : KEYDEF[k] ? '' : k; } // a default letter whose action moved does nothing
+function keyName(k) { return k.toUpperCase(); }
+let keyWait = null;
+function keyRows() {
+  const g = $('keyrow'); if (!g) return; g.textContent = ''; keyMap();
+  const top = el('button', 'row', 'Keyboard keys'); top.type = 'button'; top.setAttribute('aria-expanded', g.classList.contains('open') ? 'true' : 'false');
+  top.onclick = function () { g.classList.toggle('open'); keyRows(); g.firstChild.focus(); }; g.appendChild(top);
+  if (!g.classList.contains('open')) return;
+  KEYACT.forEach(function (a) {
+    const b = el('button', 'vrow'), tx = el('span', 'swt'); b.type = 'button'; tx.appendChild(el('b', '', a[1])); b.appendChild(tx);
+    const em = el('em', 'kk', keyWait && keyWait.a === a[0] ? 'Press a key' : keyName(curKey(a[0]))); b.appendChild(em);
+    b.setAttribute('aria-label', a[1] + ': ' + em.textContent + '. Press to change');
+    b.onclick = function () { keyWait = { a: a[0] }; keyRows(); const nb = g.querySelectorAll('.vrow')[KEYACT.indexOf(a)]; if (nb) nb.focus(); };
+    g.appendChild(b);
+  });
+  const rs = el('button', 'row', 'Put every key back'); rs.type = 'button'; rs.onclick = function () { delete st.keys; keyWait = null; save(); keyRows(); }; g.appendChild(rs);
+}
+window.addEventListener('keydown', function (e) { // the next key pressed after choosing an action becomes its key
+  if (!keyWait) return; if (!$('settings').classList.contains('open')) { keyWait = null; return; } e.preventDefault(); e.stopImmediatePropagation(); if (e.repeat) return;
+  const k = e.key.toLowerCase(), a = keyWait.a, at = KEYACT.findIndex(function (x) { return x[0] === a; }); keyWait = null;
+  if (/^[a-z0-9;,.\/'\[\]\-=`]$/.test(k)) {
+    const was = curKey(a), other = KEYIN[k]; st.keys = st.keys || {};
+    if (other && other !== a) st.keys[other] = was; st.keys[a] = k;
+    Object.keys(st.keys).forEach(function (x) { if (st.keys[x] === x) delete st.keys[x]; }); save();
+  }
+  keyRows(); const nb = $('keyrow').querySelectorAll('.vrow')[at]; if (nb) nb.focus();
+}, true);
 // Sound, music, shake, handedness and targeting: switches in Settings and in the pause menu, which redraw each other.
 const pills = [];
 function setPills(row) {
   [['snd', 'Sound'], ['quiet', 'Quieter sound', 'Half the volume'], ['cries', 'Pokémon cries'], ['music', 'Music', 'Original music by Marllon Silva (xDeviruchi)'], ['mquiet', 'Quieter music', 'Half the music\'s volume'], ['shake', 'Screen shake'], ['left', 'Left-handed controls', 'Stick on the right, buttons on the left'], ['weak', 'Attack the weakest Pokémon', 'Instead of the nearest one in reach'],
-    ['big', 'Bigger buttons', 'Larger battle buttons, for big thumbs or a tablet'], ['thin', 'See-through buttons', 'See more of the battle behind them'], ['calm', 'Fewer effects', 'Fewer particles, and no slow motion or Ultimate flashes']].forEach(function (d) {
+    ['big', 'Bigger buttons', 'Larger battle buttons, for big thumbs or a tablet'], ['thin', 'See-through buttons', 'See more of the battle behind them'], ['calm', 'Fewer effects', 'Fewer particles, and no slow motion, colour washes or Ultimate flashes'], ['auto', 'Auto-attack', 'Attack what is in reach without holding a button; the minion and tower buttons (Z, X) switch on and off']].forEach(function (d) {
     const key = d[0], b = el('button', 'sw'); b.type = 'button'; b.setAttribute('role', 'switch');
     const tx = el('span', 'swt'); tx.appendChild(el('b', '', d[1])); if (d[2]) tx.appendChild(el('small', '', d[2])); b.appendChild(tx); b.appendChild(el('i', 'swk'));
     b.draw = function () { b.setAttribute('aria-checked', st[key] ? 'true' : 'false'); };
-    b.onclick = function () { st[key] = !st[key]; save(); pills.forEach(function (x) { x.draw(); }); if (key === 'snd') soundSet(); if (key === 'quiet' || key === 'cries') mixSet(); if (key === 'snd' || key === 'music' || key === 'mquiet') musicSet(); if (key === 'left' || key === 'big' || key === 'thin') { applyLook(); if (S) layoutZone(); } };
+    b.onclick = function () { st[key] = !st[key]; if (key === 'calm' || key === 'shake') st.mset = true; if (key === 'auto' && !st.auto) { held.lh = held.tw = held.mon = false; latchShow(); } save(); pills.forEach(function (x) { x.draw(); }); if (key === 'snd') soundSet(); if (key === 'quiet' || key === 'cries') mixSet(); if (key === 'snd' || key === 'music' || key === 'mquiet') musicSet(); if (key === 'left' || key === 'big' || key === 'thin') { applyLook(); if (S) layoutZone(); } };
     b.draw(); pills.push(b); row.appendChild(b);
   });
 }
@@ -190,7 +230,8 @@ function filter() {
     if (ok && fQ) ok = L.paths.some(function (p) { return p.some(function (e) { const m = BYDEX[e[0]]; return m.name.toLowerCase().indexOf(fQ) >= 0 || m.ty.some(function (t) { return TY[t] === fQ; }); }); }) || String(L.m.dex) === fQ || (!!XO[L.m.dex] && ('crossover ' + XO[L.m.dex].from).toLowerCase().indexOf(fQ) >= 0);
     cards[L.m.dex].classList.toggle('hid', !ok); if (ok) n++;
   });
-  $('count').textContent = n + ' of ' + LINES.length + (fSet && fSet !== 'Pokémon' ? ' fighters' : ' Pokémon lines');
+  let xo = 0; LINES.forEach(function (L) { if (XO[L.m.dex] && !cards[L.m.dex].classList.contains('hid')) xo++; }); if ($('xsep')) $('xsep').classList.toggle('hid', !xo || xo === n);
+  $('count').textContent = n + ' of ' + LINES.length + (fSet === 'Pokémon' ? ' Pokémon lines' : ' fighters');
 }
 function drawPick() {
   if (mode().brawl) { drawBrawl(); return; }
@@ -249,13 +290,30 @@ function openTrainer() {
 }
 // Each open sheet and each match holds one history entry, so the phone's Back button closes the sheet or pauses the match
 // instead of leaving the page.
-function openSheet(id) { const s = $(id); if (!s.classList.contains('open')) history.pushState({ pr: 1, sheet: id }, ''); s.classList.remove('hid'); void s.offsetWidth; s.classList.add('open'); }
-function swapSheet(a, b) { hideSheet(a); if (history.state && history.state.sheet === a) history.replaceState({ pr: 1, sheet: b }, ''); const s = $(b); s.classList.remove('hid'); void s.offsetWidth; s.classList.add('open'); }
-function hideSheet(id) { const s = $(id); s.classList.remove('open'); setTimeout(function () { if (!s.classList.contains('open')) s.classList.add('hid'); }, 260); }
+// A sheet is a modal dialog: opening one moves the keyboard into it, Tab stays inside it, and closing it gives the
+// focus back to whatever opened it.
+const SHEETN = { how: 'How to play', credits: 'Credits', settings: 'Settings', detail: 'Pokémon details', trainer: 'Trainer', backup: 'Back up or restore' }, sheetFrom = {};
+function sheetIn(id, from) {
+  const s = $(id), box = s.firstElementChild; s.setAttribute('role', 'dialog'); s.setAttribute('aria-modal', 'true'); s.setAttribute('aria-label', SHEETN[id] || id);
+  if (from !== undefined) sheetFrom[id] = from;
+  if (box) { box.tabIndex = -1; setTimeout(function () { if (s.classList.contains('open') && !s.contains(document.activeElement)) box.focus({ preventScroll: true }); }, 30); }
+}
+function openSheet(id) { const s = $(id), from = document.activeElement; if (!s.classList.contains('open')) history.pushState({ pr: 1, sheet: id }, ''); s.classList.remove('hid'); void s.offsetWidth; s.classList.add('open'); sheetIn(id, s.contains(from) ? undefined : from); }
+function swapSheet(a, b) { const from = sheetFrom[a]; hideSheet(a, true); if (history.state && history.state.sheet === a) history.replaceState({ pr: 1, sheet: b }, ''); const s = $(b); s.classList.remove('hid'); void s.offsetWidth; s.classList.add('open'); sheetIn(b, from); }
+function hideSheet(id, keep) {
+  const s = $(id), had = s.contains(document.activeElement), from = sheetFrom[id]; delete sheetFrom[id]; s.classList.remove('open'); setTimeout(function () { if (!s.classList.contains('open')) s.classList.add('hid'); }, 260);
+  if (!keep && had && from && from.isConnected && from.focus) from.focus({ preventScroll: true });
+}
+document.addEventListener('keydown', function (e) { // Tab cycles inside the sheet on top
+  if (e.key !== 'Tab') return; const o = openSheets(); if (!o.length) return;
+  const s = $(o[o.length - 1]), f = Array.prototype.filter.call(s.querySelectorAll('button,input,select,textarea,a[href],[tabindex]:not([tabindex="-1"])'), function (x) { return !x.disabled && x.offsetParent !== null; });
+  if (!f.length) return; const a = document.activeElement, i = f.indexOf(a);
+  if (!s.contains(a) || (e.shiftKey && i <= 0) || (!e.shiftKey && i === f.length - 1)) { e.preventDefault(); (e.shiftKey ? f[f.length - 1] : f[0]).focus(); }
+});
 function closeSheet(id) { if (history.state && history.state.sheet === id) history.back(); else hideSheet(id); }
 function openSheets() { return ['how', 'credits', 'settings', 'detail', 'trainer', 'backup'].filter(function (id) { return $(id).classList.contains('open'); }); }
 window.addEventListener('popstate', function () {
-  const o = openSheets(); if (o.length) { o.forEach(hideSheet); return; }
+  const o = openSheets(); if (o.length) { o.forEach(function (id) { hideSheet(id); }); return; }
   if (S && S.over) { endMatch(); return; }
   if (S && !S.over) { history.pushState({ pr: 1, match: 1 }, ''); if ($('vs').classList.contains('hid') && $('coach').classList.contains('hid')) togglePause(); }
 });
@@ -285,8 +343,8 @@ function biRow(L, cls) {
   const wrap = el('div', 'biw'), r = el('div', 'bis'), nt = el('small'), ln = lineOf(st.tr, L.m.dex), cur = function () { return hasOwn(BITEMS, ln.bi) ? ln.bi : BI_CLS[cls]; };
   const note = function () { const k = cur(), B = BITEMS[k]; nt.textContent = B.d + '. Then ' + B.cd + ' s to recharge.' + (k === BI_CLS[cls] ? ' Suggested for ' + (/^[AE]/.test(cls) ? 'an ' : 'a ') + cls + '.' : ''); };
   wrap.appendChild(el('div', 'sub', 'Battle item'));
-  Object.keys(BITEMS).forEach(function (k) { const b = el('button', cur() === k ? 'on' : ''); b.type = 'button'; b.innerHTML = BICON[k]; b.appendChild(el('span', '', BITEMS[k].n));
-    b.onclick = function () { ln.bi = k; save(); Array.prototype.forEach.call(r.children, function (x) { x.classList.toggle('on', x === b); }); note(); }; r.appendChild(b); });
+  Object.keys(BITEMS).forEach(function (k) { const b = el('button', cur() === k ? 'on' : ''); b.type = 'button'; b.innerHTML = BICON[k]; b.appendChild(el('span', '', BITEMS[k].n)); pressed(b, cur() === k);
+    b.onclick = function () { ln.bi = k; save(); Array.prototype.forEach.call(r.children, function (x) { pressed(x, x === b); }); note(); }; r.appendChild(b); });
   wrap.appendChild(r); wrap.appendChild(nt); note(); return wrap;
 }
 // Held items on a Pokémon's page (since v53): the build the shop lists first in a match (your own plan of up to three, or
@@ -331,8 +389,8 @@ function looksRow(L, dex) {
   const group = function (list, key) {
     const r = el('div', 'row');
     list.forEach(function (it) {
-      const b = el('button', cur[key] === it.id ? 'on' : '', it.lvl > lvl ? it.n + ' · Lv ' + it.lvl : it.n); b.type = 'button'; b.disabled = it.lvl > lvl;
-      b.onclick = function () { lineOf(st.tr, L.m.dex)[key] = it.id; cur[key] = it.id; save(); Array.prototype.forEach.call(r.children, function (x, i) { x.classList.toggle('on', list[i].id === it.id); }); note(); };
+      const b = el('button', cur[key] === it.id ? 'on' : '', it.lvl > lvl ? it.n + ' · Lv ' + it.lvl : it.n); b.type = 'button'; b.disabled = it.lvl > lvl; pressed(b, cur[key] === it.id);
+      b.onclick = function () { lineOf(st.tr, L.m.dex)[key] = it.id; cur[key] = it.id; save(); Array.prototype.forEach.call(r.children, function (x, i) { pressed(x, list[i].id === it.id); }); note(); };
       r.appendChild(b);
     });
     return r;
@@ -374,15 +432,14 @@ function openDetail(L, pi, from) {
   pi = clamp(pi | 0, 0, L.paths.length - 1);
   const path = L.paths[pi], cls = classOf(path), kit = makeKit(path), fin = finalOf(path), box = $('dbox'), wasOpen = !$('detail').classList.contains('hid');
   box.textContent = ''; box.appendChild(el('div', 'grab'));
+  { const x = el('button', 'shx', '✕'); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.onclick = function () { closeSheet('detail'); }; box.appendChild(x); } // v115: there was no way to close it but a swipe or the backdrop
   const top = el('div', 'dtop'); top.appendChild(pimg(L.m.dex, true));
   const tt = el('div'); tt.appendChild(el('h2', '', L.m.name)); const tg = el('span', 'ctag', cls); tg.style.setProperty('--c', CLS[cls].c); tt.appendChild(tg); tt.appendChild(el('p', '', CLS[cls].d)); const rec = st.tr.lines[String(L.m.dex)]; if (rec && rec.g) tt.appendChild(el('p', 'lrec', 'Bond ' + bondOf(rec.g) + ' · played ' + rec.g + ' · won ' + (rec.w | 0) + (rec.bk ? ' · best ' + rec.bk + ' KOs' : '') + (rec.bg ? ' · best grade ' + rec.bg : ''))); top.appendChild(tt); box.appendChild(top);
-  box.appendChild(looksRow(L, fin.dex));
-  box.appendChild(biRow(L, cls));
-  box.appendChild(buildRow(L, path, kit, cls));
+  // what it does first (its moves and ability), then how you dress and equip it: before v115 the moves began about 900 px down
   if (L.paths.length > 1) {
     box.appendChild(el('div', 'sub', 'Evolves into'));
     const pr = el('div', 'paths');
-    L.paths.forEach(function (p, i) { const b = el('button', i === pi ? 'on' : ''); b.type = 'button'; b.appendChild(pimg(finalOf(p).dex, true)); b.appendChild(document.createTextNode(finalOf(p).name)); b.onclick = function () { openDetail(L, i); }; pr.appendChild(b); });
+    L.paths.forEach(function (p, i) { const b = el('button', i === pi ? 'on' : ''); b.type = 'button'; b.appendChild(pimg(finalOf(p).dex, true)); b.appendChild(document.createTextNode(finalOf(p).name)); pressed(b, i === pi); b.onclick = function () { openDetail(L, i); }; pr.appendChild(b); });
     box.appendChild(pr);
   }
   box.appendChild(el('div', 'sub', path.length > 1 ? 'Evolution' : 'Single stage'));
@@ -400,6 +457,9 @@ function openDetail(L, pi, from) {
   [0, 1].forEach(function (s) { const o = kit.opts[s]; if (!o.length) return; ml.appendChild(el('div', 'or', 'Level ' + (s ? 7 : 5) + ': move ' + (s + 1) + ' becomes ' + (o.length > 1 ? 'your choice of' : ''))); o.forEach(function (i) { ml.appendChild(moveCard(MOVES[i])); }); });
   const u = moveCard(kit.ult, 'ultimate, level 9'); u.className = 'ult'; ml.appendChild(u);
   box.appendChild(ml);
+  box.appendChild(looksRow(L, fin.dex));
+  box.appendChild(biRow(L, cls));
+  box.appendChild(buildRow(L, path, kit, cls));
   box.appendChild(el('div', 'sub', fin.name + ' base stats'));
   const sw = el('div', 'col');
   ['HP', 'Attack', 'Defense', 'Sp. Atk', 'Sp. Def', 'Speed'].forEach(function (n, i) { const r = el('div', 'stat'); r.appendChild(el('span', '', n)); const bar = el('i'); const f = el('u'); f.style.width = Math.min(100, fin.st[i] / 1.6) + '%'; bar.appendChild(f); r.appendChild(bar); r.appendChild(el('b', '', fin.st[i])); sw.appendChild(r); });
@@ -441,7 +501,7 @@ function cpuPicks(n, taken, roles, avoid) { return draftPicks(n, taken, roles, M
 let rolls = 0;
 function startMatch(again, reroll) {
   window.PR_CRIT = 1; // an error before the match is running leaves a blank screen, so index.html shows it whenever it comes
-  audio(); lastSeen = {}; dropMatch();
+  audio(); artLoad(); lastSeen = {}; dropMatch();
   const M = mode();
   let teams = again && (!M.brawl || reroll) ? lastTeams : null; // a Brawl draws new Pokémon every match
   if (!teams || teams.blue.length !== M.size) { const n = M.size, taken = new Set(M.brawl ? [] : [st.pick.base]); const roles = M.rift ? (ROLES[n] || ROLES[5]) : null; teams = M.mode === 'survival' ? { blue: [st.pick].concat(cpuPicks(n - 1, taken)), red: [] } : M.brawl ? { blue: cpuPicks(n, taken), red: cpuPicks(n, taken) } : { blue: [st.pick].concat(cpuPicks(n - 1, taken, roles && roles.filter(function (r) { return r !== M.role; }))), red: cpuPicks(n, taken, roles) }; rolls = M.brawl ? 1 : 0; }
@@ -451,7 +511,7 @@ function startMatch(again, reroll) {
   beginMatch();
 }
 function beginMatch() {
-  $('battle').classList.toggle('rift', rift(S)); $('battle').classList.toggle('jg', !!S.human.pet); // the jungler's Smite button
+  artLoad(); hudBox = null; held.lh = held.tw = held.mon = false; latchShow(); $('battle').classList.toggle('rift', rift(S)); $('battle').classList.toggle('jg', !!S.human.pet); // the jungler's Smite button
   { if (!hasOwn(BITEMS, S.human.bi)) S.human.bi = 'potion'; const B = BITEMS[S.human.bi], b = $('itb'); b.querySelector('.ic').innerHTML = BICON[S.human.bi] || ''; b.setAttribute('aria-label', B.n + '. ' + B.d + (useMouse ? ' (T)' : '')); b.title = B.n + ' (T)'; }
   look = lookOf(st.tr, S.human.path[0][0]);
   const keep = {}; S.mons.forEach(function (m) { m.path.forEach(function (e) { keep[e[0]] = 1; if (m === S.human && look.style) keep[scKey(e[0], look.style)] = 1; }); }); MINION.forEach(function (p) { p.forEach(function (d) { keep[d] = 1; }); }); MAP.camps.forEach(function (c) { keep[c.dex] = 1; }); if (S.mode === 'survival') hordeDex().forEach(function (d) { keep[d] = 1; }); scPrune(keep);
@@ -582,7 +642,7 @@ function resize() {
   dpr = Math.min(3, window.devicePixelRatio || 1); vw = cv.clientWidth; vh = cv.clientHeight; cv.width = Math.round(vw * dpr); cv.height = Math.round(vh * dpr);
   PXN = Math.max(1, Math.round(clamp(Math.min(vw / 780, vh / 470), 0.5, 1.6) * 2 * dpr)); zoom = PXN / 2 / dpr; // the nearest whole number of device pixels per art pixel
   wv.width = Math.ceil(cv.width / PXN) + 2; wv.height = Math.ceil(cv.height / PXN) + 2; coverN = -1; // a resized canvas is blank: draw it at once, paused or not
-  mini.width = Math.round(mini.clientWidth * dpr); mini.height = Math.round(mini.clientHeight * dpr); miniN = 3;
+  mini.width = Math.round(mini.clientWidth * dpr); mini.height = Math.round(mini.clientHeight * dpr); miniN = 3; hudBox = null;
 }
 
 // ----- art: sources and licences are listed in img/CREDITS.md; tools/build-art.py cuts these files from the packs -----
@@ -591,8 +651,14 @@ const ART = {};
 ['sv:serene-village.png', 'wv:serene-waves.png', 'cp:cainos-props.png', 'cs:cainos-stone.png', 'tw:towers.webp', 'fx:fx.webp', 'orb:orbs.webp', 'tot:totems.png', 'ban:banners.png','amb:ambient.png','sl:slashes.webp','ars:arsenal.png','vfx:vfx.png','pfx:pixelfx.png'].forEach(function (s) {
   const k = s.split(':')[0], im = new Image(); im.ok = false; ART[k] = im;
   im.onload = function () { im.ok = true; if (mapArt() && bg && bg.proc) { bg = null; if (S) bakeMap(); } };
-  const f = s.split(':')[1]; im.src = 'img/' + f + (window.PR_REV && PR_REV[f] ? '?v=' + PR_REV[f] : ''); // versioned by tools/stamp.js
+  im.f = s.split(':')[1];
 });
+// The battle's 14 pictures (1.3 MB) wait until the menu's own portraits have loaded, so they don't hold the menu up on a
+// slow connection (v115: they started at boot, and the menu's portraits came 1.6 s later on Fast 3G); a match started
+// before then asks for them at once.
+let artGo = false;
+function artLoad() { if (artGo) return; artGo = true; Object.keys(ART).forEach(function (k) { const im = ART[k]; if (im.f && !im.src) im.src = 'img/' + im.f + (window.PR_REV && PR_REV[im.f] ? '?v=' + PR_REV[im.f] : ''); }); } // versioned by tools/stamp.js
+window.addEventListener('load', function () { setTimeout(function () { if (window.requestIdleCallback) requestIdleCallback(artLoad, { timeout: 1500 }); else artLoad(); }, 600); });
 function mapArt() { return ART.sv.ok && ART.cp.ok && ART.cs.ok; }
 // Fire totems at each base's gate and team banners at its back, drawn live so they can flicker and wave.
 const DECOR = [];
@@ -864,7 +930,7 @@ function playerInput() {
   // and leaves the queue once it has started or can't be used.
   const Q = held.casts; while (Q.length && (Q[0].t-- <= 0 || (Q[0].s === 2 ? !H.ultOn || H.ult < 100 : !H.mv[Q[0].s] || H.cds[Q[0].s] > 0))) Q.shift();
   if (held.basicT > 0 && H.basicN !== held.basicN) held.basicT = 0; // a tapped attack waits for the next swing, then stops
-  const inp = { mx: mx, my: my, basic: held.basic || held.basicT > 0 || held.lh || held.tw, cast: Q.length && !held.pick ? Q[0].s : -1, aim: null, recall: held.recT > 0, pick: held.pick, target: 0, only: '', buy: held.buy, sell: held.sell, ping: held.ping }; held.buy = ''; held.sell = -1; held.ping = null;
+  const inp = { mx: mx, my: my, basic: held.basic || held.basicT > 0 || held.lh || held.tw || (st.auto && !H.dead && !H.recall && held.recT <= 0), cast: Q.length && !held.pick ? Q[0].s : -1, aim: null, recall: held.recT > 0, pick: held.pick, target: 0, only: '', buy: held.buy, sell: held.sell, ping: held.ping }; held.buy = ''; held.sell = -1; held.ping = null;
   if (held.ff) { held.ff = false; inp.ff = true; } // agreed to surrender
   if (held.item) { held.item = 0; if (!H.dead && H.biCd > 0) toast(BITEMS[H.bi].n + ' recharges in ' + Math.ceil(H.biCd / 60) + ' s'); else inp.item = true; }
   if (held.smite) { held.smite = 0; const t = H.pet ? smiteTarget(S, H, false) : null; if (t) inp.smite = t.id; else if (H.pet && !(H.smiteCd > 0)) toast('Nothing in reach to Smite'); } // the best target in reach (game.js smiteTarget)
@@ -944,6 +1010,8 @@ function bindBtn(id, fn, up2) {
 // lifted (a touch cut short by the system, two fingers lifted together), which used to leave a button pressed and deaf for
 // the rest of the match. So a new press on a button replaces one it still thinks is held, a lost pointer capture counts as
 // lifting, and shortly after no finger is on the screen, or when the page loses focus, everything still pressed is let go.
+// With Auto-attack on, the minion and tower buttons stay lit while switched on.
+function latchShow() { ['lh', 'tw'].forEach(function (k) { const b = $(k); if (!b) return; b.classList.toggle('lit', !!(st.auto && held[k])); if (st.auto) b.setAttribute('aria-pressed', held[k] ? 'true' : 'false'); else b.removeAttribute('aria-pressed'); }); }
 const presses = [];
 function releaseAll(ok) { presses.forEach(function (f) { f(ok); }); }
 function bindInput() {
@@ -952,8 +1020,9 @@ function bindInput() {
   bindBtn('rec', function () { held.recT = 8; });
   bindBtn('smb', function () { held.smite = 1; });
   bindBtn('itb', function () { held.item = 1; });
-  bindBtn('lh', function () { held.lh = true; }, function () { held.lh = false; });
-  bindBtn('tw', function () { held.tw = true; }, function () { held.tw = false; });
+  // with Auto-attack on, the minion and tower buttons switch on and off instead of being held
+  const latch = function (k) { return [function () { if (st.auto) { held[k] = !held[k]; if (held[k]) held[k === 'lh' ? 'tw' : 'lh'] = false; latchShow(); } else held[k] = true; }, function () { if (!st.auto) held[k] = false; }]; };
+  bindBtn('lh', latch('lh')[0], latch('lh')[1]); bindBtn('tw', latch('tw')[0], latch('tw')[1]);
   // The stick: a thumb anywhere in the lower corner on its side (#szone, sized in layoutZone) moves it there, so a thumb that
   // lands a little off still steers; letting go sends it home.
   const stick = $('stick'), knob = $('knob'), zone = $('szone'); let sid = null, scx = 0, scy = 0;
@@ -974,11 +1043,13 @@ function bindInput() {
   document.addEventListener('visibilitychange', function () { if (document.hidden) releaseAll(false); });
   // a touch anywhere shows the touch controls, even where the main pointer is a mouse or trackpad (a laptop with a touch screen)
   window.addEventListener('pointerdown', function (e) { if (e.pointerType === 'touch' && !document.body.classList.contains('touch')) { document.body.classList.add('touch'); if (S) layoutZone(); } }, true);
+  // a touch anywhere outside the open shop closes it, and still does what it touched (the stick, a move): v115
+  window.addEventListener('pointerdown', function (e) { const sp = $('shop'); if (sp.classList.contains('hid') || sp.contains(e.target) || $('shopb').contains(e.target)) return; showShop(false); }, true);
   const KM = { q: 0, '1': 0, e: 1, '2': 1, r: 2, '3': 2 };
   window.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && openSheets().length) { closeSheet(openSheets()[0]); e.preventDefault(); return; }
     if (e.key === 'Escape' && S && !$('shop').classList.contains('hid')) { showShop(false); e.preventDefault(); return; }
-    if (!S || e.target.tagName === 'INPUT') return; const k = e.key.toLowerCase();
+    if (!S || e.target.tagName === 'INPUT') return; const k = keyOf(e.key.toLowerCase());
     if (!$('coach').classList.contains('hid')) { if (!e.repeat) dismissCoach(); e.preventDefault(); return; }
     if (!$('vs').classList.contains('hid')) return;
     // With a panel open (the results, the pause menu, a surrender vote, the shop or an upgrade choice), Tab moves between its
@@ -991,10 +1062,10 @@ function bindInput() {
     if (k === 'i') { e.preventDefault(); if (!e.repeat) showShop($('shop').classList.contains('hid')); return; }
     if (k === 'w' || k === 'arrowup') held.up = 1; else if (k === 's' || k === 'arrowdown') held.dn = 1; else if (k === 'a' || k === 'arrowleft') held.lf = 1; else if (k === 'd' || k === 'arrowright') held.rt = 1;
     else if (k === 'g') { if (!e.repeat && !paused && MAP.river) { const H = S.human, at = useMouse && mouseAim ? { x: (mouseAim.x - vw / 2) / zoom + camX, y: (mouseAim.y - vh / 2) / zoom + camY } : { x: H.x, y: H.y }; held.ping = at; } } // ping where the cursor is
-    else if (k in KM) { if (!e.repeat && !paused) press(KM[k]); } else if (k === ' ' || k === 'f') { if (!e.repeat && !paused) tapAttack(); } else if (k === 'z') held.lh = true; else if (k === 'x') held.tw = true; else if (k === 'c') held.mon = true; else if (k === 'b') { if (!paused) held.recT = 8; } else if (k === 'v') { if (!paused) held.smite = 1; } else if (k === 't') { if (!e.repeat && !paused) held.item = 1; } else if (k === 'p' || k === 'escape') togglePause(); else return;
+    else if (k in KM) { if (!e.repeat && !paused) press(KM[k]); } else if (k === ' ' || k === 'f') { if (!e.repeat && !paused) tapAttack(); } else if (k === 'z' || k === 'x' || k === 'c') { const h = { z: 'lh', x: 'tw', c: 'mon' }[k]; if (!st.auto) held[h] = true; else if (!e.repeat) { held[h] = !held[h]; latchShow(); } } else if (k === 'b') { if (!paused) held.recT = 8; } else if (k === 'v') { if (!paused) held.smite = 1; } else if (k === 't') { if (!e.repeat && !paused) held.item = 1; } else if (k === 'p' || k === 'escape') togglePause(); else return;
     e.preventDefault();
   });
-  window.addEventListener('keyup', function (e) { const k = e.key.toLowerCase(); if (k === 'tab' && S) showBoard(false); if (k === 'w' || k === 'arrowup') held.up = 0; else if (k === 's' || k === 'arrowdown') held.dn = 0; else if (k === 'a' || k === 'arrowleft') held.lf = 0; else if (k === 'd' || k === 'arrowright') held.rt = 0; else if (k === ' ' || k === 'f') held.basic = false; else if (k === 'z') held.lh = false; else if (k === 'x') held.tw = false; else if (k === 'c') held.mon = false; });
+  window.addEventListener('keyup', function (e) { const k = keyOf(e.key.toLowerCase()); if (k === 'tab' && S) showBoard(false); if (k === 'w' || k === 'arrowup') held.up = 0; else if (k === 's' || k === 'arrowdown') held.dn = 0; else if (k === 'a' || k === 'arrowleft') held.lf = 0; else if (k === 'd' || k === 'arrowright') held.rt = 0; else if (k === ' ' || k === 'f') held.basic = false; else if (st.auto) return; else if (k === 'z') held.lh = false; else if (k === 'x') held.tw = false; else if (k === 'c') held.mon = false; });
   cv.addEventListener('pointermove', canvasMove); cv.addEventListener('pointerdown', canvasDown);
   // the Rift's minimap takes taps: a ping there (game.js ping)
   mini.addEventListener('pointerdown', function (e) { if (!S || paused || !MAP.river) return; e.preventDefault(); e.stopPropagation(); const r = mini.getBoundingClientRect(); held.ping = { x: (e.clientX - r.left) / r.width * MAP.W, y: (e.clientY - r.top) / r.height * MAP.H }; });
@@ -1041,7 +1112,8 @@ function layoutZone() {
   const z = $('szone'), W = window.innerWidth, Hh = window.innerHeight; let L = W, R = 0;
   ['m0', 'm1', 'm2', 'basic', 'rec', 'lh', 'tw', 'smb', 'itb'].forEach(function (id) { const r = $(id).getBoundingClientRect(); if (!r.width) return; L = Math.min(L, r.left); R = Math.max(R, r.right); });
   const top = Math.max($('pz').getBoundingClientRect().bottom + 12, Hh * (Hh > W ? 0.5 : 0.36));
-  if (st.left) { z.style.left = (R + 10) + 'px'; z.style.right = '0px'; } else { z.style.left = '0px'; z.style.right = (W - L + 10) + 'px'; }
+  const sk = $('stick').getBoundingClientRect(); // the zone always takes in the whole resting stick, or a thumb on its rim misses (the buttons sit above it where they meet)
+  if (st.left) { z.style.left = Math.min(R + 10, sk.left - 6) + 'px'; z.style.right = '0px'; } else { z.style.left = '0px'; z.style.right = Math.min(W - L + 10, W - sk.right - 6) + 'px'; }
   z.style.top = top + 'px'; z.style.bottom = '0px';
 }
 // The enemy under the mouse (clicking it locks your attacks onto it), or 0.
@@ -1052,7 +1124,7 @@ function unitAt(cx, cy) {
 }
 // The first match on each map opens with a card of its rules and the controls for this device.
 const COACH = {
-  skirmish: { t: 'Skirmish: one lane', s: ['Walk right along the lane with your minions. Hold ATTACK to fight.', 'Defeat minions and wild Pokémon for experience and energy ◆.', 'Carry energy into the ring around the enemy tower to score. Points also damage the tower.', 'Destroy the enemy core, or lead on points when time runs out.'] },
+  skirmish: { t: 'Skirmish: one lane', s: ['Push right along the lane with your minions. Hold ATTACK to fight.', 'Beat minions and wild Pokémon for experience and energy ◆.', 'Carry energy into the ring at the enemy tower to score; it hurts the tower too.', 'Destroy the enemy core, or lead on points at the end.'] },
   survival: { t: 'Survival: hold the lane', s: ['Waves of wild Pokémon come down the lane at your towers: ' + MODES.survival.waves + ' of them, with bosses leading waves 5 and 10. Hold ATTACK to fight.', 'Coins ₽ buy items in the shop (the bag) at your base.', 'Beat the last wave to win. If your core falls, it\'s over.'] },
   duel: { t: 'Duel: one against one', s: ['No towers, minions or wild Pokémon: just you and one rival. Hold ATTACK to fight.', 'Each KO wins a round, and the next round starts from your sides.', 'The first to ' + MODES.duel.kos + ' KOs wins. If time runs out, the one ahead wins.'] },
   hill: { t: 'King of the hill', s: ['Stand in the ring on the bridge. Each second your team holds it alone scores a point. Hold ATTACK to fight.', 'Any rival standing in it stops the count: knock them out or push them off.', 'The first team to ' + MODES.hill.win + ' points wins. If time runs out, the one ahead wins.'] },
@@ -1066,7 +1138,7 @@ function coachFill() {
   const rf = !!MAP.river, C = COACH[coachKind()], d = $('coachc'); d.textContent = '';
   d.appendChild(el('b', '', C.t));
   C.s.forEach(function (x, i) { const p = el('p'); p.appendChild(el('i', '', String(i + 1))); p.appendChild(document.createTextNode(x)); d.appendChild(p); });
-  const ph = el('p', 'ph'); ph.appendChild(el('i', '', '☝')); ph.appendChild(document.createTextNode('Left thumb moves. Hold ATTACK. Tap a move to aim at the nearest enemy, or drag from its button to aim. The house recalls to base, the Poké Ball finishes a minion and the tower button hits the tower' + (rf ? '; the jungler\'s bolt Smites. Tap the minimap to ping.' : '.'))); d.appendChild(ph);
+  const ph = el('p', 'ph'); ph.appendChild(el('i', '', '☝')); ph.appendChild(document.createTextNode('Left thumb moves; hold ATTACK. Tap a move to fire at the nearest enemy, or drag it to aim.' + (rf ? ' Tap the minimap to ping.' : ''))); /* v115: shorter; it clipped on small phones */ d.appendChild(ph);
   const kb = el('p', 'kb'); kb.appendChild(el('i', '', '⌨')); kb.appendChild(document.createTextNode('WASD or arrows move, the mouse aims. Hold left click or Space to attack, Z for minions, X for the tower. Q, E and R use moves, B recalls' + (rf ? ', V Smites, G pings' : '') + ', Tab shows the scoreboard, Esc pauses.')); d.appendChild(kb);
   d.appendChild(el('em', '', matchMedia('(pointer:fine)').matches ? 'Click or press any key to start' : 'Tap anywhere to start'));
 }
@@ -1185,10 +1257,11 @@ function drainEvents() {
       case 'land': if (vis) { const lu = unitById(e.id); if (!pfxAdd('land', e.x, e.y, { s: lu ? unitPx(lu) / 2 : 1 })) emit('dust', e.x, e.y + 2, 2, 8, { spd: 1.6, up: 0.4, life: 20, s: 5 }); } break; // off a launch pad
       case 'ram': if (seen(e.x, e.y)) { spr('boom', e.x, e.y + 14, 1.7); spr('v_rocks', e.x, e.y - 30, 3); for (let i = 0; i < 2; i++) emit('debris', e.x, e.y + 4, 30, 9, { spd: 3.2, up: 4.5, life: 36, s: 4.5, jx: 50, c: OBC[i] }); novaFx({ x: e.x, y: e.y, r: 170, ty: 5, ult: true }); trauma = Math.min(1, trauma + 0.6); } sfx(e.team === H.team ? 'good' : 'bad'); break;
       case 'aid': { const a = unitById(e.to); if (a && !a.dead && seen(a.x, a.y)) { spr('v_heal', a.x + (Math.random() - 0.5) * 12, a.y - 34, 1.6); } break; }
-      case 'txt': if (vis && texts.length < 70) { let y = e.y; for (let i = 0; i < texts.length; i++) { const f = texts[i]; if (f.life > 33 && Math.abs(f.x - e.x) < 34 && Math.abs(f.y - y) < 16) y = f.y - 16; } texts.push({ x: e.x, y: y, s: e.s, c: e.c, big: e.big, life: 45 }); if (e.hs && !st.calm) stopT = Math.max(stopT, e.hs); if (e.s && e.s.endsWith('!')) critFx(e);
+      case 'txt': if (vis && !txtMerge(e) && texts.length < 70) { let y = e.y; for (let i = 0; i < texts.length; i++) { const f = texts[i]; if (f.life > 33 && Math.abs(f.x - e.x) < 34 && Math.abs(f.y - y) < 16) y = f.y - 16; } texts.push({ x: e.x, y: y, s: e.s, c: e.c, big: e.big, life: 45, id: e.id, minor: e.id !== undefined && !e.me }); }
+        if (vis) { if (e.hs && !st.calm) stopT = Math.max(stopT, e.hs); if (e.s && e.s.endsWith('!')) critFx(e);
         // Crit damage numbers end in '!' in game.js; on one that is big (2x), splash a brief gold edge flash so the hit reads
-        // as punishing even if the camera isn't on it. Foe crits flash gold, human-taking crits flash warm red.
-        if (e.s && e.s.endsWith('!') && e.big && !st.calm && flashO.life <= 0) {
+        // as punishing even if the camera isn't on it, but only for hits you dealt or took: other fights' crits just pop.
+        if (e.s && e.s.endsWith('!') && e.big && e.me && !st.calm && flashO.life <= 0) {
           const crc = e.c === '#ff6050' ? '#ffb0a0' : '#fff4b0'; flashO = { life: 4, max: 4, c: crc };
         } } break; // stacked above any number just shown there; hs freezes the sim for impact weight
       case 'die': dieFx(e); if (vis) { emit('dust', e.x, e.y, 2, e.big ? 14 : 6, { spd: 1.6, up: 0.4, life: 20, s: 5 }); emit('spark', e.x, e.y, 14, 5, { spd: 3, up: 2, life: 12 }); } break;
@@ -1219,7 +1292,7 @@ function drainEvents() {
       case 'pet': if (e.id === H.id) { sfx('evo'); banner(e.st === 2 ? 'Your companion is fully grown: Smite now hits enemy Pokémon and slows them' : 'Your companion grew: you deal more to wild Pokémon and take less', '#c8ff7a'); } break;
       case 'ping': if (e.team === H.team) { sfx('pick'); const u = unitById(e.id); toast((e.id === H.id ? 'You' : u ? u.M.name : 'Ally') + ': ' + e.s); } break;
       case 'score': if (seen(e.x, e.y)) { scoreFx(e.x, e.y, e.team); sfx('score'); const u = unitById(e.id); if (u) spr('coins', u.x, u.y - 24, 1.3); } if (e.id === H.id) banner('Scored ' + e.pts + '!' + (e.bon ? ' Bounty +' + e.bon : ''), '#8fe3ff'); else if (e.bon && e.team !== H.team) banner('Red claimed a bounty: +' + e.bon, '#ff8a8a'); break;
-      case 'struct': scarEvent(e); if (seen(e.x, e.y) || e.k === 'core') { spr('boom', e.x, e.y + 14, e.k === 'core' ? 2.2 : 1.7); for (let i = 0; i < 3; i++) emit('debris', e.x, e.y + 4, 40, 9, { spd: 3.4, up: 5, life: 42, s: 4.5, jx: 60, c: OBC[i] }); spr('v_rocks', e.x, e.y - 30, 4); novaFx({ x: e.x, y: e.y, r: e.k === 'core' ? 260 : 190, ty: e.team ? 9 : 10, ult: true }); trauma = 1; stopT = Math.max(stopT, 6); slowT = 24; } sfx('fall'); sfx(e.team === H.team ? 'bad' : 'good'); break;
+      case 'struct': scarEvent(e); if (seen(e.x, e.y) || e.k === 'core') { spr('boom', e.x, e.y + 14, e.k === 'core' ? 2.2 : 1.7); for (let i = 0; i < 3; i++) emit('debris', e.x, e.y + 4, 40, 9, { spd: 3.4, up: 5, life: 42, s: 4.5, jx: 60, c: OBC[i] }); spr('v_rocks', e.x, e.y - 30, 4); novaFx({ x: e.x, y: e.y, r: e.k === 'core' ? 260 : 190, ty: e.team ? 9 : 10, ult: e.k === 'core' }); /* a tower is rubble and dust, not an Ultimate's pillar of light */ trauma = 1; stopT = Math.max(stopT, 6); slowT = 24; } sfx('fall'); sfx(e.team === H.team ? 'bad' : 'good'); break;
       case 'banner': banner(e.s, e.c); break;
       case 'recalled': case 'spawn': { const u = unitById(e.id); // a puff where it left from, and a beam of its team's colour writes it in at home
         if (u && e.t === 'recalled' && u.rcT !== undefined && S.t - u.rcT < 6 && seen(u.rcX, u.rcY) && !fogged(u.rcX, u.rcY)) pfxAdd('poof', u.rcX, u.rcY, { s: unitPx(u) / 2 });
@@ -1241,11 +1314,15 @@ function koCall(e) {
     crest(v.team === H.team ? 'WIPED OUT' : 'ACE!', v.team === H.team ? '#ff8a8a' : '#8fd0ff', 100, 2, 20, 0, 0, 'ace'); sfx(v.team === H.team ? 'bad' : 'win');
   }
 }
+// Screen readers hear each banner and toast as it shows, through one polite live region (the banner itself is hidden
+// and shown again, which some readers never announce).
+let sayT = 0;
+function say(s) { const r = $('say'); if (!r) return; clearTimeout(sayT); r.textContent = ''; sayT = setTimeout(function () { r.textContent = s; }, 60); }
 // Banners and toasts queue rather than overwrite each other: a waiting message cuts the one on screen short, never before it has been read.
 function msgQ(id, long, short, anim) {
   const q = []; let tm = 0, at = 0;
-  const next = function () { const b = $(id), x = q.shift(); clearTimeout(tm); if (!x) { b.classList.add('hid'); at = 0; return; } at = Date.now(); b.textContent = x[0]; b.style.color = x[1] || ''; b.classList.remove('hid'); if (anim) { b.classList.remove('go'); void b.offsetWidth; b.classList.add('go'); } tm = setTimeout(next, q.length ? short : x[2] || long); };
-  return { push: function (s, c, ms) { q.push([s, c, ms]); if (q.length > 3) q.shift(); if (!at) next(); else if (q.length === 1) { clearTimeout(tm); tm = setTimeout(next, Math.max(0, at + short - Date.now())); } }, clear: function () { q.length = 0; next(); } };
+  const next = function () { const b = $(id), x = q.shift(); clearTimeout(tm); if (!x) { b.classList.add('hid'); at = 0; return; } at = Date.now(); b.textContent = x[0]; say(x[0]); b.style.color = x[1] || ''; b.classList.remove('hid'); if (anim) { b.classList.remove('go'); void b.offsetWidth; b.classList.add('go'); } tm = setTimeout(next, q.length ? Math.max(700, short - 120 * (q.length - 1)) : x[2] || long); }; // a long queue moves faster
+  return { push: function (s, c, ms) { if (q.some(function (x) { return x[0] === s; })) return; q.push([s, c, ms]); if (q.length > 6) q.shift(); if (!at) next(); else if (q.length === 1) { clearTimeout(tm); tm = setTimeout(next, Math.max(0, at + short - Date.now())); } }, clear: function () { q.length = 0; next(); } };
 }
 const BANQ = msgQ('banner', 2900, 1300, true), TOASTQ = msgQ('toast', 1760, 1100, false);
 function banner(s, c) { BANQ.push(s, c || '#fff'); }
@@ -1380,6 +1457,14 @@ function drawDying(d, t) { const e = t - d.t0, T = d.T || DIE_T, k = e / T, F = 
   if (F) { const f = Math.max(0, (e - F.tot) / (T - F.tot)); ctx.globalAlpha = 1 - f * f; scDraw(ctx, d.set, 'Faint', e, d.row, d.x, d.y + 2, d.px, e < 5 ? 'rgba(255,255,255,.75)' : null); }
   else { ctx.globalAlpha = 1 - k * k; scDraw(ctx, d.set, 'Hurt', Math.min(e, 20), d.row, d.x, d.y + 2 + Math.round(k * 10 / 2) * 2, d.px, k < 0.2 ? 'rgba(255,255,255,.75)' : null); }
   ctx.restore(); ctx.globalAlpha = 1; }
+// A line move's warning, as wide as what it really hits (v115: before, a 2-pixel dashed line, narrower than the move):
+// a band in the move's colour from a to b along (ax, ay), half as wide as hw, with its edges in the warning colour.
+function laneTele(x, y, ax, ay, a, b, hw, k, tc, warn, ult) {
+  const px = -ay * hw, py = ax * hw, x0 = x + ax * a, y0 = y + ay * a, x1 = x + ax * b, y1 = y + ay * b;
+  ctx.globalAlpha = (ult ? 0.16 : 0.1) + 0.2 * k; ctx.fillStyle = tc; ctx.beginPath(); ctx.moveTo(x0 + px, y0 + py); ctx.lineTo(x1 + px, y1 + py); ctx.lineTo(x1 - px, y1 - py); ctx.lineTo(x0 - px, y0 - py); ctx.closePath(); ctx.fill();
+  ctx.globalAlpha = 0.35 + 0.5 * k; ctx.fillStyle = warn; pxLine(ctx, x0 + px, y0 + py, x1 + px, y1 + py, 1, ult ? null : [8, 6]); pxLine(ctx, x0 - px, y0 - py, x1 - px, y1 - py, 1, ult ? null : [8, 6]);
+  if (ult) pxLine(ctx, x1 + px, y1 + py, x1 - px, y1 - py, 1); ctx.globalAlpha = 1;
+}
 function drawUnit(u, t) {
   const A = u.air, x = Math.round(u.x / 2) * 2, y = Math.round(u.y / 2) * 2, foe = u.team !== 0, H = S.human;
   let z = 0, under = false; // under: dug into the ground
@@ -1413,8 +1498,13 @@ function drawUnit(u, t) {
     if (mv.k === 'nova' || mv.k === 'rally') reticle(x, y, q.r, k, foe, tc);
     else if (mv.k === 'cone') { ctx.globalAlpha = 0.14 + 0.2 * k; ctx.fillStyle = tc; ctx.beginPath(); ctx.moveTo(x, y - 10); ctx.arc(x, y - 10, q.range, an - q.half, an + q.half); ctx.closePath(); ctx.fill();
       ctx.globalAlpha = 0.9; ctx.fillStyle = warn; [an - q.half, an + q.half].forEach(function (b) { pxLine(ctx, x, y - 10, x + Math.cos(b) * q.range, y - 10 + Math.sin(b) * q.range); }); pxCircle(ctx, x, y - 10, q.range, 1, null, an - q.half, an + q.half); }
-    else if (mv.k === 'beam' || mv.k === 'erupt') { ctx.globalAlpha = 0.3 + 0.5 * k; ctx.fillStyle = warn; const L = mv.k === 'beam' ? q.len : 60 + q.n * 64; pxLine(ctx, x, y - 12, x + C.ax * L, y - 12 + C.ay * L, 2, [10, 8]); }
-    else if (mv.k === 'dash') { ctx.globalAlpha = 0.3 + 0.5 * k; ctx.fillStyle = warn; pxLine(ctx, x, y, x + C.ax * q.spd * q.t, y + C.ay * q.spd * q.t, 2, [6, 6]); }
+    else if (mv.k === 'beam') laneTele(x, y - 12, C.ax, C.ay, 0, q.len, q.w + 8, k, tc, warn, mv.ult);
+    else if (mv.k === 'erupt') laneTele(x, y, C.ax, C.ay, Math.max(0, 60 - q.r), 60 + (q.n - 1) * 64 + q.r, q.r, k, tc, warn, mv.ult);
+    else if (mv.k === 'dash') laneTele(x, y, C.ax, C.ay, 0, q.spd * q.t, (u.r || 20) + 6, k, tc, warn, mv.ult);
+    else if (mv.ult && (mv.k === 'shot' || mv.k === 'hex' || mv.k === 'hook')) laneTele(x, y - 14, C.ax, C.ay, 0, Math.min(900, q.spd * q.life), q.r + 12, k, tc, warn, true);
+    else if (mv.ult && (mv.k === 'multi' || mv.k === 'flurry' || mv.k === 'melee')) { const R = mv.k === 'multi' ? Math.min(900, q.spd * q.life) : q.range, h = mv.k === 'multi' ? (q.count - 1) / 2 * 0.17 + 0.08 : q.arc;
+      ctx.globalAlpha = 0.14 + 0.2 * k; ctx.fillStyle = tc; ctx.beginPath(); ctx.moveTo(x, y - 10); ctx.arc(x, y - 10, R, an - h, an + h); ctx.closePath(); ctx.fill();
+      ctx.globalAlpha = 0.9; ctx.fillStyle = warn; [an - h, an + h].forEach(function (b) { pxLine(ctx, x, y - 10, x + Math.cos(b) * R, y - 10 + Math.sin(b) * R); }); pxCircle(ctx, x, y - 10, R, 1, null, an - h, an + h); }
     else if (mv.k === 'rain') reticle(C.tx, C.ty, 130, k, foe, tc);
     else if (mv.k === 'wall') { let tx = C.tx, ty = C.ty; const d = Math.hypot(tx - x, ty - y); if (d > q.reach) { tx = x + (tx - x) / d * q.reach; ty = y + (ty - y) / d * q.reach; } ctx.globalAlpha = 0.3 + 0.5 * k; ctx.fillStyle = warn; const h = (q.n - 1) / 2 * q.gap + q.r; pxLine(ctx, tx - C.ay * h, ty + C.ax * h, tx + C.ay * h, ty - C.ax * h, 3, [8, 6]); }
     else if (mv.k === 'leap' || mv.k === 'air' || mv.k === 'burrow' || mv.k === 'blink') { let tx = C.tx, ty = C.ty; const d = Math.hypot(tx - x, ty - y); if (d > q.reach) { tx = x + (tx - x) / d * q.reach; ty = y + (ty - y) / d * q.reach; } reticle(tx, ty, q.r, k, foe, tc); }
@@ -1548,17 +1638,20 @@ const HALF = {};
 function half(k) {
   let c = HALF[k]; if (c) return c; const im = ART[k];
   c = HALF[k] = document.createElement('canvas'); c.width = Math.ceil(im.width / 2); c.height = Math.ceil(im.height / 2);
-  const g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, c.width, c.height); return c;
+  const g = c.getContext('2d', { willReadFrequently: k === 'fx' }); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, c.width, c.height);
+  if (k === 'fx') try { // the painted smoke, dust and blasts: a few alpha steps and fewer shades, so drawn unsmoothed they share the pixel grain (v115)
+    const D = g.getImageData(0, 0, c.width, c.height), d = D.data; for (let i = 0; i < d.length; i += 4) { const a = d[i + 3]; if (!a) continue; d[i + 3] = a >= 190 ? 255 : a >= 110 ? 170 : a >= 45 ? 90 : 0; for (let j = 0; j < 3; j++) d[i + j] = Math.min(255, Math.round(d[i + j] / 20) * 20); }
+    g.putImageData(D, 0, 0); } catch (er) { }
+  return c;
 }
 function fxFrame2(k, f, x, y, s) {
   const d = FXS[k];
   if (d.im) ctx.drawImage(ART[d.im], f * d.w, d.y, d.w, d.h, Math.round((x - d.ax * s) / 2) * 2, Math.round((y - d.ay * s) / 2) * 2, d.w * s, d.h * s); // pixel art: on the grid
-  else ctx.drawImage(half('fx'), f * d.w / 2, d.y / 2, d.w / 2, d.h / 2, x - d.ax * s, y - d.ay * s, d.w * s, d.h * s);
+  else { const w = Math.max(2, Math.round(d.w * s / 2) * 2), h = Math.max(2, Math.round(d.h * s / 2) * 2); ctx.drawImage(half('fx'), f * d.w / 2, d.y / 2, d.w / 2, d.h / 2, Math.round((x - d.ax * s) / 2) * 2, Math.round((y - d.ay * s) / 2) * 2, w, h); }
 }
 function drawSprites() {
-  ctx.imageSmoothingEnabled = true;
-  for (let i = sprites.length - 1; i >= 0; i--) { const p = sprites[i], d = FXS[p.k], f = Math.floor(p.a * d.fps / 60); if (f >= d.n) { sprites.splice(i, 1); continue; } ctx.imageSmoothingEnabled = !d.im; fxFrame2(p.k, f, p.x, p.y, p.s); if (!paused) p.a++; }
   ctx.imageSmoothingEnabled = false;
+  for (let i = sprites.length - 1; i >= 0; i--) { const p = sprites[i], d = FXS[p.k], f = Math.floor(p.a * d.fps / 60); if (f >= d.n) { sprites.splice(i, 1); continue; } fxFrame2(p.k, f, p.x, p.y, p.s); if (!paused) p.a++; }
 }
 // pixelfx (img/pixelfx.png, laid out by js/pixelfx.js; tools/build-pixelfx.mjs bakes them from pixelfx, MIT, img/CREDITS.md):
 // effects drawn frame by frame at one of their pixels per art pixel. Each has colour behind whoever it is on, colour in
@@ -1805,6 +1898,13 @@ function drawMotes(t) {
 // The towers are pre-rendered 3D art. Each is shrunk once to the size it is drawn at, then given hard edges (every pixel
 // solid or empty) and a dark outline, so it sits in the pixel-art map like everything else. One canvas per team and level.
 const TWP = {};
+function towerPal(row) {
+  try { const c = document.createElement('canvas'); c.width = TWF.w * 6; c.height = TWF.h; const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(ART.tw, 0, row * TWF.h, TWF.w * 6, TWF.h, 0, 0, c.width, c.height); const d = g.getImageData(0, 0, c.width, c.height).data, n = new Map();
+    for (let i = 0; i < d.length; i += 4) if (d[i + 3] >= 200) { const k = (d[i] >> 3) << 10 | (d[i + 1] >> 3) << 5 | (d[i + 2] >> 3); n.set(k, (n.get(k) || 0) + 1); }
+    const out = []; Array.from(n.entries()).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 32).forEach(function (e) { out.push((e[0] >> 10 & 31) * 8 + 4, (e[0] >> 5 & 31) * 8 + 4, (e[0] & 31) * 8 + 4); });
+    return out; } catch (er) { return []; }
+}
 function towerPx(row, k) {
   let P = TWP[row]; if (P) return P;
   const s = k / 2, w = Math.round(TWF.w * s), h = Math.round(TWF.h * s), W = w + 2, HH = h + 2, hw = Math.ceil(TWF.w / 2), hh = Math.ceil(TWF.h / 2);
@@ -1820,6 +1920,11 @@ function towerPx(row, k) {
     for (let ch = 0; ch < 3; ch++) { let sum = 0, n = 0; const q = function (j) { if (solid[j]) { sum += src[j * 4 + ch]; n++; } };
       if (x > 0) q(i - 1); if (x < CW - 1) q(i + 1); if (i >= CW) q(i - CW); if (i + CW < N) q(i + CW);
       const v = src[i * 4 + ch], sh = n ? v + (v - sum / n) * 0.7 : v; d[i * 4 + ch] = Math.max(0, Math.min(255, Math.round(sh / 12) * 12)); } }
+  // then the art's own colours: each pixel snaps to the nearest of the 32 colours the full-size art uses most, so the
+  // shrunk tower is flat-shaded pixel art rather than a smooth ramp (v115; steps of 12 per channel still left ~20 shades)
+  const pal = towerPal(row); if (pal.length) for (let i = 0; i < N; i++) { if (!solid[i]) continue; const o = i * 4; let best = 0, bd = 1e9;
+    for (let j = 0; j < pal.length; j += 3) { const dr = d[o] - pal[j], dg = d[o + 1] - pal[j + 1], db = d[o + 2] - pal[j + 2], e = dr * dr * 3 + dg * dg * 4 + db * db * 2; if (e < bd) { bd = e; best = j; } }
+    d[o] = pal[best]; d[o + 1] = pal[best + 1]; d[o + 2] = pal[best + 2]; }
   for (let i = 0; i < N; i++) {
     const o = i * 4; if (solid[i]) { d[o + 3] = 255; continue; }
     const x = i % CW, y = (i / CW) | 0;
@@ -1887,24 +1992,33 @@ function drawRuin(s, t) {
     if (core) R2(CPR.ring, 0, 14);
     R2(CPR.rubble[1], -34, -4); R2(CPR.rubble[2], 36, 0); R2(CPR.rubble[0], 0, 16);
   } else for (let i = 0; i < 7; i++) { ctx.fillStyle = i % 2 ? '#5c6068' : '#7a8088'; ctx.beginPath(); ctx.arc(x + Math.cos(i * 2.4) * 18, y - 6 + Math.sin(i * 2.4) * 8, 9 + (i % 3) * 3, 0, 6.2832); ctx.fill(); }
-  if (ART.fx.ok) { ctx.imageSmoothingEnabled = true; ctx.globalAlpha = 0.55; fxFrame2('smoke', Math.floor(t / 6 + s.id * 5) % 12, x + 4, y - 4, core ? 0.9 : 0.7); ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = false; }
+  if (ART.fx.ok) { ctx.globalAlpha = 0.55; fxFrame2('smoke', Math.floor(t / 6 + s.id * 5) % 12, x + 4, y - 4, core ? 0.9 : 0.7); ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = false; }
 }
 // Health bars in whole art pixels: a dark frame, a lighter top row, and a pale chunk for damage just taken that then drains away.
+// Yours draws last, on top of any crowd, with a gold marker over it (v115).
 function drawBars(list) {
+  const H = S.human; let me = false;
+  for (let i = 0; i < list.length; i++) { const u = list[i]; if (u === H) me = true; else drawBar(u); }
+  if (me && drawBar(H) && !H.dead) { const Y = Math.round(H.top / 2) - 3 - (H.energy > 0 ? 13 : 8), X = Math.round(H.x / 2);
+    for (let k = 0; k < 4; k++) pxBox(ctx, X - 4 + k, Y + k, 9 - k * 2, 2, '#101624');
+    for (let k = 0; k < 3; k++) pxBox(ctx, X - 3 + k, Y + k, 7 - k * 2, 1, '#ffd23f'); }
+}
+function drawBar(u) {
   const H = S.human, g = ctx;
-  for (let i = 0; i < list.length; i++) {
-    const u = list[i]; if (u.dec || u.dead || u.top === undefined || (u.air && u.air.k === 'burrow')) continue;
+  {
+    if (u.dec || u.dead || u.top === undefined || (u.air && u.air.k === 'burrow')) return false;
     const isS = isStruct(u), mon = u.k === 'mon', w = isS ? (u.k === 'core' ? 48 : 38) : mon ? 26 : u.k === 'wild' ? (u.boss ? 42 : 22) : u.big ? 16 : 12, h = isS || mon ? 3 : 2;
     const X = Math.round(u.x / 2) - (w >> 1), Y = Math.round(u.top / 2) - h, fw = Math.ceil(w * clamp(u.hp / u.mhp, 0, 1));
     if (u.hpLag === undefined || u.hp > u.hpLag) u.hpLag = u.hp;
     if (!paused) { if (u.hp < u.hpWas) u.hpHold = 24; else if (u.hpHold > 0) u.hpHold--; else u.hpLag = Math.max(u.hp, u.hpLag - u.mhp * 0.015); }
     u.hpWas = u.hp;
-    // HP colour ladder: green above half, yellow below half, red below a fifth. Everyone reads the same scale, with the
-    // wild-pokemon gold kept as its identity marker (see poke2darena.com where every bar flips through the same three stops).
-    // A darker 'shade' is drawn as one row at the bottom so the bar sits in a well, not flat on the ground.
-    const hpF = clamp(u.hp / u.mhp, 0, 1), lowR = hpF <= 0.2, lowY = hpF <= 0.5;
-    const col = u.k === 'wild' ? '#ffc83f' : lowR ? '#f05038' : lowY ? '#f8c838' : u === H ? '#5ae06a' : TEAMC[u.team];
-    const shade = u.k === 'wild' ? '#a87808' : lowR ? '#902018' : lowY ? '#a87808' : u === H ? '#207830' : (u.team ? '#902a28' : '#1a4a90');
+    // A bar keeps its side's colour at any HP: yours green, allies blue, foes red, wild Pokémon gold. Before v115 every bar
+    // turned yellow below half and red below a fifth, so an ally at 15% looked like a foe at full (and colour-blind players
+    // lost the team entirely). Below a fifth the bar blinks instead. A darker 'shade' row sits at the bottom so the bar
+    // reads as a well, not flat on the ground.
+    const hpF = clamp(u.hp / u.mhp, 0, 1), blink = hpF <= 0.2 && (S.t >> 3) % 2 === 0;
+    const base = u.k === 'wild' ? '#ffc83f' : u === H ? '#5ae06a' : TEAMC[u.team], col = blink ? lit(base) : base;
+    const shade = u.k === 'wild' ? '#a87808' : u === H ? '#207830' : (u.team ? '#902a28' : '#1a4a90');
     const lw = Math.ceil(w * clamp(u.hpLag / u.mhp, 0, 1));
     const fin = (u.k === 'min' || u.k === 'wild') && u.team !== H.team && !H.dead && dist(H, u) < H.range + 140 && u.hp <= basicMin(H, u); // your next attack would finish it
     pxBox(g, X - 1, Y - 1, w + 2, h + 2, fin ? '#ffffff' : '#101624');
@@ -1924,6 +2038,7 @@ function drawBars(list) {
         for (let k = 1; k <= NST; k++) if (u.sts[k] > 0) chip(STAT[k]); if (u.cutT > S.t) chip(STATUS.cut); }
     }
   }
+  return true;
 }
 // The river crabs' shrines (game.js SHRINE): a slow ring in the team's colour where the crab fell, while it lasts.
 // Berry bushes: a bush, with three golden berries while one is ripe. Launch pads: a ring in their team's colour with
@@ -1973,17 +2088,43 @@ function drawCampTimers() {
     ctx.globalAlpha = 0.9; ptext(ctx, s, c.x, c.y, c.sz === 'boss' ? '#ffd23f' : '#ffffff', 7, '#101624'); }
   ctx.globalAlpha = 1;
 }
-// Damage and healing numbers: they pop in big, settle to their size and float up.
-function drawTexts() {
-  for (let i = texts.length - 1; i >= 0; i--) {
-    const f = texts[i], age = 45 - f.life, e = 1 - Math.pow(1 - Math.min(1, age / 16), 3), yy = f.y - 6 - 26 * e - Math.max(0, age - 16) * 0.3;
-    // Crit numbers (end in '!') start big and settle: a classic arcade pop so a 1.5x damage reads before you parse the digits.
-    // A big (super-effective) crit hits 4x scale; a normal crit 3x; both decay to their rest size over ~8 frames.
+// A number on the same unit within a quarter second, in the same colour, adds to the one already shown instead of
+// stacking another: a flurry or a burn reads as one rising total rather than a column of digits over the fight.
+const TXTN = /^(\+?)(\d+)(!?)$/;
+function txtMerge(e) {
+  if (e.id === undefined) return false; const m = TXTN.exec(e.s); if (!m) return false;
+  for (let i = texts.length - 1; i >= 0; i--) { const f = texts[i]; if (f.id !== e.id || f.c !== e.c || f.life < 30) continue;
+    const n = TXTN.exec(f.s); if (!n) return false; const crit = n[3] || m[3];
+    f.s = m[1] + (+n[2] + +m[2]) + crit; f.big = f.big || e.big; if (e.me) f.minor = false; return true; }
+  return false;
+}
+// Damage and healing numbers: they pop in big, settle to their size and float up. Yours (dealt or taken) draw full size
+// on top; other fights' numbers stay small and a little faded underneath, so the fight itself stays visible (v115).
+// Text never rises under the scoreboard and clock at the top: there it stops just below them (v115: SHUTDOWN and
+// bounties near the top edge were hidden under the clock).
+let hudBox = null;
+// Effectiveness is the number's colour (game.js hit()), and also an arrow beside it, up for super effective and down for
+// not very, so it reads without telling the colours apart.
+const EFFUP = { '#ff8830': 1, '#ff8660': 1 }, EFFDN = { '#a0a8b0': 1, '#ffa0a4': 1 }, EFFROW = [[2, 1], [1, 3], [0, 5]];
+function effMark(x, y, w, c, sc, up) {
+  const X = Math.round(x / 2) + (w >> 1) + 2, Y = Math.round(y / 2) - ((3 * sc) >> 1);
+  for (let pass = 0; pass < 2; pass++) { ctx.fillStyle = pass ? c : '#16203a'; for (let r = 0; r < 3; r++) { const q = EFFROW[up ? r : 2 - r], o = pass ? 0 : 1; ctx.fillRect((X + (q[0] - o) * sc) * 2, (Y + (r - o) * sc) * 2, (q[1] + 2 * o) * sc * 2, (1 + 2 * o) * sc * 2); } }
+}
+function drawTexts(ax, ay) {
+  if (!hudBox) { const r = $('score').getBoundingClientRect(); if (r.width) hudBox = { l: r.left - 24, r: r.right + 24, b: r.bottom + 4 }; }
+  const wk = 2 * dpr / PXN, hl = hudBox ? 2 * ax + hudBox.l * wk : 0, hr = hudBox ? 2 * ax + hudBox.r * wk : 0, hb = hudBox ? 2 * ay + hudBox.b * wk : -1e9;
+  for (let pass = 0; pass < 2; pass++) for (let i = texts.length - 1; i >= 0; i--) {
+    const f = texts[i]; if (!!f.minor !== (pass === 0)) continue;
+    const age = 45 - f.life, e = 1 - Math.pow(1 - Math.min(1, age / 16), 3); let yy = f.y - 6 - 26 * e - Math.max(0, age - 16) * 0.3;
+    if (f.x > hl && f.x < hr && yy < hb + 16) yy = hb + 16;
+    // Crit numbers (end in '!') start big and settle: a short arcade pop so a crit reads before you parse the digits.
+    // Nothing grows past 2x (v115: crits at 3-4x hid the units and their bars).
     const isCrit = f.s && f.s.charCodeAt(f.s.length - 1) === 33, pop = isCrit ? Math.max(0, 1 - age * 0.14) : 0;
-    const sc = f.big ? Math.round(2 + pop * 2) : age < 3 ? 2 : Math.max(1, Math.round(1 + pop * 2));
-    ctx.globalAlpha = f.life < 10 ? f.life / 10 : 1; ptext(ctx, f.s, f.x, yy, f.c, 7, '#16203a', sc);
-    if (!paused && --f.life <= 0) texts.splice(i, 1);
+    const sc = f.minor ? 1 : f.big ? 2 : age < 3 ? 2 : Math.min(2, Math.max(1, Math.round(1 + pop * 2)));
+    ctx.globalAlpha = (f.life < 10 ? f.life / 10 : 1) * (f.minor ? 0.8 : 1); const w = ptext(ctx, f.s, f.x, yy, f.c, 7, '#16203a', sc);
+    if (!f.minor && (EFFUP[f.c] || EFFDN[f.c])) effMark(f.x, yy, w, f.c, sc, !!EFFUP[f.c]);
   }
+  if (!paused) for (let i = texts.length - 1; i >= 0; i--) if (--texts[i].life <= 0) texts.splice(i, 1);
   ctx.globalAlpha = 1;
 }
 // A hook's chain: dark links with the move's colour on them.
@@ -2092,13 +2233,16 @@ function render() {
     if (!paused) { endT++; if (endT === 16 || endT === 32 || endT === 50) { const j = endT % 3 - 1; spr('boom', endAt.x + j * 34, endAt.y + 12 - Math.abs(j) * 16, 1.6); emit('spark', endAt.x, endAt.y, 30, 14, { spd: 4, up: 4, life: 18 }); trauma = Math.min(1, trauma + 0.45); sfx('crumble'); } }
   } else if (!H.dead) { // the camera runs a little ahead of where you walk, so you see what you walk into
     const w = H.moving && !paused ? 1 : 0; leadX += (H.fx * 40 * w - leadX) * 0.04; leadY += (H.fy * 26 * w - leadY) * 0.04;
-    camX += (H.x + leadX - camX) * 0.16; camY += (H.y - 10 + leadY - camY) * 0.16;
+    // with touch controls on a landscape screen the stick and buttons fill the lower corners, so you stand a tenth of the
+    // view above centre, where the fight in front of you isn't under a thumb (v115)
+    const lift = vw > vh && document.body.classList.contains('touch') ? vh * 0.1 / zoom : 0;
+    camX += (H.x + leadX - camX) * 0.16; camY += (H.y - 10 + leadY + lift - camY) * 0.16;
   }
   if (H.dead || H.air) tgtMark = null; else { const T = attackTarget(H); tgtMark = T.t || (T.only === 'pick' ? null : pickTarget(S, H, H.range, true, false)); } // what your attack would hit
   const hw = vw / 2 / zoom, hh = vh / 2 / zoom;
   // the view may run a little past the map's edges, painted as forest, so the controls never cover ground you can stand on
   camX = MAP.W + CAM_MG * 2 > hw * 2 ? clamp(camX, hw - CAM_MG, MAP.W - hw + CAM_MG) : MAP.W / 2; camY = MAP.H + CAM_MG * 2 > hh * 2 ? clamp(camY, hh - CAM_MG, MAP.H - hh + CAM_MG) : MAP.H / 2;
-  const sh = st.shake && !paused ? trauma * trauma * 14 : 0, rk = recoilT > 0 ? recoilT / 7 : 0, rx = -recoilVX * rk * 2.4, ry = -recoilVY * rk * 2.4;
+  const sh = st.shake && !paused ? trauma * trauma * 14 : 0, rk = recoilT > 0 && st.shake ? recoilT / 7 : 0, rx = -recoilVX * rk * 2.4, ry = -recoilVY * rk * 2.4;
   const ox = (Math.random() - 0.5) * sh + rx, oy = (Math.random() - 0.5) * sh + ry; // shake is random, recoil aims opposite the strike
   // the view's top-left corner in art pixels: its whole part places the world on the small canvas, the rest places that canvas on screen
   const ax = (camX + ox) / 2 - cv.width / PXN / 2, ay = (camY + oy) / 2 - cv.height / PXN / 2, ix = Math.floor(ax), iy = Math.floor(ay);
@@ -2126,19 +2270,17 @@ function render() {
   drawAmbient(); tickMotes(t); drawMotes(t); drawSlashes(); drawMoveAnims(); drawSprites(); drawVfx(); drawParts();
   fxBlit(fxA); fxBlit(fxL, 'lighter', 0.45 + 0.55 * BRT);
   drawFog(ix, iy); drawWeather(t, ix, iy);
-  drawBars(list); drawCampTimers(); drawPing(); drawTexts();
+  drawBars(list); drawCampTimers(); drawPing(); drawTexts(ax, ay);
   // onto the screen, each art pixel PXN device pixels across
   ctx = sctx; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false;
-  // Final blit, with a brief 2-3% zoom on big hits that springs back over a handful of frames. The scale factor snaps
-  // to a small ladder so subpixel shimmer stays off hot pixels while the zoom holds (steps of 0.01).
-  if (punchT > 0 && !paused && !st.calm) { const raw = punchK * (punchT / 6), step = Math.round(raw * 100) / 100, kk = 1 + step;
-    const dw = wv.width * PXN, dh = wv.height * PXN, dx0 = Math.round((ix - ax) * PXN), dy0 = Math.round((iy - ay) * PXN);
-    ctx.drawImage(wv, dx0 - Math.round(dw * (kk - 1) / 2), dy0 - Math.round(dh * (kk - 1) / 2), Math.round(dw * kk), Math.round(dh * kk));
-  } else ctx.drawImage(wv, Math.round((ix - ax) * PXN), Math.round((iy - ay) * PXN), wv.width * PXN, wv.height * PXN);
+  // Final blit. A big hit jolts the view by one art pixel for a few frames and back: a whole art pixel, so the grid stays
+  // crisp (v115: before, a 2-3% zoom here resampled every pixel for 5-8 frames). Upward, into the canvas's spare row.
+  const thump = punchT > 2 && !paused && !st.calm && st.shake ? -PXN : 0;
+  ctx.drawImage(wv, Math.round((ix - ax) * PXN), Math.round((iy - ay) * PXN) + thump, wv.width * PXN, wv.height * PXN);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (H.cast && H.cast.mv.ult) { ctx.fillStyle = 'rgba(6,6,24,' + 0.35 * (1 - H.cast.t / H.cast.t0) + ')'; ctx.fillRect(0, 0, vw, vh); }
   if (flashO.life > 0 && !st.calm) { // the stadium bathed in the move's color for a few frames
-    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.28 * (flashO.life / flashO.max); ctx.fillStyle = flashO.c; ctx.fillRect(0, 0, vw, vh);
+    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.2 * (flashO.life / flashO.max); ctx.fillStyle = flashO.c; ctx.fillRect(0, 0, vw, vh);
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   }
   if (S.intro > 0 && !paused) { const c = ptCanvas(S.intro > 50 ? 'READY' : 'GO!', '#ffd23f', 7, '#16203a'), k = Math.max(2, Math.round(44 * dpr / c.height)); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(c, Math.round(cv.width / 2 - c.width * k / 2), Math.round(cv.height * 0.36 - c.height * k / 2), c.width * k, c.height * k); }
@@ -2217,7 +2359,7 @@ function drawMini() {
 const hc = {};
 function setTxt(id, v) { if (hc[id] !== v) { hc[id] = v; $(id).textContent = v; } }
 function buildHud() {
-  for (let s = 0; s < 3; s++) { const b = $('m' + s); b.textContent = ''; b.style.removeProperty('--cd'); b.style.removeProperty('--f'); b.appendChild(el('div', 'cdw')); b.appendChild(el('b')); b.appendChild(el('span')); b.appendChild(el('i', 'cdn')); b.appendChild(el('i', 'key', ['Q', 'E', 'R'][s])); }
+  for (let s = 0; s < 3; s++) { const b = $('m' + s); b.textContent = ''; b.style.removeProperty('--cd'); b.style.removeProperty('--f'); b.appendChild(el('div', 'cdw')); b.appendChild(el('b')); b.appendChild(el('span')); b.appendChild(el('i', 'cdn')); b.appendChild(el('i', 'key', keyName(curKey(['q', 'e', 'r'][s])))); }
   $('battle').classList.remove('upgon');
   Object.keys(hc).forEach(function (k) { delete hc[k]; }); $('upg').classList.add('hid'); $('feed').textContent = ''; BANQ.clear(); TOASTQ.clear(); $('buffs').textContent = ''; $('boss').classList.add('hid');
 }
@@ -2226,7 +2368,7 @@ function buildHud() {
 function moveBtn(s) {
   const H = S.human, b = $('m' + s), mv = s === 2 ? H.ultMv : H.mv[s], locked = s === 2 ? !H.ultOn : !mv, k = 'mb' + s;
   const key = (mv ? mv.n + mv.plus : '') + locked;
-  if (hc[k] !== key) { hc[k] = key; const n = b.querySelector('b'); n.textContent = locked ? (s === 2 ? 'Ultimate' : 'Move 2') : mv.n + (mv.plus ? '+' : ''); n.classList.toggle('long', !locked && mv.n.length > 9); b.querySelector('span').textContent = locked ? 'Lv ' + (s === 2 ? 9 : 2) : KLABEL[mv.k].toLowerCase() === mv.n.toLowerCase() ? '' : KLABEL[mv.k]; b.style.setProperty('--c', locked ? '#59627e' : s === 2 ? '#ffd23f' : TCOL[mv.t]); b.classList.toggle('lock', locked); b.setAttribute('aria-label', locked ? (s === 2 ? 'Ultimate, unlocks at level 9' : 'Move 2, unlocks at level 2') : mv.n); }
+  if (hc[k] !== key) { hc[k] = key; const n = b.querySelector('b'); n.textContent = locked ? (s === 2 ? 'Ult' : 'Move 2') : mv.n + (mv.plus ? '+' : ''); n.classList.toggle('long', !locked && mv.n.length > 9); n.classList.toggle('one', locked); b.querySelector('span').textContent = locked ? 'Lv ' + (s === 2 ? 9 : 2) : mv.n.toLowerCase().indexOf(KLABEL[mv.k].toLowerCase()) >= 0 ? '' : KLABEL[mv.k]; /* no 'Shot' under Charge Shot (v115) */ b.querySelector('span').classList.toggle('long', !locked && KLABEL[mv.k].length > 6); b.style.setProperty('--c', locked ? '#59627e' : s === 2 ? '#ffd23f' : TCOL[mv.t]); b.classList.toggle('lock', locked); b.setAttribute('aria-label', locked ? (s === 2 ? 'Ultimate, unlocks at level 9' : 'Move 2, unlocks at level 2') : mv.n); }
   if (locked) return;
   if (s === 2) { const f = Math.floor(H.ult); if (hc.uf !== f) { hc.uf = f; b.style.setProperty('--f', (f / 100).toFixed(2)); b.classList.toggle('full', f >= 100); if (f >= 100) { b.classList.remove('rdy'); void b.offsetWidth; b.classList.add('rdy'); } } return; }
   const cd = H.cds[s], full = Math.round(mv.q.cd * (mv.plus ? 0.85 : 1)), fr = cd > 0 ? cd / full : 0, sec = cd > 0 ? Math.ceil(cd / 60) : 0, ck = 'cd' + s, q = sec + ':' + Math.round(fr * 120);
@@ -2510,7 +2652,7 @@ function drawBoard() {
     const all = S.structs.filter(function (u) { return u.team === t; }), up = all.filter(function (u) { return !u.dead; }).length, rf = !!MAP.river;
     const T = S.pers && PERS[S.pers[t]], pn = T && T.n ? ' · ' + T.n + (S.behind && S.behind[t] ? ', playing safe while behind' : '') : '';
     b.appendChild(el('div', 't ' + (t ? 'r' : 'b'), (t ? 'Red' : 'Blue') + ' team' + pn + ' · ' + S.score[t] + (rf ? ' KOs · ' : ' points · ') + up + ' of ' + all.length + ' standing'));
-    ['', 'Pokémon', 'KO / out / ast', rf ? 'Role' : '◆', rf ? 'Coins' : 'Scored', 'Damage'].forEach(function (h) { b.appendChild(el('span', 'h', h)); });
+    ['', 'Pokémon', 'KO / out / ast', rf ? 'Role' : '◆', rf ? 'Coins' : 'Scored', 'Damage'].forEach(function (h, i) { b.appendChild(el('span', i < 2 ? 'h hl' : 'h', h)); });
     S.mons.filter(function (m) { return m.team === t; }).forEach(function (m) {
       const c = (m === S.human ? 'me' : t ? 'r' : 'b') + (m.dead ? ' dd' : ''), im = pimg(m.M.dex, true); if (m.dead) im.className = 'dd'; b.appendChild(im);
       const nm = el('b', c, m.M.name); nm.appendChild(el('small', '', 'Lv ' + m.lvl));
@@ -2540,7 +2682,10 @@ function showOver() {
   $('dead').classList.add('hid'); $('battle').classList.remove('ko'); $('board').classList.add('hid'); wasDead = false; $('shop').classList.add('hid');
   $('ot').textContent = draw ? 'Draw' : win ? 'Victory!' : 'Defeat'; $('ot').style.color = draw ? '#fff' : win ? '#ffd23f' : '#ff8a8a';
   if (!st.rec) st.rec = { w: 0, l: 0, d: 0 }; if (draw) st.rec.d = (st.rec.d || 0) + 1; else if (win) st.rec.w = (st.rec.w || 0) + 1; else st.rec.l = (st.rec.l || 0) + 1;
-  const easyDone = st.easyStart && (st.rec.w | 0) + (st.rec.l | 0) + (st.rec.d | 0) >= 3; if (easyDone) { delete st.easyStart; st.diff = 'normal'; }
+  // A new player's Easy start lasts until they have won two matches on Easy (v115: it ended after any three, even three
+  // losses), and quietly ends after eight however they went, so nobody is left on Easy without knowing.
+  if (st.easyStart && S.diff === DIFF.easy) { st.easyN = (st.easyN | 0) + 1; if (win) st.easyW = (st.easyW | 0) + 1; }
+  const easyDone = st.easyStart && ((st.easyW | 0) >= 2 || (st.easyN | 0) >= 8); if (easyDone) { delete st.easyStart; delete st.easyN; delete st.easyW; st.diff = 'normal'; }
   const ranked = S.mons.slice().sort(function (a, b) { return mvpScore(b) - mvpScore(a); }), grade = gradeOf(ranked.indexOf(H), ranked.length);
   let A = null; try { A = award(st.tr, H.path[0][0], { mins: S.t / 3600, kos: H.kos, deaths: H.deaths, assists: H.assists, win: draw ? -1 : win ? 1 : 0, ff: S.over.why === 'ff', grade: grade, day: today(), map: MAP.river ? 'rift' : S.brawl ? 'brawl' : S.mode || 'skirmish' }); } catch (e) { } save(); drawTrainer(); // the results come up whatever the save holds
   const oi = $('oi'); oi.textContent = '';
@@ -2550,7 +2695,7 @@ function showOver() {
   const pod = podium(H, w); if (pod) oi.appendChild(pod);
   oi.appendChild(g);
   // trainer XP: the bar fills from where it was once the screen is up; a level up names what it unlocked
-  if (easyDone) oi.appendChild(el('div', 'tip', 'Three matches played: opponents are on Normal from now on. You can change this in the menu.'));
+  if (easyDone) oi.appendChild(el('div', 'tip', 'You have the hang of it: opponents are on Normal from now on. You can change this in the menu.'));
   const wait = S.over.why === 'ff' ? 200 : core ? 2600 : 1800;
   if (A) {
   const tr = el('div', 'tr'), up = A.to.lvl > A.from.lvl, star = A.to.stars > A.from.stars, bar = el('i'), fill = el('u');
@@ -2558,8 +2703,9 @@ function showOver() {
   const chips = el('div', 'chips'); if (A.grade) chips.appendChild(el('em', 'g' + A.grade, 'Grade ' + A.grade + (A.gradeXP ? ' · +' + A.gradeXP + ' XP' : '')));
   if (A.daily) chips.appendChild(el('em', '', 'First win of the day · +' + A.daily + ' XP')); if (A.bond.to > A.bond.from) chips.appendChild(el('em', '', 'Bond ' + A.bond.to + ' with ' + LBYDEX[H.path[0][0]].m.name));
   if (chips.children.length) tr.appendChild(chips);
+  if (A.grade) tr.appendChild(el('small', 'gw', gradeWhy(H, ranked, A.grade)));
   fill.style.width = (up || star ? 0 : A.from.into / A.from.need * 100) + '%'; bar.appendChild(fill); tr.appendChild(bar);
-  tr.appendChild(el('small', '', A.to.into + ' of ' + A.to.need + ' XP to ' + (A.to.lvl >= TRAINER.max ? 'the next star' : 'level ' + (A.to.lvl + 1))));
+  const nu = nextUnlock(A.to.lvl); tr.appendChild(el('small', '', A.to.into + ' of ' + A.to.need + ' XP to ' + (A.to.lvl >= TRAINER.max ? 'the next star' : 'level ' + (A.to.lvl + 1)) + (nu ? '. Level ' + nu.lvl + ' unlocks ' + nu.n + '.' : '')));
   const styl = A.unlocked.some(function (s) { return / (style|trail)$/.test(s); });
   if (up) tr.appendChild(el('div', 'up', 'Level up!' + (A.unlocked.length ? ' Unlocked: ' + A.unlocked.join(', ') + '.' + (styl ? ' Choose it in your Pokémon\'s details.' : '') : '')));
   else if (star) tr.appendChild(el('div', 'up', 'A new star: ★' + A.to.stars + '!'));
@@ -2569,6 +2715,24 @@ function showOver() {
   setTimeout(function () { if (S && S.over) { $('over').classList.remove('hid'); overUp = true; coverN = 0; } }, wait);
 }
 
+// What a grade means, and the one thing that would lift it most: the grade is the player's place on the match's MVP score.
+function gradeWhy(H, ranked, g) {
+  const n = ranked.length, i = ranked.indexOf(H), ord = i === 0 ? '1st' : i === 1 ? '2nd' : i === 2 ? '3rd' : (i + 1) + 'th';
+  const why = 'Grade ' + g + ': ' + ord + ' of ' + n + ' on KOs, assists, damage and ' + (MAP.river ? 'coins' : 'points') + ', with falls counting against.';
+  if (g === 'S') return why;
+  const avg = function (f) { let t = 0; ranked.forEach(function (m) { t += f(m); }); return t / n; };
+  const fall = H.deaths - avg(function (m) { return m.deaths; }), dmg = H.dealt / Math.max(1, avg(function (m) { return m.dealt; })), kp = (H.kos + H.assists) / Math.max(0.5, avg(function (m) { return m.kos + m.assists; }));
+  const tip = fall >= 1.5 ? 'You fell ' + H.deaths + ' times: back off or recall before a third of your HP is left.'
+    : dmg < 0.8 ? 'Keep attacking between moves, and use each move as soon as it recharges.'
+    : kp < 0.8 ? 'Stay near your team when a fight starts: KOs and assists count the most.'
+    : 'Score more: ' + (MAP.river ? 'last-hit minions for coins.' : S.mode === 'hill' ? 'hold the hill.' : 'take towers when your minions are there.');
+  return why + ' ' + tip;
+}
+// The soonest style, trail or title a trainer level above lvl unlocks.
+function nextUnlock(lvl) {
+  let b = null; [[STYLES, ' style'], [TRAILS, ' trail'], [TITLES, '']].forEach(function (q) { q[0].forEach(function (x) { if (x.lvl > lvl && (!b || x.lvl < b.lvl)) b = { lvl: x.lvl, n: q[1] ? x.n + q[1] : 'the title ' + x.n }; }); });
+  return b;
+}
 // The podium: the winners' MVP, the other team's best, and you. A Pokémon's score: 3 a KO, 1.5 an assist, −1 a fall,
 // 1 per 1500 damage, and 1 per 8 points scored (on the Rift, per 800 coins).
 function mvpScore(m) { return 3 * m.kos + 1.5 * m.assists - m.deaths + m.dealt / 1500 + (MAP.river ? m.earned / 800 : m.scored / 8); }

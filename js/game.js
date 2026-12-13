@@ -524,7 +524,8 @@ function assignRoles(S, humanRole) {
   });
 }
 function ev(S, o) { if (S.ev.length < 400) S.ev.push(o); }
-function txt(S, x, y, s, c, big, hs) { ev(S, { t: 'txt', x: x, y: y, s: s, c: c, big: big, hs: hs || 0 }); }
+// id: the unit a number belongs to, so main.js can merge quick repeat hits on it; me: the player dealt or took it (shown full size)
+function txt(S, x, y, s, c, big, hs, id, me) { const o = { t: 'txt', x: x, y: y, s: s, c: c, big: big, hs: hs || 0 }; if (id !== undefined) { o.id = id; o.me = me ? 1 : 0; } ev(S, o); }
 function minute(S) { return S.t / 3600; }
 // The last ten seconds of damage a Pokémon took, for the knocked-out screen.
 function hitLog(S, u, id, n, mn, d) { const L = u.log; while (L.length && (S.t - L[0].t > 600 || L.length > 40)) L.shift(); L.push({ t: S.t, id: id, n: n, mn: mn, d: Math.round(d) }); }
@@ -642,7 +643,7 @@ function hurt(S, src, tgt, o) {
     else if (eff > 1.2) { c = hum ? '#ff8660' : '#ff8830'; hs = big ? 2 : 1; }
     else if (eff < 0.9) { c = hum ? '#ffa0a4' : '#a0a8b0'; hs = 0; }
     else { c = hum ? '#ff8a8a' : '#ffffff'; hs = big ? 1 : 0; }
-    txt(S, tgt.x + (rnd() - 0.5) * 16, tgt.y - (tgt.r + 22), dmg + (o.crit ? '!' : ''), c, big, hs);
+    txt(S, tgt.x + (rnd() - 0.5) * 16, tgt.y - (tgt.r + 22), dmg + (o.crit ? '!' : ''), c, big, hs, tgt.id, src === S.human || hum);
   }
   if (tgt.k === 'mon' && tgt.items.length) {
     const fs = itemB(tgt, 'sash'); if (fs && tgt.hp <= 0 && !(tgt.sashT > S.t)) { tgt.hp = 1; tgt.sashT = S.t + fs * 60; txt(S, tgt.x, tgt.y - (tgt.r + 44), 'Focus Sash!', '#f08848'); ev(S, { t: 'snd', n: 'block', x: tgt.x, y: tgt.y }); }
@@ -807,7 +808,7 @@ function useItem(S, u, inp) {
   else if (k === 'xdefense') { u.shield = Math.max(u.shield, u.mhp * 0.16); u.shieldT = Math.max(u.shieldT, 180); }
   else if (k === 'fullheal') { clearSts(u); u.cutT = 0; u.ccImm = Math.max(u.ccImm, 120); }
   if (ab(u).e === 'unburden') u.haste = Math.max(u.haste, 240);
-  u.biCd = B.cd * 60; ev(S, { t: 'item', id: u.id, k: k, x: u.x, y: u.y }); txt(S, u.x, u.y - (u.r + 44), B.n, '#9fe0ff');
+  u.biCd = B.cd * 60; ev(S, { t: 'item', id: u.id, k: k, x: u.x, y: u.y }); if (u === S.human) txt(S, u.x, u.y - (u.r + 44), B.n, '#9fe0ff'); // only yours: every CPU's item named buried the fight
   return true;
 }
 // The battle item of a CPU whose pick names none (v59): its class's (BI_CLS), unless the match-up calls for another.
@@ -856,7 +857,7 @@ function aid(S, u) {
   for (let i = 0; i < S.mons.length; i++) { const m = S.mons[i]; if (m === u || m.dead || m.team !== u.team || dist(m, u) > AID.r || m.hp >= m.mhp) continue; const f = effHp(m) / m.mhp; if (f < bf) { bf = f; best = m; } }
   if (!best) return; u.aidT = S.t + AID.every; heal(S, best, best.mhp * AID.k * u.CL.heal); ev(S, { t: 'aid', id: u.id, to: best.id });
 }
-function heal(S, u, n) { if (u.dead) return; const a = Math.min(u.mhp - u.hp, n * healK(S, u)); if (a < 1) return; u.hp += a; txt(S, u.x, u.y - (u.r + 26), '+' + Math.round(a), '#6ae08a'); }
+function heal(S, u, n) { if (u.dead) return; const a = Math.min(u.mhp - u.hp, n * healK(S, u)); if (a < 1) return; u.hp += a; txt(S, u.x, u.y - (u.r + 26), '+' + Math.round(a), '#6ae08a', false, 0, u.id, u === S.human); }
 
 // ----- experience, levels and evolution -----
 // XP is scaled to the match's length, and a little more of it comes early. Past level 15 it charges the Ultimate instead.

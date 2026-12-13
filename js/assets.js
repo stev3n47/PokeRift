@@ -220,22 +220,30 @@ function scGeo(a, set, x, y, sc, sq) {
     top = y - (h / 2 + set.foot * sc) * H2 / h; w = W2; h = H2; }
   SCG.x = Math.round((x - w / 2) / 2) * 2; SCG.y = Math.round(top / 2) * 2; SCG.w = w; SCG.h = h; return SCG;
 }
-function scWash(a, sx, sy, wash) { // the frame filled with one colour in scTmp, its own shape kept
-  if (scTmp.width !== a.fw || scTmp.height !== a.fh) { scTmp.width = a.fw; scTmp.height = a.fh; }
-  scTG.globalCompositeOperation = 'source-over'; scTG.clearRect(0, 0, a.fw, a.fh); scTG.drawImage(a.img, sx, sy, a.fw, a.fh, 0, 0, a.fw, a.fh);
-  scTG.globalCompositeOperation = 'source-atop'; scTG.fillStyle = wash; scTG.fillRect(0, 0, a.fw, a.fh); scTG.globalCompositeOperation = 'source-over';
+// Silhouettes: a row of a sheet's frames filled with one colour, its shapes kept, made once and kept. The rim round every
+// Pokémon and the hit flashes are then one draw each. (v115: each was recoloured every frame in the shared scratch canvas,
+// which was resized two or three times a frame and, being made for reading back, lived on the CPU and was sent to the
+// GPU at every draw.) Up to about 3 million pixels are kept; past that all are dropped and made again as needed.
+let scSilM = new WeakMap(), scSilPx = 0;
+function scSil(a, sy, col) {
+  let m = scSilM.get(a); if (!m) { m = new Map(); scSilM.set(a, m); }
+  const k = sy + col; let c = m.get(k); if (c) return c;
+  const w = a.img.width, h = a.fh;
+  if (scSilPx + w * h > 3e6) { scSilM = new WeakMap(); scSilPx = 0; m = new Map(); scSilM.set(a, m); }
+  c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
+  g.drawImage(a.img, 0, sy, w, h, 0, 0, w, h); g.globalCompositeOperation = 'source-atop'; g.fillStyle = col; g.fillRect(0, 0, w, h);
+  m.set(k, c); scSilPx += w * h; return c;
 }
 function scDraw(g, set, name, time, row, x, y, sc, wash, sq) {
   const P = scPick(set, name, time, row), a = P.a, G = scGeo(a, set, x, y, sc, sq);
-  if (!wash) { g.drawImage(a.img, P.sx, P.sy, a.fw, a.fh, G.x, G.y, G.w, G.h); return; }
-  scWash(a, P.sx, P.sy, wash); g.drawImage(scTmp, 0, 0, a.fw, a.fh, G.x, G.y, G.w, G.h);
+  g.drawImage(wash ? scSil(a, P.sy, wash) : a.img, P.sx, wash ? 0 : P.sy, a.fw, a.fh, G.x, G.y, G.w, G.h);
 }
 // A rim of colour one art pixel wide round the frame: its silhouette in that colour, drawn four times a pixel out. Draw the
 // sprite over it afterwards. One recolour and four copies, so it costs about what a hit flash does.
 function scOutline(g, set, name, time, row, x, y, sc, col, sq) {
-  const P = scPick(set, name, time, row), a = P.a, G = scGeo(a, set, x, y, sc, sq); scWash(a, P.sx, P.sy, col);
-  g.drawImage(scTmp, 0, 0, a.fw, a.fh, G.x - 2, G.y, G.w, G.h); g.drawImage(scTmp, 0, 0, a.fw, a.fh, G.x + 2, G.y, G.w, G.h);
-  g.drawImage(scTmp, 0, 0, a.fw, a.fh, G.x, G.y - 2, G.w, G.h); g.drawImage(scTmp, 0, 0, a.fw, a.fh, G.x, G.y + 2, G.w, G.h);
+  const P = scPick(set, name, time, row), a = P.a, G = scGeo(a, set, x, y, sc, sq), c = scSil(a, P.sy, col), sx = P.sx;
+  g.drawImage(c, sx, 0, a.fw, a.fh, G.x - 2, G.y, G.w, G.h); g.drawImage(c, sx, 0, a.fw, a.fh, G.x + 2, G.y, G.w, G.h);
+  g.drawImage(c, sx, 0, a.fw, a.fh, G.x, G.y - 2, G.w, G.h); g.drawImage(c, sx, 0, a.fw, a.fh, G.x, G.y + 2, G.w, G.h);
 }
 // Keep a Pokémon's files (its sheets and portrait) in the cache without drawing them: Settings, Keep every Pokémon.
 function scKeep(dex) {
