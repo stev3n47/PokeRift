@@ -18,9 +18,14 @@ function wait(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
 function siteOf(url) { try { return new URL(url, location.href).host; } catch (e) { return ''; } }
 function netFetch(url, tries) {
   const h = siteOf(url), d = (netPause[h] || 0) - Date.now(); if (d > 0) return wait(Math.min(d, 1000)).then(function () { return netFetch(url, tries); }); // checked each second, so coming back online resumes at once
-  return fetch(url).then(function (r) { if (r.ok) { netBack[h] = 0; if (artUrl(url)) netNote(false); return r; } const e = new Error('HTTP ' + r.status); e.missing = r.status === 404 || r.status === 410; throw e; }).catch(function (e) {
-    if (!e.missing && artUrl(url)) netNote(true);
-    if (e.missing || (tries | 0) >= 5) throw e;
+  // A request that stalls (a connection that hangs, "lie-fi") is given up after 30 s and retried like any network error;
+  // without it, four stalled files held every sprite slot for the session (v117).
+  const ac = window.AbortController ? new AbortController() : null, to = ac ? setTimeout(function () { ac.abort(); }, 30000) : 0;
+  return fetch(url, ac ? { signal: ac.signal } : undefined).then(function (r) { clearTimeout(to); if (r.ok) { netBack[h] = 0; if (artUrl(url)) netNote(false); return r; } const e = new Error('HTTP ' + r.status); e.missing = r.status === 404 || r.status === 410; throw e; }).catch(function (e) {
+    clearTimeout(to); if (!e.missing && artUrl(url)) netNote(true);
+    // Offline, waiting out the back-off would hold one of the four sprite slots for minutes while Pokémon already kept on
+    // this device queue behind it (v117); a failed set is asked for again later, and the 'online' event lifts the pauses.
+    if (e.missing || (tries | 0) >= 5 || navigator.onLine === false) throw e;
     if (Date.now() >= (netPause[h] || 0)) { netBack[h] = Math.min(240000, netBack[h] ? netBack[h] * 2 : 15000); netPause[h] = Date.now() + netBack[h]; }
     return netFetch(url, (tries | 0) + 1);
   });
@@ -31,6 +36,9 @@ function getAsset(url) {
     p = inflight[url] = assetCache().then(function (c) {
       return (c ? c.match(url).catch(function () { }) : Promise.resolve()).then(function (hit) {
         if (hit && Date.now() - (+hit.headers.get('x-t') || 0) < ASSET_TTL) return hit;
+        // Past its 30 days a kept copy is still used at once and refreshed in the background (v117: offline, it waited for
+        // minutes of retries first, so a month-old "Keep every Pokémon" showed discs all session).
+        if (hit) { if (navigator.onLine !== false && c) netFetch(url).then(function (r) { return r.blob().then(function (b) { return c.put(url, new Response(b, { headers: { 'content-type': r.headers.get('content-type') || '', 'x-t': String(Date.now()) } })); }); }).catch(function () { }); return hit; }
         return netFetch(url).then(function (r) {
           if (!c) return r;
           return r.blob().then(function (b) { const res = new Response(b, { headers: { 'content-type': r.headers.get('content-type') || '', 'x-t': String(Date.now()) } }); const pp = c.put(url, res.clone()).catch(function () { assetPutBad++; }); assetPuts.add(pp); pp.then(function () { assetPuts.delete(pp); }); return res; });
@@ -220,30 +228,38 @@ function scGeo(a, set, x, y, sc, sq) {
     top = y - (h / 2 + set.foot * sc) * H2 / h; w = W2; h = H2; }
   SCG.x = Math.round((x - w / 2) / 2) * 2; SCG.y = Math.round(top / 2) * 2; SCG.w = w; SCG.h = h; return SCG;
 }
-// Silhouettes: a row of a sheet's frames filled with one colour, its shapes kept, made once and kept. The rim round every
-// Pokémon and the hit flashes are then one draw each. (v115: each was recoloured every frame in the shared scratch canvas,
-// which was resized two or three times a frame and, being made for reading back, lived on the CPU and was sent to the
-// GPU at every draw.) Up to about 3 million pixels are kept; past that all are dropped and made again as needed.
-let scSilM = new WeakMap(), scSilPx = 0;
-function scSil(a, sy, col) {
-  let m = scSilM.get(a); if (!m) { m = new Map(); scSilM.set(a, m); }
-  const k = sy + col; let c = m.get(k); if (c) return c;
-  const w = a.img.width, h = a.fh;
-  if (scSilPx + w * h > 3e6) { scSilM = new WeakMap(); scSilPx = 0; m = new Map(); scSilM.set(a, m); }
-  c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
-  g.drawImage(a.img, 0, sy, w, h, 0, 0, w, h); g.globalCompositeOperation = 'source-atop'; g.fillStyle = col; g.fillRect(0, 0, w, h);
-  m.set(k, c); scSilPx += w * h; return c;
+// Silhouettes: one frame of a sheet filled with one colour, its shape kept, made once and kept. The rim round every Pokémon
+// and the hit flashes are then one draw each. (v115: each was recoloured every frame in a shared scratch canvas.) About 3
+// million pixels are kept, the least recently drawn dropped first (v117: whole rows were kept and all dropped at once past
+// the cap, which a ten-Pokémon teamfight passed every few seconds, so they were made again and again).
+const SCS = new Map(); let scSilPx = 0, scSilN = 0;
+function scSil(a, sx, sy, col) {
+  if (!a.sid) a.sid = ++scSilN; const k = a.sid + ':' + sx + ':' + sy + col; let c = SCS.get(k);
+  if (c) { SCS.delete(k); SCS.set(k, c); return c; }
+  const w = a.fw, h = a.fh; c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
+  g.drawImage(a.img, sx, sy, w, h, 0, 0, w, h); g.globalCompositeOperation = 'source-atop'; g.fillStyle = col; g.fillRect(0, 0, w, h);
+  SCS.set(k, c); scSilPx += w * h;
+  while (scSilPx > 3e6 && SCS.size > 1) { const o = SCS.keys().next().value, oc = SCS.get(o); SCS.delete(o); scSilPx -= oc.width * oc.height; }
+  return c;
 }
+function scSilClear() { SCS.clear(); scSilPx = 0; } // a match's end frees them (v117)
+// A wash with alpha ('rgba(255,255,255,.72)') is the sprite with its opaque colour's silhouette drawn over it at that alpha,
+// so the three steps of a hit flash share one white silhouette instead of making three.
+const WASH = {};
+function washOf(w) { let o = WASH[w]; if (!o) { const m = /^rgba\(([^,]+),([^,]+),([^,]+),([^)]+)\)$/.exec(w.replace(/\s/g, '')); o = WASH[w] = m ? { c: 'rgb(' + m[1] + ',' + m[2] + ',' + m[3] + ')', a: +m[4] } : { c: w, a: 1 }; } return o; }
 function scDraw(g, set, name, time, row, x, y, sc, wash, sq) {
   const P = scPick(set, name, time, row), a = P.a, G = scGeo(a, set, x, y, sc, sq);
-  g.drawImage(wash ? scSil(a, P.sy, wash) : a.img, P.sx, wash ? 0 : P.sy, a.fw, a.fh, G.x, G.y, G.w, G.h);
+  if (!wash) { g.drawImage(a.img, P.sx, P.sy, a.fw, a.fh, G.x, G.y, G.w, G.h); return; }
+  const W = washOf(wash), sil = scSil(a, P.sx, P.sy, W.c);
+  if (W.a >= 1) { g.drawImage(sil, 0, 0, a.fw, a.fh, G.x, G.y, G.w, G.h); return; }
+  g.drawImage(a.img, P.sx, P.sy, a.fw, a.fh, G.x, G.y, G.w, G.h); const ga = g.globalAlpha; g.globalAlpha = ga * W.a; g.drawImage(sil, 0, 0, a.fw, a.fh, G.x, G.y, G.w, G.h); g.globalAlpha = ga;
 }
 // A rim of colour one art pixel wide round the frame: its silhouette in that colour, drawn four times a pixel out. Draw the
 // sprite over it afterwards. One recolour and four copies, so it costs about what a hit flash does.
 function scOutline(g, set, name, time, row, x, y, sc, col, sq) {
-  const P = scPick(set, name, time, row), a = P.a, G = scGeo(a, set, x, y, sc, sq), c = scSil(a, P.sy, col), sx = P.sx;
-  g.drawImage(c, sx, 0, a.fw, a.fh, G.x - 2, G.y, G.w, G.h); g.drawImage(c, sx, 0, a.fw, a.fh, G.x + 2, G.y, G.w, G.h);
-  g.drawImage(c, sx, 0, a.fw, a.fh, G.x, G.y - 2, G.w, G.h); g.drawImage(c, sx, 0, a.fw, a.fh, G.x, G.y + 2, G.w, G.h);
+  const P = scPick(set, name, time, row), a = P.a, G = scGeo(a, set, x, y, sc, sq), c = scSil(a, P.sx, P.sy, col);
+  g.drawImage(c, 0, 0, a.fw, a.fh, G.x - 2, G.y, G.w, G.h); g.drawImage(c, 0, 0, a.fw, a.fh, G.x + 2, G.y, G.w, G.h);
+  g.drawImage(c, 0, 0, a.fw, a.fh, G.x, G.y - 2, G.w, G.h); g.drawImage(c, 0, 0, a.fw, a.fh, G.x, G.y + 2, G.w, G.h);
 }
 // Keep a Pokémon's files (its sheets and portrait) in the cache without drawing them: Settings, Keep every Pokémon.
 function scKeep(dex) {

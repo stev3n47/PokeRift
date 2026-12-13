@@ -140,14 +140,20 @@ test('the service worker: a restarted worker reads its own release\'s cache at o
   W.stores[cur] = { 'https://x.test/PokeRift/js/main.js?v=9': W.res('kept main') }; W.online = false;
   assert.strictEqual((await W.ask('https://x.test/PokeRift/js/main.js?v=9')).body, 'kept main', 'the first request after a restart, offline');
   assert.ok(W.fx.length > 40 && W.fx.indexOf('fireball.png') >= 0, 'sw.js lists the move animations\' pictures (tools/stamp.js)');
-  // Installing: the page, its stamped files (copied from an older release's cache when it has them) and img/fx.
+  // Installing: the page, its stamped scripts and the fonts (copied from an older release's cache when it has them); pictures
+  // only when an older release kept them. The rest of the pictures come when the page asks for them (v117: fill), so the
+  // install doesn't hold up the first match on a slow line.
   const V = swWorld(); V.stores['pokerift-app-old'] = { 'https://x.test/PokeRift/img/tiles.png?v=t2': V.res('old copy') };
   let done = null; V.on.install({ waitUntil: function (p) { done = p; } }); await done;
   const c = V.stores['pokerift-app-' + V.build];
   assert.ok(c['https://x.test/PokeRift/'] && c['https://x.test/PokeRift/js/game.js?v=2'], 'the page and its scripts');
+  assert.ok(c['https://x.test/PokeRift/fonts/silkscreen-400.woff2'], 'and the fonts');
   assert.strictEqual(c['https://x.test/PokeRift/img/tiles.png?v=t2'].body, 'old copy', 'a stamped file kept by an older release is copied over');
   assert.ok(V.fetched.indexOf('https://x.test/PokeRift/img/tiles.png?v=t2') < 0, 'not downloaded again');
-  assert.ok(V.fx.every(function (f) { return c['https://x.test/PokeRift/img/fx/' + f]; }), 'every img/fx picture');
+  assert.ok(!V.fx.some(function (f) { return V.fetched.indexOf('https://x.test/PokeRift/img/fx/' + f) >= 0; }), 'no img/fx picture fetched while installing');
+  done = null; V.on.message({ data: { fill: 1 }, waitUntil: function (p) { done = p; } }); await done;
+  assert.ok(V.fx.every(function (f) { return c['https://x.test/PokeRift/img/fx/' + f]; }), 'every img/fx picture, once the page asks');
+
   done = null; V.on.activate({ waitUntil: function (p) { done = p; } }); await done;
   assert.deepStrictEqual(Object.keys(V.stores), ['pokerift-app-' + V.build], 'activating sweeps older releases');
 });

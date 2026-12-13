@@ -4,9 +4,10 @@
 //   answered within NET_WAIT (a connection that hangs would otherwise leave a blank screen, though the game is kept).
 // - Files stamped by tools/stamp.js (?v=...) never change, so a kept copy is used at once; a new stamp of a file drops the
 //   older ones.
-// - On install it keeps the page, every stamped file the page names (scripts, the stylesheet, the map and effect art in
-//   PR_REV) and the move animations' pictures (img/fx, FX below), so parts of the game not yet used are there offline too.
-//   A stamped file an earlier release already kept is copied over, not downloaded again.
+// - On install it keeps the page, its stamped scripts and stylesheet and the fonts, and fails if it can't (the last complete
+//   release then stays). The pictures (the map and effect art in PR_REV, and the move animations' img/fx, FX below) are
+//   copied over from an earlier release, or fetched once the page asks (fill), so parts of the game not yet used are
+//   there offline too. A stamped file an earlier release already kept is copied over, not downloaded again.
 // - The Pokémon art (sc/, and cross/ for the crossover fighters), the music (music/, since v57) and the sounds go through
 //   the page's own cache (js/assets.js getAsset), and version.json must always be fresh (index.html checks it for a newer
 //   release): those pass straight through.
@@ -23,25 +24,57 @@ function named(html) {
   if (m) try { const r = JSON.parse(m[1]); Object.keys(r).forEach(function (f) { out.push('img/' + f + '?v=' + r[f]); }); } catch (e) { }
   return out.map(function (u) { return new URL(u, ROOT).href; });
 }
-function drop(c, url) { // older stamps of the same file
+// Older stamps of the same file go, except those the kept page names: a stale page fetched by an old tab must not throw out
+// the current build's files (v117).
+function drop(c, url) {
   const u = new URL(url);
-  return c.keys().then(function (ks) { return Promise.all(ks.map(function (k) { const ku = new URL(k.url); return ku.pathname === u.pathname && ku.search !== u.search ? c.delete(k) : null; })); });
+  return c.match(ROOT).then(function (p) { return p ? p.text() : ''; }).then(function (html) {
+    const keep = new Set(named(html));
+    return c.keys().then(function (ks) { return Promise.all(ks.map(function (k) { const ku = new URL(k.url); return ku.pathname === u.pathname && ku.search !== u.search && !keep.has(k.url) ? c.delete(k) : null; })); });
+  });
 }
+const FONTS = ['fonts/silkscreen-400.woff2', 'fonts/silkscreen-700.woff2', 'fonts/pressstart2p-400.woff2'];
+function oldCopy(url) { return caches.match(url).catch(function () { return null; }); } // the same file in an earlier build's cache
+// The install keeps what the game needs to start offline: the page, its scripts and stylesheet, and the fonts. If any of
+// them can't be fetched or stored, the install fails, so the browser keeps the last complete release and tries again later
+// (v117: a half-kept release took over and deleted the complete one). Pictures an earlier build kept are copied over; the
+// rest are fetched after the page asks (fill below), two at a time, so they don't hold up the first match on a slow line.
 self.addEventListener('install', function (e) {
   self.skipWaiting();
   e.waitUntil(caches.open(CURRENT_APP).then(function (c) {
-    const fx = Promise.all(FX.map(function (f) { const url = ROOT + 'img/fx/' + f; return fetch(url).then(function (x) { return x.ok ? c.put(url, x) : null; }).catch(function () { return caches.match(url).then(function (h) { return h ? c.put(url, h) : null; }); }).catch(function () { }); }));
-    const page = fetch(ROOT, { cache: 'no-store' }).then(function (r) {
-      if (!r.ok) return null;
+    return fetch(ROOT, { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('page ' + r.status);
       return r.clone().text().then(function (html) {
         return c.put(ROOT, r).then(function () {
-          return Promise.all(named(html).map(function (url) { return caches.match(url).then(function (hit) { return hit ? c.put(url, hit) : fetch(url).then(function (x) { if (x.ok) return drop(c, url).then(function () { return c.put(url, x); }); return null; }); }).catch(function () { }); }));
+          const urls = named(html), core = urls.filter(function (u) { return !/\/img\//.test(u); }).concat(FONTS.map(function (f) { return ROOT + f; }));
+          const pics = urls.filter(function (u) { return /\/img\//.test(u); }).concat(FX.map(function (f) { return ROOT + 'img/fx/' + f; }));
+          return Promise.all(core.map(function (url) { // needed: copied from an earlier build or fetched, else the install fails
+            return oldCopy(url).then(function (hit) { return hit ? c.put(url, hit) : fetch(url).then(function (x) { if (!x.ok) throw new Error(url + ' ' + x.status); return c.put(url, x); }); });
+          })).then(function () { return Promise.all(pics.map(function (url) { return oldCopy(url).then(function (hit) { return hit ? c.put(url, hit) : null; }).catch(function () { }); })); });
         });
       });
-    }).catch(function () { });
-    return Promise.all([page, fx]);
-  }).catch(function () { }));
+    });
+  }));
 });
+// The pictures the install didn't have: fetched once the page says the first match is under way or the menu is idle.
+let filling = null;
+function fill() {
+  if (filling) return filling;
+  filling = caches.open(CURRENT_APP).then(function (c) {
+    return c.match(ROOT).then(function (p) { return p ? p.text() : ''; }).then(function (html) {
+      const pics = named(html).filter(function (u) { return /\/img\//.test(u); }).concat(FX.map(function (f) { return ROOT + 'img/fx/' + f; }));
+      pics.sort(function (a, b) { return /pixelfx/.test(a) - /pixelfx/.test(b); }); // the crossover fighters' effects last
+      let i = 0;
+      const next = function () {
+        if (i >= pics.length) return null; const url = pics[i++];
+        return c.match(url).then(function (hit) { return hit ? null : fetch(url, { priority: 'low' }).then(function (x) { return x.ok ? c.put(url, x) : null; }); }).catch(function () { }).then(next);
+      };
+      return Promise.all([next(), next()]);
+    });
+  }).catch(function () { }).then(function () { filling = null; });
+  return filling;
+}
+self.addEventListener('message', function (e) { if (e.data && e.data.fill) e.waitUntil(fill()); });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (names) {
     // Keep only the current build's cache; sweep every other pokerift-app-* so stale releases don't leak quota.
@@ -54,9 +87,12 @@ function netFirst(r, key) {
   return new Promise(function (res) {
     let done = false; const fin = function (x) { if (!done) { done = true; res(x); } };
     const kept = function () { return currentCache().then(function (c) { return c.match(key); }).catch(function () { return null; }); };
-    fetch(r).then(function (x) {
-      if (x.ok && x.type === 'basic') { const y = x.clone(); currentCache().then(function (c) { return c.put(key, y); }).catch(function () { }); }
-      fin(x);
+    // A page fetched through the browser's HTTP cache could be a release older than the one kept (GitHub Pages lets it
+    // stay fresh for 10 minutes), so a navigation asks the server (v117).
+    (r.mode === 'navigate' ? fetch(r.url, { cache: 'no-cache', credentials: 'same-origin' }) : fetch(r)).then(function (x) {
+      if (x.ok && x.type === 'basic') { const y = x.clone(); currentCache().then(function (c) { return c.put(key, y); }).catch(function () { }); fin(x); return; }
+      if (x.ok) { fin(x); return; }
+      kept().then(function (h) { fin(h || x); }); // a 404 or 500 from the server still starts the kept game (v117)
     }, function () { kept().then(function (h) { fin(h || Response.error()); }); });
     setTimeout(function () { kept().then(function (h) { if (h) fin(h); }); }, NET_WAIT);
   });

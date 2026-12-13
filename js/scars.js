@@ -126,10 +126,15 @@ function addScar(x, y, ty, R, o) {
 }
 // Marks are painted a frame or two after they are made: one a frame, more while under a millisecond, so a big hit's
 // handful of marks doesn't land in one frame (v115: up to 2 ms at once on a desktop, several times that on a phone).
-const SCQ = [];
+// A big mark is still several milliseconds on its own, so after three of one kind and size a fourth reuses one of them
+// (v117: an Ultimate's or a falling tower's mark cost up to 19 ms in one frame on a phone, in the heaviest frames).
+const SCQ = [], SCV = {}; let SCVn = 0;
 function scarPaint() {
   const t0 = performance.now();
-  while (SCQ.length) { const s = SCQ.shift(); if (s.c || SCARS.indexOf(s) < 0) continue; const P = paintScar(s.st, s.ty, s.R); s.c = P.c; s.h = P.h; s.ox = P.ox; s.oy = P.oy; s.sp = P.sp; if (performance.now() - t0 > 1) break; }
+  while (SCQ.length) { const s = SCQ.shift(); if (s.c || SCARS.indexOf(s) < 0) continue;
+    const key = s.R >= 16 ? s.st + ':' + s.ty + ':' + s.R : '', V = key ? SCV[key] || (SCV[key] = []) : null; let P;
+    if (V && V.length >= 3) P = V[Math.random() * V.length | 0]; else { P = paintScar(s.st, s.ty, s.R); if (V) { V.push(P); if (++SCVn > 90) { for (const k in SCV) delete SCV[k]; SCVn = 0; } } }
+    s.c = P.c; s.h = P.h; s.ox = P.ox; s.oy = P.oy; s.sp = P.sp; if (performance.now() - t0 > 1) break; }
 }
 function clearScars() { SCARS.length = 0; SCQ.length = 0; }
 

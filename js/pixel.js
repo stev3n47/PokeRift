@@ -97,8 +97,8 @@ const PF = { 7: {}, 5: {} };
 // Each string is drawn once per colour into a small canvas, outline and all, and kept.
 const PTC = new Map();
 function ptCanvas(s, col, f, ol) {
-  const key = f + col + (ol || '') + '|' + s; let c = PTC.get(key); if (c) return c;
-  if (PTC.size > 500) PTC.clear();
+  const key = f + col + (ol || '') + '|' + s; let c = PTC.get(key); if (c) { PTC.delete(key); PTC.set(key, c); return c; } // a hit moves to the back
+  if (PTC.size > 500) { let n = 50; for (const k of PTC.keys()) { PTC.delete(k); if (--n <= 0) break; } } // past 500 the 50 least recently used go, not all (v117)
   const F = PF[f], gl = []; let w = 0;
   for (const ch of String(s).toUpperCase()) { const q = ch === ' ' ? null : F[ch] || F['?']; gl.push(q); w += (q ? q.w : f === 7 ? 3 : 2) + 1; }
   const pad = ol ? 1 : 0; c = document.createElement('canvas'); c.width = Math.max(1, w - 1 + pad * 2); c.height = f + pad * 2;
