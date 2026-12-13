@@ -1369,7 +1369,9 @@ function basicAttack(S, u, prefer, only) {
 function step(S, inputs) {
   MAP = S.map;
   S.t++;
-  if (S.intro > 0) S.intro--;
+  // A duel's countdown (when canShop lets the player shop anywhere) waits at READY while the player has the shop open,
+  // up to 20 s a round, with the match clock stopped (v117: 1.5 s was too short to choose and buy anything).
+  if (S.intro > 0) { const hu = inputs && inputs.human; if (S.mode === 'duel' && hu && hu.shop && S.intro <= 60 && (S.introHold || 0) < 1200) { S.introHold = (S.introHold || 0) + 1; S.end++; } else S.intro--; }
   const left = S.end - S.t;
   // the final stretch: not in Survival, a duel or on the hill, which have no goals
   if (!S.stretch && !S.mode && left <= 2 * 3600 && S.end >= 4 * 3600) { S.stretch = true; ev(S, { t: 'banner', s: rift(S) ? 'Final push! Super minions in every lane' : 'Final stretch! Goals are worth double', c: '#ffd23f' }); }
@@ -1728,7 +1730,7 @@ function duelTick(S) {
   if (!S.roundAt || S.t < S.roundAt) return;
   S.roundAt = 0; S.round++; S.proj.length = 0; S.zones.length = 0; if (S.rocks) S.rocks.length = 0; // a clean field
   S.mons.forEach(function (u) { u.dead = false; u.respawn = 0; u.hp = u.mhp; clearSts(u); u.cutT = 0; u.shield = 0; u.cast = u.dash = u.beam = u.flurry = u.air = u.scoring = u.recall = null; u.cds = [0, 0, 0]; duelSpot(S, u); ev(S, { t: 'spawn', id: u.id }); });
-  S.intro = 90; ev(S, { t: 'banner', s: 'Round ' + S.round + ': ' + S.score[0] + ' – ' + S.score[1], c: '#ffd23f' });
+  S.intro = 90; S.introHold = 0; ev(S, { t: 'banner', s: 'Round ' + S.round + ': ' + S.score[0] + ' – ' + S.score[1], c: '#ffd23f' });
 }
 // A KO in a duel: a point to the other side, and the match or the next round.
 function duelKO(S, u) {

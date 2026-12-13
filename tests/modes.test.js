@@ -90,3 +90,17 @@ test('modes: CPUs play them (the horde fought, a duel won by KOs, the hill held)
   assert.ok(S.score[0] + S.score[1] >= 60, 'hill points: ' + S.score);
   assert.ok(S.mons.every(function (m) { return m.energy === 0; }), 'no energy');
 });
+
+test('duel: the countdown waits at READY while the player has the shop open (up to 20 s a round), clock stopped', function () {
+  const G = load(), mk = function () { return G.newMatch({ map: 'skirmish', mode: 'duel', blue: lines(G, 1), red: lines(G, 1, 5), human: 0, minutes: 5, seed: 3 }); };
+  let S = mk(); const end = S.end, H = S.human, canShop = G.get('canShop'), it = G.get('ITEMS')[0].k, c0 = H.coin;
+  while (S.intro > 60) G.step(S, {});
+  for (let i = 0; i < 600; i++) G.step(S, { human: { shop: true } });
+  assert.strictEqual(S.intro, 60, 'held at READY'); assert.strictEqual(S.end, end + 600, 'the clock stopped');
+  assert.ok(canShop(H, S), 'anywhere while it holds');
+  G.step(S, { human: { shop: true, buy: it } }); assert.ok(H.coin < c0 && H.items.some(function (x) { return x.k === it; }), 'and buying works');
+  while (S.intro > 0) G.step(S, {}); assert.ok(!canShop(H, S) || H.dead, 'the round under way: back to the usual rule');
+  S = mk(); while (S.intro > 60) G.step(S, {});
+  for (let i = 0; i < 1500 && S.intro > 0; i++) G.step(S, { human: { shop: true } });
+  assert.strictEqual(S.intro, 0, 'twenty seconds at most'); assert.strictEqual(S.end, end + 1200);
+});

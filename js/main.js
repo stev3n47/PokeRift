@@ -44,7 +44,7 @@ let fCls = '', fSet = '', fQ = '';
 const cards = {};
 function segRow(id, items, key, then) {
   const row = $(id); row.textContent = '';
-  items.forEach(function (it) { const b = el('button', st[key] === it[0] ? 'on' : '', it[1]); b.type = 'button'; b.setAttribute('aria-pressed', st[key] === it[0] ? 'true' : 'false'); b.onclick = function () { const at = Array.prototype.indexOf.call(row.children, b); st[key] = it[0]; if (key === 'diff') delete st.easyStart; save(); if (then) then(); else segRow(id, items, key); drawPick(); const nb = $(id).children[at]; if (nb && !b.isConnected) nb.focus(); /* the row is rebuilt: keep the keyboard on the same choice */ }; row.appendChild(b); });
+  items.forEach(function (it) { const b = el('button', st[key] === it[0] ? 'on' : '', it[1]); b.type = 'button'; if (it[2]) b.title = it[2]; b.setAttribute('aria-pressed', st[key] === it[0] ? 'true' : 'false'); b.onclick = function () { const at = Array.prototype.indexOf.call(row.children, b); st[key] = it[0]; if (key === 'diff') delete st.easyStart; save(); if (then) then(); else segRow(id, items, key); drawPick(); const nb = $(id).children[at]; if (nb && !b.isConnected) nb.focus(); /* the row is rebuilt: keep the keyboard on the same choice */ }; row.appendChild(b); });
 }
 // The match chosen in the menu. Skirmish (one lane, 1 v 1 to 3 v 3) and the Rift (three lanes, 3 v 3 to 5 v 5, with a
 // role) keep their own size and length, so switching maps does not lose either. Brawl is Skirmish's lane, always 3 v 3 for
@@ -75,7 +75,7 @@ function matchRows() {
 }
 function buildMenu() {
   matchRows();
-  segRow('diffrow', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], 'diff');
+  segRow('diffrow', [['easy', 'Easy', 'Foes play Easy; your teammates play Normal'], ['normal', 'Normal'], ['hard', 'Hard']], 'diff'); /* game.js #78: Easy teammates play Normal */
   const chips = $('chips');
   // series row: Pokémon or one crossover franchise; it combines with the class chips below it
   const sets = $('sets');
@@ -363,7 +363,7 @@ function moveCard(mv, note) {
 const BICON = { potion: '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#16203a" d="M5 0h6v3h1v1h1v1h1v10h-1v1H3v-1H2V5h1V4h1V3h1z"/><path fill="#dff2ff" d="M6 1h4v3h1v1h1v1h1v8H3V6h1V5h1V4h1z"/><path fill="#c070e8" d="M3 8h10v6H3z"/><path fill="#c8925a" d="M6 1h4v2H6z"/><path fill="rgba(255,255,255,.7)" d="M4 9h1v4H4z"/></svg>', xspeed: '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#16203a" d="M5 0h6v3h1v1h1v1h1v10h-1v1H3v-1H2V5h1V4h1V3h1z"/><path fill="#dff2ff" d="M6 1h4v3h1v1h1v1h1v8H3V6h1V5h1V4h1z"/><path fill="#4a8cf0" d="M3 8h10v6H3z"/><path fill="#c8925a" d="M6 1h4v2H6z"/><path fill="rgba(255,255,255,.7)" d="M4 9h1v4H4z"/></svg>', xattack: '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#16203a" d="M5 0h6v3h1v1h1v1h1v10h-1v1H3v-1H2V5h1V4h1V3h1z"/><path fill="#dff2ff" d="M6 1h4v3h1v1h1v1h1v8H3V6h1V5h1V4h1z"/><path fill="#f05a3a" d="M3 8h10v6H3z"/><path fill="#c8925a" d="M6 1h4v2H6z"/><path fill="rgba(255,255,255,.7)" d="M4 9h1v4H4z"/></svg>', xdefense: '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#16203a" d="M5 0h6v3h1v1h1v1h1v10h-1v1H3v-1H2V5h1V4h1V3h1z"/><path fill="#dff2ff" d="M6 1h4v3h1v1h1v1h1v8H3V6h1V5h1V4h1z"/><path fill="#58b848" d="M3 8h10v6H3z"/><path fill="#c8925a" d="M6 1h4v2H6z"/><path fill="rgba(255,255,255,.7)" d="M4 9h1v4H4z"/></svg>', fullheal: '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#16203a" d="M5 0h6v3h1v1h1v1h1v10h-1v1H3v-1H2V5h1V4h1V3h1z"/><path fill="#dff2ff" d="M6 1h4v3h1v1h1v1h1v8H3V6h1V5h1V4h1z"/><path fill="#ffd23f" d="M3 8h10v6H3z"/><path fill="#c8925a" d="M6 1h4v2H6z"/><path fill="rgba(255,255,255,.7)" d="M4 9h1v4H4z"/></svg>', balloon: '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#16203a" d="M5 0h6v1h1v1h1v6h-1v1h-1v1H9v1H7v-1H5V9H4V8H3V2h1V1h1z"/><path fill="#ff6a8a" d="M5 1h6v1h1v6h-1v1H9v1H7V9H5V8H4V2h1z"/><path fill="#ffd0dc" d="M5 2h2v1H6v2H5z"/><path fill="#16203a" d="M7 11h2v1H8v4H7z"/></svg>' };
 function biRow(L, cls) {
   const wrap = el('div', 'biw'), r = el('div', 'bis'), nt = el('small'), ln = lineOf(st.tr, L.m.dex), cur = function () { return hasOwn(BITEMS, ln.bi) ? ln.bi : BI_CLS[cls]; };
-  const note = function () { const k = cur(), B = BITEMS[k]; nt.textContent = B.d + '. Then ' + B.cd + ' s to recharge.' + (k === BI_CLS[cls] ? ' Suggested for ' + (/^[AE]/.test(cls) ? 'an ' : 'a ') + cls + '.' : ''); };
+  const note = function () { const k = cur(), B = BITEMS[k]; nt.textContent = B.d + '. Then ' + B.cd + ' s to recharge.' + (k === BI_CLS[cls] ? ' Suggested for ' + (/^[AE]/.test(cls) ? 'an ' : 'a ') + cls + '.' : '') + (k === 'balloon' && !hasOwn(BITEMS, ln.bi) ? ' In a duel it brings a Potion instead, unless you pick the Balloon here.' : ''); }; /* game.js biOf */
   wrap.appendChild(el('div', 'sub', 'Battle item'));
   Object.keys(BITEMS).forEach(function (k) { const b = el('button', cur() === k ? 'on' : ''); b.type = 'button'; b.innerHTML = BICON[k]; b.appendChild(el('span', '', BITEMS[k].n)); pressed(b, cur() === k);
     b.onclick = function () { ln.bi = k; save(); Array.prototype.forEach.call(r.children, function (x) { pressed(x, x === b); }); note(); }; r.appendChild(b); });
@@ -382,7 +382,7 @@ function buildRow(L, path, kit, cls) {
     for (let i = 0; i < ITEM_SLOTS; i++) { const k = P.ks[i], it = IBY[k], c = el('div', 'hcp' + (it ? '' : ' empty'));
       if (it) { const rg = itemRange(it); c.style.setProperty('--c', it.c); c.appendChild(el('b', '', (i + 1) + '. ' + it.n)); c.appendChild(el('span', '', rg[0])); c.appendChild(el('span', '', rg[1])); } else c.appendChild(el('span', '', 'Empty'));
       chips.appendChild(c); }
-    nt.textContent = msg || ((P.own ? 'Your plan' : 'Suggested for ' + (/^[AE]/.test(cls) ? 'an ' : 'a ') + cls) + ': in a match the shop lists these first, and marks the next to buy. Each costs ₽200, ₽400 and ₽650 for its three tiers, bought at your base or while knocked out. ' + (P.own ? 'Tap an item below to take it out or add one.' : 'Open the list below to plan your own.'));
+    nt.textContent = msg || ((P.own ? 'Your plan' : 'Suggested for ' + (/^[AE]/.test(cls) ? 'an ' : 'a ') + cls) + ': in a match the shop lists these first, and marks the next to buy. Each costs ₽200, ₽400 and ₽650 for its three tiers, bought at your base, while knocked out, or in a duel\'s countdown. ' + (P.own ? 'Tap an item below to take it out or add one.' : 'Open the list below to plan your own.'));
     msg = '';
     if (P.own) { const rs = el('button', 'reset', 'Back to the suggested build'); rs.type = 'button'; rs.onclick = function () { delete ln.build; save(); draw(); }; nt.appendChild(document.createTextNode(' ')); nt.appendChild(rs); }
     ITEMS.forEach(function (it) {
@@ -582,7 +582,7 @@ function vsScreen() {
       H.kit.opts[s].forEach(function (i, o) { const m = MOVES[i], b = el('button', 'btn', m.n); b.type = 'button'; b.style.setProperty('--c', TCOL[m.t]); b.title = moveInfo(m); pressed(b, o === 0); bs.push(b);
         b.onpointerdown = function (e) { e.stopPropagation(); }; b.onclick = function (e) { e.stopPropagation(); vsPick[s] = o; t0 = Math.max(t0, performance.now() - 3000); bs.forEach(function (x, j) { pressed(x, j === o); }); }; r.appendChild(b); });
       vsPick[s] = 0; pk.appendChild(r); });
-    pk.appendChild(el('small', '', 'You start with ₽' + H.coin + ': open the shop (the bag) before each round to spend it.'));
+    pk.appendChild(el('small', '', 'You start with ₽' + H.coin + ': open the shop (the bag) during each round\'s countdown to spend it. The countdown waits while the shop is open.'));
     mid.insertBefore(pk, l); }
   // v117: the HUD behind the VS screen takes no focus, and the keyboard starts on Reroll (or on the screen itself)
   vsInert(true); if (rb && lastIn !== 'touch') rb.focus({ preventScroll: true }); else { v.tabIndex = -1; v.focus({ preventScroll: true }); }
@@ -991,7 +991,7 @@ function playerInput() {
   if (!held.pick && held.pickQ && held.pickQ.length) held.pick = held.pickQ.shift(); // the moves chosen on a duel's VS screen, one a frame
   const Q = held.casts; while (Q.length && (Q[0].t-- <= 0 || (Q[0].s === 2 ? !H.ultOn || H.ult < 100 : !H.mv[Q[0].s] || H.cds[Q[0].s] > 0))) Q.shift();
   if (held.basicT > 0 && H.basicN !== held.basicN) held.basicT = 0; // a tapped attack waits for the next swing, then stops
-  const inp = { mx: mx, my: my, basic: held.basic || held.basicT > 0 || held.lh || held.tw || (st.auto && !H.dead && !H.recall && held.recT <= 0), cast: Q.length && !held.pick ? Q[0].s : -1, aim: null, recall: held.recT > 0, pick: held.pick, target: 0, only: '', buy: held.buy, sell: held.sell, ping: held.ping }; held.buy = ''; held.sell = -1; held.ping = null;
+  const inp = { shop: S.mode === 'duel' && S.intro > 0 && !$('shop').classList.contains('hid'), mx: mx, my: my, basic: held.basic || held.basicT > 0 || held.lh || held.tw || (st.auto && !H.dead && !H.recall && held.recT <= 0), cast: Q.length && !held.pick ? Q[0].s : -1, aim: null, recall: held.recT > 0, pick: held.pick, target: 0, only: '', buy: held.buy, sell: held.sell, ping: held.ping }; held.buy = ''; held.sell = -1; held.ping = null;
   if (held.ff) { held.ff = false; inp.ff = true; } // agreed to surrender
   if (held.item) { held.item = 0; if (!H.dead && H.biCd > 0) toast(BITEMS[H.bi].n + ' recharges in ' + Math.ceil(H.biCd / 60) + ' s'); else inp.item = true; }
   if (held.smite) { held.smite = 0; const t = H.pet ? smiteTarget(S, H, false) : null; if (t) inp.smite = t.id; else if (H.pet && !(H.smiteCd > 0)) toast('Nothing in reach to Smite'); } // the best target in reach (game.js smiteTarget)
@@ -2542,7 +2542,7 @@ function hints(H) {
   if (!H.dead && S.structs.some(function (s) { return !s.dead && s.team !== H.team && s.tgt === H.id; }) && hint('tower', 'the enemy tower is shooting you. Let your minions walk in first: towers hit minions before Pokémon.')) return;
   if (H.ultOn && H.ult >= 100 && hint('ult', 'your Ultimate is ready. It is your strongest move: save it for a fight with enemy Pokémon.')) return;
   const cheap = ITEMS.some(function (it) { const c = itemCost(H, it.k); return c && c <= H.coin; });
-  if (cheap && canShop(H) && hint('shop', 'you have ₽' + H.coin + ' to spend. Open the shop (the bag) to buy a held item; you can only shop at base or while knocked out.')) return;
+  if (cheap && canShop(H, S) && hint('shop', 'you have ₽' + H.coin + ' to spend. Open the shop (the bag) to buy a held item; you can only shop at base, while knocked out, or in a duel\'s countdown.')) return;
   if (!kbTips() && !H.dead && S.t > 20 * 60 && hint('aim', 'drag from a move button to aim it; a quick tap fires at the nearest enemy.')) return;
   if (MAP.river && H.role === 'jungle' && hint('smite', 'as the jungler, Smite ' + (kbTips() ? '(' + K('v') + ') ' : '') + 'finishes off a wild Pokémon for coins and grows your companion. Leave the lane minions to your laners.')) return;
 }
@@ -2569,7 +2569,7 @@ function updateHud() {
   const xw = H.lvl >= MAXLV ? 100 : Math.round((H.xp - XP_AT[H.lvl]) / (XP_AT[H.lvl + 1] - XP_AT[H.lvl]) * 100); if (hc.xp !== xw) { hc.xp = xw; $('mex').style.width = xw + '%'; $('mex').parentNode.setAttribute('aria-valuenow', xw); }
   drawBuffs(H); drawPips(); drawBoss();
   goalPtr(H);
-  { const sh = canShop(H), can = sh && ITEMS.some(function (it) { const c = itemCost(H, it.k); return c && H.coin >= c; }); setTxt('coin', '₽' + H.coin); if (hc.can !== can) { hc.can = can; $('shopb').classList.toggle('can', can); if (can && !hc.shopHint && $('shop').classList.contains('hid')) { hc.shopHint = 1; toast(document.body.classList.contains('touch') ? 'Tap ₽ to open the shop' : 'Click ₽ or press I to open the shop'); } } /* once a match, the first time something can be bought */ if (!$('shop').classList.contains('hid')) drawShop(); }
+  { const sh = canShop(H, S), can = sh && ITEMS.some(function (it) { const c = itemCost(H, it.k); return c && H.coin >= c; }); setTxt('coin', '₽' + H.coin); if (hc.can !== can) { hc.can = can; $('shopb').classList.toggle('can', can); if (can && !hc.shopHint && $('shop').classList.contains('hid')) { hc.shopHint = 1; toast(document.body.classList.contains('touch') ? 'Tap ₽ to open the shop' : 'Click ₽ or press I to open the shop'); } } /* once a match, the first time something can be bought */ if (!$('shop').classList.contains('hid')) drawShop(); }
   if (H.energy > 0 && !st.tipEn) { st.tipEn = true; save(); toast("Bring ◆ to the enemy tower's ring to score", 260); } // once, the first time you carry energy
   // the Poké Ball and tower buttons dim when there is nothing for them to hit
   const farm = !H.dead && S.units.some(function (w) { return !w.dead && w.team !== H.team && (w.k === 'min' || w.k === 'wild') && dist(H, w) - w.r < H.range + 160; }), tf = hittable(S, H)[0], tow = !H.dead && !!tf && dist(H, tf) - tf.r < H.range + 260;
@@ -2641,7 +2641,7 @@ let shopTab = 'you';
 // enabled in place, so a tap is never lost to a rebuild. Selling takes two taps: the first asks, the second sells.
 let shopArm = -1, shopRows = [], shopCoin = null;
 function drawShop() {
-  const H = S.human, sh = canShop(H), key = [sh, H.items.map(function (x) { return x.k + x.l; }).join(), shopArm, shopTab, H.lvl >= MAXLV, H.pi].join('|');
+  const H = S.human, sh = canShop(H, S), key = [sh, H.items.map(function (x) { return x.k + x.l; }).join(), shopArm, shopTab, H.lvl >= MAXLV, H.pi].join('|');
   if (hc.shop !== key) { hc.shop = key; hc.shopc = -1;
     const b = $('shop'), old = b.querySelector('.list'), top = old ? old.scrollTop : 0, fm = focusMark(b); b.textContent = ''; // keeping the list where it was scrolled
     const hd = el('div', 'hd'); hd.appendChild(el('b', '', 'Held items')); shopCoin = el('span', '', ''); hd.appendChild(shopCoin);
