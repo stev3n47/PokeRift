@@ -73,3 +73,19 @@ test('a boss fight or the last stretch holds for 8 s, a boss fight outranks the 
   assert.strictEqual(hold('boss', 12500), 'boss', 'a boss fight takes over at once');
   assert.strictEqual(hold('win', 13000), 'win'); assert.strictEqual(hold('battle', 13100), 'battle', 'the end clears the hold');
 });
+
+test('fetching ahead stays within the music budget: nothing fetched ahead is dropped and decoded again', function () {
+  const G = load(FILES), N = G.get('MUSIC_NEXT'), M = G.get('MOODS'), MAX = G.get('MUSIC_MAX'), len = G.get('musicLen'), fits = G.get('musicFits'), trim = G.get('musicTrim'), mBuf = G.get('mBuf');
+  const files = { battle1: 73.9, battle2: 64.4, calamity: 96.7, decisive: 108.2, defeat: 7.9, forest: 86.3, town: 98.1, victory: 41.0, winds: 67.2 };
+  Object.keys(files).forEach(function (k) { if (G.get('TRACKS')[k].l) assert.ok(Math.abs(len(k) - files[k]) < 1, k + ': its length is known before it is decoded'); });
+  const decodes = {}, mUsed = G.get('mUsed'); let clock = 0;
+  ['menu', 'early', 'battle', 'final', 'boss', 'win'].forEach(function (mood) {
+    G.get('mMood = ' + JSON.stringify(mood)); G.get('MU = { k: ' + JSON.stringify(M[mood][0]) + ' }');
+    M[mood].forEach(function (k) { mUsed[k] = ++clock; if (!mBuf[k]) { mBuf[k] = { duration: files[k] }; decodes[k] = (decodes[k] || 0) + 1; trim(); } }); // what the mood plays
+    for (let n = 0; n < 20; n++) (N[mood] || []).some(function (j) { if (mBuf[j] || !fits(j)) return false; mBuf[j] = { duration: files[j] }; mUsed[j] = ++clock; decodes[j] = (decodes[j] || 0) + 1; trim(); return true; });
+    const tot = Object.keys(mBuf).reduce(function (a, k) { return a + mBuf[k].duration; }, 0);
+    assert.ok(tot <= MAX + 1e-9, mood + ': ' + tot.toFixed(0) + ' s of decoded music kept');
+    if (mood === 'battle' || mood === 'final' || mood === 'boss') assert.ok(mBuf.victory && mBuf.defeat, mood + ': the end music is ready');
+  });
+  Object.keys(decodes).forEach(function (k) { assert.ok(decodes[k] <= 1 || k === 'town', k + ' decoded ' + decodes[k] + ' times'); });
+});

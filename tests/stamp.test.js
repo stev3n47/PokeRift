@@ -19,4 +19,7 @@ test('stamp: index.html and version.json name the same release', function () {
   const m = fs.readFileSync(path.join(root, 'index.html'), 'utf8').match(/PR_BUILD = '([0-9a-f]+)', PR_VERSION = (\d+), PR_DATE = '([\d-]+)'/);
   assert.ok(m, 'index.html is stamped with a version');
   assert.deepStrictEqual({ build: m[1], version: +m[2], date: m[3] }, { build: v.build, version: v.version, date: v.date });
+  // and the service worker carries the same build, so a release reinstalls it (sw.js caches the release's files on install)
+  const w = fs.readFileSync(path.join(root, 'sw.js'), 'utf8').match(/^const BUILD = '([0-9a-f]+)'/m);
+  assert.ok(w && w[1] === v.build, 'sw.js is stamped with the build');
 });

@@ -204,3 +204,37 @@ test('held items: each line can use all but a few, and one that can do nothing s
   assert.strictEqual(noUse(two, k2, 'egg', { path: two, pi: 0, lvl: get('MAXLV') }), 'it is at the top level');
   assert.strictEqual(noUse(two, k2, 'egg', { path: two, pi: 0, lvl: 2 }), '');
 });
+
+// Fixes from the v113 audit (v114).
+test('rules: a save\'s battle item must be a real one, and seed 0 is a seed like any other', function () {
+  const G = load(), S = G.newMatch({ blue: [{ base: 1, bi: 'constructor' }], red: [{ base: 4, bi: '__proto__' }], human: -1, minutes: 5, seed: 3 });
+  assert.ok(G.get('BITEMS')[S.mons[0].bi] && G.get('hasOwn')(G.get('BITEMS'), S.mons[0].bi), 'an unknown item falls back to the class\'s');
+  assert.ok(G.get('hasOwn')(G.get('BITEMS'), S.mons[1].bi));
+  const run = function () { const T = G.newMatch({ blue: [{ base: 1 }], red: [{ base: 4 }], human: -1, minutes: 5, seed: 0 }); for (let i = 0; i < 900; i++) G.step(T, {}); return JSON.stringify(T.mons.map(function (m) { return [m.x, m.y, m.hp]; })); };
+  const a = run(); G.get('rnd')(); G.get('rnd')(); assert.strictEqual(run(), a, 'seed 0 restarts the random numbers');
+});
+test('rules: a tower takes the same share of a Power Weight\'s health; a knockout ends boosts; a dead user\'s drain heals nothing', function () {
+  const G = load(), hurt = G.get('hurt'), restat = G.get('restat'), kill = G.get('kill');
+  const S = G.newMatch({ blue: [{ base: 1 }], red: [{ base: 4 }], human: -1, minutes: 10, seed: 5 });
+  const tower = S.structs.find(function (s) { return s.team === 1 && s.k === 'tow'; }), u = S.mons[0], B = S.mons[1];
+  u.hp = u.mhp; const share0 = hurt(S, tower, u, { flat: 300, kind: 'tower' }) / u.mhp;
+  u.items = [{ k: 'weight', l: 3 }]; restat(u); u.hp = u.mhp; const share1 = hurt(S, tower, u, { flat: 300, kind: 'tower' }) / u.mhp;
+  assert.ok(Math.abs(share1 - share0) < 0.01, 'held items don\'t count against towers (' + share0.toFixed(3) + ' v ' + share1.toFixed(3) + ')');
+  u.items = []; restat(u); u.power = 300; u.haste = 200; kill(S, u, B);
+  assert.strictEqual(u.power, 0); assert.strictEqual(u.haste, 0);
+  hurt(S, u, B, { t: 11, sp: true, pow: 80, kind: 'move', mn: 'Giga Drain', drain: 50 });
+  assert.ok(u.dead && u.hp === 0, 'still knocked out, with no health');
+});
+test('rules: the first ending stands; no final stretch where there are no goals; the rubber band never dodges beyond Hard', function () {
+  const G = load(), duelKO = G.get('duelKO');
+  const D = G.newMatch({ blue: [{ base: 1 }], red: [{ base: 4 }], human: -1, minutes: 5, seed: 7, mode: 'duel' });
+  D.score = [2, 2]; duelKO(D, D.mons[1]); assert.strictEqual(JSON.stringify(D.over), '{"win":0,"why":"kos"}');
+  duelKO(D, D.mons[0]); assert.strictEqual(JSON.stringify(D.over), '{"win":0,"why":"kos"}', 'a second KO in the same tick doesn\'t flip it'); assert.strictEqual(JSON.stringify(D.score), '[3,2]');
+  ['duel', 'hill', 'survival'].forEach(function (mode) {
+    const S = G.newMatch({ blue: [{ base: 1 }], red: mode === 'survival' ? [] : [{ base: 4 }], human: -1, minutes: 5, seed: 7, mode: mode });
+    S.t = S.end - 2 * 3600 + 1; G.step(S, {}); assert.ok(!S.stretch, mode + ': no "goals are worth double"');
+  });
+  const R = G.newMatch({ map: 'rift', blue: [1, 4, 7].map(function (b) { return { base: b }; }), red: [25, 133, 152].map(function (b) { return { base: b }; }), human: -1, minutes: 10, seed: 9, diff: 'normal' });
+  R.mons.forEach(function (m) { m.lvl = m.team === 0 ? 4 : 9; });
+  assert.ok(G.get('dodgeOf')(R, R.mons[0]) <= 0.7 + 1e-9, 'a Normal CPU five levels behind dodges as Hard, not more');
+});

@@ -13,8 +13,8 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="preload" href="fonts/silkscreen-700.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/pressstart2p-400.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/style.css?v=585b24f5">
-<script id="build">var PR_BUILD = '37c1d851', PR_VERSION = 113, PR_DATE = '2026-12-13', PR_REV = {"ambient.png":"42ce6ec8","apple-touch-icon.png":"a5bd0bf6","arsenal.png":"29f5b76d","banners.png":"3e9ba99c","cainos-props.png":"d765ea11","cainos-stone.png":"77efa962","favicon-32.png":"9aa88c02","fx.webp":"7aef6766","icon-192.png":"625e41bd","icon-512.png":"b1d3be50","icon-maskable-512.png":"e74dc3d2","orbs.webp":"92b43fcd","pixelfx-atk.png":"489963a4","pixelfx.png":"54696dd7","serene-village.png":"e204716e","serene-waves.png":"a9fb469b","slashes.webp":"7a7d24f3","totems.png":"e36e8b48","towers.webp":"efbf65b3","vfx.png":"71c7d5d0"};</script>
+<link rel="stylesheet" href="css/style.css?v=8e1e74cc">
+<script id="build">var PR_BUILD = '270e5beb', PR_VERSION = 114, PR_DATE = '2026-12-13', PR_REV = {"ambient.png":"42ce6ec8","apple-touch-icon.png":"a5bd0bf6","arsenal.png":"29f5b76d","banners.png":"3e9ba99c","cainos-props.png":"d765ea11","cainos-stone.png":"77efa962","favicon-32.png":"9aa88c02","fx.webp":"7aef6766","icon-192.png":"625e41bd","icon-512.png":"b1d3be50","icon-maskable-512.png":"e74dc3d2","orbs.webp":"92b43fcd","pixelfx-atk.png":"489963a4","pixelfx.png":"54696dd7","serene-village.png":"e204716e","serene-waves.png":"a9fb469b","slashes.webp":"7a7d24f3","totems.png":"e36e8b48","towers.webp":"efbf65b3","vfx.png":"71c7d5d0"};</script>
 <script>
 // Browsers and GitHub's CDN keep each file for ten minutes, so just after a release a phone can be left with an old page.
 // Every file the page loads carries its own version (tools/stamp.js), so the files always match one another; this checks
@@ -34,19 +34,22 @@
   function idle() { var b = document.getElementById('battle'); return !b || b.classList.contains('hid'); }
   function check() { latest(function (b) { if (b && idle()) update(b); }); }
   check(); document.addEventListener('visibilitychange', function () { if (!document.hidden) check(); });
+  // In the capture phase it also hears a game script that failed to load (that event doesn't bubble); an image or a sound
+  // that didn't arrive is passed over.
   window.addEventListener('error', function (e) {
+    var tg = e.target, res = tg && tg !== window && tg.tagName; if (res && res !== 'SCRIPT') return;
     var now = Date.now(); errs.push(now); errs = errs.filter(function (t) { return now - t < 5000; });
-    var crit = window.PR_CRIT; window.PR_CRIT = 0;
+    var crit = window.PR_CRIT || res; window.PR_CRIT = 0;
     if (shown || (!crit && now - t0 > 4000 && errs.length < 3)) return; shown = true;
     latest(function (b) {
       if (b && update(b)) return;
       var d = document.createElement('div'); d.id = 'oops'; d.setAttribute('role', 'alert');
       d.innerHTML = '<b>Something went wrong</b><span></span><div><button type="button" class="btn primary">Reload</button><button type="button" class="btn">Close</button></div>';
-      d.querySelector('span').textContent = (e.message || 'Error') + (e.filename ? ' (' + e.filename.split('/').pop().split('?')[0] + ' line ' + e.lineno + ')' : '') + (window.PR_VERSION ? ' · version ' + window.PR_VERSION : '');
+      d.querySelector('span').textContent = (res ? 'A game file did not load: ' + (tg.src || '').split('/').pop().split('?')[0] : e.message || 'Error') + (e.filename ? ' (' + e.filename.split('/').pop().split('?')[0] + ' line ' + e.lineno + ')' : '') + (window.PR_VERSION ? ' · version ' + window.PR_VERSION : '');
       var bt = d.querySelectorAll('button'); bt[0].onclick = function () { load(Date.now().toString(36)); }; bt[1].onclick = function () { d.remove(); };
       document.body.appendChild(d);
     });
-  });
+  }, true);
 })();
 </script>
 </head>
@@ -176,17 +179,17 @@
 <script defer src="js/crossmoves.js?v=92878e92"></script>
 <script defer src="js/abilities.js?v=5526b4aa"></script>
 <script defer src="js/maps.js?v=99f5d067"></script>
-<script defer src="js/game.js?v=ef827706"></script>
+<script defer src="js/game.js?v=3b6dc27c"></script>
 <script defer src="js/progress.js?v=399b0091"></script>
-<script defer src="js/assets.js?v=d55314e0"></script>
+<script defer src="js/assets.js?v=25b37666"></script>
 <script defer src="js/pixel.js?v=c4cebbbd"></script>
-<script defer src="js/audio.js?v=29b10125"></script>
-<script defer src="js/music.js?v=3e81dc5e"></script>
-<script defer src="js/fx.js?v=17f22eff"></script>
+<script defer src="js/audio.js?v=d1be6c45"></script>
+<script defer src="js/music.js?v=d27a3e3d"></script>
+<script defer src="js/fx.js?v=de3fcd51"></script>
 <script defer src="js/scars.js?v=e594f4ea"></script>
 <script defer src="js/moveanims.js?v=663cfd16"></script>
-<script defer src="js/moveanim.js?v=bad9495a"></script>
+<script defer src="js/moveanim.js?v=2f567089"></script>
 <script defer src="js/pixelfx.js?v=86aec5cb"></script>
-<script defer src="js/main.js?v=9e2df352"></script>
+<script defer src="js/main.js?v=814b48fd"></script>
 </body>
 </html>

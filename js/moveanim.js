@@ -7,7 +7,7 @@
 // where its move is going, and the clock is set so that Showdown's moment of impact lands when the hit really lands.
 // It is all drawing: nothing here touches the match.
 const MA_FX = 'img/fx/'; // the effect pictures (CC0), copied from Showdown's fx folder
-const MA_FX_REMOTE = new URLSearchParams(location.search).get('fx') || 'https://raw.githubusercontent.com/smogon/pokemon-showdown-client/master/play.pokemonshowdown.com/fx/';
+const MA_FX_REMOTE = srcParam('fx', 'https://raw.githubusercontent.com/smogon/pokemon-showdown-client/master/play.pokemonshowdown.com/fx/');
 // pictures that are not CC0 (GPL or CC BY-SA) are not shipped with the game; they are fetched from Showdown's repository
 const MA_REMOTE = { 'icicle.png': 1, 'icicle-pink.png': 1, 'lightning.png': 1, 'bone.png': 1, 'rocks.png': 1, 'rock1.png': 1, 'rock2.png': 1 };
 const MA_K = 0.5;             // world units per Showdown pixel: Showdown's Pokémon are about twice the size of ours

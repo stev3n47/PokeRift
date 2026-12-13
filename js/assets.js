@@ -9,6 +9,10 @@ const $ = function (id) { return document.getElementById(id); };
 const pad4 = function (n) { return ('000' + n).slice(-4); };
 const ASSET_CACHE = 'pokemon-arena-assets-v1', ASSET_TTL = 30 * 864e5;
 let assetCacheP = null; const inflight = {}, netPause = {}, netBack = {}; // per site
+// Copies the browser refused to keep (its storage is full), and the ones still being written, so keeping every Pokémon can
+// say when it ran out of room instead of claiming it kept them.
+let assetPutBad = 0; const assetPuts = new Set();
+function assetSettled() { return Promise.all(Array.from(assetPuts)); }
 function assetCache() { if (!assetCacheP) assetCacheP = Promise.resolve().then(function () { return window.caches && window.isSecureContext ? caches.open(ASSET_CACHE) : null; }).catch(function () { return null; }); return assetCacheP; }
 function wait(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
 function siteOf(url) { try { return new URL(url, location.href).host; } catch (e) { return ''; } }
@@ -29,7 +33,7 @@ function getAsset(url) {
         if (hit && Date.now() - (+hit.headers.get('x-t') || 0) < ASSET_TTL) return hit;
         return netFetch(url).then(function (r) {
           if (!c) return r;
-          return r.blob().then(function (b) { const res = new Response(b, { headers: { 'content-type': r.headers.get('content-type') || '', 'x-t': String(Date.now()) } }); c.put(url, res.clone()).catch(function () { }); return res; });
+          return r.blob().then(function (b) { const res = new Response(b, { headers: { 'content-type': r.headers.get('content-type') || '', 'x-t': String(Date.now()) } }); const pp = c.put(url, res.clone()).catch(function () { assetPutBad++; }); assetPuts.add(pp); pp.then(function () { assetPuts.delete(pp); }); return res; });
         }, function (e) { if (hit && !e.missing) return hit; throw e; }); // offline or throttled: an expired copy beats nothing
       });
     });
@@ -56,7 +60,14 @@ function netNote(bad) {
 // extras, shiny sheets, portraits, credits), losslessly squeezed, so the game no longer depends on GitHub's raw file server. A file
 // missing there (a Pokémon added later) still comes from the Sprite Collab itself. ?sc= points the game at another copy.
 const SC_ALT = 'https://raw.githubusercontent.com/PMDCollab/SpriteCollab/master/';
-const SC_BASE = new URLSearchParams(location.search).get('sc') || 'sc/';
+// A source named in the address (?sc=, ?cry=, ?mv=, ?fx=, for trying another copy) is used only from this site or GitHub's
+// raw file server: from anywhere else it could swap the art or credits for good (the asset cache keeps what it fetched).
+function srcParam(name, dflt) {
+  const v = new URLSearchParams(location.search).get(name); if (!v) return dflt;
+  try { const u = new URL(v, location.href); if ((u.protocol === 'https:' || u.protocol === 'http:') && (u.origin === location.origin || u.hostname === 'raw.githubusercontent.com')) return v; } catch (e) { }
+  return dflt;
+}
+const SC_BASE = srcParam('sc', 'sc/');
 function scAsset(url) { return getAsset(url).catch(function (e) { if (e && e.missing && SC_BASE !== SC_ALT && url.indexOf(SC_BASE) === 0) return getAsset(SC_ALT + url.slice(SC_BASE.length)); throw e; }); }
 const SC_ANIMS = ['Walk', 'Idle', 'Attack', 'Shoot', 'Charge', 'Hurt']; // the six sheets every Pokémon is drawn from
 // And the few that bring one to life, where the Sprite Collab has them (Sleep nearly always; the rest for about one in five):

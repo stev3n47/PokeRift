@@ -30,7 +30,7 @@ const TRACKS = {
 // core under siege, one KO or wave from the end). boss: a boss fight the player is near (Survival: a boss wave). win, lose.
 const MOODS = { menu: ['town'], early: ['winds', 'forest'], battle: ['battle1', 'battle2'], final: ['decisive'], boss: ['calamity'], win: ['victory'], lose: ['defeat'] };
 // The tracks a mood may lead to, fetched while it plays so the change is not late.
-const MUSIC_NEXT = { menu: ['winds'], early: ['battle1', 'decisive'], battle: ['decisive', 'victory', 'defeat', 'battle2', 'calamity'], final: ['victory', 'defeat', 'calamity'], boss: ['victory', 'defeat', 'decisive'], win: ['town'], lose: ['town'] };
+const MUSIC_NEXT = { menu: ['winds'], early: ['battle1', 'decisive'], battle: ['victory', 'defeat', 'battle2', 'decisive', 'calamity'], final: ['victory', 'defeat', 'calamity'], boss: ['victory', 'defeat', 'decisive'], win: ['town'], lose: ['town'] };
 
 // ----- which music fits the match (S null: the menus) -----
 function musicMood(S) {
@@ -85,15 +85,28 @@ function musicGet(k, now) {
   if (mBuf[k]) { mUsed[k] = Date.now(); return mBuf[k]; }
   if (mLoad[k] || (!now && Object.keys(mLoad).some(function (j) { return mLoad[j] === 1; })) || (!now && (scBusy || scQ.length))) return null;
   mLoad[k] = 1;
-  getAsset('music/' + k + '.mp3?v=' + MUSIC_V).then(function (r) { return r.arrayBuffer(); }).then(decodeBuf).then(function (b) { mBuf[k] = b; mUsed[k] = Date.now(); delete mLoad[k]; musicTrim(); },
+  getAsset('music/' + k + '.mp3?v=' + MUSIC_V).then(function (r) { return r.arrayBuffer(); }).then(decodeBuf).then(function (b) { mBuf[k] = b; mDur[k] = b.duration; mUsed[k] = Date.now(); delete mLoad[k]; musicTrim(); },
     function (e) { mLoad[k] = e && e.missing ? 2 : 0; if (!mLoad[k]) delete mLoad[k]; }); // missing: not asked for again; else tried again later
   return null;
 }
-// Decoded music takes about 0.4 MB a second: keep at most 6 minutes of it, dropping what played longest ago.
+// Decoded music takes about 0.4 MB a second: keep at most MUSIC_MAX seconds of it (about 80 MB). What plays now and its
+// mood's other track always stay; then the tracks the mood may lead to, in MUSIC_NEXT's order (the end music first); what
+// played longest ago goes first. Fetching ahead (musicTick) only takes a track that fits beside those and the next tracks
+// before it, so nothing it fetched is dropped to make room for another: until v114 a battle's five next tracks overflowed
+// and were decoded over and over (8 decodes of 14-38 MB in 45 s).
+const MUSIC_MAX = 200, mDur = {};
+function musicLen(k) { if (mDur[k]) return mDur[k]; const T = TRACKS[k]; return T.l ? (T.s + T.l + MUSIC_IN + MUSIC_PAD) / MUSIC_SR : 10; } // before its first decode, from the loop points
+function musicKeep() { const keep = {}; if (MU) keep[MU.k] = 1; (MOODS[mMood] || []).forEach(function (k) { keep[k] = 1; }); return keep; }
+function musicFits(j) {
+  const keep = musicKeep(), next = MUSIC_NEXT[mMood] || []; let t = musicLen(j);
+  Object.keys(keep).forEach(function (k) { if (k !== j) t += musicLen(k); });
+  next.slice(0, Math.max(0, next.indexOf(j))).forEach(function (k) { if (!keep[k] && mBuf[k]) t += musicLen(k); });
+  return t <= MUSIC_MAX;
+}
 function musicTrim() {
-  const len = function (k) { return mBuf[k].duration; }; let tot = Object.keys(mBuf).reduce(function (a, k) { return a + len(k); }, 0);
-  const keep = {}; if (MU) keep[MU.k] = 1; (MOODS[mMood] || []).forEach(function (k) { keep[k] = 1; });
-  Object.keys(mBuf).filter(function (k) { return !keep[k]; }).sort(function (a, b) { return (mUsed[a] || 0) - (mUsed[b] || 0); }).forEach(function (k) { if (tot > 360) { tot -= len(k); delete mBuf[k]; } });
+  let tot = Object.keys(mBuf).reduce(function (a, k) { return a + mBuf[k].duration; }, 0);
+  const keep = musicKeep(), next = MUSIC_NEXT[mMood] || [], nx = function (k) { const i = next.indexOf(k); return i < 0 ? 0 : next.length - i; };
+  Object.keys(mBuf).filter(function (k) { return !keep[k]; }).sort(function (a, b) { return nx(a) - nx(b) || (mUsed[a] || 0) - (mUsed[b] || 0); }).forEach(function (k) { if (tot > MUSIC_MAX) { tot -= mBuf[k].duration; delete mBuf[k]; } });
 }
 // How far into its file the track is, in seconds, and how many times it has looped.
 function musicAt(m) {
@@ -120,13 +133,16 @@ function musicHold(mood, now) {
   if (R[mood] > 1) { mHoldK = mood; mHoldT = now + 8000; }
   return mood;
 }
+let mWake = 0;
 function musicTick() {
+  // the system can stop the sound (a phone call, another app's audio, iOS's 'interrupted'): ask for it back every 2 s
+  if (AC && st.snd && !document.hidden && AC.state !== 'running' && AC.state !== 'closed' && Date.now() - mWake > 2000) { mWake = Date.now(); AC.resume().catch(function () { }); }
   if (!AC || AC.state !== 'running') return;
   if (!musicOn()) { if (MU) { musicStop(MU, 0.4); MU = null; } return; }
   const mood = musicHold(musicMood(S), Date.now()), list = MOODS[mood], end = mood === 'win' || mood === 'lose';
   if (mood !== mMood) {
     if (mood === 'menu') { Object.keys(mTurn).forEach(function (j) { mTurn[j] = 0; }); Object.keys(mLeft).forEach(function (j) { if (j !== 'town') delete mLeft[j]; }); } // the next match starts afresh
-    mMood = mood;
+    mMood = mood; musicTrim();
   }
   let i = mTurn[mood] || 0;
   if (MU && list.length > 1 && MU.k === list[i % list.length] && musicAt(MU).loops >= 2) mTurn[mood] = ++i; // its turn is over
@@ -141,7 +157,7 @@ function musicTick() {
   const H = S && S.human, lp = !S || S.over ? 20000 : paused ? 700 : H && H.dead ? 1600 : 20000;
   if (mIn) mIn.frequency.setTargetAtTime(lp, AC.currentTime, lp < 20000 ? 0.12 : 0.3);
   // fetch what may come next, one file at a time
-  if (++mWarm % 4 === 0) (MUSIC_NEXT[mood] || []).some(function (j) { return !mBuf[j] && !musicGet(j); });
+  if (++mWarm % 4 === 0) (MUSIC_NEXT[mood] || []).some(function (j) { return !mBuf[j] && musicFits(j) && !musicGet(j); });
 }
 // Whether the end of a match has music ready (main.js then leaves out its own short fanfare). A draw gets the defeat music.
 function musicEnd(win) { return musicOn() && !!AC && AC.state === 'running' && !!mBuf[win ? 'victory' : 'defeat']; }

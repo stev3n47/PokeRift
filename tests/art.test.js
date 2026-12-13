@@ -99,28 +99,55 @@ test('installable: the manifest, its icons, and the page links them', function (
   assert.ok(fs.existsSync(path.join(ROOT, 'img/apple-touch-icon.png')) && fs.existsSync(path.join(ROOT, 'img/favicon-32.png')));
 });
 
-test('the service worker: network first for the page, kept copies for stamped files, and it leaves the art and version.json alone', async function () {
-  const src = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8'), on = {}, store = {};
+// A stand-in for the worker's world: caches by name, a network that can be cut or made to hang, and quick timers.
+function swWorld() {
+  const src = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8'), on = {}, stores = {}, W = { online: true, hang: false, fetched: [], on: on, stores: stores };
   const res = function (body, ok) { return { ok: ok !== false, type: 'basic', body: body, clone: function () { return res(body, ok); }, text: function () { return Promise.resolve(body); } }; };
-  let online = true; const fetched = [];
-  const cache = { match: function (k) { return Promise.resolve(store[k.url || k]); }, put: function (k, r) { store[k.url || k] = r; return Promise.resolve(); }, keys: function () { return Promise.resolve(Object.keys(store).map(function (u) { return { url: u }; })); }, delete: function (k) { delete store[k.url]; return Promise.resolve(true); } };
+  const open = function (n) { const store = stores[n] = stores[n] || {}; return { match: function (k) { return Promise.resolve(store[k.url || k]); }, put: function (k, r) { store[k.url || k] = r; return Promise.resolve(); }, keys: function () { return Promise.resolve(Object.keys(store).map(function (u) { return { url: u }; })); }, delete: function (k) { delete store[k.url]; return Promise.resolve(true); } }; };
+  W.page = '<script id="build">var PR_BUILD = \'b2\', PR_REV = {"tiles.png":"t2"};</script><script defer src="js/game.js?v=2"></script>';
   const ctx = { self: { location: { href: 'https://x.test/PokeRift/sw.js', origin: 'https://x.test' }, addEventListener: function (t, f) { on[t] = f; }, skipWaiting: function () { }, clients: { claim: function () { return Promise.resolve(); } } },
-    caches: { open: function () { return Promise.resolve(cache); } }, URL: URL, Promise: Promise, JSON: JSON, Response: { error: function () { return 'ERROR'; } },
-    fetch: function (r) { const u = r.url || r; fetched.push(u); return online ? Promise.resolve(res('net:' + u)) : Promise.reject(new TypeError('offline')); } };
+    caches: { open: function (n) { return Promise.resolve(open(n)); }, keys: function () { return Promise.resolve(Object.keys(stores)); }, delete: function (n) { delete stores[n]; return Promise.resolve(true); }, match: function (k) { const u = k.url || k; for (const n in stores) if (stores[n][u]) return Promise.resolve(stores[n][u]); return Promise.resolve(undefined); } },
+    URL: URL, Promise: Promise, JSON: JSON, Response: { error: function () { return 'ERROR'; } }, setTimeout: function (f) { return setTimeout(f, 2); },
+    fetch: function (r) { const u = r.url || r; W.fetched.push(u); if (W.hang) return new Promise(function () { }); return W.online ? Promise.resolve(res(u.split('?')[0] === 'https://x.test/PokeRift/' ? W.page : 'net:' + u)) : Promise.reject(new TypeError('offline')); } };
   vm.runInNewContext(src, ctx);
-  const ask = function (url, mode) { let p = null; on.fetch({ request: { method: 'GET', url: url, mode: mode || 'cors' }, respondWith: function (x) { p = x; } }); return p; };
+  W.build = /const BUILD = '([0-9a-f]*)'/.exec(src)[1]; W.fx = JSON.parse(/FX = (\[[^\]]*\])/.exec(src)[1]); W.res = res;
+  W.ask = function (url, mode) { let p = null; on.fetch({ request: { method: 'GET', url: url, mode: mode || 'cors' }, respondWith: function (x) { p = x; } }); return p; };
+  return W;
+}
+const tick = function (ms) { return new Promise(function (ok) { setTimeout(ok, ms || 5); }); };
+test('the service worker: network first for the page, kept copies for stamped files, and it leaves the art and version.json alone', async function () {
+  const W = swWorld(), ask = W.ask, store = function () { return W.stores['pokerift-app-' + W.build] || {}; };
   assert.strictEqual(ask('https://x.test/PokeRift/sc/sprite/0025/Walk-Anim.png'), null, 'the art passes through');
   assert.strictEqual(ask('https://x.test/PokeRift/version.json?t=1'), null, 'version.json passes through');
   assert.strictEqual(ask('https://x.test/PokeRift/music/town.mp3?v=1'), null, 'the music passes through (the asset cache keeps it)');
   assert.strictEqual(ask('https://raw.githubusercontent.com/x.ogg'), null, 'other sites pass through');
-  assert.strictEqual((await ask('https://x.test/PokeRift/?b=abc', 'navigate')).body, 'net:https://x.test/PokeRift/?b=abc', 'the page: from the network');
-  await new Promise(function (ok) { setTimeout(ok, 5); });
-  assert.ok(store['https://x.test/PokeRift/'], 'and kept under one key');
-  await ask('https://x.test/PokeRift/js/game.js?v=1'); await new Promise(function (ok) { setTimeout(ok, 5); });
-  await ask('https://x.test/PokeRift/js/game.js?v=2'); await new Promise(function (ok) { setTimeout(ok, 5); });
-  assert.ok(store['https://x.test/PokeRift/js/game.js?v=2'] && !store['https://x.test/PokeRift/js/game.js?v=1'], 'a new stamp drops the old one');
-  online = false; const n = fetched.length;
+  assert.strictEqual((await ask('https://x.test/PokeRift/?b=abc', 'navigate')).body, W.page, 'the page: from the network');
+  await tick();
+  assert.ok(store()['https://x.test/PokeRift/'], 'and kept under one key');
+  await ask('https://x.test/PokeRift/js/game.js?v=1'); await tick();
+  await ask('https://x.test/PokeRift/js/game.js?v=2'); await tick();
+  assert.ok(store()['https://x.test/PokeRift/js/game.js?v=2'] && !store()['https://x.test/PokeRift/js/game.js?v=1'], 'a new stamp drops the old one');
+  W.online = false; const n = W.fetched.length;
   assert.strictEqual((await ask('https://x.test/PokeRift/js/game.js?v=2')).body, 'net:https://x.test/PokeRift/js/game.js?v=2', 'a stamped file comes from the cache');
-  assert.strictEqual(fetched.length, n, 'without asking the network');
-  assert.strictEqual((await ask('https://x.test/PokeRift/?b=zzz', 'navigate')).body, 'net:https://x.test/PokeRift/?b=abc', 'offline, the kept page');
+  assert.strictEqual(W.fetched.length, n, 'without asking the network');
+  assert.strictEqual((await ask('https://x.test/PokeRift/?b=zzz', 'navigate')).body, W.page, 'offline, the kept page');
+  W.online = true; W.hang = true;
+  assert.strictEqual((await ask('https://x.test/PokeRift/', 'navigate')).body, W.page, 'a connection that hangs: the kept page, once NET_WAIT is up');
+});
+test('the service worker: a restarted worker reads its own release\'s cache at once, and installing keeps the release', async function () {
+  // The browser stops an idle worker and starts it again for the next request: the first one must find the kept files.
+  const W = swWorld(), cur = 'pokerift-app-' + W.build;
+  W.stores[cur] = { 'https://x.test/PokeRift/js/main.js?v=9': W.res('kept main') }; W.online = false;
+  assert.strictEqual((await W.ask('https://x.test/PokeRift/js/main.js?v=9')).body, 'kept main', 'the first request after a restart, offline');
+  assert.ok(W.fx.length > 40 && W.fx.indexOf('fireball.png') >= 0, 'sw.js lists the move animations\' pictures (tools/stamp.js)');
+  // Installing: the page, its stamped files (copied from an older release's cache when it has them) and img/fx.
+  const V = swWorld(); V.stores['pokerift-app-old'] = { 'https://x.test/PokeRift/img/tiles.png?v=t2': V.res('old copy') };
+  let done = null; V.on.install({ waitUntil: function (p) { done = p; } }); await done;
+  const c = V.stores['pokerift-app-' + V.build];
+  assert.ok(c['https://x.test/PokeRift/'] && c['https://x.test/PokeRift/js/game.js?v=2'], 'the page and its scripts');
+  assert.strictEqual(c['https://x.test/PokeRift/img/tiles.png?v=t2'].body, 'old copy', 'a stamped file kept by an older release is copied over');
+  assert.ok(V.fetched.indexOf('https://x.test/PokeRift/img/tiles.png?v=t2') < 0, 'not downloaded again');
+  assert.ok(V.fx.every(function (f) { return c['https://x.test/PokeRift/img/fx/' + f]; }), 'every img/fx picture');
+  done = null; V.on.activate({ waitUntil: function (p) { done = p; } }); await done;
+  assert.deepStrictEqual(Object.keys(V.stores), ['pokerift-app-' + V.build], 'activating sweeps older releases');
 });

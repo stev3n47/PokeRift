@@ -6,7 +6,7 @@
    "minutes": 6,
    "diff": "normal"
   },
-  "hash": "f897d5a8371fff96"
+  "hash": "7305f216cec007d9"
  },
  {
   "case": {
@@ -42,7 +42,7 @@
    "minutes": 6,
    "diff": "normal"
   },
-  "hash": "504223de5b41188e"
+  "hash": "420e0eb408a40b3d"
  },
  {
   "case": {
@@ -60,7 +60,7 @@
    "minutes": 6,
    "diff": "normal"
   },
-  "hash": "bb3c4ae776ef9cb2"
+  "hash": "93d53b476b611fcc"
  },
  {
   "case": {
@@ -69,7 +69,7 @@
    "minutes": 6,
    "diff": "normal"
   },
-  "hash": "eeac47b0e7d42cdf"
+  "hash": "d5736dbb29b7d46c"
  },
  {
   "case": {
@@ -78,7 +78,7 @@
    "minutes": 6,
    "diff": "normal"
   },
-  "hash": "05df62c358103122"
+  "hash": "5c2837ab3d2df87d"
  },
  {
   "case": {
@@ -87,7 +87,7 @@
    "minutes": 6,
    "diff": "normal"
   },
-  "hash": "7ea132f1196b5f62"
+  "hash": "9ddca23f5cfbe84e"
  },
  {
   "case": {
@@ -96,7 +96,7 @@
    "minutes": 6,
    "diff": "normal"
   },
-  "hash": "406adfd6faeb6fff"
+  "hash": "811f5934232344ad"
  },
  {
   "case": {
@@ -105,7 +105,7 @@
    "minutes": 6,
    "diff": "normal"
   },
-  "hash": "cb30645138f10ec5"
+  "hash": "b3cb4901b963e00e"
  },
  {
   "case": {
@@ -124,6 +124,6 @@
    "minutes": 4,
    "diff": "hard"
   },
-  "hash": "d45a98df17c56ad8"
+  "hash": "14f88109cdbf1731"
  }
 ]

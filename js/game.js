@@ -28,6 +28,7 @@ Object.keys(REGIONAL).forEach(function (d) { if (!EVO[d]) return; EVO[d] = EVO[d
 const PRE = {}; Object.keys(EVO).forEach(function (d) { EVO[d].forEach(function (e) { PRE[e[0]] = +d; }); });
 const LEG = new Set(LEGEND);
 const clamp = function (v, a, b) { return v < a ? a : v > b ? b : v; };
+const hasOwn = function (o, k) { return typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k); }; // a save's 'constructor' is not an item
 const dist = function (a, b) { return Math.hypot(a.x - b.x, a.y - b.y); };
 const T_FIRE = 9, T_WATER = 10, T_GRASS = 11, T_ELEC = 12, T_ICE = 14, T_POISON = 3, T_GHOST = 7, T_STEEL = 8, T_NORMAL = 0;
 let seed = 1;
@@ -393,7 +394,7 @@ function mkMon(S, team, pick, ctl) {
   const u = mkUnit({ k: 'mon', team: team, r: 18, ctl: ctl, path: path, pi: 0, M: BYDEX[path[0][0]], lvl: 1, xp: 0, cls: cls, CL: CLS[cls],
     n: clamp(Math.pow(500 / fin.bst, 0.85), 0.8, 1.8), single: path.length === 1, kit: null, mv: [null, null], up: [0, 0], pend: [], ultOn: false, ultMv: null, ult: 0,
     cds: [0, 0, 0], basicCd: 0, basicN: 0, energy: 0, scoring: null, recall: null, cast: null, dash: null, beam: null, flurry: null, air: null,
-    haste: 0, power: 0, respawn: 0, coin: 0, earned: 0, items: [], bi: BITEMS[pick.bi] ? pick.bi : BI_CLS[cls] || 'potion', biCd: 0, kos: 0, deaths: 0, assists: 0, dealt: 0, taken: 0, scored: 0, log: [], ko: null, hitBy: {}, mhit: -9999, inp: null, ai: null });
+    haste: 0, power: 0, respawn: 0, coin: 0, earned: 0, items: [], bi: hasOwn(BITEMS, pick.bi) ? pick.bi : BI_CLS[cls] || 'potion', biCd: 0, kos: 0, deaths: 0, assists: 0, dealt: 0, taken: 0, scored: 0, log: [], ko: null, hitBy: {}, mhit: -9999, inp: null, ai: null });
   u.kit = makeKit(path); u.ultMv = u.kit.ult; u.mv[0] = mvObj(u.kit.a);
   if (ctl === 'cpu') { const D = S.dif[team]; u.ai = { D: D, think: (rnd() * 20) | 0, mode: 'lane', scoreAt: D.scoreAt + ((rnd() * 12) | 0), inp: idleInp(), jungle: 0, side: rnd() < 0.5 ? -1 : 1 }; }
   restat(u); u.hp = u.mhp; place(u, MAP.bases[team]);
@@ -422,7 +423,7 @@ function restat(u) {
 // if given (tools/sim.js), is the red team's instead. In Survival, where the difficulty is the hordes' strength and
 // there is no enemy team to match, the player's teammates stay on Normal.
 function newMatch(opts) {
-  if (opts.seed) seed = opts.seed;
+  if (typeof opts.seed === 'number' && isFinite(opts.seed)) seed = opts.seed; // 0 is a seed like any other
   UID = 1;
   MAP = MAPS[opts.map] || MAPS.skirmish;
   const mm = +opts.minutes, m = mm > 0 && mm < 1000 ? mm : 10, dB = DIFF[opts.diff] || DIFF.normal, human = opts.human !== undefined && opts.human >= 0;
@@ -557,7 +558,9 @@ function hurt(S, src, tgt, o) {
   const sa = ab(src), ta = ab(tgt);
   if (ta && ((o.kind === 'basic' && ta.e === 'dodge' && rnd() < ta.p) || (o.kind === 'burn' && ta.e === 'magic'))) { if (o.kind === 'basic') txt(S, tgt.x, tgt.y - 40, 'miss', '#bfe6fa'); return 0; } // Sand Veil, Magic Guard
   let dmg;
-  if (o.flat) dmg = o.flat;
+  if (o.flat) { dmg = o.flat;
+    // held items are for fights between Pokémon: a tower's shot takes as big a share of a Power Weight's extra HP
+    if (o.kind === 'tower' && tgt.k === 'mon' && tgt.items.length) dmg *= 1 + itemB(tgt, 'weight'); }
   else {
     const A = (o.sp ? src.spa : src.atk) * (src.power > 0 ? 1.25 : 1), D = (o.sp ? tgt.sdf : tgt.def) * (src.k === 'mon' && !isS && src.items.length ? 1 - razorCut(src, tgt) : 1);
     const stab = src.k === 'mon' && o.t >= 0 && src.ty.indexOf(o.t) >= 0 ? 1.2 : 1, eff = o.t >= 0 && tgt.ty.length ? typeMul(o.t, tgt.ty) : 1;
@@ -618,7 +621,7 @@ function hurt(S, src, tgt, o) {
   if (tgt.recall) tgt.recall = null;
   if (tgt.k === 'wild' && src.team !== 2 && !(tgt.calm > S.t)) { tgt.tgt = src.id; tgt.tgtT = S.t + 300;
     if (rift(S) && tgt.camp !== undefined) for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w !== tgt && !w.dead && w.k === 'wild' && w.camp === tgt.camp && !(w.tgtT > S.t)) { w.tgt = src.id; w.tgtT = S.t + 300; } } } // on the Rift the whole camp fights back
-  if (o.drain && src.k === 'mon') src.hp = Math.min(src.mhp, src.hp + dmg * o.drain / 100 * healK(S, src));
+  if (o.drain && src.k === 'mon' && !src.dead) src.hp = Math.min(src.mhp, src.hp + dmg * o.drain / 100 * healK(S, src));
   if (src.k === 'mon' && !src.dead && src.items.length) { const sb = itemB(src, 'bell'); if (sb) src.hp = Math.min(src.mhp, src.hp + dmg * sb * (tgt.k === 'mon' ? 1 : isS ? 0 : 0.5) * healK(S, src)); } // Shell Bell: half as much from minions and wild Pokémon, nothing from towers
   if (o.ail && !isStruct(tgt) && !(sa && sa.e === 'sheer') && !(ta && ta.e === 'dust' && o.kind !== 'hex') && (o.kind === 'hex' || rnd() * 100 < (o.ch || 30) * (sa && sa.e === 'luck' ? sa.x : 1))) applyStatus(S, tgt, o.ail);
   if (src.k === 'mon' && tgt.k === 'mon' && src.team !== tgt.team && ((o.kind === 'basic' && src.range <= 100) || o.mvk === 'melee' || o.mvk === 'flurry' || o.mvk === 'dash')) { // up close
@@ -794,7 +797,7 @@ function rockPush(S, u) {
 }
 // A battle item: what it does, then its cooldown. Air Balloon needs to be free to move; the rest work any time.
 function useItem(S, u, inp) {
-  const k = u.bi, B = BITEMS[k]; if (!B || u.biCd > 0 || u.dead) return false;
+  const k = u.bi, B = hasOwn(BITEMS, k) ? BITEMS[k] : null; if (!B || u.biCd > 0 || u.dead) return false;
   if (k === 'balloon') { if (u.cast || u.dash || u.beam || u.flurry || u.air || stunned(u)) return false;
     let ax = inp.mx || 0, ay = inp.my || 0, l = Math.hypot(ax, ay); if (l < 0.1) { ax = u.fx || 1; ay = u.fy || 0; l = Math.hypot(ax, ay) || 1; }
     u.dash = { mv: null, t: 12, dx: ax / l * 220 / 12, dy: ay / l * 220 / 12, hit: {} }; u.recall = null; }
@@ -1039,6 +1042,7 @@ function giveBuff(S, u, k, t) {
 function nearAllies(S, team, x, y, r) { return S.mons.filter(function (m) { return m.team === team && !m.dead && Math.hypot(m.x - x, m.y - y) < r; }); }
 function kill(S, u, src) {
   u.dead = true; u.hp = 0; u.cast = u.dash = u.beam = u.flurry = u.air = u.scoring = u.recall = u.pull = null; clearSts(u); u.cutT = 0; u.rbT = 0; u.smSlow = 0;
+  u.power = 0; u.haste = 0; // X Attack, Moxie and speed boosts end with a knockout (they only count down while alive)
   let by = src && src.k === 'mon' ? src : null;
   if (!by && u.k === 'mon') { let bt = -1; S.mons.forEach(function (m) { const h = u.hitBy[m.id]; if (m.team !== u.team && h && S.t - h < 600 && h > bt) { bt = h; by = m; } }); }
   const team = by ? by.team : src ? src.team : u.k === 'mon' ? 1 - u.team : 2;
@@ -1095,7 +1099,7 @@ function kill(S, u, src) {
     S.feed.push({ t: S.t, a: by ? by.M.name : 'Minions', at: 1 - u.team, b: (u.team === 0 ? 'Blue ' : 'Red ') + nm, bt: u.team, st: true });
     ev(S, { t: 'struct', id: u.id, x: u.x, y: u.y, team: u.team, k: u.k });
     ev(S, { t: 'banner', s: u.team === 0 ? 'Your ' + nm + ' was destroyed' : 'Enemy ' + nm + ' destroyed!', c: u.team === 0 ? '#ff8a8a' : '#ffd23f' });
-    if (u.k === 'core') S.over = { win: 1 - u.team, why: 'core' };
+    if (u.k === 'core' && !S.over) S.over = { win: 1 - u.team, why: 'core' }; // the first ending stands: both cores falling in one tick doesn't flip it
   }
 }
 
@@ -1275,7 +1279,8 @@ function step(S, inputs) {
   S.t++;
   if (S.intro > 0) S.intro--;
   const left = S.end - S.t;
-  if (!S.stretch && left <= 2 * 3600 && S.end >= 4 * 3600) { S.stretch = true; ev(S, { t: 'banner', s: rift(S) ? 'Final push! Super minions in every lane' : 'Final stretch! Goals are worth double', c: '#ffd23f' }); }
+  // the final stretch: not in Survival, a duel or on the hill, which have no goals
+  if (!S.stretch && !S.mode && left <= 2 * 3600 && S.end >= 4 * 3600) { S.stretch = true; ev(S, { t: 'banner', s: rift(S) ? 'Final push! Super minions in every lane' : 'Final stretch! Goals are worth double', c: '#ffd23f' }); }
   if (S.t >= S.end && !S.over) { const a = S.score[0], b = S.score[1]; S.over = rift(S) ? riftTieBreak(S) : { win: a > b ? 0 : b > a ? 1 : -1, why: 'time' }; }
   if (rift(S)) for (let i = 0; i < S.structs.length; i++) { const s = S.structs[i]; if (s.k === 'inhib' && s.dead && S.t >= s.back) { s.dead = false; s.hp = Math.round(s.mhp * RIFT.inhibHp); s.tgt = 0; ev(S, { t: 'rebuilt', id: s.id, team: s.team }); ev(S, { t: 'banner', s: (s.team === 0 ? 'Your ' : 'Enemy ') + structName(S, s) + ' rebuilt', c: s.team === 0 ? '#8fd0ff' : '#ff8a8a' }); } }
   if (S.over) return;
@@ -1624,6 +1629,7 @@ function duelTick(S) {
 }
 // A KO in a duel: a point to the other side, and the match or the next round.
 function duelKO(S, u) {
+  if (S.over) return; // a shot still in flight after the deciding KO changes nothing
   const w = 1 - u.team; S.score[w]++; S.kills[w]++;
   if (S.score[w] >= MODES.duel.kos) { S.over = { win: w, why: 'kos' }; return; }
   S.roundAt = S.t + MODES.duel.round; u.respawn = MODES.duel.round + 30;
@@ -1636,7 +1642,7 @@ function hillTick(S) {
   if (own !== h.own && own >= 0) ev(S, { t: 'hill', own: own });
   if (own !== h.own && own < 2 && own >= 0) ev(S, { t: 'banner', s: own === 0 ? 'Your team holds the hill' : 'The red team holds the hill', c: own === 0 ? '#8fd0ff' : '#ff8a8a' });
   h.own = own; h.n = n;
-  if (own === 0 || own === 1) { S.score[own]++; if (S.score[own] >= MODES.hill.win) S.over = { win: own, why: 'hill' }; }
+  if (own === 0 || own === 1) { S.score[own]++; if (S.score[own] >= MODES.hill.win && !S.over) S.over = { win: own, why: 'hill' }; }
 }
 // Every CPU makes for the hill (they fight whoever they meet on the way, as ever). Until v61 only those above 45% health
 // were called, and one hurt on the ring wandered off it.
@@ -2065,7 +2071,7 @@ function teamPower(S, team, own) { let p = 0, n = 0; S.mons.forEach(function (m)
 // worse (below 0) a CPU plays for its team's place in levels, from 0 within half a level to the table's `band` at two
 // levels or more. The side ahead thinks less often, aims wider and stops dodging; the side behind thinks, aims and dodges
 // better, never beyond Hard (and on Easy not at all: Easy stays easy). The Rift only, and never the player's own team.
-function dodgeOf(S, u) { const d = u.ai.D.dodge, b = bandOf(S, u); return b < 0 ? d * (1 + b) : d + Math.max(0, 0.7 - d) * b; } // Hard's 0.7 at most
+function dodgeOf(S, u) { const d = u.ai.D.dodge, b = bandOf(S, u); return b < 0 ? d * Math.max(0, 1 + b) : d + Math.max(0, 0.7 - d) * Math.min(1, b); } // Hard's 0.7 at most (band reaches 2)
 function bandOf(S, u) { const D = u.ai && u.ai.D; if (!D || !D.band || !rift(S) || (S.human && S.human.team === u.team)) return 0;
   const l = levelLead(S, u.team), k = Math.max(0, Math.min(1, (Math.abs(l) - 0.5) / 1.5)) * D.band; return l > 0 ? -k : D.simple ? 0 : k; }
 function levelLead(S, team) { let a = 0, na = 0, b = 0, nb = 0; S.mons.forEach(function (m) { if (m.team === team) { a += m.lvl; na++; } else { b += m.lvl; nb++; } }); return (na ? a / na : 0) - (nb ? b / nb : 0); }

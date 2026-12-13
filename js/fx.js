@@ -17,12 +17,12 @@ const TRGB = TCOL.map(function (c) { const n = parseInt(c.slice(1), 16); return 
 const RAMP = { fire: ['#ffffff', '#fff3a0', '#ffd23f', '#ff9a2a', '#f0501a', '#a02a10', '#4a1a10'], ice: ['#ffffff', '#e4f8ff', '#a8dcf4', '#70b8e0', '#4a88c0'], elec: ['#ffffff', '#fffbd0', '#ffe860', '#e8b818'], spark: ['#ffffff', '#fff3a0', '#ffb040', '#c85a1a'] };
 const MRAMP = TCOL.map(function (c, i) { return ['#ffffff', TLT[i], c, c, TDK[i], TDK[i]]; });
 const DUSTC = '#d8ccb0', OBC = ['#a8adb6', '#6a6e78', '#d4d8e0'];
-const PXS = 2; let fxG = null, fxA = null, fxL = null, gG = null, gA = null, gL = null, fW = 0, fH = 0, vL = 0, vT = 0, lights = [], lightsNext = [];
+const PXS = 2; let fxA = null, fxL = null, gA = null, gL = null, fW = 0, fH = 0, vL = 0, vT = 0, lights = [], lightsNext = [];
 function fxFrame() {
-  if (!fxG) { fxG = document.createElement('canvas'); fxA = document.createElement('canvas'); fxL = document.createElement('canvas'); gG = fxG.getContext('2d'); gA = fxA.getContext('2d'); gL = fxL.getContext('2d'); }
-  const w = Math.ceil(vw / zoom / PXS) + 6, h = Math.ceil(vh / zoom / PXS) + 6; if (w !== fW || h !== fH) { fW = w; fH = h; fxG.width = fxA.width = fxL.width = w; fxG.height = fxA.height = fxL.height = h; }
+  if (!fxA) { fxA = document.createElement('canvas'); fxL = document.createElement('canvas'); gA = fxA.getContext('2d'); gL = fxL.getContext('2d'); }
+  const w = Math.ceil(vw / zoom / PXS) + 6, h = Math.ceil(vh / zoom / PXS) + 6; if (w !== fW || h !== fH) { fW = w; fH = h; fxA.width = fxL.width = w; fxA.height = fxL.height = h; }
   vL = Math.floor((camX - vw / 2 / zoom) / PXS) * PXS - PXS * 2; vT = Math.floor((camY - vh / 2 / zoom) / PXS) * PXS - PXS * 2;
-  [gG, gA, gL].forEach(function (g) { g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, fW, fH); g.setTransform(1 / PXS, 0, 0, 1 / PXS, -vL / PXS, -vT / PXS); g.lineCap = 'butt'; g.setLineDash([]); });
+  [gA, gL].forEach(function (g) { g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, fW, fH); g.setTransform(1 / PXS, 0, 0, 1 / PXS, -vL / PXS, -vT / PXS); g.lineCap = 'butt'; g.setLineDash([]); });
 }
 function fxBlit(c, op, al) { ctx.globalAlpha = al || 1; ctx.globalCompositeOperation = op || 'source-over'; ctx.drawImage(c, vL, vT, fW * PXS, fH * PXS); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; }
 function light(x, y, r, rgb, a) { if (lightsNext.length < 300) lightsNext.push(x, y, r, rgb, a * BRT); }
