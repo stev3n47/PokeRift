@@ -127,6 +127,7 @@ function sfx(n, ty) {
     else if (n === 'fall') { tone(200, 40, 0.9, 'sawtooth', 0.11); noise(0.9, 0.27, 600); } else if (n === 'crumble') { noise(0.32, 0.2, 700); tone(110, 45, 0.3, 'triangle', 0.14); tn(160, 70, 0.14, 'triangle', 0.08, 0.12); } else if (n === 'bad') { tn(300, 150, 0.3, 'square', 0.06); tn(240, 120, 0.3, 'square', 0.05, 0.12); }
     else if (n === 'good') { [659, 880, 1175].forEach(function (f, i) { tn(f, f, 0.13, 'square', 0.05, i * 0.08); }); }
     else if (n === 'cut') { nz(0.09, 0.14, 'highpass', 6000, 2500, 0.7); tn(2100, 1500, 0.16, 'triangle', 0.07); tn(3150, 2600, 0.12, 'sine', 0.04, 0.01); }
+    else if (n === 'flock') { for (let i = 0; i < 5; i++) nz(0.07, 0.05, 'bandpass', 1500 + i * 120, 900, 1.6, i * 0.055); } // wings: a flurry of soft beats
     else if (n === 'crowd') roar(1.5, 0.09); else if (n === 'stir') roar(0.9, 0.045);
     else if (n === 'ready') { tn(880, 880, 0.12, 'triangle', 0.09); tn(1319, 1319, 0.22, 'triangle', 0.09, 0.1); nz(0.3, 0.03, 'highpass', 4000, 8000, 1, 0.1); }
     else if (n === 'lock') { tn(1500, 1500, 0.05, 'square', 0.05); tn(1500, 1500, 0.05, 'square', 0.05, 0.09); }

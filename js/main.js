@@ -549,7 +549,7 @@ function beginMatch() {
   applyLook();
   resize(); placeDecor(); bakeMap(); buildHud(); layoutZone();
   hintAt = hintChk = beatAt = 0;
-  camX = S.human.x; camY = S.human.y; trauma = 0; parts = []; vfx = []; texts = []; dying = []; pfxs.length = 0; xClear(); clearScars(); wasDead = false;
+  camX = S.human.x; camY = S.human.y; trauma = 0; parts = []; vfx = []; texts = []; dying = []; pfxs.length = 0; xClear(); clearScars(); wasDead = false; FLOCKS.length = 0; flockT = 200; GRS = null;
   recoilVX = recoilVY = 0; recoilT = 0; punchT = 0; punchK = 0; flashO = { life: 0, max: 1, c: '#fff' }; // the new v103 impact state must reset too, or a match-end mid-recoil bleeds into the next match
   endT = 0; endAt = null; crestNow = crestNext = null; multi = {}; cdLast = -1; $('battle').classList.remove('ending'); if ($('cutin')) $('cutin').className = '';
   Object.assign(held, { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, basicN: 0, casts: [], recT: 0, pick: null, lh: false, tw: false, mon: false, focus: 0, buy: '', sell: -1, ping: null, smite: 0, item: 0, ff: false }); aimUI = null; showShop(false); shopArm = -1;
@@ -2096,6 +2096,109 @@ function drawMotes(t) {
     } else { gA.globalAlpha = k > 0.3 ? 0.65 : k * 2.1; gA.fillStyle = POL_C[m.hue]; gA.fillRect(X, Y, 2, 2); gA.globalAlpha = 1; }
   }
 }
+// ----- Life that answers the Pokémon (v118, after pixelcore's checklist: things that give way to whoever walks through,
+// a flock that flees and comes back, one wind). Cosmetic only (Math.random, never the match), and both answer only to
+// what you can see: a foe hidden in tall grass or in the fog parts no blades and scares no birds, so neither gives it away.
+// Who they answer to this frame: units you can see, on the ground.
+function lifePushers() { const H = S.human, out = []; for (let i = 0; i < S.units.length; i++) { const u = S.units[i]; if (u.dead || isStruct(u) || u.air || !seen(u.x, u.y, 160) || hidden(S, H.team, u) || fogged(u.x, u.y)) continue; out.push(u); } return out; }
+// Tall grass (the Rift's patches): taller blades over the painted grass, an art pixel wide. A gust running across the
+// map leans them together, a Pokémon walking through bends them away from it (flatter right under it), and they spring
+// back with a small overshoot. Their lean is in whole art pixels, so they step rather than shimmer. The blades just in
+// front of a Pokémon in the grass are drawn again over its feet, so it stands in the grass, not on it.
+let GRS = null; const GCOL = ['#2f6e2e', '#4c9a44', '#86c86a'];
+function grassInit() {
+  GRS = { id: MAP.id, P: [] }; if (!MAP.brush) return;
+  MAP.brush.forEach(function (b) {
+    const xs = [], ys = [];
+    for (let y = b.y - b.ry; y <= b.y + b.ry; y += 8) for (let x = b.x - b.rx; x <= b.x + b.rx; x += 12) {
+      const jx = x + (Math.random() - 0.5) * 10, jy = y + (Math.random() - 0.5) * 6, dx = (jx - b.x) / b.rx, dy = (jy - b.y) / b.ry;
+      if (dx * dx + dy * dy < 0.9) { xs.push(Math.round(jx / 2) * 2); ys.push(Math.round(jy / 2) * 2); } }
+    const n = xs.length, h = new Uint8Array(n); for (let i = 0; i < n; i++) h[i] = 4 + ((Math.random() * 4) | 0);
+    GRS.P.push({ x0: b.x - b.rx - 6, y0: b.y - b.ry - 4, x1: b.x + b.rx + 6, y1: b.y + b.ry + 4, n: n, bx: Float32Array.from(xs), by: Float32Array.from(ys), h: h, pos: new Float32Array(n), vel: new Float32Array(n), vis: false });
+  });
+}
+function drawGrass(t, pushers) {
+  if (!MAP.brush) return; if (!GRS || GRS.id !== MAP.id) grassInit();
+  const hw = vw / 2 / zoom + 40, hh = vh / 2 / zoom + 60;
+  for (let p = 0; p < GRS.P.length; p++) { const P = GRS.P[p];
+    P.vis = !(P.x1 < camX - hw || P.x0 > camX + hw || P.y1 < camY - hh || P.y0 > camY + hh); if (!P.vis) continue;
+    if (!paused) { const near = pushers.filter(function (u) { return u.x > P.x0 - 36 && u.x < P.x1 + 36 && u.y > P.y0 - 20 && u.y < P.y1 + 20; });
+      for (let i = 0; i < P.n; i++) { const bx = P.bx[i], by = P.by[i];
+        let tg = !st.calm && Math.sin(t * 0.035 - (bx + by * 0.5) * 0.011) > 0.6 ? 1 : 0; // a gust passing, east
+        for (let j = 0; j < near.length; j++) { const u = near[j], dx = bx - u.x, dy = by - u.y, q = (dx / 30) * (dx / 30) + (dy / 18) * (dy / 18);
+          if (q < 1) { tg = (dx > 1 ? 1 : dx < -1 ? -1 : (i & 1 ? 1 : -1)) * (q < 0.35 ? 2.4 : 1.4); break; } }
+        const v = (P.vel[i] + (tg - P.pos[i]) * 0.16) * 0.74; P.vel[i] = v; P.pos[i] += v; } }
+    grassDraw(P, -1e9, 1e9, -1e9, 1e9);
+  }
+}
+// Draw the blades of patch P whose bases lie in the box: three passes, one colour each (stem, blade, tip). A blade bent
+// by L art pixels is L + 1 runs, each a pixel further over, so it stays joined; bent hard, it is a pixel shorter.
+function grassDraw(P, xa, xb, ya, yb) {
+  const g = ctx;
+  for (let c = 0; c < 3; c++) { g.fillStyle = GCOL[c];
+    for (let i = 0; i < P.n; i++) { const bx = P.bx[i], by = P.by[i]; if (bx < xa || bx > xb || by < ya || by > yb) continue;
+      const L = Math.max(-2, Math.min(2, Math.round(P.pos[i]))), a = L < 0 ? -L : L, sg = L < 0 ? -2 : 2, h = P.h[i] - (a > 1 ? 1 : 0);
+      if (c === 2) { g.fillRect(bx + sg * a, by - h * 2, 2, 2); continue; }
+      if (a === 0) { const lo = (h + 1) >> 1; if (c === 0) g.fillRect(bx, by - lo * 2, 2, lo * 2); else if (h - 1 > lo) g.fillRect(bx, by - (h - 1) * 2, 2, (h - 1 - lo) * 2); continue; }
+      for (let j = c === 0 ? 0 : 1; j <= (c === 0 ? 0 : a); j++) { const r0 = Math.round(h * j / (a + 1)), r1 = Math.min(h - 1, Math.round(h * (j + 1) / (a + 1))); if (r1 > r0) g.fillRect(bx + sg * j, by - r1 * 2, 2, (r1 - r0) * 2); }
+    } }
+}
+// Birds: a small flock flies in and lands on open ground near you, pecking and hopping about. A Pokémon you can see
+// coming near, or a hit landing close by, puts it up (each bird a beat after the last), and it flies off away from the
+// trouble; another comes a while later. A few pixels each: brown with a pale belly on the ground, a flapping V in the
+// air over a shadow that fades the higher it flies.
+const FLOCKS = []; let flockT = 0;
+function flockSpot(hw, hh) {
+  for (let k = 0; k < 12; k++) { const x = camX + (Math.random() * 1.6 - 0.8) * hw, y = camY + (Math.random() * 1.6 - 0.8) * hh;
+    if (x < 80 || y < 80 || x > MAP.W - 80 || y > MAP.H - 80 || fogged(x, y) || waterAt(MAP, x, y) || blockedAt(MAP, x, y) || blockedAt(MAP, x + 30, y) || blockedAt(MAP, x - 30, y)) continue;
+    if ((MAP.brush && brushAt(MAP, x, y) >= 0) || (MAP.laneW && laneNear(MAP, x, y) < MAP.laneW / 2 + 10) || MAP.bases.some(function (b) { return Math.hypot(b.x - x, b.y - y) < MAP.baseR + 40; })) continue;
+    if (S.units.some(function (u) { return !u.dead && Math.hypot(u.x - x, u.y - y) < 240; })) continue; // only where nobody is, seen or not
+    return [x, y]; }
+  return null;
+}
+function flockNew(hw, hh) {
+  const p = flockSpot(hw, hh); if (!p) return; const n = 4 + ((Math.random() * 4) | 0), a = Math.random() * 6.2832, B = [];
+  for (let i = 0; i < n; i++) { const hx = p[0] + (Math.random() - 0.5) * 56, hy = p[1] + (Math.random() - 0.5) * 30, d = 620 + Math.random() * 160;
+    B.push({ hx: hx, hy: hy, x: hx + Math.cos(a) * d, y: hy + Math.sin(a) * d * 0.6, z: 150 + Math.random() * 60, vx: 0, vy: 0, vz: 0, f: Math.cos(a) > 0 ? -1 : 1, ph: (Math.random() * 8) | 0, pk: 0, st: 0, dl: 0 }); }
+  FLOCKS.push({ x: p[0], y: p[1], B: B, out: false, t: 0 });
+}
+function tickFlocks(t, pushers) {
+  if (paused) return;
+  const hw = vw / 2 / zoom, hh = vh / 2 / zoom;
+  if (!S.over && ++flockT > 300 && FLOCKS.length < 2) { flockT = (Math.random() * 120) | 0; flockNew(hw, hh); }
+  for (let k = FLOCKS.length - 1; k >= 0; k--) { const F = FLOCKS[k]; F.t++;
+    if (F.out ? F.t > 160 : Math.abs(F.x - camX) > hw * 2.2 + 200 || Math.abs(F.y - camY) > hh * 2.2 + 200) { FLOCKS.splice(k, 1); continue; } // flown, or left far behind
+    if (!F.out) { let tx = null, ty = 0; // what puts it up: a Pokémon you see coming near, or a hit close by
+      for (let i = 0; i < pushers.length && tx === null; i++) { const u = pushers[i]; if (Math.hypot(u.x - F.x, u.y - F.y) < 130) { tx = u.x; ty = u.y; } }
+      for (let i = IMPS.length - 1; i >= 0 && tx === null; i--) { const m = IMPS[i]; if (t - m.t < 8 && !fogged(m.x, m.y) && Math.hypot(m.x - F.x, m.y - F.y) < 220) { tx = m.x; ty = m.y; } }
+      if (tx !== null) { F.out = true; F.t = 0;
+        for (let i = 0; i < F.B.length; i++) { const b = F.B[i], a = Math.atan2(b.y - ty, b.x - tx) + (Math.random() - 0.5) * 1.2, v = 4.5 + Math.random() * 1.8;
+          b.st = 2; b.dl = (Math.random() * 10) | 0; b.vx = Math.cos(a) * v; b.vy = Math.sin(a) * v * 0.7; b.vz = 2 + Math.random(); b.f = b.vx < 0 ? -1 : 1; }
+        if (seen(F.x, F.y, -20)) sfx('flock'); } }
+    for (let i = 0; i < F.B.length; i++) { const b = F.B[i];
+      if (b.st === 0) { const dx = b.hx - b.x, dy = b.hy - b.y, d = Math.hypot(dx, dy), v = Math.min(d, d < 70 ? 1.6 : 4); // flying in
+        if (d < 2) { b.st = 1; b.x = b.hx; b.y = b.hy; b.z = 0; } else { b.x += dx / d * v; b.y += dy / d * v; b.z = Math.min(b.z, d * 0.22); b.f = dx < 0 ? -1 : 1; } }
+      else if (b.st === 1) { if (b.pk > 0) b.pk--; else if (Math.random() < 0.012) b.pk = 10; // pecking, now and then a hop
+        if (Math.random() < 0.004) { b.x += (Math.random() < 0.5 ? -4 : 4); if (Math.random() < 0.5) b.f = -b.f; } }
+      else if (b.dl > 0) b.dl--;
+      else { b.x += b.vx; b.y += b.vy; b.z += b.vz; b.vz = Math.max(0.6, b.vz * 0.97); }
+    } }
+}
+// Ground birds (pass 0) go under the Pokémon, flying ones (pass 1) over them. Art pixels, mirrored to face either way.
+function drawFlocks(t, pass) {
+  const g = ctx;
+  for (let k = 0; k < FLOCKS.length; k++) { const F = FLOCKS[k];
+    for (let i = 0; i < F.B.length; i++) { const b = F.B[i], air = b.st !== 1 && b.z > 0.5; if (air !== (pass === 1)) continue;
+      const X = Math.round(b.x / 2) * 2, Y = Math.round(b.y / 2) * 2, f = b.f, P = function (c, dx, dy, w, h) { g.fillStyle = c; g.fillRect(X + (f > 0 ? dx : -dx - w + 1) * 2, Yb + dy * 2, w * 2, h * 2); };
+      let Yb = Y;
+      if (!air) { P('rgba(0,0,0,.28)', -1, 0, 4, 1); P('#7a5a3e', -1, -2, 3, 2); P('#4e3a2a', -1, -2, 2, 1); P('#4e3a2a', -2, -2, 1, 1); P('#e0cc9c', 0, -1, 2, 1);
+        if (b.pk > 4) { P('#7a5a3e', 2, -2, 1, 1); P('#f0c050', 3, -1, 1, 1); } else { P('#7a5a3e', 1, -3, 2, 1); P('#f0c050', 3, -3, 1, 1); } continue; }
+      g.globalAlpha = Math.max(0, 0.28 * (1 - b.z / 170)); g.fillStyle = '#000'; g.fillRect(X - 2, Y, 4, 2); g.globalAlpha = 1; // its shadow
+      Yb = Math.round((b.y - b.z) / 2) * 2;
+      if (((t + b.ph) >> 2) & 1) { P('#4e3a2a', -2, -2, 1, 1); P('#4e3a2a', -1, -1, 1, 1); P('#4e3a2a', 1, -1, 1, 1); P('#4e3a2a', 2, -2, 1, 1); P('#7a5a3e', 0, -1, 1, 1); P('#e0cc9c', 0, 0, 1, 1); }
+      else { P('#4e3a2a', -2, 0, 1, 1); P('#4e3a2a', -1, -1, 1, 1); P('#4e3a2a', 1, -1, 1, 1); P('#4e3a2a', 2, 0, 1, 1); P('#7a5a3e', 0, -1, 1, 1); }
+    } }
+}
 // The towers are pre-rendered 3D art. Each is shrunk once to the size it is drawn at, then given hard edges (every pixel
 // solid or empty) and a dark outline, so it sits in the pixel-art map like everything else. One canvas per team and level.
 const TWP = {};
@@ -2490,20 +2593,24 @@ function render() {
   drawRiver(t); drawScars(t); drawShrines(t); drawPads(t); drawBerries(t); drawHill(t);
   fxFrame(); if (!paused) tickParts();
   drawLights();
+  const lp = lifePushers(); drawGrass(t, lp); tickFlocks(t, lp); drawFlocks(t, 0);
   const list = [];
   for (let i = 0; i < S.units.length; i++) { const u = S.units[i]; if ((u.dead && !isStruct(u)) || !seen(u.x, u.y, 200) || hidden(S, H.team, u)) continue; list.push(u); } // not enemies hidden in tall grass
   for (let i = 0; i < DECOR.length; i++) if (seen(DECOR[i].x, DECOR[i].y, 160)) list.push(DECOR[i]);
   for (let i = 0; i < S.rocks.length; i++) { const r = S.rocks[i]; if (seen(r.x, r.y, 60) && (r.team === H.team || !fogged(r.x, r.y))) list.push(r); }
   dying = dying.filter(function (d) { return t - d.t0 < (d.T || DIE_T) && t >= d.t0; }); for (let i = 0; i < dying.length; i++) list.push(dying[i]);
   pfxList(list, t);
+  if (GRS && GRS.id === MAP.id) for (let i = 0, n = list.length; i < n; i++) { const u = list[i]; if (u.dead || u.air || u.dec || u.rk || u.dy || u.pb || u.pf || isStruct(u) || u.top === undefined) continue; // the blades in front of a Pokémon in the grass, drawn over its feet
+    for (let p = 0; p < GRS.P.length; p++) { const P = GRS.P[p]; if (P.vis && u.x > P.x0 && u.x < P.x1 && u.y > P.y0 && u.y < P.y1) { list.push({ gf: P, x: u.x, y: u.y + 1, y0: u.y }); break; } } }
   list.sort(function (a, b) { return a.y - b.y; });
   meGhost = null; let iMe = -1;
-  for (let i = 0; i < list.length; i++) { const u = list[i]; if (u === H) iMe = i; if (u.pb || u.pf) pfxItem(u); else if (u.dy) drawDying(u, t); else if (u.rk) drawRock(u); else if (u.dec) drawDecor(u, t); else if (isStruct(u)) drawStruct(u, t); else drawUnit(u, t); }
-  if (meGhost && iMe >= 0) for (let i = iMe + 1; i < list.length; i++) { const u = list[i]; if (u.pb || u.pf) continue; const big = isStruct(u) || u.dec, dx = Math.abs(u.x - H.x), dy = u.y - H.y; // something drawn over you
+  for (let i = 0; i < list.length; i++) { const u = list[i]; if (u === H) iMe = i; if (u.gf) grassDraw(u.gf, u.x - 18, u.x + 18, u.y0 + 1, u.y0 + 13); else if (u.pb || u.pf) pfxItem(u); else if (u.dy) drawDying(u, t); else if (u.rk) drawRock(u); else if (u.dec) drawDecor(u, t); else if (isStruct(u)) drawStruct(u, t); else drawUnit(u, t); }
+  if (meGhost && iMe >= 0) for (let i = iMe + 1; i < list.length; i++) { const u = list[i]; if (u.pb || u.pf || u.gf) continue; const big = isStruct(u) || u.dec, dx = Math.abs(u.x - H.x), dy = u.y - H.y; // something drawn over you
     if (dx < (big ? 52 : 34) && dy > 0 && dy < (big ? 120 : 60)) { const G = meGhost, ga = ctx.globalAlpha; ctx.globalAlpha = 0.9; scOutline(ctx, G[0], G[1], G[2], G[3], G[4], G[5], G[6], '#ffd23f', G[7]); ctx.globalAlpha = 0.6; scDraw(ctx, G[0], G[1], G[2], G[3], G[4], G[5], G[6], null, G[7]); ctx.globalAlpha = ga; break; } } // v117: you show through, rimmed in gold
   for (let i = 0; i < S.zones.length; i++) { const z = S.zones[i]; if (z.team === H.team || !fogged(z.x, z.y)) drawZone(z); }
   drawOrbs(t); drawLoot(t); drawTethers();
   for (let i = 0; i < S.proj.length; i++) { const p = S.proj[i]; if (seen(p.x, p.y, 60) && !fogged(p.x, p.y)) drawProj(p, t); }
+  drawFlocks(t, 1);
   drawAim();
   drawAmbient(); tickMotes(t); drawMotes(t); drawSlashes(); drawMoveAnims(); drawSprites(); drawVfx(); drawParts();
   fxBlit(fxA); fxBlit(fxL, 'lighter', 0.45 + 0.55 * BRT);
