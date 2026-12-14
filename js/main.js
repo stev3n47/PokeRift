@@ -232,7 +232,7 @@ window.addEventListener('keydown', function (e) { // the next key pressed after 
 const pills = [];
 function setPills(row) {
   [['snd', 'Sound'], ['quiet', 'Quieter sound', 'Half the volume'], ['cries', 'Pokémon cries'], ['music', 'Music', 'Original music by Marllon Silva (xDeviruchi)'], ['mquiet', 'Quieter music', 'Half the music\'s volume'], ['shake', 'Screen shake'], ['left', 'Left-handed controls', 'Stick on the right, buttons on the left'], ['weak', 'Attack the weakest Pokémon', 'Instead of the nearest one in reach'],
-    ['big', 'Bigger buttons', 'Larger battle buttons, for big thumbs or a tablet'], ['thin', 'See-through buttons', 'See more of the battle behind them'], ['calm', 'Fewer effects', 'Fewer particles, and no slow motion, colour washes or Ultimate flashes'], ['auto', 'Auto-attack', 'Attack what is in reach without holding a button; the minion and tower buttons (Z, X) switch on and off']].forEach(function (d) {
+    ['big', 'Bigger buttons', 'Larger battle buttons, for big thumbs or a tablet'], ['thin', 'See-through buttons', 'See more of the battle behind them'], ['calm', 'Fewer effects', 'Fewer particles, and no slow motion, colour washes, Ultimate flashes, swaying trees or shaking ground'], ['auto', 'Auto-attack', 'Attack what is in reach without holding a button; the minion and tower buttons (Z, X) switch on and off']].forEach(function (d) {
     const key = d[0], b = el('button', 'sw'); b.type = 'button'; b.setAttribute('role', 'switch');
     const tx = el('span', 'swt'); tx.appendChild(el('b', '', d[1])); if (d[2]) tx.appendChild(el('small', '', d[2])); b.appendChild(tx); b.appendChild(el('i', 'swk'));
     b.draw = function () { b.setAttribute('aria-checked', st[key] ? 'true' : 'false'); };
@@ -549,7 +549,7 @@ function beginMatch() {
   applyLook();
   resize(); placeDecor(); bakeMap(); buildHud(); layoutZone();
   hintAt = hintChk = beatAt = 0;
-  camX = S.human.x; camY = S.human.y; trauma = 0; parts = []; vfx = []; texts = []; dying = []; pfxs.length = 0; xClear(); clearScars(); wasDead = false; FLOCKS.length = 0; flockT = 200; GRS = null;
+  camX = S.human.x; camY = S.human.y; trauma = 0; parts = []; vfx = []; texts = []; dying = []; pfxs.length = 0; xClear(); clearScars(); wasDead = false; FLOCKS.length = 0; flockT = 200; GRS = null; WAT.map = ""; PADS = null; SHOCKS.length = 0; PRINTS.length = 0; FLASH.length = 0; CONF.length = 0; flashT = 0;
   recoilVX = recoilVY = 0; recoilT = 0; punchT = 0; punchK = 0; flashO = { life: 0, max: 1, c: '#fff' }; // the new v103 impact state must reset too, or a match-end mid-recoil bleeds into the next match
   endT = 0; endAt = null; crestNow = crestNext = null; multi = {}; cdLast = -1; $('battle').classList.remove('ending'); if ($('cutin')) $('cutin').className = '';
   Object.assign(held, { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, basicN: 0, casts: [], recT: 0, pick: null, lh: false, tw: false, mon: false, focus: 0, buy: '', sell: -1, ping: null, smite: 0, item: 0, ff: false }); aimUI = null; showShop(false); shopArm = -1;
@@ -744,6 +744,31 @@ function paintBases(g, CS, CP) {
     g.globalAlpha = 0.4; g.fillStyle = TEAMC[t]; pdisc(g, cx, cy - 1, 13); g.globalAlpha = 1;
   });
 }
+// ----- the forest sways (v119) -----
+// The trees are painted on a layer of their own (c.trees, the size of the map, transparent where there is no forest), and
+// drawn over the ground each frame in 16-pixel squares: where the gust that bends the tall grass is passing, a square is
+// drawn a pixel downwind, so a ripple runs through the canopy with the wind. A square pushed over repeats its first column,
+// so no gap opens behind it. c.treeM marks the squares with any forest in them; the rest cost nothing.
+function treeLayer(c, list, draw) {
+  if (!list.length) return;
+  const T = document.createElement('canvas'); T.width = c.width; T.height = c.height; const q = T.getContext('2d');
+  list.sort(function (a, b) { return a[0] - b[0]; }).forEach(function (p) { draw(q, p); });
+  const tw = Math.ceil(T.width / 16), th = Math.ceil(T.height / 16), M = new Uint8Array(tw * th);
+  try { const d = q.getImageData(0, 0, T.width, T.height).data, W = T.width;
+    for (let y = 0; y < T.height; y += 2) for (let x = 0; x < W; x += 2) if (d[(y * W + x) * 4 + 3]) M[(y >> 4) * tw + (x >> 4)] = 1; }
+  catch (e) { M.fill(1); } // a page opened from a file cannot read its canvas back: every square is drawn
+  c.trees = T; c.treeM = M; c.treeW = tw; c.treeH = th;
+}
+function drawTrees(t, x0, y0, x1, y1) {
+  const T = bg.trees; if (!T) return;
+  const M = bg.treeM, tw = bg.treeW, still = st.calm, a0 = Math.max(0, Math.floor(x0 / 32)), a1 = Math.min(tw - 1, Math.floor(x1 / 32)), b0 = Math.max(0, Math.floor(y0 / 32)), b1 = Math.min(bg.treeH - 1, Math.floor(y1 / 32));
+  const run = function (a, b, ty, off) { const sx = a * 16, sw = (b - a) * 16, sy = ty * 16; if (off && sx > 0) ctx.drawImage(T, sx - 1, sy, sw + 1, 16, sx * 2, sy * 2, (sw + 1) * 2, 32); else ctx.drawImage(T, sx, sy, sw, 16, sx * 2, sy * 2, sw * 2, 32); };
+  for (let ty = b0; ty <= b1; ty++) { let ra = -1, ro = 0;
+    for (let tx = a0; tx <= a1 + 1; tx++) { const has = tx <= a1 && M[ty * tw + tx];
+      const off = has && !still && Math.sin(t * 0.035 - (tx * 32 + 16 + (ty * 32 + 16) * 0.5) * 0.011) > 0.6 ? 1 : 0;
+      if (ra >= 0 && (!has || off !== ro)) { run(ra, tx, ty, ro); ra = -1; }
+      if (has && ra < 0) { ra = tx; ro = off; } } }
+}
 function bakeTiles() {
   const BW = MAP.W / 2, BH = MAP.H / 2, LY = MAP.LY / 2, RX = MAP.RX / 2, c = document.createElement('canvas'); c.width = BW; c.height = BH;
   const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
@@ -762,7 +787,7 @@ function bakeTiles() {
   const GRASS = [[3, 0], [4, 0], [5, 0], [4, 1], [4, 2], [4, 3]];
   for (let y = 0; y < BH; y += 16) for (let x = 0; x < BW; x += 16) { const q = GRASS[ri(GRASS.length)]; T(q[0], q[1], x, y); }
   // camps: trampled dirt ringed with rocks; the boss rests in a rocky den at the top of the river, between two old standing stones
-  const props = [], push = function (im, r, x, y) { props.push([Math.round(y), im, r, x]); };
+  const props = [], push = function (im, r, x, y) { props.push([Math.round(y), im, r, x]); }, tprops = [], pushT = function (im, r, x, y) { tprops.push([Math.round(y), im, r, x]); }; // tprops: the forest, on a layer of its own that sways (drawTrees)
   MAP.camps.forEach(function (cp) { const x = cp.x / 2, y = cp.y / 2;
     if (cp.sz === 'boss') return; // its den is drawn over the river, below, and its standing stones with the other props
     const w = cp.sz === 'big' ? 6 : 5, h = 4; dirt(Math.round(x - w * 8), Math.round(y - h * 8), w, h);
@@ -794,7 +819,7 @@ function bakeTiles() {
   paintBases(g, CS, CP);
   // trees, bushes and stones, drawn back to front: forest along the top and bottom edges, thickets and boulders in the jungle
   const clear = function (x, y) { return Math.abs(x - RX) < 50 || nearBoss(x, y, 10); };
-  const tree = function (x, y) { if (clear(x, y)) return; push(SV, R() < 0.1 ? SVR.small : SVR.trees[ri(4)], x, y); };
+  const tree = function (x, y) { if (clear(x, y)) return; pushT(SV, R() < 0.1 ? SVR.small : SVR.trees[ri(4)], x, y); };
   // the forest stands on the walls along the top and bottom edges (js/maps.js edgeN, edgeS): its front trunks at their line
   const eN = MAP.edgeN / 2, eS = MAP.edgeS / 2;
   for (let x = -8; x < BW + 16; x += 13 + ri(8)) { tree(x, eN - 30 + ri(6)); tree(x + 7, eN - 16 + ri(6)); if (R() < 0.6) tree(x + 3, eN - 2 + ri(3)); tree(x, BH + 8 - ri(4)); tree(x + 7, eS + 40 + ri(6)); if (R() < 0.6) tree(x + 3, eS + 26 + ri(4)); }
@@ -804,6 +829,7 @@ function bakeTiles() {
   // lanterns by each core and the boss's standing stones, where the simulation keeps Pokémon out of them (js/maps.js buildProps)
   MAP.decor.forEach(function (d) { if (d.dec === 'lan') push(CP, CPR.lantern, d.x / 2, d.y / 2); else if (d.dec === 'rune') push(CP, CPR.rune[d.team], d.x / 2, d.y / 2); });
   props.sort(function (a, b) { return a[0] - b[0]; }).forEach(function (p) { P(p[1], p[2], p[3], p[0]); });
+  treeLayer(c, tprops, function (q, p) { const r = p[2]; q.drawImage(p[1], r[0], r[1], r[2], r[3], Math.round(p[3] - r[2] / 2), Math.round(p[0] - r[3]), r[2], r[3]); });
   c.water = []; // the deep water the river animation draws over, in 32-unit cells
   for (let y = 0; y < MAP.H; y += 32) if (deepAt(MAP, MAP.RX, y + 16)) for (let i = 0; i < 3; i++) c.water.push(MAP.RX - 48 + i * 32, y);
   return c;
@@ -913,7 +939,7 @@ function bakeArena(art) {
   const SHIRT = [['#3a6ad8', '#5a8af0', '#2a4ab0', '#e8e8e8'], ['#d83a4a', '#f05a5a', '#b02a3a', '#e8e8e8'], ['#e8e8e8', '#f0c040', '#3a3a3a', '#60a060', '#a060c0']].map(function (a) { return a.map(rgb); });
   // One fan per seat: a seat is a tier and a step along it (4 pixels on the straights, 5 down the ends, an arc's length
   // round the corners), placed at the first pixel of the seat's back half that we meet.
-  const seen = {}, ihw = hw - F.r / 2, ihh = hh - F.r / 2;
+  const seen = {}, ihw = hw - F.r / 2, ihh = hh - F.r / 2, seats = []; // seats: each fan's head and tier, in map units (the flashes and the flags, v119)
   for (let y = 4; y < BH - 4; y++) for (let x = 3; x < BW - 5; x++) {
     const k = y * BW + x, d = SDF[k]; if (d < WALL + 2) continue;
     const s = d - WALL, t = Math.floor(s / T), f = (s % T) / T, ny = NY[k], far = ny > 0.3, south = y > cy, f0 = far ? 0.62 : 0.5;
@@ -924,14 +950,14 @@ function bakeArena(art) {
     if (Math.abs(((x - cx) % 120 + 120) % 120 - 60) < 5 && ny > 0.5) continue; // the aisles stay clear
     if (R() < 0.2) continue; // an empty seat
     const sk = SKIN[ri(5)], hr = HAIR[ri(6)], sp = SHIRT[side(x)], sr = sp[ri(R() < 0.7 ? Math.min(3, sp.length) : sp.length)], sr2 = mul(sr, 0.75), sh = 1 - Math.min(0.4, t * 0.035);
-    const px = x + ri(2), py = y, P = function (D, dx, dy, q) { put(D, px + dx, py + dy, mul(q, sh)); };
+    const px = x + ri(2), py = y, P = function (D, dx, dy, q) { put(D, px + dx, py + dy, mul(q, sh)); }; seats.push((px + 1) * 2, (py - 4) * 2, t, south ? 1 : 0);
     [[DA, 0], [DB, -1]].forEach(function (fr) { const D = fr[0], up = fr[1];
       for (let i = 0; i < 3; i++) { P(D, i, -4 + up, hr); P(D, i, -3 + up, south ? hr : sk); P(D, i, -2 + up, sr); P(D, i, -1 + up, sr2); }
       if (!south) P(D, 1, -3 + up, mul(sk, 0.8));
       if (up) { P(D, -1, -4 + up, sk); P(D, 3, -4 + up, sk); P(D, -1, -3 + up, sr); P(D, 3, -3 + up, sr); } });
   }
   g.putImageData(A, 0, 0);
-  const cb = document.createElement('canvas'); cb.width = BW; cb.height = BH; cb.getContext('2d').putImageData(B, 0, 0);
+  const cb = document.createElement('canvas'); cb.width = BW; cb.height = BH; cb.getContext('2d').putImageData(B, 0, 0); c.seats = seats;
   // the teams' yards at the ends (js/maps.js bases): the turf tinted in their colour inside a white line, a spawn pad at the middle
   [0, 1].forEach(function (t) {
     const b = MAP.bases[t]; if (!b) return; const x = Math.round(b.x / 2), y = Math.round(b.y / 2), r = Math.round(MAP.baseR / 2);
@@ -963,6 +989,48 @@ function drawCheer(t, x0, y0, x1, y1) {
     if (Math.floor((t - Math.abs(x + C / 2 - cheerX) / 40) / 8) & 1) continue;
     const a = Math.max(x, x0), b = Math.min(x + C, x1); if (b > a) ctx.drawImage(bg.cheer, a * kb, y0 * kb, (b - a) * kb, h * kb, a, y0, b - a, h);
   }
+}
+// ----- the Stadium's extras (v119) -----
+// Camera flashes: at a KO, and fewer at an Ultimate, bulbs go off round the stands near where it happened, a white star
+// for a frame or two with a glow; at the end of a match, all round. Flags on poles along the back rows, each end's in its
+// team's colour and gold between, fluttering in the wind. When a Duel or King of the hill is won, confetti falls over the
+// whole view in the winner's colours, with gold and white, each piece turning as it falls.
+let flashT = 0, flashX = 0, confN = 0; const FLASH = [], CONF = [];
+function flashes(n, x) { if (!bg || !bg.seats) return; flashT = Math.max(flashT, n); flashX = x; }
+function drawFlags(t) {
+  const Q = bg.seats; if (!Q) return;
+  if (!bg.flags) { bg.flags = []; // at the foot of each aisle of the far stand (bakeArena keeps them clear), where the front row meets the wall
+    const F = MAP.field || ARENA, mid = (F.x0 + F.x1) / 2;
+    for (let ax = mid + 120 - 240 * 8; ax < MAP.W; ax += 240) { if (ax < 40) continue; let fy = -1; for (let i = 0; i < Q.length; i += 4) if (!Q[i + 3] && Math.abs(Q[i] - ax) < 24 && Q[i + 1] > fy) fy = Q[i + 1];
+      if (fy > 0) bg.flags.push({ x: ax, y: fy + 10, team: ax < mid - 120 ? 0 : ax > mid + 120 ? 1 : 2, ph: Math.random() * 6 }); } }
+  for (let i = 0; i < bg.flags.length; i++) { const f = bg.flags[i]; if (!seen(f.x, f.y, 30)) continue;
+    const X = Math.round(f.x / 2), Y = Math.round(f.y / 2), c0 = f.team === 2 ? '#f0c040' : TEAMC[f.team], c1 = lit(c0), c2 = f.team === 2 ? '#b08820' : f.team ? '#7a1e2a' : '#1e3a7a', sp = st.calm ? 0.06 : 0.16;
+    ctx.fillStyle = '#2a2e3a'; ctx.fillRect(X * 2, (Y - 16) * 2, 2, 32); ctx.fillStyle = '#c9ccd6'; ctx.fillRect(X * 2, (Y - 17) * 2, 2, 2); // the pole and its knob
+    for (let c = 0; c < 9; c++) { const w = Math.sin(t * sp - c * 0.7 + f.ph), dy = Math.round(w * c / 8 * 1.5), x = (X + 1 + c) * 2, y = (Y - 16 + dy) * 2;
+      ctx.fillStyle = w > 0.35 ? c1 : w < -0.45 ? c2 : c0; ctx.fillRect(x, y, 2, 10); ctx.fillStyle = c2; ctx.fillRect(x, y + 8, 2, 2); } }
+}
+function drawFlashes() {
+  const Q = bg.seats; if (!Q) return;
+  if (!paused && flashT > 0) { flashT--; const k = Math.min(3, Math.ceil(flashT / 30));
+    for (let j = 0; j < k; j++) { if (Math.random() > 0.55) continue;
+      for (let n = 0; n < 10; n++) { const i = ((Math.random() * Q.length / 4) | 0) * 4, x = Q[i], y = Q[i + 1]; // mostly near where it happened
+        if ((Math.abs(x - flashX) > 520 && Math.random() < 0.85) || !seen(x, y, 0)) continue; FLASH.push({ x: x, y: y, t: 0 }); if (FLASH.length > 24) FLASH.shift(); break; } } }
+  for (let i = FLASH.length - 1; i >= 0; i--) { const f = FLASH[i]; if (!paused) f.t++; if (f.t > 5) { FLASH.splice(i, 1); continue; }
+    const X = Math.round(f.x / 2) * 2, Y = Math.round(f.y / 2) * 2; ctx.fillStyle = '#ffffff'; ctx.globalAlpha = f.t < 2 ? 1 : 0.5; ctx.fillRect(X, Y, 2, 2);
+    if (f.t < 3) { ctx.globalAlpha = f.t < 2 ? 0.75 : 0.35; ctx.fillRect(X - 2, Y, 2, 2); ctx.fillRect(X + 2, Y, 2, 2); ctx.fillRect(X, Y - 2, 2, 2); ctx.fillRect(X, Y + 2, 2, 2); }
+    if (f.t < 2) { ctx.globalAlpha = 0.35; ctx.fillRect(X - 4, Y, 2, 2); ctx.fillRect(X + 4, Y, 2, 2); light(f.x, f.y, 26, '255,255,240', 0.5); } }
+  ctx.globalAlpha = 1;
+}
+function confetti(w) { CONF.length = 0; confN = 0; const C = [TEAMC[w], lit(TEAMC[w]), '#ffd23f', '#ffffff'];
+  for (let i = 0; i < 160; i++) CONF.push({ x: Math.random(), y: 0.1 - Math.random() * 0.7, vx: (Math.random() - 0.5) * 0.0012, vy: 0.004 + Math.random() * 0.0035, c: C[i % 4], ph: Math.random() * 6.28, f: (Math.random() * 4) | 0 }); }
+// Over the view, in its own pixels (like the weather): drawn with the canvas unscaled.
+function drawConfetti() {
+  if (!CONF.length) return; const W = wv.width, H = wv.height; confN++;
+  for (let i = CONF.length - 1; i >= 0; i--) { const c = CONF[i]; if (!paused) { c.y += c.vy; c.x += c.vx + Math.sin(confN * 0.08 + c.ph) * 0.0008; if (confN % 5 === 0) c.f = (c.f + 1) & 3; }
+    if (c.y > 1.03) { CONF.splice(i, 1); continue; } if (c.y < 0) continue;
+    // turning as it falls: face on (3 by 2), tipping (2 by 2, a shade darker), edge on (1 by 2, darker still), tipping back
+    const X = Math.round(c.x * W), Y = Math.round(c.y * H), w = c.f === 0 ? 3 : c.f === 2 ? 1 : 2; ctx.fillStyle = c.c; ctx.fillRect(X, Y, w, 2);
+    if (c.f) { ctx.globalAlpha = c.f === 2 ? 0.45 : 0.25; ctx.fillStyle = '#000'; ctx.fillRect(X, Y, w, 2); ctx.globalAlpha = 1; } }
 }
 // The Rift, painted once at half size like the other map. Its lanes and river run on diagonals, so they are not laid as
 // tiles: each is a mask (the shape, stroked along the map's polylines with a ragged edge), cut to hard pixels with an
@@ -1007,7 +1075,7 @@ function bakeRift(art) {
   // wild flowers by the lanes and the river
   if (art) for (let i = 0; i < 900; i++) { const x = ri(BW), y = ri(BH), wx = x * 2, wy = y * 2, dl = laneNear(MAP, wx, wy); if (dl < MAP.laneW / 2 + 10 || dl > MAP.laneW / 2 + 160 || riverDist(MAP, wx, wy) < MAP.riverW / 2 + 20 || near(MAP.bases, x, y, MAP.baseR / 2 + 10)) continue; const r = R() < 0.3 ? SVR.flowers[ri(5)] : SVR.tiny[ri(5)]; g.drawImage(SV, r[0], r[1], r[2], r[3], x - (r[2] >> 1), y - r[3], r[2], r[3]); }
   // camps: trampled dirt ringed with rocks
-  const props = [], push = function (im, r, x, y, flip) { props.push([Math.round(y), im, r, Math.round(x), flip]); };
+  const props = [], push = function (im, r, x, y, flip) { props.push([Math.round(y), im, r, Math.round(x), flip]); }, tprops = [], pushT = function (im, r, x, y, flip) { tprops.push([Math.round(y), im, r, Math.round(x), flip]); }; // tprops: the thickets, on a layer of their own that sways (drawTrees)
   const dirtFill = tile(10, 2, '#c9b083');
   camps.forEach(function (cp) { if (cp.sz === 'boss' || cp.sz === 'crab') return; const x = H2(cp.x), y = H2(cp.y), w = cp.sz === 'big' ? 46 : 38;
     layer(function (mg) { mg.beginPath(); mg.ellipse(x, y, w, w * 0.7, 0, 0, 6.2832); mg.fill(); for (let i = 0; i < 9; i++) { const a = i * 0.7 + R(); mg.beginPath(); mg.arc(x + Math.cos(a) * w * 0.95, y + Math.sin(a) * w * 0.65, 4 + R() * 6, 0, 6.2832); mg.fill(); } }, dirtFill, 1, [x - w - 14, y - w - 14, x + w + 14, y + w + 14]);
@@ -1064,15 +1132,17 @@ function bakeRift(art) {
     const jx = x + ri(9) - 4, jy = y + ri(7) - 3, wall = blockedAt(MAP, jx * 2, jy * 2), q = R(), tr = SVR.trees[(grove(jx, jy) ? 2 : 0) + ri(2)], fl = R() < 0.5;
     if (wall) { if (!art) { g.fillStyle = '#2b6230'; pdisc(g, jx, jy, 9); g.fillStyle = '#3d8a3f'; pdisc(g, jx - 2, jy - 3, 6); continue; }
       if (near(MAP.bases, jx, jy, MAP.baseR / 2 + 24)) continue; // nothing over the base's plaza
-      if (q > 0.1 && solid(jx - 16, jy - 26, jx + 16, jy + 14)) push(SV, tr, jx, jy + 14, fl);
-      else if (solid(jx - 13, jy - 20, jx + 13, jy + 8)) push(SV, SVR.small, jx, jy + 8, fl);
-      else if (q < 0.04 && solid(jx - 28, jy - 30, jx + 28, jy + 12)) push(CP, CPR.boulder, jx, jy + 12);
-      else if (solid(jx - 7, jy - 10, jx + 7, jy + 4)) push(SV, SVR.bush, jx, jy + 4); }
+      if (q > 0.1 && solid(jx - 16, jy - 26, jx + 16, jy + 14)) pushT(SV, tr, jx, jy + 14, fl);
+      else if (solid(jx - 13, jy - 20, jx + 13, jy + 8)) pushT(SV, SVR.small, jx, jy + 8, fl);
+      else if (q < 0.04 && solid(jx - 28, jy - 30, jx + 28, jy + 12)) pushT(CP, CPR.boulder, jx, jy + 12);
+      else if (solid(jx - 7, jy - 10, jx + 7, jy + 4)) pushT(SV, SVR.bush, jx, jy + 4); }
     else if (art && q < 0.05 && clearOf(jx, jy, 40) && blockedAt(MAP, jx * 2 + 70, jy * 2) !== blockedAt(MAP, jx * 2 - 70, jy * 2)) push(SV, SVR.bush, jx, jy);
   }
   // the lanterns by each nexus and the dens' standing stones, where the simulation keeps Pokémon out of them (js/maps.js buildProps)
   if (art) MAP.decor.forEach(function (d) { if (d.dec === 'lan') push(CP, CPR.lantern, H2(d.x), H2(d.y)); else if (d.dec === 'rune') push(CP, CPR.rune[d.team], H2(d.x), H2(d.y)); });
-  props.sort(function (a, b) { return a[0] - b[0]; }).forEach(function (p) { const r = p[2], X = Math.round(p[3] - r[2] / 2); if (p[4]) g.setTransform(-1, 0, 0, 1, 2 * X + r[2], 0); g.drawImage(p[1], r[0], r[1], r[2], r[3], X, Math.round(p[0] - r[3]), r[2], r[3]); if (p[4]) g.setTransform(1, 0, 0, 1, 0, 0); });
+  const drawP = function (q, p) { const r = p[2], X = Math.round(p[3] - r[2] / 2); if (p[4]) q.setTransform(-1, 0, 0, 1, 2 * X + r[2], 0); q.drawImage(p[1], r[0], r[1], r[2], r[3], X, Math.round(p[0] - r[3]), r[2], r[3]); if (p[4]) q.setTransform(1, 0, 0, 1, 0, 0); };
+  props.sort(function (a, b) { return a[0] - b[0]; }).forEach(function (p) { drawP(g, p); });
+  if (art) treeLayer(c, tprops, drawP);
   // open water the river animation may draw over (js/main.js drawRiver), in 32-unit cells
   // The cells only need to cover the water: the waves are cut to the river's own wobbling outline (c.wclip, in map units),
   // so its banks run smooth along the diagonal instead of in 32-unit steps. Lanes and the dens still keep whole cells clear.
@@ -1418,20 +1488,20 @@ function drainEvents() {
       case 'burst': if (vis) { const xb = !!e.mn && xEvent(e); burstParts(e.ty < 0 ? 0 : e.ty, e.x, e.y - 18, xb ? Math.ceil(e.n / 3) : e.n); if (!xb) hitSpark(e.ty, e.x, e.y - 18, e.n <= 3); } break; // xb: a crossover fighter's blow, drawn as its own
       case 'impact': { IMPS.push({ x: e.x, y: e.y, vx: e.vx, vy: e.vy, t: S.t }); if (IMPS.length > 16) IMPS.shift(); maImpact(e); scarEvent(e); const xi = vis && xEvent(e); if (vis && e.tw) spr('burst' + (e.tw - 1), e.x, e.y + 22, 0.62); if (vis && e.big && !maHas(e.mn) && !xi && (e.ty === T_FIRE || e.ty === T_WATER)) spr(e.ty === T_FIRE ? 'fburst' : 'wburst', e.x, e.y + 4, 2); if (vis && !e.tw && !e.miss && !xi) hitSpark(e.ty, e.x, e.y - 4, e.small); if (vis) impactFx({ x: e.x, y: e.y, ty: e.ty < 0 ? 0 : e.ty, vx: e.vx, vy: e.vy, big: e.big, quiet: (e.small && !e.tw) || !seen(e.x, e.y, 0), lite: maHas(e.mn) || xi, mn: e.miss ? '' : e.mn }); }
         if (vis && e.big && !e.miss && seen(e.x, e.y, 0)) { if (cheer < 0.45) cheerX = e.x; cheer = Math.max(cheer, 0.45); } /* the arena's crowd jumps up */
+        if (vis && WAT.any && waterAt(MAP, e.x, e.y)) { watPush(e.x, e.y, e.big ? 10 : 6, e.ty === T_WATER ? -3.2 : e.big ? -2.4 : -1.3); if (!e.big) emit('water', e.x, e.y, 3, 4, { spd: 1.2, up: 1.8, life: 18, s: 3, c: '#e8f6ff' }); } /* a ring runs out from a hit in the water */
         if (vis && e.big && !e.miss && !st.calm && seen(e.x, e.y, 0)) { // stadium reacts only to a real hit the camera actually sees
-          const ty = e.ty < 0 ? 0 : e.ty; vfxPush({ k: 'pulse', x: e.x, y: e.y + 12, r: 90, life: 9, max: 9, rgb: TRGB[ty], c: TLT[ty] });
+          const ty = e.ty < 0 ? 0 : e.ty; vfxPush({ k: 'pulse', x: e.x, y: e.y + 12, r: 90, life: 9, max: 9, rgb: TRGB[ty], c: TLT[ty] }); quake(e.x, e.y, 110, false);
           // Water-type move on an actual water tile: scars.js skips painting there, but the water should still react.
           // Push two ripples (slightly offset) and seed a half-dozen water particles so the strike feels wet.
-          if (ty === T_WATER && waterAt(MAP, e.x, e.y)) { vfxPush({ k: 'ripple', x: e.x, y: e.y, r: 54, life: 24, max: 24 }); vfxPush({ k: 'ripple', x: e.x, y: e.y, r: 34, life: 18, max: 18 });
-            emit('water', e.x, e.y, 4, 8, { spd: 1.6, up: 2.2, life: 22, s: 3, c: '#e8f6ff' }); }
+          if (ty === T_WATER && waterAt(MAP, e.x, e.y)) emit('water', e.x, e.y, 4, 8, { spd: 1.6, up: 2.2, life: 22, s: 3, c: '#e8f6ff' });
           shoveMotes(e.x, e.y, 110, 1.8);
           const sp = Math.hypot(e.vx || 0, e.vy || 0); // melee/zone impacts carry no velocity, so skip recoil for those
           if (sp > 0.5) { recoilVX += (e.vx / sp) * 3.2 * 0.6; recoilVY += (e.vy / sp) * 2.2 * 0.6; recoilVX = clamp(recoilVX, -4.5, 4.5); recoilVY = clamp(recoilVY, -3.2, 3.2); recoilT = Math.max(recoilT, 7); }
           if (punchT < 5) { punchT = 5; punchK = 0.02; }
         } break;
-      case 'nova': scarEvent(e); if (vis) { const xn = xEvent(e); novaFx(maHas(e.mn) || xn ? Object.assign({}, e, { lite: true }) : e); if (e.zone && !maHas(e.mn) && !xn && (e.ty === T_FIRE || e.ty === T_WATER)) spr(e.ty === T_FIRE ? 'pillar' : 'geyser', e.x, e.y + 6, 2); if (e.ult) trauma = Math.min(1, trauma + 0.35);
+      case 'nova': scarEvent(e); if (vis && WAT.any) watPush(e.x, e.y, Math.min(40, e.r * 0.2), e.ult ? -1.6 : -0.9); if (vis) { const xn = xEvent(e); novaFx(maHas(e.mn) || xn ? Object.assign({}, e, { lite: true }) : e); if (e.zone && !maHas(e.mn) && !xn && (e.ty === T_FIRE || e.ty === T_WATER)) spr(e.ty === T_FIRE ? 'pillar' : 'geyser', e.x, e.y + 6, 2); if (e.ult) trauma = Math.min(1, trauma + 0.35);
           if (!st.calm) { const ty = e.ty < 0 ? 0 : e.ty; vfxPush({ k: 'pulse', x: e.x, y: e.y, r: Math.max(90, e.r * 1.1), life: 12, max: 12, rgb: TRGB[ty], c: TLT[ty], big: !!e.ult });
-            shoveMotes(e.x, e.y, Math.max(160, e.r * 1.2), e.ult ? 3.4 : 2.2);
+            shoveMotes(e.x, e.y, Math.max(160, e.r * 1.2), e.ult ? 3.4 : 2.2); if (e.ult || e.r >= 120) quake(e.x, e.y, Math.max(150, e.r * 1.1), !!e.ult);
             if (e.ult) { flashO = { life: 5, max: 5, c: TLT[ty] }; punchT = 8; punchK = 0.035; }
           } } break;
       case 'spray': scarEvent(e); if (vis) sprayFx(maHas(e.mn) || xEvent(e) ? Object.assign({}, e, { lite: true }) : e); break;
@@ -1469,8 +1539,8 @@ function drainEvents() {
       case 'upg': if (e.id === H.id) toast('New move: ' + e.n); break;
       case 'buy': if (e.id === H.id) { sfx('swap'); toast(IBY[e.k].n + (e.l > 1 ? ' raised to tier ' + e.l : ' bought')); const u = unitById(e.id); if (u && !u.dead) spr('v_lvlup', u.x, u.y, 2); } break;
       case 'sell': if (e.id === H.id) { sfx('swap'); toast(IBY[e.k].n + ' sold'); } break;
-      case 'ultgo': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { cheer = Math.max(cheer, 0.8); cheerX = u.x; if (MAP.id === 'arena') sfx('stir'); cry(u.M.dex, 1, 0.5); trauma = Math.min(1, trauma + 0.2); if (u.ultMv && !st.calm) cutin(u); } break; }
-      case 'ko': dieFx(e); cheer = 1; { const ku = unitById(e.id); if (ku) cheerX = ku.x; } if (MAP.id === 'arena') sfx('crowd'); if (e.first) { const k = unitById(e.by); if (k) banner('First KO! ' + k.M.name, k.team === H.team ? '#8fd0ff' : '#ff8a8a'); }
+      case 'ultgo': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { cheer = Math.max(cheer, 0.8); cheerX = u.x; if (MAP.id === 'arena') { sfx('stir'); flashes(40, cheerX); } cry(u.M.dex, 1, 0.5); trauma = Math.min(1, trauma + 0.2); if (u.ultMv && !st.calm) cutin(u); } break; }
+      case 'ko': dieFx(e); cheer = 1; { const ku = unitById(e.id); if (ku) cheerX = ku.x; } if (MAP.id === 'arena') { sfx('crowd'); flashes(90, cheerX); } if (e.first) { const k = unitById(e.by); if (k) banner('First KO! ' + k.M.name, k.team === H.team ? '#8fd0ff' : '#ff8a8a'); }
         koCall(e);
         if (seen(e.x, e.y)) { sfx('ko'); spr('v_crit', e.x, e.y - 22, 2); emit('spark', e.x, e.y, 14, 16, { spd: 4, up: 3, life: 18 }); stopT = Math.max(stopT, 3); } if (e.id === H.id) trauma = Math.min(1, trauma + 0.5);
         if (e.id === H.id || e.by === H.id) { stopT = Math.max(stopT, 6); slowT = 30; } break; // your KOs and your falls play in slow motion
@@ -1744,7 +1814,7 @@ function drawUnit(u, t) {
     const ps = px / 2, pX = x + Math.max(0, rx - 12), pY = y + 2 - z - hz - set.h * px * 0.5 + PFX_TOP * 2 * ps, pf = pk ? pfxFrame(pk, u.pkT, t) : 0;
     if (pk) pfxDraw(pk, 'b', pf, pX, pY, ps, false);
     ctx.save(); if (u.dead) ctx.globalAlpha = 0.4; if (u.recall) ctx.globalAlpha = 0.75 + 0.25 * Math.sin(t * 0.3); if (mo) ctx.globalAlpha *= mo.a; if (u.k === 'mon' && u.brush >= 0 && hidden(S, 1 - u.team, u)) ctx.globalAlpha *= 0.6; // hidden in tall grass: see-through (seen, it is drawn solid)
-    const wade = !z && !hz && wading(u.x, u.y); if (wade) { ctx.beginPath(); ctx.rect(x - 400, y - 800, 800, 800 - 4); ctx.clip(); } // wading: the water hides its feet
+    const wade = !z && !hz && wading(u.x, u.y), wl = wade ? clamp(Math.round(watAt(x, y - 2) * 0.7), -1, 3) * 2 : 0; if (wade) { ctx.beginPath(); ctx.rect(x - 400, y - 800, 800, 800 - 4 - wl); ctx.clip(); } // wading: the water hides its feet, and a wave passing climbs its legs
     // Beamed in (a respawn, a recall home): written in from the feet up under the beam's scan bar, as pixelfx times it
     // (still for 0.4 s, then 0.95 s to climb 40 art pixels), each row white as it lands.
     const wi = u.beamIn !== undefined && t >= u.beamIn ? (t - u.beamIn) / 60 : 9, wy = wi < 1.35 ? y + 2 - (1 - Math.cos(Math.PI * clamp((wi - 0.4) / 0.95, 0, 1))) / 2 * 80 * px / 2 : null;
@@ -1766,7 +1836,7 @@ function drawUnit(u, t) {
     if (wy !== null && wi > 0.4) { ctx.save(); ctx.beginPath(); ctx.rect(x - 400, wy, 800, 8); ctx.clip(); scDraw(ctx, set, u.an, ft, u.row, x + lx, sy, px, '#ffffff', u.sq); ctx.restore(); }
     ctx.restore();
     if (pk) { pfxDraw(pk, 'f', pf, pX, pY, ps, false); pfxDraw(pk, 'l', pf, pX, pY, ps, false); }
-    if (wade) { const k = (t + u.id * 7) % 40 / 40; ctx.fillStyle = '#e8f6ff'; ctx.globalAlpha = 0.55; pxRing(ctx, x, y - 2, rx + 2, Math.max(2, ry)); ctx.globalAlpha = 0.5 * (1 - k); pxRing(ctx, x, y - 2, Math.round(rx + 4 + k * 14), Math.round(ry + 2 + k * 5)); ctx.globalAlpha = 1;
+    if (wade) { ctx.fillStyle = '#e8f6ff'; ctx.globalAlpha = 0.55; pxRing(ctx, x, y - 2 - wl, rx + 2, Math.max(2, ry)); ctx.globalAlpha = 1; /* the rings that run out from it are the water's own (drawWater) */
       if (u.moving && !paused && t % 12 === 0) emit('water', x, y - 2, 4, 2, { spd: 1.2, up: 1.6, life: 16, s: 3, c: '#e8f6ff' }); }
     u.top = y - z - hz - set.h * px - 6;
     // Asleep: z's drift up beside its head (under its health bar), growing as they rise. Badly hurt: a bead of sweat runs down.
@@ -2030,6 +2100,259 @@ function drawRiver(t) {
 }
 // Whether a unit at (x, y) is wading: in the Rift's shallow river or across Skirmish's ford.
 function wading(x, y) { return MAP.river ? riverDist(MAP, x, y) < MAP.riverW / 2 - 6 && waterAt(MAP, x, y) : fordAt(MAP, x, y); }
+// ----- ripple water (v119) -----
+// The rivers' surface moves: a grid of wave heights, a cell to an art pixel, over the view and a margin round it, fixed to
+// the map so it slides under the camera rather than swimming with it. Anyone wading lifts a crest ahead of it and drags a
+// trough under it, so a V of wake opens behind a runner; a hit in the water, a shot skimming over it, a fish or a raindrop
+// drops a ring. Waves bounce off the banks and the boardwalks and break into foam on the shallows beside them. It is drawn
+// as a few flat tones over the painted water (a lit crest, a bright band, a dark trough, foam), so it stays as crisp as the
+// art, and only over the box the waves have reached; once the water has settled, it sleeps. Cosmetic: Math.random, and
+// only what your team can see makes waves.
+const WAT = { map: '', W: 0, H: 0, gx: 0, gy: 0, h: null, v: null, m: null, r0: null, r1: null, img: null, u: null, cv: null, g: null, x0: 0, y0: 0, x1: -1, y1: -1, any: false, n: 0 }, WMG = 32;
+const WCOL = (function () { const c = function (r, g, b, a) { return ((a << 24) | (b << 16) | (g << 8) | r) >>> 0; }; return { crest: c(226, 246, 255, 200), lit: c(150, 210, 244, 120), trough: c(14, 52, 110, 105), foam: c(255, 255, 255, 215) }; })();
+// The water as painted: on the Rift, the river's wobbling outline (bakeRift's river(), cut to c.wclip), not the straight
+// band the simulation wades in, so the waves meet the banks where you see them.
+// WLN: a coarse map, 64 units to a square, of where a lane passes close enough to matter, so laneNear (the costly part)
+// is asked only by the boardwalks.
+let WLN = null;
+function watWet(x, y) {
+  if (!MAP.river) return waterAt(MAP, x, y);
+  if (Math.abs(x - y - 24 * Math.sin((x + y) / 280)) * Math.SQRT1_2 > MAP.riverW / 2 - 6) return false;
+  if (!WLN || WLN.id !== MAP.id) { const n = Math.ceil(MAP.W / 64), m = Math.ceil(MAP.H / 64), g = new Uint8Array(n * m); for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) g[j * n + i] = laneNear(MAP, i * 64 + 32, j * 64 + 32) < MAP.laneW / 2 + 24 + 48 ? 1 : 0; WLN = { id: MAP.id, n: n, m: m, g: g, boss: MAP.camps.filter(function (c) { return c.sz === 'boss'; }) }; }
+  const gi = Math.floor(x / 64), gj = Math.floor(y / 64); if (gi >= 0 && gj >= 0 && gi < WLN.n && gj < WLN.m && WLN.g[gj * WLN.n + gi] && laneNear(MAP, x, y) < MAP.laneW / 2 + 24) return false;
+  for (let i = 0; i < WLN.boss.length; i++) { const c = WLN.boss[i], dx = c.x - x, dy = c.y - y; if (dx * dx + dy * dy < 22500) return false; }
+  return true;
+}
+function watCell(cx, cy) { // 0 dry, 1 open water, 2 the shallows by a bank (waves break there and die sooner)
+  const x = cx * 2 + 1, y = cy * 2 + 1; if (x < 0 || y < 0 || x > MAP.W || y > MAP.H || !watWet(x, y)) return 0;
+  return watWet(x - 8, y) && watWet(x + 8, y) && watWet(x, y - 8) && watWet(x, y + 8) ? 1 : 2;
+}
+// Each row's water runs from r0 to r1 (none: W and -1): the waves are stepped and drawn only there, which on the Rift's
+// diagonal river is about an eighth of the view. Kept as the view slides; worked out afresh now and then.
+function watSpans(y0, y1) { const W = WAT.W, m = WAT.m; for (let y = y0; y <= y1; y++) { let a = W, b = -1; for (let x = 0, o = y * W; x < W; x++) if (m[o + x]) { if (a === W) a = x; b = x; } WAT.r0[y] = a; WAT.r1[y] = b; } }
+function watCount() { watSpans(0, WAT.H - 1); let any = false; for (let y = 0; y < WAT.H; y++) if (WAT.r1[y] >= 0) { any = true; break; } WAT.any = any; }
+function watSync(ix, iy) {
+  if (!MAP.river && !MAP.deep) { WAT.any = false; WAT.map = MAP.id; return; }
+  const W = wv.width + WMG * 2, H = wv.height + WMG * 2, gx = Math.floor((ix - WMG) / 8) * 8, gy = Math.floor((iy - WMG) / 8) * 8; // moved 8 cells at a time: sliding it every frame cost a phone 3 ms
+  if (WAT.map !== MAP.id || WAT.W !== W || WAT.H !== H || Math.abs(gx - WAT.gx) >= W || Math.abs(gy - WAT.gy) >= H) {
+    if (WAT.W !== W || WAT.H !== H || !WAT.h) { WAT.h = new Float32Array(W * H); WAT.v = new Float32Array(W * H); WAT.m = new Uint8Array(W * H); WAT.cv = document.createElement('canvas'); WAT.cv.width = W; WAT.cv.height = H; WAT.g = WAT.cv.getContext('2d'); WAT.img = WAT.g.createImageData(W, H); WAT.u = new Uint32Array(WAT.img.data.buffer); WAT.r0 = new Int16Array(H); WAT.r1 = new Int16Array(H); }
+    else { WAT.h.fill(0); WAT.v.fill(0); }
+    WAT.map = MAP.id; WAT.W = W; WAT.H = H; WAT.gx = gx; WAT.gy = gy; WAT.x1 = WAT.y1 = -1;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) WAT.m[y * W + x] = watCell(gx + x, gy + y);
+    watCount(); return;
+  }
+  const dx = gx - WAT.gx, dy = gy - WAT.gy; if (!dx && !dy) return;
+  const N = W * H, off = dy * W + dx;
+  (WAT.x1 >= WAT.x0 ? [WAT.h, WAT.v, WAT.m] : [WAT.m]).forEach(function (A) { if (off > 0) A.copyWithin(0, off, N); else A.copyWithin(-off, 0, N + off); }); // asleep, the heights are all 0: only the map of the water moves
+  WAT.gx = gx; WAT.gy = gy;
+  const fresh = function (x, y) { const i = y * W + x; WAT.h[i] = 0; WAT.v[i] = 0; WAT.m[i] = watCell(gx + x, gy + y); };
+  if (dx > 0) for (let y = 0; y < H; y++) for (let x = W - dx; x < W; x++) fresh(x, y);
+  else if (dx < 0) for (let y = 0; y < H; y++) for (let x = 0; x < -dx; x++) fresh(x, y);
+  if (dy > 0) for (let y = H - dy; y < H; y++) for (let x = 0; x < W; x++) fresh(x, y);
+  else if (dy < 0) for (let y = 0; y < -dy; y++) for (let x = 0; x < W; x++) fresh(x, y);
+  // the rows' spans: moved with the rows, then across; the new rows worked out, the new columns added
+  const r0 = WAT.r0, r1 = WAT.r1, fy0 = dy > 0 ? H - dy : 0, fy1 = dy > 0 ? H - 1 : dy < 0 ? -dy - 1 : -1;
+  if (dy > 0) { r0.copyWithin(0, dy); r1.copyWithin(0, dy); } else if (dy < 0) { r0.copyWithin(-dy, 0, H + dy); r1.copyWithin(-dy, 0, H + dy); }
+  const cx0 = dx > 0 ? W - dx : 0, cx1 = dx > 0 ? W - 1 : dx < 0 ? -dx - 1 : -1;
+  for (let y = 0; y < H; y++) { if (y >= fy0 && y <= fy1) continue;
+    if (r1[y] >= 0) { let a = Math.max(0, r0[y] - dx), b = Math.min(W - 1, r1[y] - dx); if (a > b) { a = W; b = -1; } r0[y] = a; r1[y] = b; }
+    for (let x = cx0, o = y * W; x <= cx1; x++) if (WAT.m[o + x]) { if (x < r0[y]) r0[y] = x; if (x > r1[y]) r1[y] = x; } }
+  if (fy1 >= fy0) watSpans(fy0, fy1);
+  let any = false; for (let y = 0; y < H; y++) if (r1[y] >= 0) { any = true; break; } WAT.any = any; // water come into the view wakes it at once
+  if (WAT.x1 >= WAT.x0) { WAT.x0 = Math.max(0, WAT.x0 - dx); WAT.x1 = Math.min(W - 1, WAT.x1 - dx); WAT.y0 = Math.max(0, WAT.y0 - dy); WAT.y1 = Math.min(H - 1, WAT.y1 - dy); if (WAT.x1 < WAT.x0 || WAT.y1 < WAT.y0) WAT.x1 = WAT.y1 = -1; }
+  if (++WAT.n % 40 === 0) watCount();
+}
+// Push the water at (x, y) across a disc r map units wide: a < 0 drops it (a ring runs out), a > 0 lifts it.
+function watPush(x, y, r, a) {
+  if (!WAT.any || !WAT.h) return;
+  const W = WAT.W, H = WAT.H, cx = Math.floor(x / 2) - WAT.gx, cy = Math.floor(y / 2) - WAT.gy, R = Math.max(1, Math.round(r / 2)), R2 = R * R + 1;
+  if (cx < -R || cy < -R || cx >= W + R || cy >= H + R) return;
+  const xa = Math.max(1, cx - R), xb = Math.min(W - 2, cx + R), ya = Math.max(1, cy - R), yb = Math.min(H - 2, cy + R); if (xa > xb || ya > yb) return;
+  for (let yy = ya; yy <= yb; yy++) for (let xx = xa; xx <= xb; xx++) { const i = yy * W + xx, d2 = (xx - cx) * (xx - cx) + (yy - cy) * (yy - cy); if (d2 < R2 && WAT.m[i]) WAT.v[i] += a * (1 - d2 / R2); }
+  if (WAT.x1 < WAT.x0) { WAT.x0 = xa; WAT.x1 = xb; WAT.y0 = ya; WAT.y1 = yb; }
+  else { WAT.x0 = Math.min(WAT.x0, xa); WAT.x1 = Math.max(WAT.x1, xb); WAT.y0 = Math.min(WAT.y0, ya); WAT.y1 = Math.max(WAT.y1, yb); }
+}
+function watAt(x, y) { if (!WAT.any || WAT.x1 < WAT.x0) return 0; const cx = Math.floor(x / 2) - WAT.gx, cy = Math.floor(y / 2) - WAT.gy; return cx < 0 || cy < 0 || cx >= WAT.W || cy >= WAT.H ? 0 : WAT.h[cy * WAT.W + cx]; }
+// One step of the waves, over the box they have reached: each cell is pulled toward its neighbours' level (a dry
+// neighbour counts as level with it, so the bank throws the wave back), and loses a little; the box then shrinks to where
+// the water still moves, and once it is still, the water sleeps.
+function watStep() {
+  if (WAT.x1 < WAT.x0) return;
+  const W = WAT.W, h = WAT.h, v = WAT.v, m = WAT.m, x0 = Math.max(1, WAT.x0), x1 = Math.min(W - 2, WAT.x1), y0 = Math.max(1, WAT.y0), y1 = Math.min(WAT.H - 2, WAT.y1);
+  const r0 = WAT.r0, r1 = WAT.r1;
+  for (let y = y0; y <= y1; y++) for (let x = Math.max(x0, r0[y]), xb = Math.min(x1, r1[y]), i = y * W + x; x <= xb; x++, i++) { const k = m[i]; if (!k) continue; const c = h[i];
+    const lap = (m[i - 1] ? h[i - 1] : c) + (m[i + 1] ? h[i + 1] : c) + (m[i - W] ? h[i - W] : c) + (m[i + W] ? h[i + W] : c) - 4 * c;
+    v[i] = (v[i] + lap * 0.45) * (k === 2 ? 0.88 : 0.962); }
+  let nx0 = 1e9, nx1 = -1, ny0 = 1e9, ny1 = -1;
+  for (let y = y0; y <= y1; y++) for (let x = Math.max(x0, r0[y]), xb = Math.min(x1, r1[y]), i = y * W + x; x <= xb; x++, i++) { if (!m[i]) continue; const n = (h[i] + v[i]) * 0.996; h[i] = n;
+    if (n > 0.03 || n < -0.03 || v[i] > 0.03 || v[i] < -0.03) { if (x < nx0) nx0 = x; if (x > nx1) nx1 = x; if (y < ny0) ny0 = y; if (y > ny1) ny1 = y; } }
+  if (nx1 < 0) { h.fill(0); v.fill(0); WAT.x1 = WAT.y1 = -1; return; } // all of it, not just the box: asleep, watSync no longer carries the heights along
+  WAT.x0 = Math.max(0, nx0 - 2); WAT.x1 = Math.min(W - 1, nx1 + 2); WAT.y0 = Math.max(0, ny0 - 2); WAT.y1 = Math.min(WAT.H - 1, ny1 + 2);
+}
+// What moves the water each frame: everyone wading that your team can see (a crest pushed ahead, a trough dragged under,
+// and standing still a slow ring every so often), shots skimming over it, and in the rain, drops all over it.
+function watSources(t) {
+  const H = S.human;
+  for (let i = 0; i < S.units.length; i++) { const u = S.units[i]; if (u.dead || u.air || isStruct(u) || !seen(u.x, u.y, 80)) { u.wwx = undefined; continue; }
+    if (!wading(u.x, u.y) || hidden(S, H.team, u) || fogged(u.x, u.y)) { u.wwx = undefined; continue; }
+    const px = u.wwx === undefined ? u.x : u.wwx, py = u.wwx === undefined ? u.y : u.wwy, sx = u.x - px, sy = u.y - py, s = Math.hypot(sx, sy); u.wwx = u.x; u.wwy = u.y;
+    const r = Math.min(24, (u.r || 14) * 0.8);
+    if (s > 0.4 && s < 30) { const k = Math.min(s, 4); watPush(u.x + sx / s * r * 0.8, u.y + sy / s * r * 0.5, 4, 0.05 * k); if ((t + u.id * 5) % 6 === 0) watPush(u.x - sx / s * 4, u.y - 2 - sy / s * 4, 6, -0.32 * k); } // a crest pushed ahead; a ring dropped at each stride
+    else if ((t + u.id * 13) % 50 === 0) watPush(u.x, u.y - 2, 4, -0.9);
+  }
+  for (let i = 0; i < S.proj.length; i++) { const p = S.proj[i]; if (seen(p.x, p.y, 40) && waterAt(MAP, p.x, p.y) && !fogged(p.x, p.y)) watPush(p.x, p.y, 3, -0.18); }
+  if (S.event && S.event.on && S.event.k === 'rain' && WAT.any) for (let k = 0; k < 6; k++) { const x = (WAT.gx + WMG + Math.random() * (WAT.W - WMG * 2)) * 2, y = (WAT.gy + WMG + Math.random() * (WAT.H - WMG * 2)) * 2; if (waterAt(MAP, x, y)) watPush(x, y, 2, -0.9); }
+}
+function drawWater(t, ix, iy) {
+  watSync(ix, iy); if (!WAT.any) return;
+  if (!paused) { watSources(t); watStep(); }
+  if (WAT.x1 < WAT.x0) return;
+  const W = WAT.W, h = WAT.h, m = WAT.m, U = WAT.u, r0 = WAT.r0, r1 = WAT.r1, x0 = Math.max(1, WAT.x0), x1 = Math.min(W - 2, WAT.x1), y0 = Math.max(1, WAT.y0), y1 = Math.min(WAT.H - 2, WAT.y1), C = WCOL, ph = t >> 2;
+  if (bg.wclip) { ctx.save(); ctx.clip(bg.wclip); }
+  // in bands of 24 rows, each sent to the screen only as wide as the water in it: across the Rift's diagonal river the box
+  // the waves fill can be the whole view, the water in it an eighth of that
+  const B = WAT.B || (WAT.B = []); B.length = 0;
+  for (let yb = y0; yb <= y1; yb += 24) { const ye = Math.min(y1, yb + 23); let bx0 = W, bx1 = -1;
+    for (let y = yb; y <= ye; y++) { const a = Math.max(x0, r0[y]), b = Math.min(x1, r1[y]); if (a <= b) { if (a < bx0) bx0 = a; if (b > bx1) bx1 = b; } }
+    if (bx1 < 0) continue;
+    for (let y = yb; y <= ye; y++) { const o = y * W, xa = Math.max(bx0, r0[y]), xb = Math.min(bx1, r1[y]);
+      if (xa > xb) { U.fill(0, o + bx0, o + bx1 + 1); continue; } if (xa > bx0) U.fill(0, o + bx0, o + xa); if (xb < bx1) U.fill(0, o + xb + 1, o + bx1 + 1);
+      for (let x = xa, i = o + xa; x <= xb; x++, i++) { const k = m[i]; if (!k) { U[i] = 0; continue; } const c = h[i];
+        // the light comes from the upper left: a slope facing it is lit, one facing away is in shadow
+        const l = (m[i - 1] ? h[i - 1] : c) - (m[i + 1] ? h[i + 1] : c) + (m[i - W] ? h[i - W] : c) - (m[i + W] ? h[i + W] : c), a = c < 0 ? -c : c;
+        U[i] = k === 2 && (a > 0.7 || (a > 0.3 && ((x + y * 3 + ph) & 3) === 0)) ? C.foam : l < -0.9 ? C.crest : l < -0.35 ? C.lit : l > 0.6 ? C.trough : 0; } }
+    B.push(bx0, yb, bx1 - bx0 + 1, ye - yb + 1); }
+  for (let i = 0; i < B.length; i += 4) WAT.g.putImageData(WAT.img, 0, 0, B[i], B[i + 1], B[i + 2], B[i + 3]); // all sent first, then all drawn: alternating them stalls
+  for (let i = 0; i < B.length; i += 4) ctx.drawImage(WAT.cv, B[i], B[i + 1], B[i + 2], B[i + 3], (WAT.gx + B[i]) * 2, (WAT.gy + B[i + 1]) * 2, B[i + 2] * 2, B[i + 3] * 2);
+  if (bg.wclip) ctx.restore();
+}
+// ----- things on the water (v119) -----
+// Lily pads rooted in the shallows by the banks: each rides the waves (a pixel up on a crest), is shoved by them and by
+// anyone wading through, and swings back to where it grows. Leaves the current carries down the river, turning as they
+// go, until a bank or a boardwalk stops them. And now and then a fish jumps out of open water nobody is near, with a ring
+// where it leaves and another where it lands. Drawn from little sprites made here, one pixel to an art pixel.
+let PADS = null, fishT = 300, leafT = 0; const LEAVES = [], FISH = [];
+const FLT = (function () {
+  const mk = function (w, h, f) { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const k = f(x, y); if (k) { g.fillStyle = k; g.fillRect(x, y, 1, 1); } } return c; };
+  const pad = function (rx, ry, th, fl) { const w = rx * 2 + 1, h = ry * 2 + 1, cx = rx, cy = ry;
+    const inn = function (x, y) { const dx = x - cx, dy = y - cy, q = (dx / (rx + 0.5)) * (dx / (rx + 0.5)) + (dy / (ry + 0.5)) * (dy / (ry + 0.5)); if (q > 1) return false; let d = Math.atan2(dy * rx / ry, dx) - th; d = Math.abs(Math.atan2(Math.sin(d), Math.cos(d))); return !(d < 0.34 && q > 0.05); };
+    return mk(w, h, function (x, y) { if (!inn(x, y)) return null; if (fl && ((x === cx && y === cy - 1) || (x === cx + 1 && y === cy - 1) || (x === cx && y === cy))) return x === cx && y === cy - 1 ? '#fff0f6' : '#f08cb8';
+      if (!inn(x - 1, y) || !inn(x + 1, y) || !inn(x, y - 1) || !inn(x, y + 1)) return y < cy ? '#3c7a34' : '#2a5a28'; return (x - cx) + (y - cy) * 1.6 < -rx * 0.5 ? '#94d070' : '#55a046'; }); };
+  const P = []; [[4, 2], [3, 2], [5, 3]].forEach(function (s, i) { [0.5, 2.6, -0.9, 3.9].forEach(function (th, j) { P.push(pad(s[0], s[1], th, (i + j) % 4 === 1)); }); });
+  const LC = [['#e0a038', '#a05a20'], ['#d8602c', '#8a3418'], ['#e8c850', '#9a7a24'], ['#7ab04a', '#3e6a28']];
+  const LF = [[[0, 1, 1], [1, 1, 0], [2, 1, 0]], [[0, 0, 1], [1, 1, 0], [2, 2, 0]], [[1, 0, 1], [1, 1, 0], [1, 2, 0]], [[2, 0, 1], [1, 1, 0], [0, 2, 0]]]; // stem first, a pixel darker
+  const L = LC.map(function (c) { return LF.map(function (f) { return mk(3, 3, function (x, y) { for (let i = 0; i < f.length; i++) if (f[i][0] === x && f[i][1] === y) return c[f[i][2]]; return null; }); }); });
+  // a fish facing right, 7 pixels long; leaning head up, level and head down as it rises, tops out and dives
+  const FB = ['t.sss..', 'tbbbbbo', 't.lll..'], FC = { t: '#2f6aa0', s: '#3a7ab4', b: '#94d0f4', l: '#ffffff', o: '#101828' };
+  const F = [-1, 0, 1].map(function (tl) { return mk(7, 6, function (x, y) { const yy = y - 1 - Math.round((x - 3) * tl * 0.34); return yy >= 0 && yy < 3 && FB[yy][x] !== '.' ? FC[FB[yy][x]] : null; }); });
+  return { P: P, L: L, F: F };
+})();
+function padsInit() {
+  PADS = { id: MAP.id, L: [] }; if (!MAP.river && !MAP.deep) return;
+  const n = MAP.river ? 60 : 22;
+  for (let k = 0; k < 3000 && PADS.L.length < n; k++) {
+    let x, y; if (MAP.river) { const u = 300 + Math.random() * (MAP.W * 2 - 600), s = Math.random() < 0.5 ? -1 : 1, d = 24 * Math.sin(u / 280) + s * (34 + Math.random() * 10) * Math.SQRT2; x = (u + d) / 2; y = (u - d) / 2; }
+    else { x = MAP.RX + (Math.random() < 0.5 ? -1 : 1) * (36 + Math.random() * 14); y = Math.random() < 0.3 ? 20 + Math.random() * 70 : MAP.deep.s + 20 + Math.random() * (MAP.H - MAP.deep.s - 40); }
+    if (!watWet(x, y) || !watWet(x + 10, y + 10) || !watWet(x - 10, y - 10) || (MAP.laneW && laneNear(MAP, x, y) < MAP.laneW / 2 + 70) || MAP.camps.some(function (c) { return Math.hypot(c.x - x, c.y - y) < 190; })) continue;
+    const m = 1 + ((Math.random() * 3) | 0); // a few together
+    for (let j = 0; j < m; j++) { const px = x + (Math.random() - 0.5) * 30, py = y + (Math.random() - 0.5) * 18; if (watWet(px, py)) PADS.L.push({ ax: px, ay: py, x: px, y: py, vx: 0, vy: 0, s: (Math.random() * FLT.P.length) | 0 }); }
+  }
+}
+// ----- the ground answers (v119) -----
+// A big hit, and more an Ultimate, shakes the ground: a ring runs out from it that lays the tall grass flat as it passes
+// (drawGrass), and it throws up dust and bits of whatever it landed on, dirt, sand or turf. Pokémon walking on the sandy
+// banks leave footprints that fade, darker while their feet are still wet from the river.
+const SHOCKS = [], PRINTS = [];
+function groundAt(x, y) {
+  if (MAP.id === 'arena') return 'turf';
+  if (waterAt(MAP, x, y)) return 'water';
+  if (MAP.river) { const d = Math.abs(x - y - 24 * Math.sin((x + y) / 280)) * Math.SQRT1_2; if (d < MAP.riverW / 2 + 22 && laneNear(MAP, x, y) > MAP.laneW / 2 + 24) return 'sand'; return laneNear(MAP, x, y) < MAP.laneW / 2 ? 'dirt' : 'grass'; }
+  if (MAP.deep && Math.abs(x - MAP.RX) < 80 && Math.abs(y - MAP.LY) > 160) return 'sand';
+  return MAP.LY !== undefined && Math.abs(y - MAP.LY) < 150 ? 'dirt' : 'grass';
+}
+const GBITS = { dirt: ['#b08a5a', '#7e6040'], sand: ['#ead8a4', '#c4aa74'], turf: ['#6aa84a', '#3e7a34'], grass: ['#6aa84a', '#3e7a34'] };
+function quake(x, y, r, big) {
+  if (st.calm || !seen(x, y, 60)) return;
+  SHOCKS.push({ x: x, y: y, r: 0, R: r, v: big ? 6 : 5 }); if (SHOCKS.length > 6) SHOCKS.shift();
+  const gk = groundAt(x, y); if (gk === 'water') return; const B = GBITS[gk];
+  emit('dust', x, y, 2, big ? 12 : 7, { spd: big ? 3 : 2.2, life: 28, s: 6, jx: 18, c: gk === 'turf' || gk === 'grass' ? '#d8e4c0' : B[0] });
+  emit('debris', x, y, 4, big ? 8 : 4, { spd: 2.2, up: 2.6, life: 24, s: 2.5, jx: 10, c: B[1] });
+  if (big) for (let i = 0; i < 10; i++) { const a = i / 10 * 6.2832, px = x + Math.cos(a) * r * 0.55, py = y + Math.sin(a) * r * 0.4, g2 = groundAt(px, py); if (g2 !== 'water') emit('dust', px, py, 2, 1, { dir: a, arc: 0.3, spd: 2.4, life: 22, s: 5, delay: 6, c: g2 === 'turf' || g2 === 'grass' ? '#d8e4c0' : GBITS[g2][0] }); }
+}
+function tickShocks() { for (let i = SHOCKS.length - 1; i >= 0; i--) { const s = SHOCKS[i]; s.r += s.v; if (s.r > s.R + 60) SHOCKS.splice(i, 1); } } // the flattened band trails the front by 70
+function drawPrints(t, pushers) {
+  if (!MAP.river && !MAP.deep) return;
+  if (!paused) for (let i = 0; i < pushers.length; i++) { const u = pushers[i]; if (u.k === 'minion' && PRINTS.length > 150) continue;
+    if (wading(u.x, u.y)) { u.wetT = t; u.fpx = u.x; u.fpy = u.y; continue; }
+    if (u.fpx === undefined) { u.fpx = u.x; u.fpy = u.y; continue; }
+    const dx = u.x - u.fpx, dy = u.y - u.fpy, d = Math.hypot(dx, dy); if (d > 60) { u.fpx = u.x; u.fpy = u.y; continue; } if (d < 10) continue;
+    u.fpx = u.x; u.fpy = u.y; if (groundAt(u.x, u.y) !== 'sand') continue;
+    const sd = (u.fps = !u.fps) ? 1 : -1, nx = -dy / d, ny = dx / d, w = (u.r || 14) > 18 ? 5 : 3;
+    PRINTS.push({ x: u.x + nx * w * sd, y: u.y + ny * w * sd, t: t, wet: t - (u.wetT === undefined ? -1e9 : u.wetT) < 300, big: w > 3 }); if (PRINTS.length > 220) PRINTS.shift(); }
+  for (let i = 0; i < PRINTS.length; i++) { const p = PRINTS[i], a = t - p.t; if (a > 420 || !seen(p.x, p.y, 10)) continue;
+    ctx.globalAlpha = (1 - a / 420) * (p.wet ? 0.75 : 0.55); ctx.fillStyle = p.wet ? '#6e5c3c' : '#a88c5c'; const X = Math.round(p.x / 2) * 2, Y = Math.round(p.y / 2) * 2; ctx.fillRect(X, Y, p.big ? 4 : 2, 2); }
+  ctx.globalAlpha = 1;
+}
+// ----- cloud shadows (v119) -----
+// A few clouds' shadows drift slowly across the map with the wind (east, a little south), over the ground and everyone on
+// it. Each is a soft-cornered heap of ovals in two flat shades, a darker middle and a lighter rim, never blurred, and faint
+// enough that nothing under one is hard to see.
+const CLOUDS = { id: '', L: [] };
+const CLOUDIM = (function () {
+  const out = []; let seed = 7; const R = function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (let k = 0; k < 4; k++) { const w = 150 + ((R() * 90) | 0), h = 70 + ((R() * 40) | 0), B = [];
+    for (let i = 0; i < 7 + ((R() * 4) | 0); i++) { const rx = 22 + R() * 34; B.push([rx + 4 + R() * (w - rx * 2 - 8), h * 0.5 + (R() - 0.5) * h * 0.3, rx, rx * (0.5 + R() * 0.25)]); }
+    const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), im = g.createImageData(w, h), d = im.data;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let f = 0; for (let i = 0; i < B.length; i++) { const b = B[i], dx = (x - b[0]) / b[2], dy = (y - b[1]) / b[3]; f = Math.max(f, 1 - dx * dx - dy * dy); }
+      if (f > 0) { const j = (y * w + x) * 4; d[j] = 8; d[j + 1] = 20; d[j + 2] = 44; d[j + 3] = f > 0.4 ? 255 : 140; } }
+    g.putImageData(im, 0, 0); out.push(c); }
+  return out;
+})();
+function drawClouds() {
+  if (CLOUDS.id !== MAP.id) { CLOUDS.id = MAP.id; CLOUDS.L = []; const n = Math.round(MAP.W * MAP.H / 1100000) + 2; for (let i = 0; i < n; i++) CLOUDS.L.push({ x: Math.random() * (MAP.W + 800) - 400, y: Math.random() * MAP.H, k: i % CLOUDIM.length }); }
+  const hw = vw / 2 / zoom, hh = vh / 2 / zoom; ctx.globalAlpha = 0.11;
+  for (let i = 0; i < CLOUDS.L.length; i++) { const c = CLOUDS.L[i], im = CLOUDIM[c.k], w = im.width * 2, h = im.height * 2;
+    if (!paused) { c.x += 0.2; c.y += 0.05; if (c.x - w / 2 > MAP.W + 300) { c.x = -300 - w / 2; c.y = Math.random() * MAP.H; } if (c.y - h / 2 > MAP.H + 200) c.y = -200 - h / 2; }
+    if (Math.abs(c.x - camX) > hw + w / 2 || Math.abs(c.y - camY) > hh + h / 2) continue;
+    ctx.drawImage(im, (Math.round(c.x / 2) - (im.width >> 1)) * 2, (Math.round(c.y / 2) - (im.height >> 1)) * 2, w, h); }
+  ctx.globalAlpha = 1;
+}
+// The waves' push at (x, y): down the slope of the surface.
+function watSlope(x, y) { return [watAt(x - 4, y) - watAt(x + 4, y), watAt(x, y - 4) - watAt(x, y + 4)]; }
+function drawFloat(t, pushers) {
+  if (!MAP.river && !MAP.deep) return; if (!PADS || PADS.id !== MAP.id) { padsInit(); LEAVES.length = 0; FISH.length = 0; }
+  const live = !paused, cur = MAP.river ? [0.16, 0.16] : [0, 0.2]; // the current: down the Rift's river to the south-east, down Skirmish's to the south
+  for (let i = 0; i < PADS.L.length; i++) { const p = PADS.L[i]; if (!seen(p.x, p.y, 30)) continue;
+    if (live) { const g = watSlope(p.x, p.y); p.vx += g[0] * 0.7 + (p.ax - p.x) * 0.012; p.vy += g[1] * 0.7 + (p.ay - p.y) * 0.012;
+      for (let j = 0; j < pushers.length; j++) { const u = pushers[j], dx = p.x - u.x, dy = p.y - u.y, d2 = dx * dx + dy * dy; if (d2 < 500 && d2 > 0.01) { const d = Math.sqrt(d2); p.vx += dx / d * 0.5; p.vy += dy / d * 0.35; } }
+      p.vx *= 0.88; p.vy *= 0.88; p.x += p.vx; p.y += p.vy; }
+    const c = FLT.P[p.s], b = clamp(Math.round(watAt(p.x, p.y) * 0.8), -1, 1);
+    ctx.drawImage(c, (Math.round(p.x / 2) - (c.width >> 1)) * 2, (Math.round(p.y / 2) - (c.height >> 1) - b) * 2, c.width * 2, c.height * 2); }
+  // leaves: one now and then on open water in view, carried along until a bank or a boardwalk stops them
+  if (live && WAT.any && LEAVES.length < 7 && --leafT <= 0) { leafT = 60 + Math.random() * 90;
+    for (let k = 0; k < 8; k++) { const x = (WAT.gx + WMG + Math.random() * (WAT.W - WMG * 2)) * 2, y = (WAT.gy + WMG + Math.random() * (WAT.H - WMG * 2)) * 2; if (watWet(x, y) && watWet(x + cur[0] * 300, y + cur[1] * 300) && !fogged(x, y)) { LEAVES.push({ x: x, y: y, vx: cur[0], vy: cur[1], f: (Math.random() * 4) | 0, c: (Math.random() * 4) | 0, life: 0, T: 500 + Math.random() * 500, sp: 0 }); break; } } }
+  for (let i = LEAVES.length - 1; i >= 0; i--) { const L = LEAVES[i];
+    if (live) { const g = watSlope(L.x, L.y); L.vx += g[0] * 0.9 + (cur[0] - L.vx) * 0.04; L.vy += g[1] * 0.9 + (cur[1] - L.vy) * 0.04;
+      for (let j = 0; j < pushers.length; j++) { const u = pushers[j], dx = L.x - u.x, dy = L.y - u.y, d2 = dx * dx + dy * dy; if (d2 < 400 && d2 > 0.01) { const d = Math.sqrt(d2); L.vx += dx / d * 0.4; L.vy += dy / d * 0.3; } }
+      L.x += L.vx; L.y += L.vy; L.life++; L.sp += 0.012 + Math.min(0.2, Math.abs(g[0]) + Math.abs(g[1])); if (L.sp >= 1) { L.sp = 0; L.f = (L.f + 1) & 3; }
+      if (!watWet(L.x, L.y) && L.T > L.life + 16) L.T = L.life + 16; }
+    if (L.life >= L.T || !seen(L.x, L.y, 260)) { LEAVES.splice(i, 1); continue; }
+    if (!seen(L.x, L.y, 10)) continue;
+    ctx.globalAlpha = Math.min(1, L.life / 30, (L.T - L.life) / 16); ctx.drawImage(FLT.L[L.c][L.f], Math.round(L.x / 2 - 1) * 2, (Math.round(L.y / 2 - 1) - clamp(Math.round(watAt(L.x, L.y) * 0.8), -1, 1)) * 2, 6, 6); ctx.globalAlpha = 1; }
+  // a fish: every 5 to 11 seconds, from open water in view that nobody is near
+  if (live && WAT.any && --fishT <= 0) { fishT = 300 + Math.random() * 360;
+    for (let k = 0; k < 40; k++) { const cx = WMG + ((Math.random() * (WAT.W - WMG * 2)) | 0), cy = WMG + ((Math.random() * (WAT.H - WMG * 2)) | 0); if (WAT.m[cy * WAT.W + cx] !== 1) continue;
+      const x = (WAT.gx + cx) * 2, y = (WAT.gy + cy) * 2, dx = (Math.random() < 0.5 ? -1 : 1) * (26 + Math.random() * 18);
+      if (!watWet(x + dx, y) || Math.abs(x - camX) > vw * 0.35 / zoom || Math.abs(y - camY) > vh * 0.35 / zoom || fogged(x, y) || S.units.some(function (u) { return !u.dead && Math.hypot(u.x - x, u.y - y) < 140; })) continue;
+      FISH.push({ x: x, y: y, dx: dx, t: 0, T: 24 + ((Math.random() * 8) | 0) }); watPush(x, y, 4, -1.1); emit('water', x, y, 2, 4, { spd: 1, up: 2, life: 16, s: 3, c: '#e8f6ff' }); if (seen(x, y, 0)) sfx('plip'); break; } }
+  for (let i = FISH.length - 1; i >= 0; i--) { const f = FISH[i]; if (live) f.t++;
+    const k = f.t / f.T, X = f.x + f.dx * k, Z = Math.sin(k * Math.PI) * 28;
+    if (f.t >= f.T) { watPush(X, f.y, 4, -1.4); emit('water', X, f.y, 2, 5, { spd: 1.2, up: 2.2, life: 18, s: 3, c: '#e8f6ff' }); if (seen(X, f.y, 0)) sfx('plip'); FISH.splice(i, 1); continue; }
+    if (!seen(X, f.y, 20)) continue;
+    ctx.globalAlpha = 0.22 * (1 - Z / 40); ctx.fillStyle = '#0c2440'; pxOval(ctx, X, f.y, 3, 1); ctx.globalAlpha = 1;
+    const im = FLT.F[k < 0.36 ? 0 : k < 0.64 ? 1 : 2], X0 = Math.round(X / 2) - 3, Y0 = Math.round((f.y - Z) / 2) - 3;
+    if (f.dx < 0) { ctx.save(); ctx.translate(X0 * 4 + 14, 0); ctx.scale(-1, 1); ctx.drawImage(im, X0 * 2, Y0 * 2, 14, 12); ctx.restore(); } else ctx.drawImage(im, X0 * 2, Y0 * 2, 14, 12); }
+}
 // Ambient life: gusts of wind and leaves drifting down in the jungle. Cosmetic only, so it uses Math.random and never touches the match.
 const AMB = [], AMBF = { wind: { y: 0, w: 64, n: 14, fps: 9, al: 0.6 }, leaf: { y: 32, w: 48, n: 14, fps: 7, al: 0.9 } };
 function drawAmbient() {
@@ -2122,11 +2445,12 @@ function drawGrass(t, pushers) {
   const hw = vw / 2 / zoom + 40, hh = vh / 2 / zoom + 60;
   for (let p = 0; p < GRS.P.length; p++) { const P = GRS.P[p];
     P.vis = !(P.x1 < camX - hw || P.x0 > camX + hw || P.y1 < camY - hh || P.y0 > camY + hh); if (!P.vis) continue;
-    if (!paused) { const near = pushers.filter(function (u) { return u.x > P.x0 - 36 && u.x < P.x1 + 36 && u.y > P.y0 - 20 && u.y < P.y1 + 20; });
+    if (!paused) { const near = pushers.filter(function (u) { return u.x > P.x0 - 36 && u.x < P.x1 + 36 && u.y > P.y0 - 20 && u.y < P.y1 + 20; }), sk = SHOCKS.filter(function (s) { return s.x + s.r + 20 > P.x0 && s.x - s.r - 20 < P.x1 && s.y + s.r + 20 > P.y0 && s.y - s.r - 20 < P.y1; });
       for (let i = 0; i < P.n; i++) { const bx = P.bx[i], by = P.by[i];
         let tg = !st.calm && Math.sin(t * 0.035 - (bx + by * 0.5) * 0.011) > 0.6 ? 1 : 0; // a gust passing, east
         for (let j = 0; j < near.length; j++) { const u = near[j], dx = bx - u.x, dy = by - u.y, q = (dx / 30) * (dx / 30) + (dy / 18) * (dy / 18);
           if (q < 1) { tg = (dx > 1 ? 1 : dx < -1 ? -1 : (i & 1 ? 1 : -1)) * (q < 0.35 ? 2.4 : 1.4); break; } }
+        for (let j = 0; j < sk.length; j++) { const s = sk[j], dx = bx - s.x, d = Math.hypot(dx, (by - s.y) * 1.3) - s.r; if (d < 6 && d > -70) { tg = (dx > 0 ? 1 : -1) * 2.4; break; } } // a big hit's shock running out through the grass
         const v = (P.vel[i] + (tg - P.pos[i]) * 0.16) * 0.74; P.vel[i] = v; P.pos[i] += v; } }
     grassDraw(P, -1e9, 1e9, -1e9, 1e9);
   }
@@ -2590,11 +2914,11 @@ function render() {
   if (ix < 0 || iy < 0 || (ix + wv.width) * 2 > MAP.W || (iy + wv.height) * 2 > MAP.H) { ctx.fillStyle = edgeFill(); ctx.fillRect(ix * 2, iy * 2, wv.width * 2, wv.height * 2); } // past the edge
   { // only the part of the painted map in view: copying all of it costs a phone a millisecond or more a frame
     const kb = bg.width / MAP.W, x0 = Math.max(0, ix * 2 - 4), y0 = Math.max(0, iy * 2 - 4), x1 = Math.min(MAP.W, (ix + wv.width) * 2 + 4), y1 = Math.min(MAP.H, (iy + wv.height) * 2 + 4);
-    if (x1 > x0 && y1 > y0) { ctx.drawImage(bg, x0 * kb, y0 * kb, (x1 - x0) * kb, (y1 - y0) * kb, x0, y0, x1 - x0, y1 - y0); drawCheer(t, x0, y0, x1, y1); } }
-  drawRiver(t); drawScars(t); drawShrines(t); drawPads(t); drawBerries(t); drawHill(t);
-  fxFrame(); if (!paused) tickParts();
+    if (x1 > x0 && y1 > y0) { ctx.drawImage(bg, x0 * kb, y0 * kb, (x1 - x0) * kb, (y1 - y0) * kb, x0, y0, x1 - x0, y1 - y0); drawTrees(t, x0, y0, x1, y1); drawCheer(t, x0, y0, x1, y1); if (bg.seats) { drawFlags(t); drawFlashes(); } } }
+  const lp = lifePushers(); drawRiver(t); drawWater(t, ix, iy); drawFloat(t, lp); drawPrints(t, lp); drawScars(t); drawShrines(t); drawPads(t); drawBerries(t); drawHill(t);
+  fxFrame(); if (!paused) { tickParts(); tickShocks(); }
   drawLights();
-  const lp = lifePushers(); drawGrass(t, lp); tickFlocks(t, lp); drawFlocks(t, 0);
+  drawGrass(t, lp); tickFlocks(t, lp); drawFlocks(t, 0);
   const list = [];
   for (let i = 0; i < S.units.length; i++) { const u = S.units[i]; if ((u.dead && !isStruct(u)) || !seen(u.x, u.y, 200) || hidden(S, H.team, u)) continue; list.push(u); } // not enemies hidden in tall grass
   for (let i = 0; i < DECOR.length; i++) if (seen(DECOR[i].x, DECOR[i].y, 160)) list.push(DECOR[i]);
@@ -2608,6 +2932,7 @@ function render() {
   for (let i = 0; i < list.length; i++) { const u = list[i]; if (u === H) iMe = i; if (u.gf) grassDraw(u.gf, u.x - 18, u.x + 18, u.y0 + 1, u.y0 + 13); else if (u.pb || u.pf) pfxItem(u); else if (u.dy) drawDying(u, t); else if (u.rk) drawRock(u); else if (u.dec) drawDecor(u, t); else if (isStruct(u)) drawStruct(u, t); else drawUnit(u, t); }
   if (meGhost && iMe >= 0) for (let i = iMe + 1; i < list.length; i++) { const u = list[i]; if (u.pb || u.pf || u.gf) continue; const big = isStruct(u) || u.dec, dx = Math.abs(u.x - H.x), dy = u.y - H.y; // something drawn over you
     if (dx < (big ? 52 : 34) && dy > 0 && dy < (big ? 120 : 60)) { const G = meGhost, ga = ctx.globalAlpha; ctx.globalAlpha = 0.9; scOutline(ctx, G[0], G[1], G[2], G[3], G[4], G[5], G[6], '#ffd23f', G[7]); ctx.globalAlpha = 0.6; scDraw(ctx, G[0], G[1], G[2], G[3], G[4], G[5], G[6], null, G[7]); ctx.globalAlpha = ga; break; } } // v117: you show through, rimmed in gold
+  drawClouds(); // over the ground and everyone on it, under the moves' light
   for (let i = 0; i < S.zones.length; i++) { const z = S.zones[i]; if (z.team === H.team || !fogged(z.x, z.y)) drawZone(z); }
   drawOrbs(t); drawLoot(t); drawTethers();
   for (let i = 0; i < S.proj.length; i++) { const p = S.proj[i]; if (seen(p.x, p.y, 60) && !fogged(p.x, p.y)) drawProj(p, t); }
@@ -2615,7 +2940,7 @@ function render() {
   drawAim();
   drawAmbient(); tickMotes(t); drawMotes(t); drawSlashes(); drawMoveAnims(); drawSprites(); drawVfx(); drawParts();
   fxBlit(fxA); fxBlit(fxL, 'lighter', 0.45 + 0.55 * BRT);
-  drawFog(ix, iy); drawWeather(t, ix, iy);
+  drawFog(ix, iy); drawWeather(t, ix, iy); if (CONF.length) { ctx.setTransform(1, 0, 0, 1, 0, 0); drawConfetti(); ctx.setTransform(0.5, 0, 0, 0.5, -ix, -iy); }
   drawBars(list); drawCampTimers(); drawPing(); drawTexts(ax, ay); drawMyBar();
   // onto the screen, each art pixel PXN device pixels across
   ctx = sctx; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false;
@@ -3062,7 +3387,7 @@ function showOver() {
   dropMatch(); $('vote').classList.add('hid'); hc.vote = false;
   const H = S.human, w = S.over.win, win = w === 0, draw = w === -1;
   const core = S.over.why === 'core' ? S.structs.filter(function (s) { return s.k === 'core' && s.dead; })[0] : null;
-  endT = 0; endAt = core ? { x: core.x, y: core.y } : null; $('battle').classList.add('ending'); if ($('cutin')) $('cutin').className = '';
+  endT = 0; endAt = core ? { x: core.x, y: core.y } : null; $('battle').classList.add('ending'); if (MAP.id === 'arena' && S.over.why !== 'ff' && !draw) { confetti(w); flashes(150, camX); cheer = 1; cheerX = camX; sfx('crowd'); } if ($('cutin')) $('cutin').className = '';
   if (S.over.why !== 'ff') { crestNow = crestNext = null; crest(draw ? 'DRAW' : win ? 'VICTORY!' : 'DEFEAT', draw ? '#ffffff' : win ? '#ffd23f' : '#ff8a8a', core ? 150 : 110, 3, core ? 36 : 0, 56); if (!musicEnd(win)) setTimeout(function () { sfx(draw ? 'tick' : win ? 'win' : 'lose'); }, core ? 600 : 0); } // the end music has its own fanfare
   $('dead').classList.add('hid'); $('battle').classList.remove('ko'); $('board').classList.add('hid'); wasDead = false; $('shop').classList.add('hid');
   $('ot').textContent = draw ? 'Draw' : win ? 'Victory!' : 'Defeat'; $('ot').style.color = draw ? '#fff' : win ? '#ffd23f' : '#ff8a8a';

@@ -74,7 +74,7 @@ function drawParts() {
     else if (kd === 'shade') { const R = SRAMP[p.ty], s = Math.max(PXS, p.s * (0.5 + 0.7 * k)); gA.fillStyle = R[Math.min(R.length - 1, Math.floor((1 - k) * R.length))]; gA.fillRect(p.x - s / 2, y - s / 2, s, s); }
     else if (kd === 'spark') { const R = RAMP.spark; gL.strokeStyle = R[Math.min(3, Math.floor((1 - k) * 4))]; gL.lineWidth = PXS; gL.beginPath(); gL.moveTo(p.x, y); gL.lineTo(p.x - p.vx * 2.2, y - p.vy * 2.2 + p.vz * 2.2); gL.stroke(); }
     else if (kd === 'wind') { gL.globalAlpha = 0.5 * k; gL.strokeStyle = '#ffffff'; gL.lineWidth = PXS; gL.beginPath(); gL.moveTo(p.x, y); gL.lineTo(p.x - p.vx * 3.5, y - p.vy * 3.5); gL.stroke(); gL.globalAlpha = 1; }
-    else if (kd === 'smoke' || kd === 'mist' || kd === 'dust') { const s = p.s * (2.2 - k * 1.2); gA.globalAlpha = (kd === 'smoke' ? 0.42 : 0.5) * k; gA.fillStyle = kd === 'smoke' ? '#3c363a' : kd === 'mist' ? '#f4fbff' : DUSTC; disc(gA, p.x, y, s / 2 + 1); gA.globalAlpha = 1; }
+    else if (kd === 'smoke' || kd === 'mist' || kd === 'dust') { const s = p.s * (2.2 - k * 1.2); gA.globalAlpha = (kd === 'smoke' ? 0.42 : 0.5) * k; gA.fillStyle = kd === 'smoke' ? '#3c363a' : kd === 'mist' ? '#f4fbff' : p.c || DUSTC; disc(gA, p.x, y, s / 2 + 1); gA.globalAlpha = 1; }
     else { const s = Math.max(PXS, p.s); gA.globalAlpha = Math.min(1, k * 4); gA.fillStyle = p.c || '#ffffff'; gA.fillRect(p.x - s / 2, y - s / 2, s, s); if (kd === 'debris') { gA.fillStyle = 'rgba(0,0,0,.35)'; gA.fillRect(p.x - s / 2, y + s / 2 - PXS, s, PXS); } else if (kd === 'water') { gA.fillStyle = '#ffffff'; gA.fillRect(p.x - s / 2, y - s / 2, PXS, PXS); } gA.globalAlpha = 1; } }
 }
 const WATC = ['#bfe6ff', '#6ab4f0', '#3a80d0'];

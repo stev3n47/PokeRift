@@ -129,6 +129,7 @@ function sfx(n, ty) {
     else if (n === 'cut') { nz(0.09, 0.14, 'highpass', 6000, 2500, 0.7); tn(2100, 1500, 0.16, 'triangle', 0.07); tn(3150, 2600, 0.12, 'sine', 0.04, 0.01); }
     else if (n === 'flock') { for (let i = 0; i < 5; i++) nz(0.07, 0.05, 'bandpass', 1500 + i * 120, 900, 1.6, i * 0.055); } // wings: a flurry of soft beats
     else if (n === 'crowd') roar(1.5, 0.09); else if (n === 'stir') roar(0.9, 0.045);
+    else if (n === 'plip') { tn(900, 1700, 0.07, 'sine', 0.06); nz(0.12, 0.035, 'bandpass', 1800, 700, 2, 0.02); } // a fish leaving or meeting the water
     else if (n === 'ready') { tn(880, 880, 0.12, 'triangle', 0.09); tn(1319, 1319, 0.22, 'triangle', 0.09, 0.1); nz(0.3, 0.03, 'highpass', 4000, 8000, 1, 0.1); }
     else if (n === 'lock') { tn(1500, 1500, 0.05, 'square', 0.05); tn(1500, 1500, 0.05, 'square', 0.05, 0.09); }
     else if (n === 'beat') { tone(75, 48, 0.12, 'sine', 0.24); tone(240, 150, 0.08, 'triangle', 0.22); nz(0.05, 0.05, 'bandpass', 700, 400, 1.5); tn(70, 45, 0.12, 'sine', 0.17, 0.17); tn(220, 140, 0.08, 'triangle', 0.16, 0.17); nz(0.05, 0.035, 'bandpass', 650, 380, 1.5, 0.17); }
