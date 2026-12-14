@@ -261,14 +261,14 @@ function scOutline(g, set, name, time, row, x, y, sc, col, sq) {
   g.drawImage(c, 0, 0, a.fw, a.fh, G.x - 2, G.y, G.w, G.h); g.drawImage(c, 0, 0, a.fw, a.fh, G.x + 2, G.y, G.w, G.h);
   g.drawImage(c, 0, 0, a.fw, a.fh, G.x, G.y - 2, G.w, G.h); g.drawImage(c, 0, 0, a.fw, a.fh, G.x, G.y + 2, G.w, G.h);
 }
-// Keep a Pokémon's files (its sheets and portrait) in the cache without drawing them: Settings, Keep every Pokémon.
+// Keep a Pokémon's files (its sheets and portraits) in the cache without drawing them: Settings, Keep every Pokémon.
 function scKeep(dex) {
   const dir = spDir(dex), v = spV(dex), got = function (r) { return r.arrayBuffer(); };
   return scAsset(dir + 'AnimData.xml' + v).then(function (r) { return r.text(); }).then(function (xml) {
     const meta = scMeta(xml), files = {};
     SC_ANIMS.concat(SC_EXTRA).forEach(function (name) { const sh = scSheet(meta, name); if (sh) files[sh.file] = 1; });
     return Promise.all(Object.keys(files).map(function (f) { return scAsset(dir + f + '-Anim.png' + v).then(got); }));
-  }).then(function () { return scAsset(portrait(dex)).then(got); });
+  }).then(function () { return scAsset(portrait(dex)).then(got); }).then(function () { if (!XO[dex]) return getAsset(ultFace(dex)).then(got, function () { }); }); // the Ult face, where there is one
 }
 let credNames = null;
 function scCredit(dex) {
@@ -290,3 +290,11 @@ function purl(dex) {
 function pset(im, dex) { if (pURL[dex]) { im.src = pURL[dex]; im.style.visibility = ''; return; } purl(dex).then(function (u) { if (+im.dataset.dex === dex) im.src = u; }, function () { im.style.visibility = 'hidden'; }); }
 const pObs = window.IntersectionObserver ? new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { pObs.unobserve(e.target); pset(e.target, +e.target.dataset.dex); } }); }, { rootMargin: '300px' }) : null;
 function pimg(dex, eager) { const im = document.createElement('img'); im.alt = ''; im.dataset.dex = dex; if (eager || !pObs || pURL[dex]) pset(im, dex); else pObs.observe(im); return im; }
+// The fiercer face the Ultimate cut-in shows (v118): sc/portrait/<dex>/Ult.png, the Sprite Collab's Determined portrait,
+// else its Shouting or Angry one (tools/build-sc.js). Fetched for a match's Pokémon as it starts (uWant), from the game's
+// own copy only (a Pokémon without one would otherwise be asked of the Sprite Collab under a name it doesn't have).
+// Without one, or before it is in, the cut-in shows the Normal portrait.
+const uURL = {}, uP = {};
+function ultFace(dex) { const sp = spSrc(dex); return SC_BASE + 'portrait/' + pad4(sp && sp[3] ? sp[0] : dex) + '/Ult.png'; }
+function uWant(dex) { if (XO[dex] || uP[dex]) return; uP[dex] = getAsset(ultFace(dex)).then(function (r) { return r.blob(); }).then(function (b) { uURL[dex] = URL.createObjectURL(b); }, function () { uURL[dex] = ''; }); }
+function uimg(dex) { if (!uURL[dex]) return pimg(dex, true); const im = document.createElement('img'); im.alt = ''; im.dataset.dex = dex; im.src = uURL[dex]; return im; }

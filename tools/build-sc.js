@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Fills sc/ with the PMD Sprite Collab files the game uses (since v50 the art is hosted with the game): for every Pokémon
 // it can show, AnimData.xml, the six sheets it draws (CopyOf followed), the few extra sheets it has of the ones that bring
-// it to life (EXTRA: asleep, fainting, a pose, a nod, eating), the shiny sheets where there are some, the portrait and
-// credits.txt, plus credit_names.txt. Only missing files are downloaded, so after adding Pokémon to the
-// game, run it again:
+// it to life (EXTRA: asleep, fainting, a pose, a nod, eating), the shiny sheets where there are some, the portrait (and
+// the fiercer face its Ultimate cut-in shows) and credits.txt, plus credit_names.txt. Only missing files are downloaded,
+// so after adding Pokémon to the game, run it again:
 //   node tools/build-sc.js            # download what is missing
 //   node tools/build-sc.js --refresh  # download everything again
 // Then squeeze the new pictures losslessly, as the rest were: oxipng -o 2 --strip safe -r sc/
@@ -18,8 +18,8 @@ const pad4 = function (n) { return ('000' + n).slice(-4); };
 const G = load(), SPRITE = G.get('SPRITE'), LG = G.get('LEGEND');
 const dexes = Object.keys(G.get('BYDEX')).map(Number).filter(function (d) { return LG.indexOf(d) < 0; }).concat([G.get('LEGENDARY').dex, G.get('LEGEND_SK').dex]);
 const stats = { got: 0, had: 0, none: 0 };
-async function get(rel, optional) {
-  const f = path.join(OUT, rel);
+async function get(rel, optional, as) { // as: where to save it, if not under its own name
+  const f = path.join(OUT, as || rel);
   if (!refresh && fs.existsSync(f)) { stats.had++; return fs.readFileSync(f); }
   for (let t = 0; t < 4; t++) {
     const r = await fetch(BASE + rel).catch(function () { return null; });
@@ -43,7 +43,11 @@ async function one(dex) {
   const sp = SPRITE[dex], d4 = pad4(sp ? sp[0] : dex), dir = 'sprite/' + d4 + '/' + (sp && sp[1] ? sp[1] + '/' : '');
   const f = (sp && sp[1] ? sp[1] : '0000').split('/'); f[1] = '0001';
   await folder(dir, false); await folder('sprite/' + d4 + '/' + f.join('/') + '/', true); // the shiny sheets, if any
-  await get('portrait/' + pad4(sp && sp[3] ? sp[0] : dex) + '/Normal.png', false);
+  const pd = 'portrait/' + pad4(sp && sp[3] ? sp[0] : dex) + '/';
+  await get(pd + 'Normal.png', false);
+  // the face its Ultimate cut-in shows (v118): Determined, else Shouting, else Angry, saved as Ult.png (none: the cut-in
+  // shows the Normal portrait)
+  for (const e of ['Determined', 'Shouting', 'Angry']) if (await get(pd + e + '.png', true, pd + 'Ult.png')) break;
   await get(dir + 'credits.txt', true);
 }
 (async function () {

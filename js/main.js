@@ -537,7 +537,7 @@ function startMatch(again, reroll) {
 // way back (v117). Capping the zoom for a moment snaps the page back to its normal size.
 function unzoom() { const vv = window.visualViewport, m = document.querySelector('meta[name=viewport]'); if (!vv || !m || vv.scale < 1.01) return; const c = m.content; m.content = c + ', maximum-scale=1'; setTimeout(function () { m.content = c; }, 400); }
 function beginMatch() {
-  unzoom(); artLoad(); hudBox = null; goalObs = null; broken = false; liveT = 0; held.lh = held.tw = held.mon = false; held.pickQ = null; hillBanT = -1e9; latchShow(); $('battle').classList.toggle('rift', rift(S)); $('battle').classList.toggle('jg', !!S.human.pet); // the jungler's Smite button
+  unzoom(); artLoad(); hudBox = null; goalObs = null; broken = false; liveT = 0; held.lh = held.tw = held.mon = false; held.pickQ = null; hillBanT = -1e9; latchShow(); $('battle').classList.toggle('rift', rift(S)); $('battle').classList.toggle('arena', MAP.id === 'arena'); cheer = 0; $('battle').classList.toggle('jg', !!S.human.pet); // the jungler's Smite button
   { if (!hasOwn(BITEMS, S.human.bi)) S.human.bi = 'potion'; const B = BITEMS[S.human.bi], b = $('itb'); b.querySelector('.ic').innerHTML = BICON[S.human.bi] || ''; b.setAttribute('aria-label', B.n + '. ' + B.d + (kbTips() ? ' (' + K('t') + ')' : '')); b.title = B.n + ' (T)'; }
   look = lookOf(st.tr, S.human.path[0][0]);
   const keep = {}; S.mons.forEach(function (m) { m.path.forEach(function (e) { keep[e[0]] = 1; if (m === S.human && look.style) keep[scKey(e[0], look.style)] = 1; }); }); MINION.forEach(function (p) { p.forEach(function (d) { keep[d] = 1; }); }); MAP.camps.forEach(function (c) { keep[c.dex] = 1; }); if (S.mode === 'survival') hordeDex().forEach(function (d) { keep[d] = 1; }); scPrune(keep);
@@ -609,7 +609,8 @@ function preload() {
   MINION.forEach(function (p) { p.forEach(function (d) { scGet(d); }); }); MAP.camps.forEach(function (c) { scGet(c.dex); });
   if (S.mode === 'survival') hordeDex().forEach(function (d) { scGet(d); });
   S.mons.forEach(function (m) { m.path.forEach(function (e) { scGet(e[0]); }); }); if (look.style) H.path.forEach(function (e) { scGet(e[0], false, look.style); });
-  if (AC) { const dx = []; S.mons.forEach(function (m) { m.path.forEach(function (e) { dx.push(e[0]); }); }); criesKeep(dx); dx.forEach(cryLoad); msndWant([H.kit.a, H.kit.b].concat(H.kit.opts[0], H.kit.opts[1]).map(function (i) { return MOVES[i].n; }).concat([H.ultMv.n]));
+  const dx = []; S.mons.forEach(function (m) { m.path.forEach(function (e) { dx.push(e[0]); }); }); dx.forEach(uWant); // the cut-in faces (js/assets.js)
+  if (AC) { criesKeep(dx); dx.forEach(cryLoad); msndWant([H.kit.a, H.kit.b].concat(H.kit.opts[0], H.kit.opts[1]).map(function (i) { return MOVES[i].n; }).concat([H.ultMv.n]));
     S.mons.forEach(function (m) { if (m !== H && m.kit) msndWant([MOVES[m.kit.a].n, m.ultMv.n]); }); } // then everyone else's first move and Ultimate, so theirs don't start as the stand-in
   pset($('mep'), H.M.dex); $('mep').dataset.dex = H.M.dex;
 }
@@ -722,7 +723,7 @@ function placeDecor() { DECOR.length = 0; MAP.decor.forEach(function (d) { if (d
 function pdisc(g, cx, cy, r) { g.beginPath(); for (let y = -r; y <= r; y++) { const h = Math.floor(Math.sqrt(r * r - y * y)); g.rect(cx - h, cy + y, h * 2 + 1, 1); } g.fill(); } // a disc with pixel edges
 function bakeMap() {
   if (bg && bg.map !== MAP.id) bg = null; // painted for the other map
-  if (!bg) { bg = MAP.river ? bakeRift(mapArt()) : mapArt() ? bakeTiles() : bakeProc(); bg.map = MAP.id; }
+  if (!bg) { bg = MAP.id === 'arena' ? bakeArena(mapArt()) : MAP.river ? bakeRift(mapArt()) : mapArt() ? bakeTiles() : bakeProc(); bg.map = MAP.id; }
 }
 // Sprite rectangles [x, y, w, h] in the sheets
 const SVR = { flowers: [[33, 194, 14, 13], [49, 194, 14, 13], [65, 194, 14, 13], [81, 194, 14, 13], [97, 194, 14, 13]], tiny: [[37, 211, 6, 7], [32, 224, 6, 7], [42, 225, 6, 7], [33, 232, 6, 7], [41, 233, 6, 7]],
@@ -848,6 +849,112 @@ function bakeProc() {
   // trees along the top and bottom edges
   for (let x = -20; x < W + 40; x += 34) { [[24, 1], [H - 18, -1]].forEach(function (q) { const y = q[0] + R() * 10 * q[1]; blob(x, y, 34 + R() * 8, '#2b6230'); blob(x - 6, y - 8, 22 + R() * 6, '#3d8a3f'); blob(x - 10, y - 14, 9, '#58a852'); }); }
   c.proc = true; return c;
+}
+// ===== The stadium (v118) =====
+// Duel and Hill are fought in a stadium of their own (js/maps.js MAPS.arena): a turf field walled in by stands. It is
+// painted once at half size like the other maps, a pixel at a time. The stands are tiers that follow the field's rounded
+// edge outward, drawn as a camera looking down from the south sees them: on the far (north) side each step's front shows
+// and the tiers stand taller, on the near side they are squashed and we see the backs of the crowd. Each end's seats and
+// most of its fans are in that team's colour. The crowd is painted twice, seated (on the map) and on its feet (bg.cheer,
+// drawn over the stands while it cheers: big hits, KOs, Ultimates). Floodlights at the corners light four pools on the
+// turf, in dithered steps so the pixels stay hard; the north wall throws a short shadow.
+const ARENA = { x0: 260, y0: 300, x1: 1740, y1: 940, r: 140 }; // the field, as js/maps.js walls it in (map units)
+let cheer = 0; // how loud the crowd is, 0 to 1: on its feet while it is above 0.25
+// Signed distance (half-size pixels) from the field's edge, outward; the stands' depth stretched on the far side and
+// squashed on the near one. Returns [distance, how much the edge there faces the camera (the north side: 1)].
+function arenaSd(F, x, y) {
+  const cx = (F.x0 + F.x1) / 4, cy = (F.y0 + F.y1) / 4, r = F.r / 2, qx = Math.abs(x - cx) - ((F.x1 - F.x0) / 4 - r), dy = Math.abs(y - cy) - ((F.y1 - F.y0) / 4 - r);
+  const qy = dy > 0 ? dy / (y < cy ? 1.15 : 0.8) : dy, ox = Math.max(qx, 0), oy = Math.max(qy, 0), L = Math.hypot(ox, oy);
+  return [L + Math.min(Math.max(qx, qy), 0) - r, y < cy ? (L > 0 ? oy / L : qy > qx ? 1 : 0) : 0];
+}
+function bakeArena(art) {
+  const BW = MAP.W / 2, BH = MAP.H / 2, F = MAP.field || ARENA, c = document.createElement('canvas'); c.width = BW; c.height = BH;
+  const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+  const cx = (F.x0 + F.x1) / 4, cy = (F.y0 + F.y1) / 4, hw = (F.x1 - F.x0) / 4, hh = (F.y1 - F.y0) / 4, fx0 = F.x0 / 2;
+  let sd = 9; const R = function () { sd = (sd * 16807) % 2147483647; return sd / 2147483647; }, ri = function (n) { return (R() * n) | 0; };
+  const rgb = function (h) { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }, mul = function (q, k) { return [q[0] * k, q[1] * k, q[2] * k]; };
+  const A = g.createImageData(BW, BH), B = g.createImageData(BW, BH), DA = A.data, DB = B.data, SDF = new Float32Array(BW * BH), NY = new Float32Array(BW * BH);
+  const put = function (D, x, y, q, a) { if (x < 0 || y < 0 || x >= BW || y >= BH) return; const i = (y * BW + x) * 4; D[i] = q[0]; D[i + 1] = q[1]; D[i + 2] = q[2]; D[i + 3] = a === undefined ? 255 : a; };
+  const TURF = [rgb('#4c9638'), rgb('#56a442')], LINE = rgb('#eaf4e2'), WTOP = rgb('#c9ccd6'), WSIDE = rgb('#8d93a3'), RISER = rgb('#3a3f4e'), AISLE = rgb('#767b89'), ROOF = rgb('#1b1e28');
+  const SEAT = [rgb('#2c4a86'), rgb('#86303c'), rgb('#5c5f6c')], PANEL = [[rgb('#2a4c9a'), rgb('#1e3a7a')], [rgb('#9a2a36'), rgb('#7a1e2a')]];
+  const side = function (x) { return x < cx - 50 ? 0 : x > cx + 50 ? 1 : 2; }, WALL = 8, T = 9, LIGHT = [[cx - hw * 0.55, cy - hh * 0.45], [cx + hw * 0.55, cy - hh * 0.45], [cx - hw * 0.55, cy + hh * 0.45], [cx + hw * 0.55, cy + hh * 0.45]];
+  for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) {
+    const q = arenaSd(F, x + 0.5, y + 0.5), d = q[0], ny = q[1], k = y * BW + x, bay = BAYER4[(x & 3) + (y & 3) * 4] / 16; SDF[k] = d; NY[k] = ny;
+    let col;
+    if (d < 0) { // the field: mown stripes, a little light from the floodlights, darker at the edges and in the north wall's shadow
+      col = TURF[Math.floor((x - fx0) / 32) & 1]; let lum = 1;
+      for (let j = 0; j < 4; j++) { const e = 1 - Math.hypot(x - LIGHT[j][0], (y - LIGHT[j][1]) * 1.4) / 150; if (e > 0 && e * e * 0.9 > bay) lum += 0.05; }
+      const v = Math.hypot((x - cx) / hw, (y - cy) / hh); if (v > 0.8 && (v - 0.8) * 2.2 > bay) lum -= 0.06;
+      if (y < cy && d > -12 && (d + 12) / 12 > bay) lum -= 0.12;
+      if (((x * 73 + y * 151) % 29) === 0) lum -= 0.05;
+      col = mul(col, lum);
+      const rc = Math.hypot(x - cx, y - cy);
+      if ((d >= -12 && d < -10) || (Math.abs(x - cx) < 1 && d < -10) || Math.abs(rc - 46) < 1 || rc < 2.5) col = mul(LINE, lum); // the lines: the edge, the halfway line, the centre circle and spot
+    } else if (d < WALL) { // the wall round the field: its top, and on the far side its padded face, in each team's colour
+      if (ny > 0.5 && d < 5) { const P = PANEL[x < cx ? 0 : 1], pn = Math.floor(x / 22); col = (d < 1 || pn % 2) ? P[1] : P[0]; if (d >= 3 && d < 4 && (x % 22) > 4 && (x % 22) < 17) col = mul(P[0], 1.35); }
+      else col = d < 4 ? WTOP : WSIDE;
+    } else { // the stands: a step's front (on the far side), then the seats; the upper tiers in the roof's shade
+      const s = d - WALL, t = Math.floor(s / T), f = (s % T) / T, sh = 1 - Math.min(0.4, t * 0.035);
+      const aisle = ny > 0.5 && Math.abs(((x - cx) % 120 + 120) % 120 - 60) < 3;
+      if (x < 3 || y < 3 || x >= BW - 3 || y >= BH - 3) col = ROOF;
+      else if (aisle) col = mul(AISLE, (f < 0.3 ? 0.75 : 1) * sh);
+      else if (ny > 0.3 ? f < 0.3 : f < 0.18) col = mul(RISER, sh);
+      else col = mul(SEAT[side(x)], sh * (f > 0.85 ? 0.85 : 1));
+    }
+    const i = k * 4; DA[i] = col[0]; DA[i + 1] = col[1]; DA[i + 2] = col[2]; DA[i + 3] = 255;
+    if (d >= WALL) { DB[i] = col[0]; DB[i + 1] = col[1]; DB[i + 2] = col[2]; DB[i + 3] = 255; } // the cheering crowd's layer: the stands only
+  }
+  // the crowd: a fan on most seats, in their team's shirt on that team's end; on the far side we see their faces, on the
+  // near side the backs of their heads. Frame B: on their feet with their arms up.
+  const SKIN = ['#f1c8a0', '#d9a477', '#a86f48', '#6e4428', '#e8b890'].map(rgb), HAIR = ['#2a1c14', '#5a3a20', '#c89048', '#101010', '#8a4a2a', '#d8d0c0'].map(rgb);
+  const SHIRT = [['#3a6ad8', '#5a8af0', '#2a4ab0', '#e8e8e8'], ['#d83a4a', '#f05a5a', '#b02a3a', '#e8e8e8'], ['#e8e8e8', '#f0c040', '#3a3a3a', '#60a060', '#a060c0']].map(function (a) { return a.map(rgb); });
+  // One fan per seat: a seat is a tier and a step along it (4 pixels on the straights, 5 down the ends, an arc's length
+  // round the corners), placed at the first pixel of the seat's back half that we meet.
+  const seen = {}, ihw = hw - F.r / 2, ihh = hh - F.r / 2;
+  for (let y = 4; y < BH - 4; y++) for (let x = 3; x < BW - 5; x++) {
+    const k = y * BW + x, d = SDF[k]; if (d < WALL + 2) continue;
+    const s = d - WALL, t = Math.floor(s / T), f = (s % T) / T, ny = NY[k], far = ny > 0.3, south = y > cy, f0 = far ? 0.62 : 0.5;
+    if (f < f0 || f >= f0 + 0.16) continue; // feet on the seat's back half
+    const qx = Math.abs(x - cx) - ihw, qy = Math.abs(y - cy) - ihh;
+    const at = qx <= 0 ? 'h' + (x >> 2) : qy <= 0 ? 'v' + Math.floor(y / 5) : 'c' + Math.floor(Math.atan2(qy, qx) * (F.r / 2 + d) / 4);
+    const key = t + (x < cx ? 'w' : 'e') + (south ? 's' : 'n') + at; if (seen[key]) continue; seen[key] = 1;
+    if (Math.abs(((x - cx) % 120 + 120) % 120 - 60) < 5 && ny > 0.5) continue; // the aisles stay clear
+    if (R() < 0.2) continue; // an empty seat
+    const sk = SKIN[ri(5)], hr = HAIR[ri(6)], sp = SHIRT[side(x)], sr = sp[ri(R() < 0.7 ? Math.min(3, sp.length) : sp.length)], sr2 = mul(sr, 0.75), sh = 1 - Math.min(0.4, t * 0.035);
+    const px = x + ri(2), py = y, P = function (D, dx, dy, q) { put(D, px + dx, py + dy, mul(q, sh)); };
+    [[DA, 0], [DB, -1]].forEach(function (fr) { const D = fr[0], up = fr[1];
+      for (let i = 0; i < 3; i++) { P(D, i, -4 + up, hr); P(D, i, -3 + up, south ? hr : sk); P(D, i, -2 + up, sr); P(D, i, -1 + up, sr2); }
+      if (!south) P(D, 1, -3 + up, mul(sk, 0.8));
+      if (up) { P(D, -1, -4 + up, sk); P(D, 3, -4 + up, sk); P(D, -1, -3 + up, sr); P(D, 3, -3 + up, sr); } });
+  }
+  g.putImageData(A, 0, 0);
+  const cb = document.createElement('canvas'); cb.width = BW; cb.height = BH; cb.getContext('2d').putImageData(B, 0, 0);
+  // the teams' yards at the ends (js/maps.js bases): the turf tinted in their colour inside a white line, a spawn pad at the middle
+  [0, 1].forEach(function (t) {
+    const b = MAP.bases[t]; if (!b) return; const x = Math.round(b.x / 2), y = Math.round(b.y / 2), r = Math.round(MAP.baseR / 2);
+    g.globalAlpha = 0.1; g.fillStyle = TEAMC[t]; pdisc(g, x, y, r);
+    [[r, '#eaf4e2', 0.9], [r - 2, TEAMC[t], 0.75], [r - 3, TEAMC[t], 0.75]].forEach(function (L) { // the white line, a band of team colour inside it
+      g.globalAlpha = L[2]; g.fillStyle = L[1];
+      for (let a = 0; a < 6.283; a += 0.5 / L[0]) { const px = Math.round(x + Math.cos(a) * L[0]), py = Math.round(y + Math.sin(a) * L[0]); if (arenaSd(F, px, py)[0] < -12) g.fillRect(px, py, 1, 1); }
+    });
+    g.globalAlpha = 1; g.fillStyle = '#101624'; pdisc(g, x, y, 15); g.fillStyle = '#eaf4e2'; pdisc(g, x, y, 14); g.fillStyle = TEAMC[t]; pdisc(g, x, y, 12); g.fillStyle = lit(TEAMC[t]); pdisc(g, x - 3, y - 3, 4);
+  });
+  // floodlight masts at the corners of the stands, their lamps lit
+  [[cx - hw - 34, cy - hh - 40], [cx + hw + 34, cy - hh - 40], [cx - hw - 30, cy + hh + 34], [cx + hw + 30, cy + hh + 34]].forEach(function (L) {
+    const x = Math.round(L[0]), y = Math.round(L[1]);
+    g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(x - 1, y + 2, 4, 26); g.fillStyle = '#5a5f6c'; g.fillRect(x, y, 2, 26); g.fillStyle = '#8d93a3'; g.fillRect(x, y, 1, 26);
+    g.fillStyle = '#101624'; g.fillRect(x - 9, y - 9, 20, 10); g.fillStyle = '#3a3f4e'; g.fillRect(x - 8, y - 8, 18, 8);
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) { g.fillStyle = '#fff7d0'; g.fillRect(x - 7 + i * 4, y - 7 + j * 4, 3, 3); g.fillStyle = '#ffffff'; g.fillRect(x - 7 + i * 4, y - 7 + j * 4, 1, 1); }
+  });
+  c.cheer = cb; c.proc = !art; return c;
+}
+// The crowd on its feet: the second crowd frame over the stands, every other 8 ticks while it is loud (not in calm mode,
+// where it just stands).
+function drawCheer(t, x0, y0, x1, y1) {
+  if (!bg.cheer || cheer <= 0.25) return;
+  if (!paused) cheer = Math.max(0, cheer - 0.004);
+  if (!st.calm && (t >> 3) % 2) return;
+  const kb = bg.width / MAP.W; ctx.drawImage(bg.cheer, x0 * kb, y0 * kb, (x1 - x0) * kb, (y1 - y0) * kb, x0, y0, x1 - x0, y1 - y0);
 }
 // The Rift, painted once at half size like the other map. Its lanes and river run on diagonals, so they are not laid as
 // tiles: each is a mask (the shape, stroked along the map's polylines with a ragged edge), cut to hard pixels with an
@@ -1302,6 +1409,7 @@ function drainEvents() {
       case 'snd': if (vis && e.n === 'dash' && e.id !== undefined) xEvent(e); if (vis && seen(e.x, e.y, 0)) { if (!msndPlay(e.mn, e.n)) sfx(e.n, e.ty); } break;
       case 'burst': if (vis) { const xb = !!e.mn && xEvent(e); burstParts(e.ty < 0 ? 0 : e.ty, e.x, e.y - 18, xb ? Math.ceil(e.n / 3) : e.n); if (!xb) hitSpark(e.ty, e.x, e.y - 18, e.n <= 3); } break; // xb: a crossover fighter's blow, drawn as its own
       case 'impact': { IMPS.push({ x: e.x, y: e.y, vx: e.vx, vy: e.vy, t: S.t }); if (IMPS.length > 16) IMPS.shift(); maImpact(e); scarEvent(e); const xi = vis && xEvent(e); if (vis && e.tw) spr('burst' + (e.tw - 1), e.x, e.y + 22, 0.62); if (vis && e.big && !maHas(e.mn) && !xi && (e.ty === T_FIRE || e.ty === T_WATER)) spr(e.ty === T_FIRE ? 'fburst' : 'wburst', e.x, e.y + 4, 2); if (vis && !e.tw && !e.miss && !xi) hitSpark(e.ty, e.x, e.y - 4, e.small); if (vis) impactFx({ x: e.x, y: e.y, ty: e.ty < 0 ? 0 : e.ty, vx: e.vx, vy: e.vy, big: e.big, quiet: (e.small && !e.tw) || !seen(e.x, e.y, 0), lite: maHas(e.mn) || xi, mn: e.miss ? '' : e.mn }); }
+        if (vis && e.big && !e.miss && seen(e.x, e.y, 0)) cheer = Math.max(cheer, 0.45); /* the arena's crowd jumps up */
         if (vis && e.big && !e.miss && !st.calm && seen(e.x, e.y, 0)) { // stadium reacts only to a real hit the camera actually sees
           const ty = e.ty < 0 ? 0 : e.ty; vfxPush({ k: 'pulse', x: e.x, y: e.y + 12, r: 90, life: 9, max: 9, rgb: TRGB[ty], c: TLT[ty] });
           // Water-type move on an actual water tile: scars.js skips painting there, but the water should still react.
@@ -1352,8 +1460,8 @@ function drainEvents() {
       case 'upg': if (e.id === H.id) toast('New move: ' + e.n); break;
       case 'buy': if (e.id === H.id) { sfx('swap'); toast(IBY[e.k].n + (e.l > 1 ? ' raised to tier ' + e.l : ' bought')); const u = unitById(e.id); if (u && !u.dead) spr('v_lvlup', u.x, u.y, 2); } break;
       case 'sell': if (e.id === H.id) { sfx('swap'); toast(IBY[e.k].n + ' sold'); } break;
-      case 'ultgo': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { cry(u.M.dex, 1, 0.5); trauma = Math.min(1, trauma + 0.2); if (u.ultMv && !st.calm) cutin(u); } break; }
-      case 'ko': dieFx(e); if (e.first) { const k = unitById(e.by); if (k) banner('First KO! ' + k.M.name, k.team === H.team ? '#8fd0ff' : '#ff8a8a'); }
+      case 'ultgo': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { cheer = Math.max(cheer, 0.8); if (MAP.id === 'arena') sfx('stir'); cry(u.M.dex, 1, 0.5); trauma = Math.min(1, trauma + 0.2); if (u.ultMv && !st.calm) cutin(u); } break; }
+      case 'ko': dieFx(e); cheer = 1; if (MAP.id === 'arena') sfx('crowd'); if (e.first) { const k = unitById(e.by); if (k) banner('First KO! ' + k.M.name, k.team === H.team ? '#8fd0ff' : '#ff8a8a'); }
         koCall(e);
         if (seen(e.x, e.y)) { sfx('ko'); spr('v_crit', e.x, e.y - 22, 2); emit('spark', e.x, e.y, 14, 16, { spd: 4, up: 3, life: 18 }); stopT = Math.max(stopT, 3); } if (e.id === H.id) trauma = Math.min(1, trauma + 0.5);
         if (e.id === H.id || e.by === H.id) { stopT = Math.max(stopT, 6); slowT = 30; } break; // your KOs and your falls play in slow motion
@@ -2301,14 +2409,23 @@ function drawOrbs(t) {
 function drawZone(z) { const k = 1 - z.t / z.t0, foe = z.team !== 0; reticle(z.x, z.y, z.r, k, foe, TCOL[z.mv.t]); if (z.k === 'rain' && k > 0.4) { const h = (1 - k) * 260; gL.fillStyle = TLT[z.mv.t]; disc(gL, z.x, z.y - h, 8); gA.fillStyle = TCOL[z.mv.t]; disc(gA, z.x, z.y - h, 11); } }
 const CAM_MG = 90;
 // The forest past the map's edges: a tile of treetops repeated in world space, one tile pixel to an art pixel.
-let edgePat = null;
+let edgePat = null, edgeArena = null;
 function edgeFill() {
+  if (MAP.id === 'arena') return arenaEdge();
   if (edgePat) return edgePat;
   const c = document.createElement('canvas'); c.width = c.height = 48; const g = c.getContext('2d'); g.fillStyle = '#1d4a24'; g.fillRect(0, 0, 48, 48);
   const T = [[8, 10, 9], [30, 6, 8], [20, 28, 10], [42, 30, 7], [6, 40, 7], [36, 44, 6]], blob = function (x, y, r, col) { g.fillStyle = col; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let dy = -Math.floor(r); dy <= r; dy++) { const w = Math.floor(Math.sqrt(r * r - dy * dy)); g.fillRect(Math.round(x + i * 48) - w, Math.round(y + j * 48) + dy, w * 2 + 1, 1); } }; // round, wrapping at the tile's sides
   T.forEach(function (q) { blob(q[0] + 1, q[1] + 2, q[2], '#163a1c'); }); T.forEach(function (q) { blob(q[0], q[1], q[2] - 1, '#24572b'); blob(q[0] - 2, q[1] - 2, q[2] * 0.45, '#2d6a33'); });
   edgePat = ctx.createPattern(c, 'repeat'); if (edgePat.setTransform) edgePat.setTransform(new DOMMatrix([2, 0, 0, 2, 0, 0]));
   return edgePat;
+}
+// Past the stadium's edge: more of its roof, dark, with a row of lamps.
+function arenaEdge() {
+  if (edgeArena) return edgeArena;
+  const c = document.createElement('canvas'); c.width = 32; c.height = 16; const g = c.getContext('2d'); g.fillStyle = '#1b1e28'; g.fillRect(0, 0, 32, 16);
+  g.fillStyle = '#232735'; g.fillRect(0, 0, 32, 1); g.fillRect(0, 8, 32, 1); g.fillStyle = '#2c3142'; g.fillRect(4, 3, 2, 2); g.fillRect(20, 11, 2, 2);
+  edgeArena = ctx.createPattern(c, 'repeat'); if (edgeArena.setTransform) edgeArena.setTransform(new DOMMatrix([2, 0, 0, 2, 0, 0]));
+  return edgeArena;
 }
 // Big moments: the end of a match, crests (multi-KOs, aces, the countdown) and the Ultimate cut-in.
 let endT = 0, endAt = null, crestNow = null, crestNext = null, multi = {}, cdLast = -1;
@@ -2328,10 +2445,11 @@ function drawCrest() {
   const k = Math.max(1, Math.round(k0 * (p < 1 ? 0.5 + 0.62 * p : 1))), out = clamp((C.f - C.life + 14) / 14, 0, 1); // pops in a little past its size, fades out
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1 - out; ctx.drawImage(c, Math.round(cv.width / 2 - c.width * k / 2), Math.round(cv.height * C.y - c.height * k / 2), c.width * k, c.height * k); ctx.globalAlpha = 1; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
-// The Ultimate cut-in: a band with the Pokémon and its move, from the left for your team, the right for the other.
+// The Ultimate cut-in: a band with the Pokémon's fierce face and its move, from the left for your team, the right for the
+// other (v118: under half a second, as fighting games do; css/style.css #cutin).
 function cutin(u) {
   let b = $('cutin'); if (!b) { b = el('div'); b.id = 'cutin'; b.setAttribute('aria-hidden', 'true'); $('battle').appendChild(b); }
-  b.textContent = ''; b.className = u.team === S.human.team ? '' : 'r'; b.appendChild(pimg(u.M.dex, true)); const t = el('div'); t.appendChild(el('small', '', u === S.human ? 'Ultimate' : u.M.name)); t.appendChild(el('b', '', u.ultMv.n)); b.appendChild(t);
+  b.textContent = ''; b.className = u.team === S.human.team ? '' : 'r'; b.appendChild(uimg(u.M.dex)); const t = el('div'); t.appendChild(el('small', '', u === S.human ? 'Ultimate' : u.M.name)); t.appendChild(el('b', '', u.ultMv.n)); b.appendChild(t);
   void b.offsetWidth; b.classList.add('go');
 }
 function render() {
@@ -2359,7 +2477,7 @@ function render() {
   if (ix < 0 || iy < 0 || (ix + wv.width) * 2 > MAP.W || (iy + wv.height) * 2 > MAP.H) { ctx.fillStyle = edgeFill(); ctx.fillRect(ix * 2, iy * 2, wv.width * 2, wv.height * 2); } // past the edge
   { // only the part of the painted map in view: copying all of it costs a phone a millisecond or more a frame
     const kb = bg.width / MAP.W, x0 = Math.max(0, ix * 2 - 4), y0 = Math.max(0, iy * 2 - 4), x1 = Math.min(MAP.W, (ix + wv.width) * 2 + 4), y1 = Math.min(MAP.H, (iy + wv.height) * 2 + 4);
-    if (x1 > x0 && y1 > y0) ctx.drawImage(bg, x0 * kb, y0 * kb, (x1 - x0) * kb, (y1 - y0) * kb, x0, y0, x1 - x0, y1 - y0); }
+    if (x1 > x0 && y1 > y0) { ctx.drawImage(bg, x0 * kb, y0 * kb, (x1 - x0) * kb, (y1 - y0) * kb, x0, y0, x1 - x0, y1 - y0); drawCheer(t, x0, y0, x1, y1); } }
   drawRiver(t); drawScars(t); drawShrines(t); drawPads(t); drawBerries(t); drawHill(t);
   fxFrame(); if (!paused) tickParts();
   drawLights();
@@ -2431,6 +2549,10 @@ function drawMini() {
       MAP.camps.forEach(function (c) { q.fillStyle = c.sz === 'boss' ? '#6a5a3a' : c.buff === 'blue' ? '#3a6aa8' : c.buff === 'red' ? '#a8483a' : '#4a7a3a'; q.beginPath(); q.arc(c.x * k, c.y * k, (c.sz === 'boss' ? 70 : 50) * k, 0, 6.2832); q.fill(); });
     }
     g.drawImage(miniBg, 0, 0);
+  } else if (MAP.id === 'arena') { // the stadium: its stands round the field
+    const F = MAP.field || ARENA, ky = h / MAP.H; g.fillStyle = '#3a3f4e'; g.fillRect(0, 0, w, h); g.fillStyle = '#4c9638';
+    g.beginPath(); if (g.roundRect) g.roundRect(F.x0 * k, F.y0 * ky, (F.x1 - F.x0) * k, (F.y1 - F.y0) * ky, F.r * k); else g.rect(F.x0 * k, F.y0 * ky, (F.x1 - F.x0) * k, (F.y1 - F.y0) * ky); g.fill();
+    g.fillStyle = 'rgba(234,244,226,.6)'; g.fillRect(MAP.W / 2 * k - dpr / 2, F.y0 * ky, dpr, (F.y1 - F.y0) * ky);
   } else {
     g.fillStyle = '#3f7d38'; g.fillRect(0, 0, w, h); g.fillStyle = '#1c4220'; g.fillRect(0, 0, w, MAP.edgeN * k); g.fillRect(0, MAP.edgeS * k, w, h - MAP.edgeS * k); // the forest along the edges
     g.fillStyle = '#3f8fd0'; g.fillRect((MAP.RX - 60) * k, 0, 120 * k, h); // the river, under the lane's bridge
