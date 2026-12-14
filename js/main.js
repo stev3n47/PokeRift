@@ -859,7 +859,7 @@ function bakeProc() {
 // drawn over the stands while it cheers: big hits, KOs, Ultimates). Floodlights at the corners light four pools on the
 // turf, in dithered steps so the pixels stay hard; the north wall throws a short shadow.
 const ARENA = { x0: 260, y0: 300, x1: 1740, y1: 940, r: 140 }; // the field, as js/maps.js walls it in (map units)
-let cheer = 0; // how loud the crowd is, 0 to 1: on its feet while it is above 0.25
+let cheer = 0, cheerX = 1000; // how loud the crowd is, 0 to 1: on its feet while it is above 0.25; where the cause was (map x)
 // Signed distance (half-size pixels) from the field's edge, outward; the stands' depth stretched on the far side and
 // squashed on the near one. Returns [distance, how much the edge there faces the camera (the north side: 1)].
 function arenaSd(F, x, y) {
@@ -879,14 +879,17 @@ function bakeArena(art) {
   const SEAT = [rgb('#2c4a86'), rgb('#86303c'), rgb('#5c5f6c')], PANEL = [[rgb('#2a4c9a'), rgb('#1e3a7a')], [rgb('#9a2a36'), rgb('#7a1e2a')]];
   const side = function (x) { return x < cx - 50 ? 0 : x > cx + 50 ? 1 : 2; }, WALL = 8, T = 9, LIGHT = [[cx - hw * 0.55, cy - hh * 0.45], [cx + hw * 0.55, cy - hh * 0.45], [cx - hw * 0.55, cy + hh * 0.45], [cx + hw * 0.55, cy + hh * 0.45]];
   for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) {
-    const q = arenaSd(F, x + 0.5, y + 0.5), d = q[0], ny = q[1], k = y * BW + x, bay = BAYER4[(x & 3) + (y & 3) * 4] / 16; SDF[k] = d; NY[k] = ny;
+    const q = arenaSd(F, x + 0.5, y + 0.5), d = q[0], ny = q[1], k = y * BW + x; SDF[k] = d; NY[k] = ny;
     let col;
-    if (d < 0) { // the field: mown stripes, a little light from the floodlights, darker at the edges and in the north wall's shadow
-      col = TURF[Math.floor((x - fx0) / 32) & 1]; let lum = 1;
-      for (let j = 0; j < 4; j++) { const e = 1 - Math.hypot(x - LIGHT[j][0], (y - LIGHT[j][1]) * 1.4) / 150; if (e > 0 && e * e * 0.9 > bay) lum += 0.05; }
-      const v = Math.hypot((x - cx) / hw, (y - cy) / hh); if (v > 0.8 && (v - 0.8) * 2.2 > bay) lum -= 0.06;
-      if (y < cy && d > -12 && (d + 12) / 12 > bay) lum -= 0.12;
-      if (((x * 73 + y * 151) % 29) === 0) lum -= 0.05;
+    if (d < 0) { // the field: mown stripes, lit by the floodlights, darker towards the edges and in the north wall's shadow.
+      // The light comes in whole steps whose edges a slow wobble bends, not in dither: a dithered pool is a field of lone
+      // pixels that reads as stipple (v118, after pixelcore's style rules). Tufts are two pixels wide for the same reason.
+      col = TURF[Math.floor((x - fx0) / 32) & 1]; let L = 0;
+      for (let j = 0; j < 4; j++) { const e = 1 - Math.hypot(x - LIGHT[j][0], (y - LIGHT[j][1]) * 1.4) / 150; if (e > 0) L += e; }
+      const wob = 0.18 * Math.sin(x * 0.09 + 2 * Math.sin(y * 0.05)) * Math.cos(y * 0.11 - x * 0.03), v = Math.hypot((x - cx) / hw, (y - cy) / hh);
+      let lum = 1 + 0.05 * Math.min(3, Math.floor(L * 2.2 + 0.25 + wob)) - 0.05 * Math.max(0, Math.min(2, Math.floor((v - 0.8) * 7 + wob)));
+      if (y < cy && d > -12) lum -= d > -11 ? 0.12 : 0.06; // the wall's shadow, a half step on its edge
+      if ((((x >> 1) * 73 + y * 151) % 41) === 0) lum -= 0.08;
       col = mul(col, lum);
       const rc = Math.hypot(x - cx, y - cy);
       if ((d >= -12 && d < -10) || (Math.abs(x - cx) < 1 && d < -10) || Math.abs(rc - 46) < 1 || rc < 2.5) col = mul(LINE, lum); // the lines: the edge, the halfway line, the centre circle and spot
@@ -948,13 +951,18 @@ function bakeArena(art) {
   });
   c.cheer = cb; c.proc = !art; return c;
 }
-// The crowd on its feet: the second crowd frame over the stands, every other 8 ticks while it is loud (not in calm mode,
-// where it just stands).
+// The crowd on its feet: the second crowd frame over the stands while it is loud. It jumps in columns, each a little after
+// the one nearer the cause, so the cheer runs out from the hit or the KO round the stadium (v118: the whole crowd
+// jumping at once read as a switch, not as people; motion from a shared cause, after pixelcore). In calm mode it just stands.
 function drawCheer(t, x0, y0, x1, y1) {
   if (!bg.cheer || cheer <= 0.25) return;
   if (!paused) cheer = Math.max(0, cheer - 0.004);
-  if (!st.calm && (t >> 3) % 2) return;
-  const kb = bg.width / MAP.W; ctx.drawImage(bg.cheer, x0 * kb, y0 * kb, (x1 - x0) * kb, (y1 - y0) * kb, x0, y0, x1 - x0, y1 - y0);
+  const kb = bg.width / MAP.W, C = 64, h = y1 - y0;
+  if (st.calm) { ctx.drawImage(bg.cheer, x0 * kb, y0 * kb, (x1 - x0) * kb, h * kb, x0, y0, x1 - x0, h); return; }
+  for (let x = Math.floor(x0 / C) * C; x < x1; x += C) {
+    if (Math.floor((t - Math.abs(x + C / 2 - cheerX) / 40) / 8) & 1) continue;
+    const a = Math.max(x, x0), b = Math.min(x + C, x1); if (b > a) ctx.drawImage(bg.cheer, a * kb, y0 * kb, (b - a) * kb, h * kb, a, y0, b - a, h);
+  }
 }
 // The Rift, painted once at half size like the other map. Its lanes and river run on diagonals, so they are not laid as
 // tiles: each is a mask (the shape, stroked along the map's polylines with a ragged edge), cut to hard pixels with an
@@ -1409,7 +1417,7 @@ function drainEvents() {
       case 'snd': if (vis && e.n === 'dash' && e.id !== undefined) xEvent(e); if (vis && seen(e.x, e.y, 0)) { if (!msndPlay(e.mn, e.n)) sfx(e.n, e.ty); } break;
       case 'burst': if (vis) { const xb = !!e.mn && xEvent(e); burstParts(e.ty < 0 ? 0 : e.ty, e.x, e.y - 18, xb ? Math.ceil(e.n / 3) : e.n); if (!xb) hitSpark(e.ty, e.x, e.y - 18, e.n <= 3); } break; // xb: a crossover fighter's blow, drawn as its own
       case 'impact': { IMPS.push({ x: e.x, y: e.y, vx: e.vx, vy: e.vy, t: S.t }); if (IMPS.length > 16) IMPS.shift(); maImpact(e); scarEvent(e); const xi = vis && xEvent(e); if (vis && e.tw) spr('burst' + (e.tw - 1), e.x, e.y + 22, 0.62); if (vis && e.big && !maHas(e.mn) && !xi && (e.ty === T_FIRE || e.ty === T_WATER)) spr(e.ty === T_FIRE ? 'fburst' : 'wburst', e.x, e.y + 4, 2); if (vis && !e.tw && !e.miss && !xi) hitSpark(e.ty, e.x, e.y - 4, e.small); if (vis) impactFx({ x: e.x, y: e.y, ty: e.ty < 0 ? 0 : e.ty, vx: e.vx, vy: e.vy, big: e.big, quiet: (e.small && !e.tw) || !seen(e.x, e.y, 0), lite: maHas(e.mn) || xi, mn: e.miss ? '' : e.mn }); }
-        if (vis && e.big && !e.miss && seen(e.x, e.y, 0)) cheer = Math.max(cheer, 0.45); /* the arena's crowd jumps up */
+        if (vis && e.big && !e.miss && seen(e.x, e.y, 0)) { if (cheer < 0.45) cheerX = e.x; cheer = Math.max(cheer, 0.45); } /* the arena's crowd jumps up */
         if (vis && e.big && !e.miss && !st.calm && seen(e.x, e.y, 0)) { // stadium reacts only to a real hit the camera actually sees
           const ty = e.ty < 0 ? 0 : e.ty; vfxPush({ k: 'pulse', x: e.x, y: e.y + 12, r: 90, life: 9, max: 9, rgb: TRGB[ty], c: TLT[ty] });
           // Water-type move on an actual water tile: scars.js skips painting there, but the water should still react.
@@ -1461,8 +1469,8 @@ function drainEvents() {
       case 'upg': if (e.id === H.id) toast('New move: ' + e.n); break;
       case 'buy': if (e.id === H.id) { sfx('swap'); toast(IBY[e.k].n + (e.l > 1 ? ' raised to tier ' + e.l : ' bought')); const u = unitById(e.id); if (u && !u.dead) spr('v_lvlup', u.x, u.y, 2); } break;
       case 'sell': if (e.id === H.id) { sfx('swap'); toast(IBY[e.k].n + ' sold'); } break;
-      case 'ultgo': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { cheer = Math.max(cheer, 0.8); if (MAP.id === 'arena') sfx('stir'); cry(u.M.dex, 1, 0.5); trauma = Math.min(1, trauma + 0.2); if (u.ultMv && !st.calm) cutin(u); } break; }
-      case 'ko': dieFx(e); cheer = 1; if (MAP.id === 'arena') sfx('crowd'); if (e.first) { const k = unitById(e.by); if (k) banner('First KO! ' + k.M.name, k.team === H.team ? '#8fd0ff' : '#ff8a8a'); }
+      case 'ultgo': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { cheer = Math.max(cheer, 0.8); cheerX = u.x; if (MAP.id === 'arena') sfx('stir'); cry(u.M.dex, 1, 0.5); trauma = Math.min(1, trauma + 0.2); if (u.ultMv && !st.calm) cutin(u); } break; }
+      case 'ko': dieFx(e); cheer = 1; { const ku = unitById(e.id); if (ku) cheerX = ku.x; } if (MAP.id === 'arena') sfx('crowd'); if (e.first) { const k = unitById(e.by); if (k) banner('First KO! ' + k.M.name, k.team === H.team ? '#8fd0ff' : '#ff8a8a'); }
         koCall(e);
         if (seen(e.x, e.y)) { sfx('ko'); spr('v_crit', e.x, e.y - 22, 2); emit('spark', e.x, e.y, 14, 16, { spd: 4, up: 3, life: 18 }); stopT = Math.max(stopT, 3); } if (e.id === H.id) trauma = Math.min(1, trauma + 0.5);
         if (e.id === H.id || e.by === H.id) { stopT = Math.max(stopT, 6); slowT = 30; } break; // your KOs and your falls play in slow motion
