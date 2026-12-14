@@ -561,7 +561,8 @@ test('Skirmish: a team with a bounty on the enemy goal scores with less energy',
 });
 
 // ----- King of the hill and Duel (v61) -----
-// The ring is at (1800, 490) with a radius of 180, in the middle of Skirmish's lane.
+// Since v118 both are played in the Stadium (MAPS.arena): the ring is in the middle of its field, (1000, 620), with a
+// radius of 180. The standard matches these are compared with are on Skirmish, where it stood at (1800, 490).
 const walkFor = function (X, u, ticks) { for (let i = 0; i < ticks; i++) { u.ai.think = 0; const inp = X.get('aiInput0')(X.S, u), l = Math.hypot(inp.mx, inp.my); if (l > 0.05) { u.x += inp.mx / l * 3; u.y += inp.my / l * 3; } } };
 test('King of the hill: every living CPU is called to the ring, and by the ring it goes home only below 28%', function () {
   const X = stage({ mode: 'hill' }), S = X.S, h = S.hill, u = X.mel, a = X.red[0], b = X.red[1];
@@ -580,30 +581,48 @@ test('King of the hill: every living CPU is called to the ring, and by the ring 
 });
 
 test('King of the hill: an enemy on the ring comes first, and a fight by the ring is fought from the ring', function () {
-  const place = function (X) { const h = { x: 1800, y: 490 }, u = X.rng, a = X.red[0], b = X.red[1]; X.only(u, a, b); X.put(u, h.x - 150, h.y, 1); X.put(a, h.x + 100, h.y, 1); X.put(b, h.x - 150, h.y + 240, 1); return u; }; // a: on the ring, 250 away; b: off it, 240 away
+  const ring = function (X) { return X.S.hill || { x: 1800, y: 490 }; }; // the hill's ring, or the same spot on Skirmish's lane
+  const place = function (X) { const h = ring(X), u = X.rng, a = X.red[0], b = X.red[1]; X.only(u, a, b); X.put(u, h.x - 150, h.y, 1); X.put(a, h.x + 100, h.y, 1); X.put(b, h.x - 150, h.y + 240, 1); return u; }; // a: on the ring, 250 away; b: off it, 240 away
   const X = stage({ mode: 'hill' }), u = place(X); X.think(u); assert.strictEqual(u.ai.foe, X.red[0].id, 'the one on the ring');
   const Y = stage(), v = place(Y); Y.think(v); assert.strictEqual(v.ai.foe, Y.red[1].id, 'in a standard match, the nearer one');
   // a weaker enemy 380 away, off the ring (on blue's side, clear of red's tower): a melee Pokémon takes the fight, but only as far as the ring's edge
-  const run = function (Z) { const h = { x: 1800, y: 490 }, m = Z.mel, e = Z.red[0]; Z.only(m, e); Z.put(m, h.x - 100, h.y, 1); Z.put(e, h.x - 480, h.y, 0.4); walkFor(Z, m, 150); return Math.hypot(m.x - h.x, m.y - h.y); };
+  const run = function (Z) { const h = ring(Z), m = Z.mel, e = Z.red[0]; Z.only(m, e); Z.put(m, h.x - 100, h.y, 1); Z.put(e, h.x - 480, h.y, 0.4); walkFor(Z, m, 150); return Math.hypot(m.x - h.x, m.y - h.y); };
   const far = run(stage({ mode: 'hill' })); assert.ok(far <= 180 && far > 120, 'it stops at the edge (' + far.toFixed(0) + ' from the middle)');
   assert.ok(run(stage()) > 300, 'in a standard match it walks up to it');
 });
 
-// A duel: Bulbasaur (blue) against Sandshrew, each 120 from the middle (1800, 500) when a round starts (350 until v115); the bases are at either end.
+// A duel: the two Pokémon picker(4) draws (Bulbasaur against Sandshrew until v117), each 120 from the middle when a
+// round starts (350 until v115); the bases are at either end. Since v118 in the Stadium, whose middle is (1000, 620).
 function duelStage() {
   const G = load(), pk = picker(4), S = G.newMatch({ blue: [pk(G)], red: [pk(G)], human: -1, minutes: 5, seed: 5, mode: 'duel' }); S.intro = 0; S.t = 600;
-  const X = { G: G, S: S, get: G.get, u: S.mons[0], e: S.mons[1] };
-  X.put = function (m, x, y, hpK) { m.x = x; m.y = y === undefined ? 500 : y; if (hpK !== undefined) m.hp = Math.round(m.mhp * hpK); return m; };
+  const X = { G: G, S: S, get: G.get, u: S.mons[0], e: S.mons[1], mid: S.map.W / 2 };
+  X.put = function (m, x, y, hpK) { m.x = x; m.y = y === undefined ? S.map.LY : y; if (hpK !== undefined) m.hp = Math.round(m.mhp * hpK); return m; };
   X.think = function (m) { m.ai.think = 0; return G.get('aiInput0')(S, m); };
   return X;
 }
 test('a duel: a hurt CPU fights on, never goes home, and follows the other Pokémon to its base (v115)', function () {
   const X = duelStage(), S = X.S, u = X.u, e = X.e, eb = S.map.bases[1];
-  X.put(u, 1700, 500, 0.2); X.put(e, 1800, 500, 1);
+  assert.strictEqual(S.map.id, 'arena');
+  X.put(u, X.mid - 100, undefined, 0.2); X.put(e, X.mid, undefined, 1);
   let inp = X.think(u); assert.strictEqual(u.ai.mode, 'lane', 'at 20% it stays (it walked home to heal before)'); assert.ok(inp.basic && inp.target === e.id, 'and fights');
   // the other one has gone back to its base, which no longer heals it there: it follows it in, hurt or not
   X.put(e, eb.x, eb.y, 0.5); inp = X.think(u); assert.strictEqual(u.ai.mode, 'lane'); assert.ok(inp.mx > 0.5 && !inp.recall, 'after it');
   X.put(u, eb.x - 400, eb.y, 1); walkFor(X, u, 200); assert.ok(Math.hypot(u.x - e.x, u.y - e.y) < u.range + e.r + 20, 'up to its base, in reach of it (' + u.x.toFixed(0) + '; it used to wait on its spot)');
+});
+
+// v118: kiting in the Stadium. Backed up to the wall at the end of the field with a melee Pokémon too close, a ranged CPU
+// stepped towards its yard, which is by that wall: straight at the other one. It goes along the wall instead.
+test('v118: in the Stadium a ranged CPU too close to a melee one by the wall steps along the wall, not into it or at it', function () {
+  const G = load(), S = G.newMatch({ blue: [{ base: 1, path: 0 }], red: [{ base: 27, path: 0 }], human: -1, minutes: 5, seed: 5, mode: 'duel' }), u = S.mons[0], e = S.mons[1], blocked = G.get('blockedAt');
+  S.intro = 0; S.t = 600; const X = { put: function (m, x, y) { m.x = x; m.y = y; }, think: function (m) { m.ai.think = 0; return G.get('aiInput0')(S, m); } };
+  assert.ok(S.map.id === 'arena' && u.range > 200 && e.range < 100, u.M.name + ' ranged, ' + e.M.name + ' melee');
+  [[290, 620, 1], [290, 560, 1], [1000, 330, 0]].forEach(function (c) {
+    const fx = c[2] ? c[0] + 100 : c[0], fy = c[2] ? c[1] : c[1] + 100; X.put(u, c[0], c[1]); X.put(e, fx, fy);
+    const inp = X.think(u), l = Math.hypot(inp.mx, inp.my); assert.ok(l > 0.5, 'it moves at ' + c);
+    const dx = inp.mx / l, dy = inp.my / l, ax = (u.x - e.x) / 100, ay = (u.y - e.y) / 100;
+    assert.ok(dx * -ax + dy * -ay < 0.2, 'not towards the other one at ' + c + ' (' + dx.toFixed(2) + ', ' + dy.toFixed(2) + ')');
+    assert.ok(!blocked(S.map, u.x + dx * 60, u.y + dy * 60), 'nor into the wall at ' + c);
+  });
 });
 
 // Settings for comparing CPUs (v66, tools/ab.js): opts.tune replaces a team's difficulty values, and the difficulty

@@ -1,4 +1,5 @@
-// Skirmish's other modes: Survival (waves of wild Pokémon), Duel (1 v 1 in rounds) and King of the hill.
+// Skirmish's other modes: Survival (waves of wild Pokémon), Duel (1 v 1 in rounds) and King of the hill. Since v118 the
+// duel and the hill are played in the Stadium (MAPS.arena), even when a match asks for Skirmish, as main.js does.
 'use strict';
 const test = require('node:test'), assert = require('node:assert');
 const { load } = require('./load');
@@ -64,11 +65,12 @@ test('duel: no towers, minions or wild Pokémon; a KO scores and starts a round;
   same(S.over, { win: 0, why: 'kos' });
 });
 
-test('hill: a point a second to the only team on the ring; first to 100; no Snorlax', function () {
+test('hill: a point a second to the only team on the ring; first to 100; in the Stadium, with nothing else on the field', function () {
   const G = load(), K = G.MODES.hill, S = G.newMatch({ map: 'skirmish', mode: 'hill', blue: lines(G, 2), red: lines(G, 2, 5), human: -1, minutes: 10, seed: 3 });
   const tick = G.get('hillTick'), h = S.hill;
-  assert.ok(!S.camps.some(function (c) { return c.c.sz === 'boss'; }), 'no Snorlax or Terrakion'); assert.ok(S.camps.length > 0, 'the small camps stay');
-  S.intro = 0; S.t = 600; const away = function (m) { m.x = m.team ? 3300 : 300; m.y = 500; };
+  assert.strictEqual(S.map.id, 'arena'); assert.strictEqual(h.x, 1000); assert.strictEqual(h.y, 620); assert.strictEqual(h.r, K.r);
+  assert.strictEqual(S.camps.length, 0, 'no wild Pokémon'); assert.strictEqual(S.structs.length, 0, 'no towers'); assert.ok(!S.legendAt, 'no Terrakion');
+  S.intro = 0; S.t = 600; const away = function (m) { m.x = S.map.bases[m.team].x; m.y = S.map.bases[m.team].y; };
   S.mons.forEach(away); tick(S); same(S.score, [0, 0]); assert.strictEqual(h.own, -1);
   S.mons[0].x = h.x; S.mons[0].y = h.y; tick(S); same(S.score, [1, 0]); assert.strictEqual(h.own, 0);
   S.t += 30; tick(S); same(S.score, [1, 0], 'once a second');
@@ -103,4 +105,28 @@ test('duel: the countdown waits at READY while the player has the shop open (up 
   S = mk(); while (S.intro > 60) G.step(S, {});
   for (let i = 0; i < 1500 && S.intro > 0; i++) G.step(S, { human: { shop: true } });
   assert.strictEqual(S.intro, 0, 'twenty seconds at most'); assert.strictEqual(S.end, end + 1200);
+});
+
+test('v118: Duel and the hill are played in the Stadium whatever map is asked for; the other modes keep theirs', function () {
+  const G = load(), mk = function (o) { return G.newMatch(Object.assign({ blue: lines(G, 1), red: lines(G, 1, 5), human: -1, minutes: 5, seed: 3 }, o)); };
+  ['duel', 'hill'].forEach(function (mode) { [undefined, 'skirmish', 'arena'].forEach(function (map) { const S = mk({ mode: mode, map: map }); assert.strictEqual(S.map.id, 'arena', mode + ' asking for ' + map); assert.strictEqual(S.mode, mode); assert.strictEqual(S.rules, 'skirmish'); }); });
+  assert.strictEqual(mk({ mode: 'duel', map: 'skirmish', arena: false }).map.id, 'skirmish', 'a tool can keep the map it asked for');
+  assert.strictEqual(mk({ mode: 'survival', map: 'skirmish' }).map.id, 'skirmish');
+  assert.strictEqual(mk({ map: 'skirmish' }).map.id, 'skirmish'); assert.strictEqual(mk({ map: 'skirmish', brawl: true }).map.id, 'skirmish');
+  assert.strictEqual(mk({ map: 'arena' }).map.id, 'skirmish', 'the Stadium is for the duel and the hill alone');
+  const R = mk({ map: 'rift', mode: 'hill' }); assert.strictEqual(R.map.id, 'rift'); assert.strictEqual(R.mode, '', 'the Rift has no modes');
+  // a duel's spots either side of the middle of the field
+  const D = mk({ mode: 'duel', map: 'skirmish' }), a = D.mons[0], b = D.mons[1];
+  assert.deepStrictEqual([a.x, a.y, b.x, b.y], [1000 - G.MODES.duel.gap, 620, 1000 + G.MODES.duel.gap, 620]);
+});
+
+test('v118: arena hill played out by CPUs: no towers, minions or camps ever; everyone back at their yard; coins to shop with', function () {
+  const G = load(), S = G.newMatch({ map: 'skirmish', mode: 'hill', blue: lines(G, 3), red: lines(G, 3, 6), human: -1, minutes: 8, seed: 5 }), blocked = G.get('blockedAt'), inBase = G.get('inBase');
+  let spawns = 0, home = 0;
+  while (!S.over) { G.step(S, {});
+    S.ev.forEach(function (e) { if (e.t === 'spawn') { spawns++; const u = S.mons.find(function (m) { return m.id === e.id; }); if (inBase(u, u.team)) home++; } }); S.ev.length = 0;
+    if (S.t % 60 === 0) { assert.ok(!S.units.some(function (w) { return w.k !== 'mon'; }), 'only Pokémon at ' + S.t); S.mons.forEach(function (m) { assert.ok(m.dead || !blocked(S.map, m.x, m.y), m.M.name + ' in the stands'); }); } }
+  assert.ok(S.over.why === 'hill' || S.over.why === 'time', S.over.why); assert.ok(S.score[0] + S.score[1] >= 60, 'hill points: ' + S.score);
+  assert.ok(spawns > 0 && home === spawns, 'back at their own yard: ' + home + ' of ' + spawns);
+  assert.ok(S.mons.some(function (m) { return m.items.length > 0; }), 'items bought');
 });

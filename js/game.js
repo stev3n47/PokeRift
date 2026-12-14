@@ -420,9 +420,17 @@ const BRAWL = { size: 3, mins: 6, lvl: 3, coin: 450, resp: 0.6 };
 //   KOs wins (when time runs out, the one ahead). Both start at level lvl with ₽coin; a new round `round` ticks after a KO.
 //   A KO gives no experience (v117: with it, the first KO's levels decided 87% of duels and 75% ended 3-0; with v117's
 //   changes 59% do). Max HP is scaled by class (hp, v117): in 9,328 CPU duels Supporters won 71% and Speedsters 37%, as
-//   one alone can't be protected, healed or caught; with these, every class 47-54% over the same 9,328 duels.
-// - hill: a ring of radius r on the bridge. Each second a team with Pokémon on it and the other with none scores a point;
-//   the first to win points wins (when time runs out, the one ahead). No Snorlax or Terrakion, and back resp times sooner.
+//   one alone can't be protected, healed or caught; with these, every class 47-54% over the same 9,328 duels. Moved to
+//   the Stadium with melee strikes cutting shots (v118), ranged Pokémon (Attackers and Supporters) won 39% against melee
+//   ones and Attackers 42% (its field is no long lane to kite down; in 2,332 duels); retuned (v118), every class 49-51%
+//   over the 9,328, ranged 52% against melee (55% in v117) and crossover fighters 56% against Pokémon lines (as before).
+// - hill: a ring of radius r in the middle of the map. Each second a team with Pokémon on it and the other with none scores
+//   a point; the first to win points wins (when time runs out, the one ahead). Back resp times sooner. In the Stadium
+//   (v118), over 400 CPU matches of 3 v 3: 3.0 minutes (4.0 on the bridge), the team with more Supporters won 54% (67%),
+//   and ₽177 came in a minute (175) with no minions or camps, from the trickle, KOs and assists.
+// Since v118 a duel and the hill are played in the Stadium (MAPS.arena, MODE_MAP), whatever map is asked for: no towers,
+// minions, wild Pokémon, berries or launch pads, and each team's yard at its end of the field. Until then they were played
+// on Skirmish's lane, the hill's ring on its bridge with the towers, minions and camps (all but Snorlax) still there.
 // Surrender (v49): a team that is far behind gives up. Skirmish, from 60% of the match: the other team has three times its
 // points and at least `pts` more. The Rift, from minute `min`: the other team has destroyed at least `fell` more structures.
 // A CPU team surrenders at once (why 'mercy'); a team with the player in it asks the player, at most once every `again`
@@ -431,9 +439,13 @@ const BRAWL = { size: 3, mins: 6, lvl: 3, coin: 450, resp: 0.6 };
 const MERCY = { at: 0.6, k: 3, pts: 60, min: 8, fell: 6, every: 600, again: 2 * 3600 };
 const MODES = {
   survival: { waves: 10, lvl: 3, coin: 300, first: 8 * 60, gap: 10 * 60, maxGap: 50 * 60, xpK: 1.3, resp: 0.8, hp: 2.4, atk: 1.7, tow: 0.15, near: 800, late: 1.6, size: 0.05 },
-  duel: { kos: 3, lvl: 9, coin: 450, gap: 120, round: 3 * 60, resp: 1, hp: { Supporter: 0.85, Attacker: 0.95, Defender: 1.1, Speedster: 1.08 } },
-  hill: { x: 1800, y: 490, r: 180, win: 100, resp: 0.6 }
+  duel: { kos: 3, lvl: 9, coin: 450, gap: 120, round: 3 * 60, resp: 1, hp: { Supporter: 0.89, Attacker: 1.04, Defender: 1.06, Speedster: 1.05, 'All-Rounder': 0.97 } },
+  hill: { r: 180, win: 100, resp: 0.6 }
 };
+// The map each of these modes is played on, whatever map a match asks for (v118). opts.arena === false keeps the one asked
+// for (a tool comparing the two); the Stadium is for these modes alone, so a match of any other kind asking for it gets
+// Skirmish.
+const MODE_MAP = { duel: 'arena', hill: 'arena' };
 // Survival's waves: melee and ranged Pokémon by stage (waves 1-3, 4-6, 7-10), and the bosses that lead waves 5 and 10.
 const HORDE = { melee: [[19, 66], [20, 74], [67, 75]], ranged: [41, 42, 93], boss: { 5: 217, 10: 248 } };
 const MUTATORS = {
@@ -492,7 +504,8 @@ function restat(u) {
 function newMatch(opts) {
   if (typeof opts.seed === 'number' && isFinite(opts.seed)) seed = opts.seed; // 0 is a seed like any other
   UID = 1;
-  MAP = hasOwn(MAPS, opts.map) ? MAPS[opts.map] : MAPS.skirmish;
+  const want = hasOwn(MAPS, opts.map) ? opts.map : 'skirmish', mm0 = want !== 'rift' && hasOwn(MODE_MAP, opts.mode) && opts.arena !== false ? MODE_MAP[opts.mode] : '';
+  MAP = MAPS[mm0 || (want === 'arena' && !hasOwn(MODE_MAP, opts.mode) ? 'skirmish' : want)];
   // a difficulty by its own name only: a save's '__proto__' or 'constructor' is not one (v117)
   const mm = +opts.minutes, m = mm > 0 && mm < 1000 ? mm : 10, dB = hasOwn(DIFF, opts.diff) ? DIFF[opts.diff] : DIFF.normal, human = opts.human !== undefined && opts.human >= 0;
   // With the player on Easy, their CPU teammates play on Normal (v117), as in Survival: on Easy a beginner stand-in's team
@@ -980,11 +993,15 @@ function stepOrbs(S) {
     if (o.n <= 0) S.orbs.splice(i, 1);
   }
 }
+// A level brings the max HP it adds and 8% of max HP more; evolving (v118) brings 30% (EVO_HEAL) in place of the 8%, a
+// comeback in a fight that turns on it. The 'evo' event says how much it healed (heal).
+const LVL_HEAL = 0.08, EVO_HEAL = 0.3;
 function levelUp(S, u) {
-  const was = u.mhp; u.lvl++;
-  const nx = u.path[u.pi + 1];
-  if (nx && u.lvl >= nx[1]) { const from = u.M.dex; u.pi++; u.M = BYDEX[nx[0]]; ev(S, { t: 'evo', id: u.id, from: from, to: u.M.dex }); }
-  restat(u); if (!u.dead) u.hp = Math.min(u.mhp, u.hp + (u.mhp - was) + u.mhp * 0.08); // XP still comes in while knocked out
+  const was = u.mhp, hp0 = u.hp; u.lvl++;
+  const nx = u.path[u.pi + 1], evo = !!nx && u.lvl >= nx[1], from = u.M.dex;
+  if (evo) { u.pi++; u.M = BYDEX[nx[0]]; }
+  restat(u); if (!u.dead) u.hp = Math.min(u.mhp, u.hp + (u.mhp - was) + u.mhp * (evo ? EVO_HEAL : LVL_HEAL)); // XP still comes in while knocked out
+  if (evo) ev(S, { t: 'evo', id: u.id, from: from, to: u.M.dex, heal: u.dead ? 0 : Math.round(u.hp - hp0) });
   ev(S, { t: 'lvl', id: u.id, lvl: u.lvl });
   const w = UNLOCK[u.lvl];
   if (w === 'b') u.mv[1] = mvObj(u.kit.b);
@@ -1345,7 +1362,42 @@ function fire(S, u, C) {
 function swing(S, u, mv, ax, ay, range, half, frac) {
   let n = 0;
   enemiesIn(S, u, u.x, u.y, range).forEach(function (w) { if (n < 4 && inArc(u, w, range, ax, ay, half)) { n++; hurt(S, u, w, hitOpts(u, mv, frac)); ev(S, { t: 'burst', ty: mv.t, x: w.x, y: w.y, n: 8, mn: mv.n, fl: ax < 0 ? 1 : 0 }); } });
+  if (!u.dead) cutShots(S, u, ax, ay, range, half, true); // and the shots it sweeps through (v118)
   ev(S, { t: 'swing', x: u.x, y: u.y, a: Math.atan2(ay, ax), r: range, ty: mv.t, mn: mv.n, id: u.id, n: n }); ev(S, { t: 'snd', n: n ? 'hit' : 'swing', ty: mv.t, mn: mv.n, x: u.x, y: u.y });
+}
+// ----- cutting shots (v118) -----
+// A Pokémon's strike up close cuts the enemy shots it sweeps through, so a melee Pokémon can answer poke from range: its
+// basic attack (a melee class's, range <= 100), a strike or a combo (melee, flurry: each swing) and a charge (dash: each
+// tick of it, all round its body, as far ahead as it goes in a tick so a shot coming the other way can't slip through).
+// A shot is cut when it is within the strike's reach of the striker plus the shot's own radius, and in its arc; at most
+// CUT.n a strike, the nearest first. Cut: the moves' shots of enemy Pokémon (shot, volley, status, hook) and, by a move
+// only (not a basic attack: CUT.basic), their basic attacks' shots. Never an Ultimate, a beam, a tower's shot, a minion's
+// or a wild Pokémon's. A cut shot is gone, with a 'cut' event (where it was, its type, who cut it and its id) and no
+// 'impact'. With nothing in reach to hit, a melee Pokémon's basic attack swings at a cuttable shot coming at it (parry):
+// the player's, holding ATTACK, and a CPU's (aiInput).
+const CUT = { n: 3, arc: 1.1, basic: false, parry: true };
+function cuttable(p, u, byMove) { const s = p.src; return p.team !== u.team && !!s && s.k === 'mon' && !p.tower && !p.minion && !(p.mv && p.mv.ult) && (!p.basic || byMove || CUT.basic); }
+// The shots u's strike would cut: within reach (+ the shot's radius) of u and within half (radians, 0: all round) of the
+// way (ax, ay) it strikes, nearest first, up to max. A shot flies 14 above the ground (stepProj), so it is measured from there.
+function cutList(S, u, ax, ay, reach, half, byMove, max) {
+  const out = [], P = S.proj;
+  for (let i = 0; i < P.length; i++) { const p = P[i]; if (!cuttable(p, u, byMove)) continue;
+    const dx = p.x - u.x, dy = p.y + 14 - u.y, d = Math.hypot(dx, dy); if (d > reach + p.r) continue;
+    if (half && d >= u.r + p.r && Math.acos(clamp((dx * ax + dy * ay) / (d || 1), -1, 1)) >= half) continue;
+    out.push({ p: p, d: d, i: i }); }
+  out.sort(function (a, b) { return a.d - b.d || a.i - b.i; });
+  return out.slice(0, max || CUT.n);
+}
+function cutShots(S, u, ax, ay, reach, half, byMove) {
+  const L = cutList(S, u, ax, ay, reach, half, byMove);
+  for (let k = 0; k < L.length; k++) { const p = L[k].p, i = S.proj.indexOf(p); if (i >= 0) S.proj.splice(i, 1); ev(S, { t: 'cut', x: p.x, y: p.y, ty: p.mv ? p.mv.t : p.ty, id: u.id, pid: p.id }); }
+  return L.length;
+}
+// A cuttable shot coming at u (closing on it) within its basic attack's reach, for a parry: the nearest, or null.
+function incoming(S, u) {
+  const L = cutList(S, u, 0, 0, u.range, 0, false, 8);
+  for (let k = 0; k < L.length; k++) { const p = L[k].p; if (p.vx * (u.x - p.x) + p.vy * (u.y - 14 - p.y) > 0) return p; }
+  return null;
 }
 // The least u's next basic attack can do to t, for the HUD to mark a minion it would finish: the same sum as hurt() with the
 // lowest roll. A ranged attack's shot always uses Sp. Atk.
@@ -1356,12 +1408,23 @@ function basicAttack(S, u, prefer, only) {
   if (u.basicCd > 0 || u.cast || u.dash || u.beam || u.flurry || u.air || stunned(u)) return false;
   let t = prefer && prefer.team !== u.team && !prefer.dead && targetable(prefer) && !hidden(S, u.team, prefer) && dist(u, prefer) - prefer.r < u.range + 8 && (!isStruct(prefer) || exposed(S, prefer)) ? prefer : null;
   if (!t && only !== 'pick') { t = pickTarget(S, u, u.range, true, false); if (t && only === 'mon' && t.k !== 'mon') t = null; }
-  if (!t) return false;
+  if (!t) return CUT.parry && u.k === 'mon' && u.range <= 100 ? parry(S, u) : false;
   u.basicN++; const boost = u.basicN % 3 === 0, pow = (30 + 2.6 * (u.lvl - 1)) * (boost ? 1.7 : 1), sp = u.spa > u.atk;
   const d = dist(u, t) || 1; u.fx = (t.x - u.x) / d; u.fy = (t.y - u.y) / d; u.ax = u.fx; u.ay = u.fy; u.basicCd = u.bint; u.sn++; u.sk = u.range > 100 ? 'shot' : 'melee';
   u.recall = null;
-  if (u.range > 100) S.proj.push({ x: u.x + u.fx * 18, y: u.y - 14, vx: u.fx * 10, vy: u.fy * 10, r: boost ? 7 : 5, life: 80, src: u, team: u.team, basic: true, home: t.id, pow: pow, boost: boost, ty: u.ty[0], sp: sp });
-  else { hurt(S, u, t, { t: -1, sp: sp, pow: pow, kind: 'basic', boost: boost }); ev(S, { t: 'burst', ty: boost ? u.ty[0] : 0, x: t.x, y: t.y, n: boost ? 8 : 3 }); ev(S, { t: 'snd', n: boost ? 'hit' : 'swing', ty: boost ? u.ty[0] : -1, x: u.x, y: u.y }); }
+  if (u.range > 100) { S.pid = (S.pid | 0) + 1; S.proj.push({ id: S.pid, x: u.x + u.fx * 18, y: u.y - 14, vx: u.fx * 10, vy: u.fy * 10, r: boost ? 7 : 5, life: 80, src: u, team: u.team, basic: true, home: t.id, pow: pow, boost: boost, ty: u.ty[0], sp: sp }); } // an id since v118, for a 'cut'
+  else { hurt(S, u, t, { t: -1, sp: sp, pow: pow, kind: 'basic', boost: boost }); ev(S, { t: 'burst', ty: boost ? u.ty[0] : 0, x: t.x, y: t.y, n: boost ? 8 : 3 }); ev(S, { t: 'snd', n: boost ? 'hit' : 'swing', ty: boost ? u.ty[0] : -1, x: u.x, y: u.y });
+    if (u.k === 'mon' && !u.dead) cutShots(S, u, u.fx, u.fy, u.range, CUT.arc, false); }
+  return true;
+}
+// A melee basic attack with nothing in reach to hit: a swing at the nearest cuttable shot coming at u, if there is one
+// (CUT.parry, v118). It costs the attack's cooldown, and the swing cuts what else is in its arc.
+function parry(S, u) {
+  const p = incoming(S, u); if (!p) return false;
+  const dx = p.x - u.x, dy = p.y + 14 - u.y, d = Math.hypot(dx, dy) || 1;
+  u.fx = u.ax = dx / d; u.fy = u.ay = dy / d; u.basicCd = u.bint; u.sn++; u.sk = 'melee'; u.recall = null;
+  cutShots(S, u, u.fx, u.fy, u.range, CUT.arc, false);
+  ev(S, { t: 'snd', n: 'swing', ty: -1, x: u.x, y: u.y });
   return true;
 }
 
@@ -1543,7 +1606,9 @@ function stepMon(S, u, inp) {
   // moves in progress
   if (u.cast) { if (stunned(u)) { const C = u.cast; u.cast = null; if (C.s === 2) u.ult = 100; else u.cds[C.s] = 0; } else if (--u.cast.t <= 0) { const C = u.cast; u.cast = null; fire(S, u, C); } u.moving = false; }
   if (u.flurry) { const F = u.flurry; if (F.t % F.gap === 0) { swing(S, u, F.mv, F.ax, F.ay, F.mv.q.range, F.mv.q.arc, F.mv.ult ? 0.38 : 0.5); u.sn++; } F.t++; if (F.t >= F.n * F.gap) u.flurry = null; u.moving = false; }
-  if (u.dash) { const D = u.dash; moveUnit(S, u, D.dx, D.dy); u.moving = true; if (D.mv) enemiesIn(S, u, u.x, u.y, u.r + 6).forEach(function (w) { if (!D.hit[w.id]) { D.hit[w.id] = 1; hurt(S, u, w, hitOpts(u, D.mv)); ev(S, { t: 'burst', ty: D.mv.t, x: w.x, y: w.y, n: 10, mn: D.mv.n, fl: D.dx < 0 ? 1 : 0 }); ev(S, { t: 'snd', n: 'heavy', ty: D.mv.t, mn: D.mv.n, x: w.x, y: w.y }); } }); if (--D.t <= 0) u.dash = null; return; }
+  if (u.dash) { const D = u.dash; moveUnit(S, u, D.dx, D.dy); u.moving = true; if (D.mv) enemiesIn(S, u, u.x, u.y, u.r + 6).forEach(function (w) { if (!D.hit[w.id]) { D.hit[w.id] = 1; hurt(S, u, w, hitOpts(u, D.mv)); ev(S, { t: 'burst', ty: D.mv.t, x: w.x, y: w.y, n: 10, mn: D.mv.n, fl: D.dx < 0 ? 1 : 0 }); ev(S, { t: 'snd', n: 'heavy', ty: D.mv.t, mn: D.mv.n, x: w.x, y: w.y }); } });
+    if (D.mv && !u.dead && S.proj.length) cutShots(S, u, 0, 0, u.r + 6 + Math.hypot(D.dx, D.dy), 0, true); // a charge cuts the shots it runs through (v118)
+    if (--D.t <= 0) u.dash = null; return; }
   if (u.beam) { const B = u.beam; if (B.t % B.every === 0) enemiesIn(S, u, u.x, u.y, B.len).forEach(function (w) { const px = w.x - u.x, py = w.y - u.y, along = px * B.ax + py * B.ay; if (along < 0 || along > B.len) return; if (Math.abs(px * B.ay - py * B.ax) < B.w + w.r) hurt(S, u, w, hitOpts(u, B.mv, 0.24)); }); if (--B.t <= 0) u.beam = null; u.moving = false; return; }
   if (u.air) { const A = u.air; A.t++; const k = A.t / A.T, e = A.k === 'leap' ? k : A.k === 'pad' ? k * k * (3 - 2 * k) : k < 0.25 ? 0 : k > 0.8 ? 1 : (k - 0.25) / 0.55; u.x = A.sx + (A.tx - A.sx) * e; u.y = A.sy + (A.ty - A.sy) * e; u.moving = true;
     if (A.t >= A.T && !A.mv) { u.air = null; moveUnit(S, u, 0, 0); ev(S, { t: 'land', id: u.id, x: u.x, y: u.y }); return; } // off a launch pad
@@ -1688,7 +1753,7 @@ function modeStart(S) {
   S.mons.forEach(function (u) { while (u.lvl < (K.lvl || 1)) { u.xp = XP_AT[u.lvl + 1]; levelUp(S, u); } u.hp = u.mhp; if (K.coin) u.coin = K.coin; });
   if (S.mode === 'survival') { S.nextWave = 1e12; S.hw = 0; S.hwAt = K.first; S.hleft = 0; S.hclear = true; S.hk = S.dif[1].wave || 1; }
   if (S.mode === 'duel') { S.nextWave = 1e12; S.round = 1; S.roundAt = 0; S.mons.forEach(function (u) { duelSpot(S, u); }); }
-  if (S.mode === 'hill') S.hill = { x: K.x, y: K.y, r: K.r, own: -1, n: [0, 0] };
+  if (S.mode === 'hill') S.hill = { x: MAP.W / 2, y: MAP.LY, r: K.r, own: -1, n: [0, 0] }; // in the middle of the field (v118; it was on Skirmish's bridge, at 1800, 490)
   S.ev.length = 0; // the head start, quietly
 }
 function modeTick(S) {
@@ -2224,6 +2289,9 @@ const TGT_CLS = { Attacker: -50, Speedster: -40, Supporter: -70, Defender: 90 };
 function aiInput(S, u) {
   const inp = aiInput0(S, u); if (!u.ai || u.dead) return inp;
   cpuItem(S, u, inp);
+  // A melee CPU that isn't attacking swings at a shot coming at it (v118, CUT.parry): with nothing named and only 'pick',
+  // basicAttack hits nothing else, and parries the shot. Not while recalling, which a swing would break.
+  if (CUT.parry && !inp.basic && u.range <= 100 && u.basicCd <= 0 && !u.recall && !inp.recall && S.proj.length && incoming(S, u)) { inp.basic = true; inp.only = 'pick'; inp.target = 0; }
   // In an enemy tower's reach, a swing meant for a minion or the tower itself must not land on an enemy Pokémon instead
   // (a basic attack with nothing to hit takes the nearest Pokémon): that would turn the tower on it.
   if (inp.basic && !inp.only && towerNear(S, u, u)) { const t = inp.target ? byId(S, inp.target) : null; if (!t || t.k !== 'mon') inp.only = 'pick'; }
@@ -2369,9 +2437,11 @@ function aiInput0(S, u) {
     return out('outnumbered');
   }
   // Not a fight to take, and it is close and the healthier or the stronger: back off down its lane, swinging as it goes,
-  // as far as its own tower, where it makes its stand.
+  // as far as its own tower, where it makes its stand. A spot down the lane that is in a wall (behind its base in the
+  // Stadium, whose yards are by the field's ends: v118) is its base instead; it pressed against the stand wall.
   if (foe && !ownTw && dist(foe, u) < Math.max(foe.range, 120) + 180 && (eF(foe) > hpF + 0.2 || fightPow(S, foe) > fightPow(S, u) * 1.15)) {
-    go(u.x - P.tx * dir * 300, u.y - P.ty * dir * 300); inp.basic = true; inp.target = foe.id; inp.only = 'mon'; fightMoves(S, u, foe, inp, true); return out('backOff'); }
+    const bx = u.x - P.tx * dir * 300, by = u.y - P.ty * dir * 300, bw = MAP.walls && blockedAt(MAP, bx, by);
+    go(bw ? home.x : bx, bw ? home.y : by); inp.basic = true; inp.target = foe.id; inp.only = 'mon'; fightMoves(S, u, foe, inp, true); return out('backOff'); }
   // not fighting it, but it is within reach while this one goes about its lane: swing at it (not from under an enemy tower, which would turn on it)
   if (foe && !towerAt(u.x, u.y, SHY.pad)) { if (dist(foe, u) - foe.r < u.range + 8) { inp.basic = true; inp.target = foe.id; } finisher(S, u, foe, inp); }
   // a duel: find the enemy; Survival: the nearest of the horde, or wait in front of the front tower (below)
@@ -2489,13 +2559,23 @@ function dodge(S, u, A, foes, inp) {
 // How far from foe it wants to stand: a melee Pokémon up close, a ranged one inside its reach, and at the very end of it
 // against an enemy Pokémon with a shorter reach, which then has to walk through its shots (kiting).
 function fightAt(u, foe) { return u.range <= 100 ? 40 : foe.k === 'mon' && foe.range < u.range - 40 ? u.range + foe.r - 4 : u.range - 30; }
+const KITE = { look: 320, side: 0.55 };
 function fight(S, u, foe, inp, go) {
   const d = dist(u, foe), want = fightAt(u, foe), kite = u.range > 100 && want > u.range;
   if (foe.k === 'mon') u.ai.fT = S.t; // the last time it took up a fight with an enemy Pokémon (cpuItem's X Attack)
   if (d > want) go(foe.x, foe.y);
   else if (u.range > 100 && d < want - (kite ? 30 : 80)) { // too close: step away from it, or towards home when that way is a wall, the map's edge or an enemy tower
-    const l = d || 1, home = MAP.bases[u.team], hd = Math.hypot(home.x - u.x, home.y - u.y) || 1; let x = u.x + (u.x - foe.x) / l * 120, y = u.y + (u.y - foe.y) / l * 120;
-    if (x < 40 || x > MAP.W - 40 || y < 50 || y > MAP.H - 40 || (MAP.walls && blockedAt(MAP, x, y)) || towerNear(S, u, { x: x, y: y })) { x = u.x + (home.x - u.x) / hd * 120; y = u.y + (home.y - u.y) / hd * 120; }
+    const l = d || 1, home = MAP.bases[u.team], hd = Math.hypot(home.x - u.x, home.y - u.y) || 1, ax = (u.x - foe.x) / l, ay = (u.y - foe.y) / l; let x = u.x + ax * 120, y = u.y + ay * 120;
+    const bad = function (x, y) { return x < 40 || x > MAP.W - 40 || y < 50 || y > MAP.H - 40 || (MAP.walls && blockedAt(MAP, x, y)) || towerNear(S, u, { x: x, y: y }); };
+    // In the Stadium (v118) its yard is by the wall at the end of the field, so home was the corner it was backed into:
+    // there ranged Pokémon won 31% of their CPU duels with melee ones (in 2,332 duels, shots not cut), against 55% on
+    // Skirmish's long lane. There it weighs the ways from straight away to 120 degrees off it, either side, by the room
+    // ahead (to KITE.look) and how much they lead away, and takes the best: along a wall rather than into it, and round
+    // the field (45% with this).
+    if (MAP.field) { let best = -1; for (let a = -4; a <= 4; a++) { const r = a * 0.5236, c = Math.cos(r), n = Math.sin(r), rx = ax * c - ay * n, ry = ax * n + ay * c;
+        let f = 0; while (f < KITE.look && !bad(u.x + rx * (f + 40), u.y + ry * (f + 40))) f += 40;
+        const sc = f * (KITE.side + (1 - KITE.side) * c); if (sc > best) { best = sc; x = u.x + rx * 120; y = u.y + ry * 120; } } }
+    else if (bad(x, y)) { x = u.x + (home.x - u.x) / hd * 120; y = u.y + (home.y - u.y) / hd * 120; }
     go(x, y); }
   inp.basic = true; inp.target = foe.id; fightMoves(S, u, foe, inp);
   return inp;
