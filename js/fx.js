@@ -209,11 +209,17 @@ function drawVfx() {
     else if (f.k === 'ripple') { gA.globalAlpha = k * 0.8; gA.strokeStyle = '#e8f6ff'; gA.lineWidth = PXS; gA.beginPath(); gA.ellipse(f.x, f.y, f.r * e, f.r * e * 0.6, 0, 0, 6.2832); gA.stroke(); gA.beginPath(); gA.ellipse(f.x, f.y, f.r * e * 0.55, f.r * e * 0.33, 0, 0, 6.2832); gA.stroke(); gA.globalAlpha = 1; }
     else if (f.k === 'frost') { gL.globalAlpha = Math.min(1, k * 2); gL.strokeStyle = '#e6f8ff'; gL.lineWidth = PXS; gL.beginPath(); for (let j = 0; j < 6; j++) { const an = f.a + j * 1.0472, l2 = f.r * e, bx = f.x + Math.cos(an) * l2 * 0.6, by = f.y + Math.sin(an) * l2 * 0.6; gL.moveTo(f.x, f.y); gL.lineTo(f.x + Math.cos(an) * l2, f.y + Math.sin(an) * l2); gL.moveTo(bx, by); gL.lineTo(bx + Math.cos(an + 0.8) * l2 * 0.3, by + Math.sin(an + 0.8) * l2 * 0.3); gL.moveTo(bx, by); gL.lineTo(bx + Math.cos(an - 0.8) * l2 * 0.3, by + Math.sin(an - 0.8) * l2 * 0.3); } gL.stroke(); gL.globalAlpha = 1; }
     else if (f.k === 'slash') drawSlash(f);
+    else if (f.k === 'cut') { const L = f.r * Math.min(1, (1 - k) * 5 + 0.6), dx = Math.cos(f.a) * L, dy = Math.sin(f.a) * L * 0.7, al = Math.min(1, k * 2); light(f.x, f.y + 16, 80, f.rgb, 0.5 * k);
+      gA.globalAlpha = al; gA.strokeStyle = f.c; gA.lineWidth = PXS * 3; gA.beginPath(); gA.moveTo(f.x - dx, f.y - dy); gA.lineTo(f.x + dx, f.y + dy); gA.stroke(); gA.globalAlpha = 1;
+      gL.globalAlpha = al * BRT; gL.strokeStyle = '#ffffff'; gL.lineWidth = PXS * (k > 0.5 ? 2 : 1); gL.beginPath(); gL.moveTo(f.x - dx, f.y - dy); gL.lineTo(f.x + dx, f.y + dy); gL.stroke(); gL.globalAlpha = 1; }
     if (!paused && --f.life <= 0) vfx.splice(i, 1); }
 }
 
 let parts = [];
 // A melee strike: a bright crescent sweeping across the swing.
+// A projectile cut out of the air by a melee fighter (v118): a straight white stroke across it, at full length at once
+// and fading, the projectile's colour under it, a flick of sparks and a pop of light.
+function cutFx(e) { const ty = e.ty < 0 || e.ty === undefined ? 0 : e.ty; vfxPush({ k: 'cut', x: e.x, y: e.y - 16, a: e.a, r: 38, life: 9, max: 9, c: TCOL[ty], rgb: TRGB[ty] }); emit('spark', e.x, e.y, 16, 6, { spd: 4.5, up: 2.6, life: 12 }); }
 function swingFx(e) {
   vfxPush({ k: 'slash', x: e.x, y: e.y - 14, a: e.a, r: Math.max(46, e.r), life: 9, max: 9, ty: e.ty < 0 ? 0 : e.ty });
 }

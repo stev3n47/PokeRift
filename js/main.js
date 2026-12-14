@@ -1427,6 +1427,7 @@ function drainEvents() {
             if (e.ult) { flashO = { life: 5, max: 5, c: TLT[ty] }; punchT = 8; punchK = 0.035; }
           } } break;
       case 'spray': scarEvent(e); if (vis) sprayFx(maHas(e.mn) || xEvent(e) ? Object.assign({}, e, { lite: true }) : e); break;
+      case 'cut': if (vis) { /* a melee fighter cut a projectile out of the air (v118): no impact follows */ const u = unitById(e.id); cutFx({ x: e.x, y: e.y, ty: e.ty, a: u ? Math.atan2(e.y - u.y, e.x - u.x) + 1.5708 : -0.6 }); if (seen(e.x, e.y, 0)) { sfx('cut'); if (e.id === H.id && texts.length < 70) texts.push({ x: e.x, y: e.y - 30, s: 'Cut!', c: '#ffffff', life: 45 }); } } break;
       case 'swing': if (vis && !maHas(e.mn) && !xEvent(e) && !slashFx(e)) swingFx(e); break; // a move with its own animation needs no slash
       case 'cast': if (vis || (!S.fog && seen(e.tx, e.ty))) maCast(e); if (vis) xEvent(e); break; // in the fog, only casts you can see the caster of
       case 'shot': maShot(e); { // small visual kickback on the caster: 1-2 px opposite the projectile, springs out over 6 frames
