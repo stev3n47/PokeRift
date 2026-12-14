@@ -220,26 +220,26 @@ function scoreNeed(S, u) { return (30 + 2 * u.energy) * (S.buff[u.team] > S.t ? 
 // your own base or while you are knocked out. Up to three at once; each has three tiers bought one after another, and
 // t holds its bonus at each tier. Selling one gives back half of what it cost.
 // g: the shop's group (attack, defense, other). u: how its tiers read when they are not a percentage (seconds).
-// a: a two-letter code for the scoreboard (v56)
+// a: a two-letter code for the scoreboard (v56). ds: the effect in fewer words, for the shop's rows (v121)
 const ITEMS = [
   { k: 'band', a: 'MB', n: 'Muscle Band', d: 'Attack', t: [0.08, 0.14, 0.2], s: 'Attack', c: '#f07040', g: 'atk' },
   { k: 'glasses', a: 'WG', n: 'Wise Glasses', d: 'Sp. Atk', t: [0.08, 0.14, 0.2], s: 'Sp. Atk', c: '#a070f0', g: 'atk' },
-  { k: 'scope', a: 'SL', n: 'Scope Lens', d: 'chance of a critical hit (1.5x damage) on Pokémon and wild Pokémon', t: [0.1, 0.17, 0.25], s: 'crit chance', c: '#e85a5a', g: 'atk' },
-  { k: 'orb', a: 'LO', n: 'Life Orb', d: 'damage from your attacks and moves; each damaging move costs 3% of your max HP', t: [0.1, 0.16, 0.22], s: 'damage', c: '#9a5ad0', g: 'atk' },
+  { k: 'scope', a: 'SL', n: 'Scope Lens', d: 'chance of a critical hit (1.5x damage) on Pokémon and wild Pokémon', ds: 'crit chance (1.5x damage)', t: [0.1, 0.17, 0.25], s: 'crit chance', c: '#e85a5a', g: 'atk' },
+  { k: 'orb', a: 'LO', n: 'Life Orb', d: 'damage from your attacks and moves; each damaging move costs some of your max HP (1.4%, 2.2% and 3% at tiers 1 to 3)', ds: 'damage; damaging moves cost 1.4-3% max HP', t: [0.1, 0.16, 0.22], s: 'damage', c: '#9a5ad0', g: 'atk' },
   // v117: every move and Ultimate, three times as much when super effective (BELT_SE). Until then only super-effective hits:
   // at tier 3 in a duel it was worth 2.5 points of win rate, against 12 to 21 for Muscle Band or Wise Glasses. Now +6 (on
   // 120 pairings: Life Orb +10, Muscle Band +12; at 11% it was +2.5, at 17% +5).
-  { k: 'belt', a: 'XB', n: 'Expert Belt', d: 'damage from moves and Ultimates, three times that when super effective', t: [0.1, 0.16, 0.22], s: 'move damage (x3 super effective)', c: '#d0a040', g: 'atk' },
+  { k: 'belt', a: 'XB', n: 'Expert Belt', d: 'damage from moves and Ultimates, three times that when super effective', ds: 'move damage, x3 when super effective', t: [0.1, 0.16, 0.22], s: 'move damage (x3 super effective)', c: '#d0a040', g: 'atk' },
   { k: 'claw', a: 'QC', n: 'Quick Claw', d: 'faster attacks', t: [0.06, 0.11, 0.16], s: 'attack speed', c: '#e8d040', g: 'atk' },
-  { k: 'barb', a: 'PB', n: 'Poison Barb', d: 'Your hits on enemy Pokémon cut the healing they get by 40% for', t: [1.5, 2.5, 3.5], u: 's', s: 'heal cut', c: '#b060c0', g: 'atk' },
+  { k: 'barb', a: 'PB', n: 'Poison Barb', d: 'cut to the healing of enemy Pokémon you hit, for 2.5 s', ds: 'heal cut on enemies you hit (2.5 s)', t: [0.3, 0.45, 0.6], s: 'heal cut', c: '#b060c0', g: 'atk' },
   { k: 'weight', a: 'PW', n: 'Power Weight', d: 'Max HP', t: [0.06, 0.1, 0.14], s: 'max HP', c: '#a0a8b8', g: 'def' },
   { k: 'helmet', a: 'RH', n: 'Rocky Helmet', d: 'Defense', t: [0.1, 0.18, 0.26], s: 'Defense', c: '#c09058', g: 'def' },
   { k: 'vest', a: 'AV', n: 'Assault Vest', d: 'Sp. Def', t: [0.1, 0.18, 0.26], s: 'Sp. Def', c: '#e05058', g: 'def' },
   { k: 'evio', a: 'EV', n: 'Eviolite', d: 'Defense and Sp. Def while you can still evolve', t: [0.2, 0.32, 0.45], s: 'defenses until evolved', c: '#c878d8', g: 'def' },
   { k: 'left', a: 'LF', n: 'Leftovers', d: 'of max HP back each second', t: [0.003, 0.005, 0.007], s: 'HP back a second', c: '#58b848', g: 'def' },
   { k: 'bell', a: 'SH', n: 'Shell Bell', d: 'of damage dealt heals you', t: [0.04, 0.07, 0.1], s: 'of damage as HP', c: '#f0c890', g: 'def' },
-  { k: 'sash', a: 'FS', n: 'Focus Sash', d: 'A knockout blow leaves you at 1 HP, once every', t: [120, 100, 80], u: 's', s: 'survive a KO, every', c: '#f08848', g: 'def' },
-  { k: 'cloak', a: 'CC', n: 'Covert Cloak', d: 'shorter status effects on you', t: [0.2, 0.35, 0.5], s: 'shorter statuses', c: '#6a8aa8', g: 'def' },
+  { k: 'sash', a: 'FS', n: 'Focus Sash', d: 'A knockout blow leaves you at a quarter of your HP, once every', ds: 'Survive a KO at 25% HP, once every', t: [120, 100, 80], u: 's', s: 'survive a KO, every', c: '#f08848', g: 'def' },
+  { k: 'cloak', a: 'CC', n: 'Covert Cloak', d: 'shorter status effects on you', t: [0.35, 0.6, 0.8], s: 'shorter statuses', c: '#6a8aa8', g: 'def' },
   { k: 'float', a: 'FL', n: 'Float Stone', d: 'Move speed', t: [0.05, 0.08, 0.11], s: 'move speed', c: '#70c8e8', g: 'other' },
   { k: 'herb', a: 'PH', n: 'Power Herb', d: 'shorter move cooldowns (not the Ultimate)', t: [0.06, 0.11, 0.16], s: 'shorter cooldowns', c: '#68c060', g: 'other' },
   { k: 'soothe', a: 'SO', n: 'Soothe Bell', d: 'heals and shields you give', t: [0.1, 0.18, 0.26], s: 'heals and shields', c: '#f0a0c0', g: 'other' },
@@ -248,7 +248,7 @@ const ITEMS = [
   // since v56, the answer to defense items: a share of the target's Defense and Sp. Def ignored, twice that against one holding
   // the item that raises the defense the hit is taken on (razorCut; any of Rocky Helmet, Assault Vest or Eviolite until v115)
   // (last in the list, so that matches saved by earlier versions keep their items)
-  { k: 'razor', a: 'RC', n: 'Razor Claw', d: 'of the target\'s Defense and Sp. Def ignored (twice that against the item that raises the one you hit: a Rocky Helmet for physical hits, an Assault Vest for special ones, an Eviolite for both)', t: [0.06, 0.1, 0.14], s: 'defense ignored', c: '#b8c4d8', g: 'atk' }
+  { k: 'razor', a: 'RC', n: 'Razor Claw', d: 'of the target\'s Defense and Sp. Def ignored (twice that against the item that raises the one you hit: a Rocky Helmet for physical hits, an Assault Vest for special ones, an Eviolite for both)', ds: 'of defenses ignored, x2 through a defense item', t: [0.06, 0.1, 0.14], s: 'defense ignored', c: '#b8c4d8', g: 'atk' }
 ];
 const IBY = {}; ITEMS.forEach(function (it) { IBY[it.k] = it; });
 // Why an item can do nothing for a Pokémon (since v53), or '' when it can help: for the shop and the Pokémon page, never the
@@ -269,11 +269,20 @@ function itemNoUse(path, kit, k, u) {
   return '';
 }
 const ITEM_COST = [200, 400, 650], ITEM_SLOTS = 3, COIN_TICK = 2, BELT_SE = 3; // the trickle: 2 ₽ a second
+// v121, from duels of each item against none (120 pairings, both sides, same seeds; win rate in points):
+// - Life Orb's cost by tier (it was 3% at every tier, and tier 1 gave +0.0: its damage paid for its cost and no more; now
+//   +5.8, tier 3 as it was at +15.4)
+// - a Poison Barb's cut lasts BARB_T and its tier sets how much (t: 30, 45, 60%); it was 40% for 1.5, 2.5 or 3.5 s, and
+//   since every hit renews it tiers 1 and 3 played the same (+3.3)
+// - a Focus Sash leaves a quarter of your HP (SASH_HP), not 1: tier 3 from +0.4 to +5.0
+// - Covert Cloak 35, 60, 80% (was 20, 35, 50%): against a team that deals in statuses from +3.3 to +7.1
+const ORB_COST = [0.014, 0.022, 0.03], BARB_T = 150, SASH_HP = 0.25;
 // Razor Claw's cut of a target's defenses (v56): its share, doubled against a defense item; not on structures.
 // Since v115 only against the item that raises the defense the hit is taken on: a Rocky Helmet (Defense) for a physical hit,
 // an Assault Vest (Sp. Def) for a special one, an Eviolite (both) for either.
 const DEF_ITEMS = ['helmet', 'vest', 'evio'];
 function razorCut(src, tgt, sp) { const r = itemB(src, 'razor'); return r && tgt.items && tgt.items.some(function (h) { return h.k === 'evio' || h.k === (sp ? 'vest' : 'helmet'); }) ? r * 2 : r; }
+function itemL(u, k) { const L = u.items; if (L) for (let i = 0; i < L.length; i++) if (L[i].k === k) return L[i].l; return 0; }
 function itemB(u, k) { const L = u.items; if (L) for (let i = 0; i < L.length; i++) if (L[i].k === k) return IBY[k].t[L[i].l - 1]; return 0; }
 function itemCost(u, k) { const L = u.items; let l = 0; for (let i = 0; i < L.length; i++) if (L[i].k === k) l = L[i].l; return l >= 3 || (!l && L.length >= ITEM_SLOTS) ? 0 : ITEM_COST[l]; }
 function itemRefund(it, u) { let c = 0; for (let l = 0; l < it.l; l++) c += ITEM_COST[l]; return it.k === 'egg' && u && u.lvl >= MAXLV ? c : Math.floor(c / 2); } // a Lucky Egg is no use at the top level: it sells back in full
@@ -303,30 +312,48 @@ function sellItem(S, u, i) {
   u.coin += itemRefund(it, u); u.items.splice(i, 1); restat(u); u.hp = Math.min(u.hp, u.mhp);
   ev(S, { t: 'sell', id: u.id, k: it.k }); return true;
 }
+// A line's damage item (v121): Muscle Band or Wise Glasses by how its damage leans over the match, counting the last form's
+// basic attack as two moves (as foeRead does), each move it has learned, the two it may still pick at half each, and its
+// Ultimate; a tie goes by the last form's Attack and Sp. Atk. One already held is kept. Until v121 it went by the stats of
+// the form of the moment, so a CPU of the 39 lines whose first form leans the other way from its last (Venomoth, Espeon,
+// Gyarados) bought both. The moves overrule the last form's stats in 2 lines (Hypno, Arctozolt).
+function dmgItem(u) {
+  if (u.items) for (let i = 0; i < u.items.length; i++) if (u.items[i].k === 'band' || u.items[i].k === 'glasses') return u.items[i].k;
+  if (!u.path || !u.kit) return u.atk >= u.spa ? 'band' : 'glasses';
+  const f = BYDEX[u.path[u.path.length - 1][0]].st, w = [[u.kit.ult, 1]];
+  [0, 1].forEach(function (s) { const o = u.kit.opts[s]; if (u.up && u.up[s] && u.mv && u.mv[s]) w.push([MOVES[u.mv[s].i], 1]); else o.forEach(function (i) { w.push([MOVES[i], 1 / o.length]); }); });
+  let p = f[1] >= f[3] ? 2 : 0, q = 2 - p;
+  w.forEach(function (x) { if (x[0] && x[0].p > 0) { if (x[0].sp) q += x[1]; else p += x[1]; } });
+  return p > q || (p === q && f[1] >= f[3]) ? 'band' : 'glasses';
+}
 // What a CPU buys, by class: its damage item first, then the rest; one of each, then upgrades in the same order.
-function cpuBuild(u, S) {
-  const dmg = u.atk >= u.spa ? 'band' : 'glasses';
-  // against a team with a Supporter or a healing move, damage dealers take a Poison Barb
-  const heals = !!S && S.mons.some(function (m) { return m.team !== u.team && (m.cls === 'Supporter' || m.mv.some(function (x) { return x && x.k === 'heal'; })); });
+// lvo: how many answers to the other team (as a CPU's counter level), for the player's suggested build in a match (v121);
+// sw, when given, gets what each answer took the place of.
+function cpuBuild(u, S, lvo, sw) {
+  const dmg = dmgItem(u);
   // An Attacker's second item goes by its line (v117): a Scope Lens, a Life Orb or a Razor Claw, a third of the lines each.
   // Until then every one took the Scope Lens, and in 380 CPU matches none held a Life Orb or a Razor Claw.
   const atk2 = ATK2[u.path ? u.path[0][0] % ATK2.length : 0];
-  const b = u.cls === 'Defender' ? ['weight', S && rift(S) ? 'vest' : 'helmet', 'left'] : u.cls === 'Supporter' ? ['weight', 'soothe', 'left'] : u.cls === 'Speedster' ? [dmg, 'float', heals ? 'barb' : 'scope'] : u.cls === 'Attacker' ? [dmg, atk2, heals ? 'barb' : 'float'] : [dmg, 'weight', 'bell'];
+  // v121, from the item duels (balance study; full tier-3 builds against CPU-built ones, 100 duel pairings and 60 of 3v3
+  // King of the hill): a Speedster's Scope Lens and Razor Claw (+18 in duels over Float Stone and a Scope Lens or Poison
+  // Barb: Float Stone loses a Speedster 2.5 points), an All-Rounder's Razor Claw over Shell Bell (+12 in duels), a
+  // Defender's damage item over Leftovers (+6.5 in duels, +6.7 in 3v3), a Supporter's Power Herb over Leftovers (+6.7 in
+  // 3v3). No Poison Barb against healers any more: +1.3 even there, in place of items worth 7 to 16.
+  const b = u.cls === 'Defender' ? ['weight', S && rift(S) ? 'vest' : 'helmet', dmg] : u.cls === 'Supporter' ? ['weight', 'soothe', 'herb'] : u.cls === 'Speedster' ? [dmg, 'scope', 'razor'] : u.cls === 'Attacker' ? [dmg, atk2, 'float'] : [dmg, 'weight', 'razor'];
   // an item that can do nothing for it (Soothe Bell for a Supporter with no heal or shield) gives way to the next that suits
   // its class (v56)
   if (u.path && u.kit) { const alt = (ITEM_ALSO[u.cls] || []).filter(function (k) { return b.indexOf(k) < 0 && !itemNoUse(u.path, u.kit, k); }); for (let i = 0; i < b.length; i++) if (itemNoUse(u.path, u.kit, b[i])) b[i] = alt.shift() || b[i]; }
   // answers to the other team (v56), one on Normal and all on Hard, where a player doing well counts double: the defense item
-  // that suits how they hit, Razor Claw against tanks (for a damage dealer, in place of its last item, or of the one before a
-  // Poison Barb) and Covert Cloak in
-  // place of Leftovers against a team full of statuses
-  // (none where there is no enemy Pokémon to answer, as in Survival: v117, every ally there swapped on 0 of 0)
-  const lv = S && u.ai && u.ai.D ? u.ai.D.counter || 0 : 0, F = lv ? foeRead(S, u.team, lv >= 2) : null;
+  // that suits how they hit, Razor Claw against tanks (for a damage dealer, in place of its third item) and, for a Supporter,
+  // Covert Cloak in place of its third item against a team full of statuses (none where there is no enemy Pokémon to
+  // answer, as in Survival: v117, every ally there swapped on 0 of 0)
+  const lv = lvo !== undefined ? lvo : S && u.ai && u.ai.D ? u.ai.D.counter || 0 : 0, F = lv && S ? foeRead(S, u.team, lv >= 2) : null;
   if (F && F.n) {
-    const sw = [], di = b.indexOf('helmet') >= 0 ? b.indexOf('helmet') : b.indexOf('vest');
-    if (di >= 0) { const want = F.sp > F.ph ? 'vest' : F.ph > F.sp ? 'helmet' : b[di]; if (want !== b[di] && b.indexOf(want) < 0) sw.push([di, want]); }
-    if (b[0] === dmg && F.tank * 2 >= F.n && b.indexOf('razor') < 0) sw.push([b[2] === 'barb' ? 1 : 2, 'razor']); // keeping a Poison Barb
-    if (F.sts * 2 >= F.n && b.indexOf('left') >= 0 && b.indexOf('cloak') < 0) sw.push([b.indexOf('left'), 'cloak']);
-    sw.slice(0, lv >= 2 ? 3 : 1).forEach(function (q) { b[q[0]] = q[1]; });
+    const sw2 = [], di = b.indexOf('helmet') >= 0 ? b.indexOf('helmet') : b.indexOf('vest');
+    if (di >= 0) { const want = F.sp > F.ph ? 'vest' : F.ph > F.sp ? 'helmet' : b[di]; if (want !== b[di] && b.indexOf(want) < 0) sw2.push([di, want]); }
+    if (b[0] === dmg && F.tank * 2 >= F.n && b.indexOf('razor') < 0) sw2.push([2, 'razor']);
+    if (F.sts * 2 >= F.n && u.cls === 'Supporter' && b.indexOf('cloak') < 0) sw2.push([2, 'cloak']); // in place of its Power Herb (Leftovers until v121)
+    sw2.slice(0, lv >= 2 ? 3 : 1).forEach(function (q) { if (sw) sw[q[1]] = b[q[0]]; b[q[0]] = q[1]; }); // sw (the shop's): what each answer took the place of
   }
   return b;
 }
@@ -337,11 +364,17 @@ function cpuBuild(u, S) {
 function foeRead(S, team, fed) {
   const foes = S.mons.filter(function (m) { return m.team !== team; }), top = foes.reduce(function (a, m) { return Math.max(a, m.kos); }, 0), r = { n: 0, ph: 0, sp: 0, heal: 0, sts: 0, tank: 0 };
   foes.forEach(function (m) {
-    const w = fed && m.ctl === 'human' && m.kos >= 3 && m.kos >= top ? 2 : 1, mv = [m.kit.a, m.kit.b].concat(m.kit.opts[0], m.kit.opts[1]).map(function (i) { return MOVES[i]; }), dm = mv.concat([m.kit.ult]).filter(function (x) { return x.p > 0; });
-    const p = dm.filter(function (x) { return !x.sp; }).length + (m.atk >= m.spa ? 2 : 0), q = dm.length + 2 - p;
+    // v121: its moves as they will stand: one learned in a slot counts whole, and while a slot's choices are open each counts
+    // as a share (half, of two); the first two moves, which those replace at levels 5 and 7, not at all, and the Ultimate
+    // only for damage. Until v121 all six counted, though a Pokémon learns one of each pair: 67 of 119 lines read as dealing
+    // in statuses only by taking both.
+    const w = fed && m.ctl === 'human' && m.kos >= 3 && m.kos >= top ? 2 : 1, mv = [[m.kit.ult, 1]];
+    [0, 1].forEach(function (s) { const o = m.kit.opts[s]; if (m.up && m.up[s] && m.mv[s]) mv.push([MOVES[m.mv[s].i], 1]); else o.forEach(function (i) { mv.push([MOVES[i], 1 / o.length]); }); });
+    let p = m.atk >= m.spa ? 2 : 0, q = 2 - p, hl = 0, ai = 0;
+    mv.forEach(function (x) { const o = x[0]; if (o.p > 0) { if (o.sp) q += x[1]; else p += x[1]; } if (o !== m.kit.ult) { if (o.k === 'heal') hl += x[1]; if (o.ail) ai += x[1]; } });
     r.n += w; if (p > q) r.ph += w; else if (q > p) r.sp += w;
-    if (m.cls === 'Supporter' || mv.some(function (x) { return x.k === 'heal'; })) r.heal += w;
-    if (mv.filter(function (x) { return x.ail; }).length >= 2) r.sts += w;
+    if (m.cls === 'Supporter' || hl >= 1) r.heal += w;
+    if (ai >= 2) r.sts += w;
     if (m.cls === 'Defender' || m.items.some(function (h) { return DEF_ITEMS.indexOf(h.k) >= 0; })) r.tank += w;
   });
   return r;
@@ -349,13 +382,15 @@ function foeRead(S, team, fed) {
 // More items that suit each class, after its build (the shop's "Also good for", and what takes the place of an item that
 // can do nothing for a Pokémon).
 const ATK2 = ['scope', 'orb', 'razor'];
-const ITEM_ALSO = { Attacker: ['orb', 'belt', 'razor', 'claw', 'herb', 'float', 'bell'], Speedster: ['claw', 'scope', 'razor', 'eject', 'herb', 'bell', 'float'], 'All-Rounder': ['bell', 'herb', 'razor', 'claw', 'helmet', 'vest', 'sash'], Defender: ['sash', 'cloak', 'left', 'helmet', 'vest', 'herb'], Supporter: ['soothe', 'herb', 'float', 'cloak', 'sash', 'eject'] };
+const ITEM_ALSO = { Attacker: ['orb', 'belt', 'razor', 'claw', 'scope', 'herb', 'bell'], Speedster: ['claw', 'belt', 'orb', 'bell', 'herb', 'eject'], 'All-Rounder': ['bell', 'claw', 'scope', 'herb', 'helmet', 'vest', 'sash'], Defender: ['left', 'helmet', 'vest', 'cloak', 'sash', 'herb'], Supporter: ['left', 'float', 'cloak', 'sash', 'eject'] }; // v121: no Float Stone for a Speedster (it loses them 2.5 points)
 function cpuShop(S, u) {
   const B = !u.ai.build || u.items.length < ITEM_SLOTS ? (u.ai.build = cpuBuild(u, S)) : u.ai.build; // rethought at each visit while it has a free slot
   if (u.items.length < ITEM_SLOTS) for (let i = 0; i < B.length; i++) if (!itemB(u, B[i])) { if (u.coin >= itemCost(u, B[i])) buyItem(S, u, B[i]); return; }
-  let lo = null; u.items.forEach(function (x) { if (x.l < 3 && (!lo || x.l < lo.l)) lo = x; });
-  if (lo && u.coin >= itemCost(u, lo.k)) buyItem(S, u, lo.k);
+  const lo = cpuUp(u, B); if (lo && u.coin >= itemCost(u, lo.k)) buyItem(S, u, lo.k);
 }
+// The held item a CPU raises next: the lowest tier among its build's items, then among the rest (v121: before, the lowest of
+// any, so an item outside its plan took coins as soon as it lagged).
+function cpuUp(u, B) { let lo = null, lb = null; u.items.forEach(function (x) { if (x.l >= 3) return; if (B.indexOf(x.k) >= 0) { if (!lb || x.l < lb.l) lb = x; } else if (!lo || x.l < lo.l) lo = x; }); return lb || lo; }
 
 // Status: 1 paralysis (slow), 2 sleep, 3 freeze (both a short stun), 4 burn, 5 poison (both drain health). A Pokémon can carry
 // several at once, each on its own timer (u.sts[k], ticks left), but only one stun: sleep and freeze don't stack, and for 2 s
@@ -376,7 +411,7 @@ function effHp(u) {
   const sh = a && a.e === 'shed' ? 60 : 30;
   return Math.max(1, u.hp - u.mhp * (DOT[4] * Math.ceil(Math.max(0, q[4]) / sh) + DOT[5] * Math.ceil(Math.max(0, q[5]) / sh)));
 }
-function healK(S, u) { return u.sts[5] > 0 || u.cutT > S.t ? STATUS.cutK : 1; }
+function healK(S, u) { const k = u.sts[5] > 0 || u.cutT > S.t ? STATUS.cutK : 1; return u.cutBT > S.t ? Math.min(k, 1 - u.cutB) : k; } // v121: a Poison Barb's cut by its tier (cutB)
 const STIMM = { 1: [T_ELEC], 3: [T_ICE], 4: [T_FIRE], 5: [T_POISON, T_STEEL] };
 function typeMul(t, ty) { let e = 1; for (let i = 0; i < ty.length; i++) e *= EFF[t][ty[i]]; return e === 0 ? 0.5 : Math.pow(e, 0.6); } // softened: no immunities, no one-shots
 
@@ -384,7 +419,7 @@ function typeMul(t, ty) { let e = 1; for (let i = 0; i < ty.length; i++) e *= EF
 let UID = 1;
 function mkUnit(o) {
   return Object.assign({ id: UID++, x: 0, y: 0, r: 16, hp: 1, mhp: 1, dead: false, team: 2, ty: [], atk: 50, spa: 50, def: 50, sdf: 50, spd: 2, fx: 1, fy: 0, moving: false,
-    sts: [0, 0, 0, 0, 0, 0, 0], cutT: 0, ccImm: 0, shield: 0, shieldT: 0, lastHurt: -9999, flash: 0, tgt: 0, tgtT: 0, cd: 0, sn: 0, sk: '', an: '', at0: 0, row: 2, once: false, alen: 30 }, o);
+    sts: [0, 0, 0, 0, 0, 0, 0], cutT: 0, cutB: 0, cutBT: 0, ccImm: 0, shield: 0, shieldT: 0, lastHurt: -9999, flash: 0, tgt: 0, tgtT: 0, cd: 0, sn: 0, sk: '', an: '', at0: 0, row: 2, once: false, alen: 30 }, o);
 }
 // Difficulty applies to every CPU in the match: the enemy team and, since v57, your CPU teammates (who always played on
 // Normal before). Easy also hits softer and comes back slower.
@@ -525,7 +560,7 @@ function newMatch(opts) {
   [0, 1].forEach(function (team) {
     if (S.mode === 'duel' || S.mode === 'survival' && team === 1) return void (team ? opts.red : opts.blue).forEach(function (p, i) { const u = mkMon(S, team, p, team === 0 && i === opts.human ? 'human' : 'cpu'); S.mons.push(u); S.units.push(u); if (u.ctl === 'human') S.human = u; }); // no towers: a duel's, or the horde's side
     MAP.structDefs[team].forEach(function (d) { const s = mkUnit({ k: d.k, team: team, x: d.x, y: d.y, ln: d.ln, s: d.s, heat: 0, back: 0, r: d.k === 'core' ? 46 : d.k === 'inhib' ? 30 : 34, hp: d.hp, mhp: d.hp, o: d.o, def: 100, sdf: 100 }); S.structs.push(s); S.units.push(s); });
-    (team ? opts.red : opts.blue).forEach(function (p, i) { const u = mkMon(S, team, p, team === 0 && i === opts.human ? 'human' : 'cpu'); S.mons.push(u); S.units.push(u); if (u.ctl === 'human') S.human = u; else if (!hasOwn(BITEMS, p.bi)) auto.push(u); });
+    (team ? opts.red : opts.blue).forEach(function (p, i) { const u = mkMon(S, team, p, team === 0 && i === opts.human ? 'human' : 'cpu'); S.mons.push(u); S.units.push(u); if (u.ctl === 'human') S.human = u; if (!hasOwn(BITEMS, p.bi)) auto.push(u); }); // v121: the player too, when the line names none
   });
   auto.forEach(function (u) { u.bi = cpuBi(S, u); });
   if (MAP.rules === 'rift') { assignRoles(S, opts.role);
@@ -700,7 +735,7 @@ function hurt(S, src, tgt, o) {
   if (src.k === 'mon') { src.dealt += dmg; if (src.ultOn && src.ult < 100) src.ult = Math.min(100, src.ult + dmg * (tgt.k === 'mon' ? 0.05 : 0.012) * S.mk.ult); }
   if (tgt.k === 'mon' && src.k === 'mon') {
     tgt.hitBy[src.id] = S.t; tgt.mhit = S.t;
-    if (src.items.length && tgt.team !== src.team) { const pb = itemB(src, 'barb'); if (pb) tgt.cutT = Math.max(tgt.cutT, S.t + Math.round(pb * 60)); } // the Poison Barb
+    if (src.items.length && tgt.team !== src.team) { const pb = itemB(src, 'barb'); if (pb) { if (!(tgt.cutBT > S.t) || pb >= tgt.cutB) tgt.cutB = pb; tgt.cutBT = S.t + BARB_T; } } // the Poison Barb (v121: its tier sets how much)
     if (tgt.scoring && !(S.buff[tgt.team] > S.t)) tgt.scoring.t = 0; // a hit from a Pokémon breaks a goal attempt, unless the boss's buff protects it
     // Hitting a Pokémon near its own tower or minions draws their fire, as in other MOBAs.
     for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.team !== tgt.team || (!isStruct(w) && w.k !== 'min')) continue; const rr = w.k === 'min' ? 320 : towerRange(w); if (dist(w, src) < rr) { w.tgt = src.id; w.tgtT = S.t + 180; } }
@@ -732,7 +767,7 @@ function hurt(S, src, tgt, o) {
     txt(S, tgt.x + (rnd() - 0.5) * 16, tgt.y - (tgt.r + 22), dmg + (o.crit ? '!' : ''), c, big, hs, tgt.id, src === S.human || hum);
   }
   if (tgt.k === 'mon' && tgt.items.length) {
-    const fs = itemB(tgt, 'sash'); if (fs && tgt.hp <= 0 && !(tgt.sashT > S.t)) { tgt.hp = 1; tgt.sashT = S.t + fs * 60; txt(S, tgt.x, tgt.y - (tgt.r + 44), 'Focus Sash!', '#f08848'); ev(S, { t: 'snd', n: 'block', x: tgt.x, y: tgt.y }); }
+    const fs = itemB(tgt, 'sash'); if (fs && tgt.hp <= 0 && !(tgt.sashT > S.t)) { tgt.hp = Math.max(1, Math.round(tgt.mhp * SASH_HP)); tgt.sashT = S.t + fs * 60; txt(S, tgt.x, tgt.y - (tgt.r + 44), 'Focus Sash!', '#f08848'); ev(S, { t: 'snd', n: 'block', x: tgt.x, y: tgt.y }); }
     const ej = itemB(tgt, 'eject'); if (ej && tgt.hp > 0 && tgt.hp < tgt.mhp * 0.3 && tgt.hp + dmg >= tgt.mhp * 0.3 && !(tgt.ejT > S.t)) { tgt.haste = Math.max(tgt.haste, Math.round(ej * 60)); tgt.ejT = S.t + 40 * 60; txt(S, tgt.x, tgt.y - (tgt.r + 44), 'Eject!', '#e84848'); } }
   if (tgt.hp <= 0 && ta && ta.e === 'sturdy' && tgt.hp + dmg >= tgt.mhp * 0.8 && !(tgt.sturdyT > S.t)) { tgt.hp = 1; tgt.sturdyT = S.t + 3600; txt(S, tgt.x, tgt.y - (tgt.r + 44), 'Sturdy!', '#d8c070'); ev(S, { t: 'snd', n: 'block', x: tgt.x, y: tgt.y }); }
   if (tgt.hp <= 0) kill(S, tgt, src);
@@ -894,7 +929,7 @@ function useItem(S, u, inp) {
   else if (k === 'xspeed') u.haste = Math.max(u.haste, 240);
   else if (k === 'xattack') u.power = Math.max(u.power, 300);
   else if (k === 'xdefense') { u.shield = Math.max(u.shield, u.mhp * 0.16); u.shieldT = Math.max(u.shieldT, 180); }
-  else if (k === 'fullheal') { clearSts(u); u.cutT = 0; u.ccImm = Math.max(u.ccImm, 120); }
+  else if (k === 'fullheal') { clearSts(u); u.cutT = u.cutBT = 0; u.ccImm = Math.max(u.ccImm, 120); }
   if (ab(u).e === 'unburden') u.haste = Math.max(u.haste, 240);
   u.biCd = B.cd * 60; ev(S, { t: 'item', id: u.id, k: k, x: u.x, y: u.y }); if (u === S.human) txt(S, u.x, u.y - (u.r + 44), B.n, '#9fe0ff'); // only yours: every CPU's item named buried the fight
   if (u.act) u.inT = S.t; // playing, for the trainer XP (v117)
@@ -904,10 +939,17 @@ function useItem(S, u, inp) {
 // Against a team that deals in statuses (half of it or more, and two where there are that many: foeRead), one that
 // would carry a Potion carries a Full Heal; and a melee All-Rounder with no move to close in with (CARRY) carries an
 // X Speed. Until v59 no CPU carried either.
-function cpuBi(S, u) {
-  const R = foeRead(S, u.team), def = biOf(S, u.cls);
-  if (def === 'potion' && R.n > 0 && R.sts >= Math.max(Math.min(2, R.n), R.n / 2)) return 'fullheal';
-  if (u.cls === 'All-Rounder' && u.range <= 100 && !u.kit.opts[0].concat(u.kit.opts[1], [u.kit.a, u.kit.b]).some(function (i) { return CARRY[MOVES[i].k]; })) return 'xspeed';
+// v121: the same rules for a line before any match (S null: no Full Heal, which goes by the other team), so a Pokémon's page
+// suggests what a CPU of the line would carry (the 8 lines the X Speed rule picks were told a Potion), and in a match the
+// player whose line names none carries what a CPU would.
+// The battle item a CPU takes, and the one the player is told suits a line (v121, biSuggest; S null outside a match): its
+// class's (biOf), but a Full Heal in place of a Potion against a team that deals in statuses, and an X Speed for a melee
+// All-Rounder with no move that carries it to its target.
+function cpuBi(S, u) { return biSuggest(S, u.cls, u.kit, u.team, u.range); }
+function biSuggest(S, cls, kit, team, range) {
+  const def = biOf(S, cls);
+  if (S && def === 'potion') { const R = foeRead(S, team); if (R.n > 0 && R.sts >= Math.max(Math.min(2, R.n), R.n / 2)) return 'fullheal'; }
+  if (cls === 'All-Rounder' && (range === undefined ? CLS[cls].range : range) <= 100 && !kit.opts[0].concat(kit.opts[1], [kit.a, kit.b]).some(function (i) { return CARRY[MOVES[i].k]; })) return 'xspeed';
   return def;
 }
 // When a CPU uses its battle item: each looks for the moment its item is for. Checked every tick, as Smite is.
@@ -1140,7 +1182,7 @@ function giveBuff(S, u, k, t) {
 }
 function nearAllies(S, team, x, y, r) { return S.mons.filter(function (m) { return m.team === team && !m.dead && Math.hypot(m.x - x, m.y - y) < r; }); }
 function kill(S, u, src) {
-  u.dead = true; u.hp = 0; u.cast = u.dash = u.beam = u.flurry = u.air = u.scoring = u.recall = u.pull = null; clearSts(u); u.cutT = 0; u.rbT = 0; u.smSlow = 0;
+  u.dead = true; u.hp = 0; u.cast = u.dash = u.beam = u.flurry = u.air = u.scoring = u.recall = u.pull = null; clearSts(u); u.cutT = u.cutBT = 0; u.rbT = 0; u.smSlow = 0;
   u.power = 0; u.haste = 0; // X Attack, Moxie and speed boosts end with a knockout (they only count down while alive)
   let by = src && src.k === 'mon' ? src : null;
   if (!by && u.k === 'mon') { let bt = -1; S.mons.forEach(function (m) { const h = u.hitBy[m.id]; if (m.team !== u.team && h && S.t - h < 600 && h > bt) { bt = h; by = m; } }); }
@@ -1290,7 +1332,7 @@ function startCast(S, u, s, aim) {
   ev(S, { t: 'cast', id: u.id, mn: mv.n, k: mv.k, ax: ax, ay: ay, tx: tx, ty: ty, tg: tgt ? tgt.id : 0, w: q.wind }); // for the move's animation
   u.fx = u.ax = ax; u.fy = u.ay = ay; // ax, ay: which way it faces while the move plays, whichever way it then walks
   if (s === 2) { u.ult = 0; ev(S, { t: 'ultgo', id: u.id }); } else u.cds[s] = Math.round(q.cd * (mv.plus ? 0.85 : 1) * (1 - itemB(u, 'herb')) * S.mk.cd);
-  if (mv.p > 0 && itemB(u, 'orb') && ab(u).e !== 'magic') u.hp = Math.max(1, u.hp - u.mhp * 0.03); // Life Orb's cost: never a knockout
+  if (mv.p > 0 && itemB(u, 'orb') && ab(u).e !== 'magic') u.hp = Math.max(1, u.hp - u.mhp * ORB_COST[itemL(u, 'orb') - 1]); // Life Orb's cost: never a knockout
   u.scoring = null; u.recall = null;
   ev(S, { t: 'snd', n: s === 2 ? 'ult' : 'charge0', ty: mv.t, mn: mv.n, x: u.x, y: u.y });
   return true;
@@ -1586,7 +1628,7 @@ function stepMon(S, u, inp) {
   if (canShop(u, S)) { if (inp.buy) buyItem(S, u, inp.buy); if (inp.sell >= 0) sellItem(S, u, inp.sell); if (u.ai && S.t % 30 === 0) cpuShop(S, u); }
   for (let s = 0; s < 3; s++) if (u.cds[s] > 0) u.cds[s]--; // cooldowns keep running while knocked out, as in Unite and LoL
   if (u.smiteCd > 0) u.smiteCd--; if (u.biCd > 0) u.biCd--;
-  if (u.dead) { if (S.t % 60 === 0 && u.lvl < MAXLV) gainXp(S, u, 1); if (--u.respawn <= 0) { u.dead = false; u.hp = u.mhp; clearSts(u); u.cutT = 0; u.shield = 0; place(u, MAP.bases[u.team]); u.hg = S.t + HOMEGUARD.t; ev(S, { t: 'spawn', id: u.id }); } return; }
+  if (u.dead) { if (S.t % 60 === 0 && u.lvl < MAXLV) gainXp(S, u, 1); if (--u.respawn <= 0) { u.dead = false; u.hp = u.mhp; clearSts(u); u.cutT = u.cutBT = 0; u.shield = 0; place(u, MAP.bases[u.team]); u.hg = S.t + HOMEGUARD.t; ev(S, { t: 'spawn', id: u.id }); } return; }
   if (S.shrines && S.shrines.length) for (let i = 0; i < S.shrines.length; i++) { const h = S.shrines[i]; if (h.team === u.team && S.t < h.until && Math.hypot(u.x - h.x, u.y - h.y) < SHRINE.r) u.haste = Math.max(u.haste || 0, 30); } // a crab's shrine
   if (u.bb > S.t && S.t % RIFT.camp.cdEvery === 0) for (let s = 0; s < 2; s++) if (u.cds[s] > 0) u.cds[s]--; // the blue buff
   if (u.basicCd > 0) u.basicCd--;
@@ -1794,7 +1836,7 @@ function duelSpot(S, u) { u.x = MAP.W / 2 + (u.team ? 1 : -1) * MODES.duel.gap; 
 function duelTick(S) {
   if (!S.roundAt || S.t < S.roundAt) return;
   S.roundAt = 0; S.round++; S.proj.length = 0; S.zones.length = 0; if (S.rocks) S.rocks.length = 0; // a clean field
-  S.mons.forEach(function (u) { u.dead = false; u.respawn = 0; u.hp = u.mhp; clearSts(u); u.cutT = 0; u.shield = 0; u.cast = u.dash = u.beam = u.flurry = u.air = u.scoring = u.recall = null; u.cds = [0, 0, 0]; duelSpot(S, u); ev(S, { t: 'spawn', id: u.id }); });
+  S.mons.forEach(function (u) { u.dead = false; u.respawn = 0; u.hp = u.mhp; clearSts(u); u.cutT = u.cutBT = 0; u.shield = 0; u.cast = u.dash = u.beam = u.flurry = u.air = u.scoring = u.recall = null; u.cds = [0, 0, 0]; duelSpot(S, u); ev(S, { t: 'spawn', id: u.id }); });
   S.intro = 90; S.introHold = 0; ev(S, { t: 'banner', s: 'Round ' + S.round + ': ' + S.score[0] + ' – ' + S.score[1], c: '#ffd23f' });
 }
 // A KO in a duel: a point to the other side, and the match or the next round.
@@ -2515,7 +2557,7 @@ function aiInput0(S, u) {
 function cpuNext(S, u) {
   const B = u.ai.build || cpuBuild(u, S);
   if (u.items.length < ITEM_SLOTS) { for (let i = 0; i < B.length; i++) if (!itemB(u, B[i])) return itemCost(u, B[i]); return 0; }
-  let lo = null; u.items.forEach(function (x) { if (x.l < 3 && (!lo || x.l < lo.l)) lo = x; });
+  const lo = cpuUp(u, B);
   return lo ? itemCost(u, lo.k) : 0;
 }
 function nearOrb(S, u, r) { let b = null, bd = r; if (u.energy >= EN_MAX) return null; for (let i = 0; i < S.orbs.length; i++) { const o = S.orbs[i], d = Math.hypot(o.x - u.x, o.y - u.y); if (d < bd && !inBase(o, 1 - u.team)) { bd = d; b = o; } } return b; }

@@ -170,7 +170,8 @@ The sim prints each match's result (on the Rift, KOs, structures destroyed and w
 - **Data:** names, types, stats, moves, abilities and evolutions from [PokéAPI](https://pokeapi.co).
 - **Music:** original music by Marllon Silva (xDeviruchi), from [16-bit Fantasy & Adventure](https://xdeviruchi.itch.io/16-bit-fantasy-adventure-music-pack) ([YouTube](https://www.youtube.com/xdeviruchi)), used under the pack's license, which allows games. The tracks in `music/` are part of the game only and may not be passed on as music; get the pack from its own page.
 - **Cries:** from the [PokéAPI cries archive](https://github.com/PokeAPI/cries).
+- **Held item icons:** the item sprites of [PokéAPI's sprites](https://github.com/PokeAPI/sprites) (`sprites/items/`), downloaded while playing and not kept in this repository.
 - **Move sounds:** from the [PMD Origins asset archive](https://github.com/audinowho/DumpAsset).
-- **Rights:** cries and move sounds are official game audio. Pokémon and all related names © Nintendo, Creatures Inc. and GAME FREAK inc.
+- **Rights:** cries and move sounds are official game audio, and the item icons official game art. Pokémon and all related names © Nintendo, Creatures Inc. and GAME FREAK inc.
 
 This is an unofficial, non-commercial fan project and is not affiliated with them.

@@ -4,7 +4,7 @@
 // current one. At most once a minute, so a tab that was sent back to an old page later still recovers, and nothing can loop.
 if (!window.PR_BUILD && location.protocol !== 'file:') { try { if (Date.now() - (+sessionStorage.getItem('pr-old') || 0) > 60000) { sessionStorage.setItem('pr-old', String(Date.now())); location.replace(location.pathname + '?b=' + Date.now().toString(36)); } } catch (e) { } }
 const SAVE = 'pokerift-v1';
-let st = { pick: null, map: 'skirmish', smode: '', size: 3, rsize: 5, role: 'mid', diff: 'normal', mins: 10, rmins: 15, snd: true, quiet: false, cries: true, music: true, mquiet: false, shake: true, left: false, weak: false, big: false, thin: false, calm: false, seen: false, rec: { w: 0, l: 0, d: 0 }, tr: null };
+let st = { pick: null, map: 'skirmish', smode: '', size: 3, rsize: 5, role: 'mid', diff: 'normal', mins: 10, rmins: 15, snd: true, quiet: false, cries: true, music: true, mquiet: false, shake: true, left: false, weak: false, big: false, thin: false, calm: false, abuy: true, seen: false, rec: { w: 0, l: 0, d: 0 }, tr: null };
 try { if (!localStorage.getItem(SAVE)) { st.diff = 'easy'; st.easyStart = true; } } catch (e) { } // a new player starts on Easy
 try { const raw = localStorage.getItem(SAVE); let o = null; try { o = JSON.parse(raw || 'null'); } catch (e) { try { localStorage.setItem(SAVE + '-bad', raw); } catch (e2) { } } if (o && typeof o === 'object') st = Object.assign(st, o); } catch (e) { } // a save that can't be read is kept aside, never just overwritten
 // Respect the OS-level reduced-motion preference: while it is set, calm mode is on (no shake, dimmer impact-reactions)
@@ -232,11 +232,11 @@ window.addEventListener('keydown', function (e) { // the next key pressed after 
 const pills = [];
 function setPills(row) {
   [['snd', 'Sound'], ['quiet', 'Quieter sound', 'Half the volume'], ['cries', 'Pokémon cries'], ['music', 'Music', 'Original music by Marllon Silva (xDeviruchi)'], ['mquiet', 'Quieter music', 'Half the music\'s volume'], ['shake', 'Screen shake'], ['left', 'Left-handed controls', 'Stick on the right, buttons on the left'], ['weak', 'Attack the weakest Pokémon', 'Instead of the nearest one in reach'],
-    ['big', 'Bigger buttons', 'Larger battle buttons, for big thumbs or a tablet'], ['thin', 'See-through buttons', 'See more of the battle behind them'], ['calm', 'Fewer effects', 'Fewer particles, and no slow motion, colour washes, Ultimate flashes, swaying trees or shaking ground'], ['auto', 'Auto-attack', 'Attack what is in reach without holding a button; the minion and tower buttons (Z, X) switch on and off']].forEach(function (d) {
+    ['big', 'Bigger buttons', 'Larger battle buttons, for big thumbs or a tablet'], ['thin', 'See-through buttons', 'See more of the battle behind them'], ['calm', 'Fewer effects', 'Fewer particles, and no slow motion, colour washes, Ultimate flashes, swaying trees or shaking ground'], ['auto', 'Auto-attack', 'Attack what is in reach without holding a button; the minion and tower buttons (Z, X) switch on and off'], ['abuy', 'Buy items for me', 'In a match, buy the next held item of your build whenever you can shop and have the coins']].forEach(function (d) {
     const key = d[0], b = el('button', 'sw'); b.type = 'button'; b.setAttribute('role', 'switch');
     const tx = el('span', 'swt'); tx.appendChild(el('b', '', d[1])); if (d[2]) tx.appendChild(el('small', '', d[2])); b.appendChild(tx); b.appendChild(el('i', 'swk'));
     b.draw = function () { b.setAttribute('aria-checked', st[key] ? 'true' : 'false'); };
-    b.onclick = function () { st[key] = !st[key]; if (key === 'calm' || key === 'shake') st.mset = true; if (key === 'auto' && !st.auto) { held.lh = held.tw = held.mon = false; latchShow(); } save(); pills.forEach(function (x) { x.draw(); }); if (key === 'snd') soundSet(); if (key === 'quiet' || key === 'cries') mixSet(); if (key === 'snd' || key === 'music' || key === 'mquiet') musicSet(); if (key === 'left' || key === 'big' || key === 'thin') { applyLook(); if (S) layoutZone(); } };
+    b.onclick = function () { st[key] = !st[key]; if (key === 'calm' || key === 'shake') st.mset = true; if (key === 'abuy' && S && !$('shop').classList.contains('hid')) { hc.shop = ''; drawShop(); } if (key === 'auto' && !st.auto) { held.lh = held.tw = held.mon = false; latchShow(); } save(); pills.forEach(function (x) { x.draw(); }); if (key === 'snd') soundSet(); if (key === 'quiet' || key === 'cries') mixSet(); if (key === 'snd' || key === 'music' || key === 'mquiet') musicSet(); if (key === 'left' || key === 'big' || key === 'thin') { applyLook(); if (S) layoutZone(); } };
     b.draw(); pills.push(b); row.appendChild(b);
   });
 }
@@ -361,9 +361,9 @@ function moveCard(mv, note) {
 // Battle items (game.js BITEMS): a pixel icon each, and the picker on a Pokémon's page. A line keeps its choice; with none,
 // it carries the one suggested for its class.
 const BICON = { potion: '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#16203a" d="M5 0h6v3h1v1h1v1h1v10h-1v1H3v-1H2V5h1V4h1V3h1z"/><path fill="#dff2ff" d="M6 1h4v3h1v1h1v1h1v8H3V6h1V5h1V4h1z"/><path fill="#c070e8" d="M3 8h10v6H3z"/><path fill="#c8925a" d="M6 1h4v2H6z"/><path fill="rgba(255,255,255,.7)" d="M4 9h1v4H4z"/></svg>', xspeed: '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#16203a" d="M5 0h6v3h1v1h1v1h1v10h-1v1H3v-1H2V5h1V4h1V3h1z"/><path fill="#dff2ff" d="M6 1h4v3h1v1h1v1h1v8H3V6h1V5h1V4h1z"/><path fill="#4a8cf0" d="M3 8h10v6H3z"/><path fill="#c8925a" d="M6 1h4v2H6z"/><path fill="rgba(255,255,255,.7)" d="M4 9h1v4H4z"/></svg>', xattack: '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#16203a" d="M5 0h6v3h1v1h1v1h1v10h-1v1H3v-1H2V5h1V4h1V3h1z"/><path fill="#dff2ff" d="M6 1h4v3h1v1h1v1h1v8H3V6h1V5h1V4h1z"/><path fill="#f05a3a" d="M3 8h10v6H3z"/><path fill="#c8925a" d="M6 1h4v2H6z"/><path fill="rgba(255,255,255,.7)" d="M4 9h1v4H4z"/></svg>', xdefense: '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#16203a" d="M5 0h6v3h1v1h1v1h1v10h-1v1H3v-1H2V5h1V4h1V3h1z"/><path fill="#dff2ff" d="M6 1h4v3h1v1h1v1h1v8H3V6h1V5h1V4h1z"/><path fill="#58b848" d="M3 8h10v6H3z"/><path fill="#c8925a" d="M6 1h4v2H6z"/><path fill="rgba(255,255,255,.7)" d="M4 9h1v4H4z"/></svg>', fullheal: '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#16203a" d="M5 0h6v3h1v1h1v1h1v10h-1v1H3v-1H2V5h1V4h1V3h1z"/><path fill="#dff2ff" d="M6 1h4v3h1v1h1v1h1v8H3V6h1V5h1V4h1z"/><path fill="#ffd23f" d="M3 8h10v6H3z"/><path fill="#c8925a" d="M6 1h4v2H6z"/><path fill="rgba(255,255,255,.7)" d="M4 9h1v4H4z"/></svg>', balloon: '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#16203a" d="M5 0h6v1h1v1h1v6h-1v1h-1v1H9v1H7v-1H5V9H4V8H3V2h1V1h1z"/><path fill="#ff6a8a" d="M5 1h6v1h1v6h-1v1H9v1H7V9H5V8H4V2h1z"/><path fill="#ffd0dc" d="M5 2h2v1H6v2H5z"/><path fill="#16203a" d="M7 11h2v1H8v4H7z"/></svg>' };
-function biRow(L, cls) {
-  const wrap = el('div', 'biw'), r = el('div', 'bis'), nt = el('small'), ln = lineOf(st.tr, L.m.dex), cur = function () { return hasOwn(BITEMS, ln.bi) ? ln.bi : BI_CLS[cls]; };
-  const note = function () { const k = cur(), B = BITEMS[k]; nt.textContent = B.d + '. Then ' + B.cd + ' s to recharge.' + (k === BI_CLS[cls] ? ' Suggested for ' + (/^[AE]/.test(cls) ? 'an ' : 'a ') + cls + '.' : '') + (k === 'balloon' && !hasOwn(BITEMS, ln.bi) ? ' In a duel it brings a Potion instead, unless you pick the Balloon here.' : ''); }; /* game.js biOf */
+function biRow(L, cls, kit) {
+  const sug = biSuggest(null, cls, kit), wrap = el('div', 'biw'), r = el('div', 'bis'), nt = el('small'), ln = lineOf(st.tr, L.m.dex), cur = function () { return hasOwn(BITEMS, ln.bi) ? ln.bi : sug; }; // v121: what a CPU of the line carries
+  const note = function () { const k = cur(), B = BITEMS[k]; nt.textContent = B.d + '. Then ' + B.cd + ' s to recharge.' + (k === sug ? (sug === BI_CLS[cls] ? ' Suggested for ' + (/^[AE]/.test(cls) ? 'an ' : 'a ') + cls + '.' : ' Suggested: a melee fighter with no move to close in with.') + (sug === 'potion' ? ' In a match it becomes a Full Heal against a team that deals in statuses, unless you pick one here.' : '') : '') + (k === 'balloon' && !hasOwn(BITEMS, ln.bi) ? ' In a duel it brings a Potion instead, unless you pick the Balloon here.' : ''); }; /* game.js biOf */
   wrap.appendChild(el('div', 'sub', 'Battle item'));
   Object.keys(BITEMS).forEach(function (k) { const b = el('button', cur() === k ? 'on' : ''); b.type = 'button'; b.innerHTML = BICON[k]; b.appendChild(el('span', '', BITEMS[k].n)); pressed(b, cur() === k);
     b.onclick = function () { ln.bi = k; save(); Array.prototype.forEach.call(r.children, function (x) { pressed(x, x === b); }); note(); }; r.appendChild(b); });
@@ -380,14 +380,14 @@ function buildRow(L, path, kit, cls) {
   const draw = function () {
     const P = planOf(L.m.dex, path, kit, cls); chips.textContent = ''; list.textContent = '';
     for (let i = 0; i < ITEM_SLOTS; i++) { const k = P.ks[i], it = IBY[k], c = el('div', 'hcp' + (it ? '' : ' empty'));
-      if (it) { const rg = itemRange(it); c.style.setProperty('--c', it.c); c.appendChild(el('b', '', (i + 1) + '. ' + it.n)); c.appendChild(el('span', '', rg[0])); c.appendChild(el('span', '', rg[1])); } else c.appendChild(el('span', '', 'Empty'));
+      if (it) { const rg = itemRange(it); c.style.setProperty('--c', it.c); c.appendChild(itemIcon(k)); c.appendChild(el('b', '', (i + 1) + '. ' + it.n)); c.appendChild(el('span', '', rg[0])); c.appendChild(el('span', '', rg[1])); } else c.appendChild(el('span', '', 'Empty'));
       chips.appendChild(c); }
     nt.textContent = msg || ((P.own ? 'Your plan' : 'Suggested for ' + (/^[AE]/.test(cls) ? 'an ' : 'a ') + cls) + ': in a match the shop lists these first, and marks the next to buy. Each costs ₽200, ₽400 and ₽650 for its three tiers, bought at your base, while knocked out, or in a duel\'s countdown. ' + (P.own ? 'Tap an item below to take it out or add one.' : 'Open the list below to plan your own.'));
     msg = '';
     if (P.own) { const rs = el('button', 'reset', 'Back to the suggested build'); rs.type = 'button'; rs.onclick = function () { delete ln.build; save(); draw(); }; nt.appendChild(document.createTextNode(' ')); nt.appendChild(rs); }
     ITEMS.forEach(function (it) {
       const no = itemNoUse(path, kit, it.k), on = P.own && P.ks.indexOf(it.k) >= 0, b = el('button', 'hi' + (on ? ' on' : '') + (no ? ' nu' : '')); b.type = 'button'; b.style.setProperty('--c', it.c); b.disabled = !!no;
-      const m = el('div'); m.appendChild(el('b', '', it.n + (on ? ' · in your plan' : ''))); m.appendChild(el('span', '', itemTxt(it, 1, 3))); if (no) m.appendChild(el('span', 'why', 'No use to ' + name + ': ' + no)); b.appendChild(el('i')); b.appendChild(m);
+      const m = el('div'); m.appendChild(el('b', '', it.n + (on ? ' · in your plan' : ''))); m.appendChild(el('span', '', itemTxt(it, 1, 3))); if (no) m.appendChild(el('span', 'why', 'No use to ' + name + ': ' + no)); b.appendChild(itemIcon(it.k)); b.appendChild(m);
       b.onclick = function () {
         const cur = P.own ? P.ks.slice() : [], at = cur.indexOf(it.k);
         if (at >= 0) cur.splice(at, 1); else if (cur.length >= ITEM_SLOTS) { msg = 'Your plan already holds three: tap one of them to take it out first.'; draw(); return; } else cur.push(it.k);
@@ -480,7 +480,7 @@ function openDetail(L, pi, from) {
   const u = moveCard(kit.ult, 'ultimate, level 9'); u.className = 'ult'; ml.appendChild(u);
   box.appendChild(ml);
   box.appendChild(looksRow(L, fin.dex));
-  box.appendChild(biRow(L, cls));
+  box.appendChild(biRow(L, cls, kit));
   box.appendChild(buildRow(L, path, kit, cls));
   box.appendChild(el('div', 'sub', fin.name + ' base stats'));
   const sw = el('div', 'col');
@@ -582,7 +582,7 @@ function vsScreen() {
       H.kit.opts[s].forEach(function (i, o) { const m = MOVES[i], b = el('button', 'btn', m.n); b.type = 'button'; b.style.setProperty('--c', TCOL[m.t]); b.title = moveInfo(m); pressed(b, o === 0); bs.push(b);
         b.onpointerdown = function (e) { e.stopPropagation(); }; b.onclick = function (e) { e.stopPropagation(); vsPick[s] = o; t0 = Math.max(t0, performance.now() - 3000); bs.forEach(function (x, j) { pressed(x, j === o); }); }; r.appendChild(b); });
       vsPick[s] = 0; pk.appendChild(r); });
-    pk.appendChild(el('small', '', 'You start with ₽' + H.coin + ': open the shop (the bag) during each round\'s countdown to spend it. The countdown waits while the shop is open.'));
+    pk.appendChild(el('small', '', 'You start with ₽' + H.coin + (st.abuy ? '. A second into each round\'s countdown, Buy for me spends it on your build; to choose yourself, open the shop (the bag) before then. The countdown waits while the shop is open.' : ': open the shop (the bag) during each round\'s countdown to spend it. The countdown waits while the shop is open.')));
     mid.insertBefore(pk, l); }
   // v117: the HUD behind the VS screen takes no focus, and the keyboard starts on Reroll (or on the screen itself)
   vsInert(true); if (rb && lastIn !== 'touch') rb.focus({ preventScroll: true }); else { v.tabIndex = -1; v.focus({ preventScroll: true }); }
@@ -1537,8 +1537,10 @@ function drainEvents() {
       case 'rebuilt': { const s = unitById(e.id); if (s && seen(s.x, s.y)) { spr('v_tele', s.x, s.y + 4, 1.8); emit('spark', s.x, s.y, 20, 14, { spd: 3, up: 3, life: 22 }); } sfx(e.team === H.team ? 'good' : 'tick'); break; } // an inhibitor rebuilds: a little sparkle and a note
       case 'evo': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { evoFx(u.x, u.y); spr('sparkle', u.x, u.y + 10, 1.4); if (e.heal > 0 && texts.length < 70) texts.push({ x: u.x, y: u.y - 40, s: '+' + e.heal, c: '#8ff0a8', big: true, life: 50 }); /* evolving heals 30% (v118) */ cry(e.to, 1, 0.45); } scGet(e.to, true); if (e.id === H.id) { if (look.style) scGet(e.to, true, look.style); sfx('evo'); banner(BYDEX[e.from].name + ' evolved into ' + BYDEX[e.to].name + '!', '#ffffff'); pset($('mep'), e.to); $('mep').dataset.dex = e.to; } break; }
       case 'upg': if (e.id === H.id) toast('New move: ' + e.n); break;
-      case 'buy': if (e.id === H.id) { sfx('swap'); toast(IBY[e.k].n + (e.l > 1 ? ' raised to tier ' + e.l : ' bought')); const u = unitById(e.id); if (u && !u.dead) spr('v_lvlup', u.x, u.y, 2); } break;
-      case 'sell': if (e.id === H.id) { sfx('swap'); toast(IBY[e.k].n + ' sold'); } break;
+      case 'buy': if (e.id === H.id) { sfx('buy'); const au = shopAuto === e.k; shopAuto = '';
+        // what Buy for me buys in a row is told in one toast, once it stops (the HUD, hc.abL)
+        if (au) { (hc.abL = hc.abL || []).push(IBY[e.k].n + (e.l > 1 ? ' (tier ' + e.l + ')' : '')); hc.abT = S.t + 40; } else toast(IBY[e.k].n + (e.l > 1 ? ' raised to tier ' + e.l : ' bought')); shopGot = { k: e.k, t: performance.now() }; const u = unitById(e.id); if (u && !u.dead) { spr('v_lvlup', u.x, u.y, 2); itemPop(u, e.k, e.l); } } break; // v121: the item itself rises over you
+      case 'sell': if (e.id === H.id) { sfx('sell'); toast(IBY[e.k].n + ' sold'); } break;
       case 'ultgo': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { cheer = Math.max(cheer, 0.8); cheerX = u.x; if (MAP.id === 'arena') { sfx('stir'); flashes(40, cheerX); } cry(u.M.dex, 1, 0.5); trauma = Math.min(1, trauma + 0.2); if (u.ultMv && !st.calm) cutin(u); } break; }
       case 'ko': dieFx(e); cheer = 1; { const ku = unitById(e.id); if (ku) cheerX = ku.x; } if (MAP.id === 'arena') { sfx('crowd'); flashes(90, cheerX); } if (e.first) { const k = unitById(e.by); if (k) banner('First KO! ' + k.M.name, k.team === H.team ? '#8fd0ff' : '#ff8a8a'); }
         koCall(e);
@@ -2743,7 +2745,7 @@ let barMe = false, meGhost = null; // meGhost: how you were drawn this frame, to
 // its place, then the nearest the front of the screen, and a bar that would land on one already placed moves up above it
 // (or, just in front of it, a little down below it). v117: a 3v3 on a phone at 0.5 zoom drew one block of bars,
 // "BRN PS◆10". barBox: a bar's box in art pixels, badge, chips and energy included.
-const barBox = function (u, dy) { const n = u.sts ? u.sts.reduce(function (a, v, k) { return a + (k && v > 0 ? 1 : 0); }, 0) + (u.cutT > S.t ? 1 : 0) : 0, x = Math.round(u.x / 2), y = Math.round(u.top / 2) - 3 + dy;
+const barBox = function (u, dy) { const n = u.sts ? u.sts.reduce(function (a, v, k) { return a + (k && v > 0 ? 1 : 0); }, 0) + (u.cutT > S.t || u.cutBT > S.t ? 1 : 0) : 0, x = Math.round(u.x / 2), y = Math.round(u.top / 2) - 3 + dy;
   return [x - 13 - String(u.lvl).length * 4 - 4, y - (u.energy > 0 ? 11 : 4), x + 14 + n * 14, y + 7]; };
 function barLayout(list) {
   const H = S.human, M = [], put = [];
@@ -2798,7 +2800,7 @@ function drawBar(u) {
       pxBox(g, OX, Y - 3, bw + 2, 9, '#101624'); pxBox(g, OX + 1, Y - 2, bw, 7, u === H ? '#3a4a20' : '#26365a'); ptext(g, lv, (OX + 2) * 2, (Y + 1) * 2, '#ffffff', 5, null, 1, -1);
       if (u.energy > 0) ptext(g, '◆' + u.energy, u.x, (Y - 7) * 2, '#8fe3ff', 5, '#101624');
       if (u.sts) { let cx = X + w + 1; const chip = function (q) { pxBox(g, cx, Y - 2, 13, 7, q.c); ptext(g, q.n, (cx + 1) * 2, (Y + 1) * 2, '#16203a', 5, null, 1, -1); cx += 14; }; // a chip a status, side by side
-        for (let k = 1; k <= NST; k++) if (u.sts[k] > 0) chip(STAT[k]); if (u.cutT > S.t) chip(STATUS.cut); }
+        for (let k = 1; k <= NST; k++) if (u.sts[k] > 0) chip(STAT[k]); if (u.cutT > S.t || u.cutBT > S.t) chip(STATUS.cut); }
     }
   }
   return true;
@@ -3246,7 +3248,16 @@ function updateHud() {
   const xw = H.lvl >= MAXLV ? 100 : Math.round((H.xp - XP_AT[H.lvl]) / (XP_AT[H.lvl + 1] - XP_AT[H.lvl]) * 100); if (hc.xp !== xw) { hc.xp = xw; $('mex').style.width = xw + '%'; $('mex').parentNode.setAttribute('aria-valuenow', xw); }
   drawBuffs(H); drawPips(); drawBoss();
   goalPtr(H);
-  { const sh = canShop(H, S), can = sh && ITEMS.some(function (it) { const c = itemCost(H, it.k); return c && H.coin >= c; }); setTxt('coin', '₽' + H.coin); if (hc.can !== can) { hc.can = can; $('shopb').classList.toggle('can', can); if (can && !hc.shopHint && $('shop').classList.contains('hid')) { hc.shopHint = 1; toast(document.body.classList.contains('touch') ? 'Tap ₽ to open the shop' : 'Click ₽ or press I to open the shop'); } } /* once a match, the first time something can be bought */ if (!$('shop').classList.contains('hid')) drawShop(); }
+  { const sh = canShop(H, S), can = sh && ITEMS.some(function (it) { const c = itemCost(H, it.k); return c && H.coin >= c; }); setTxt('coin', '₽' + H.coin);
+    // v121: Buy for me (on unless switched off, in the shop or Settings) buys the next of your plan the moment you can shop
+    // and have the coins, as a CPU does at its base; and away from the shop, the button shows a coin when you could buy it
+    const nx = S.t % 15 === 0 || sh ? shopNext(H, shopPlan(H)) : hc.nx, aff = !!nx && H.coin >= itemCost(H, nx); hc.nx = nx;
+    // (a second after you can shop, so that one who opens the shop at once, as in a duel's countdown, chooses for themselves)
+    if (sh !== hc.shOn) { hc.shOn = sh; hc.shT = S.t; }
+    if (st.abuy && sh && aff && !S.over && S.t - hc.shT >= 60 && S.t >= (hc.abuyT || 0) && $('shop').classList.contains('hid')) { held.buy = nx; shopAuto = nx; hc.abuyT = S.t + 30; }
+    if (hc.abL && S.t >= hc.abT) { const tip = !st.abuyTip; toast('Bought for you: ' + hc.abL.join(', ') + (tip ? '. Buy for me is on: ' + (document.body.classList.contains('touch') ? 'tap' : 'click') + ' ₽ for the shop and its switch' : ''), tip ? 260 : 150); hc.abL = null; if (tip) { st.abuyTip = true; save(); } }
+    if (hc.aff !== (aff && !sh)) { hc.aff = aff && !sh; $('shopb').classList.toggle('aff', hc.aff); }
+    if (hc.can !== can) { hc.can = can; $('shopb').classList.toggle('can', can); if (can && !hc.shopHint && !(st.abuy && aff) && $('shop').classList.contains('hid')) { hc.shopHint = 1; toast(document.body.classList.contains('touch') ? 'Tap ₽ to open the shop' : 'Click ₽ or press I to open the shop'); } } /* once a match, the first time something can be bought */ if (!$('shop').classList.contains('hid')) drawShop(); }
   if (H.energy > 0 && !st.tipEn) { st.tipEn = true; save(); toast("Bring ◆ to the enemy tower's ring to score", 260); } // once, the first time you carry energy
   // the Poké Ball and tower buttons dim when there is nothing for them to hit
   const farm = !H.dead && S.units.some(function (w) { return !w.dead && w.team !== H.team && (w.k === 'min' || w.k === 'wild') && dist(H, w) - w.r < H.range + 160; }), tf = hittable(S, H)[0], tow = !H.dead && !!tf && dist(H, tf) - tf.r < H.range + 260;
@@ -3271,18 +3282,54 @@ function updateHud() {
   if (S.t % 15 === 0) { drawFeed(); if (!$('board').classList.contains('hid')) drawBoard(); }
 }
 // The shop: what you hold, with a sell button each, and every item with what its next tier gives and costs.
-function showShop(on) { if (!on) shopTab = 'you'; if (!S || S.over) on = false; $('shop').classList.toggle('hid', !on); if (on) { hc.shop = ''; drawShop(); } else { shopArm = -1; blurIn('shop'); } }
+function showShop(on) { if (!on) shopTab = 'you'; if (!S || S.over) on = false; $('shop').classList.toggle('hid', !on); if (on) { hc.shop = ''; shopWas = -1; drawShop(); } else { shopArm = -1; blurIn('shop'); } }
 // An item's effect at a level; with a second level, the numbers change in place ("+10% → +17% chance of ...").
-function itemTxt(it, l, l2) {
+// With sh, in the shop's fewer words (it.ds, v121) where an item has them.
+function itemTxt(it, l, l2, sh) {
   const num = function (k) { const v = it.t[k - 1]; if (it.u) return v + ' ' + it.u; return '+' + (v < 0.01 ? (v * 100).toFixed(1) : Math.round(v * 100)) + '%'; };
-  const n = l2 ? num(l) + ' → ' + num(l2) : num(l);
-  return it.u || !/^[a-z]/.test(it.d) ? it.d + ' ' + n : n + ' ' + it.d;
+  const n = l2 ? num(l) + ' → ' + num(l2) : num(l), d = sh && it.ds || it.d;
+  return it.u || !/^[a-z]/.test(d) ? d + ' ' + n : n + ' ' + d;
 }
 // ----- held items for your Pokémon (since v53) -----
 // What a stat item's tier gives your Pokémon now, in its own numbers (v56): "+11 Sp. Atk".
 const ITEM_STAT = { band: ['atk', 'Attack'], glasses: ['spa', 'Sp. Atk'], helmet: ['def', 'Defense'], vest: ['sdf', 'Sp. Def'], weight: ['mhp', 'max HP'] };
 function itemNow(H, it, l) { const q = ITEM_STAT[it.k]; if (!q) return ''; const base = H[q[0]] / (1 + itemB(H, it.k)); return '+' + Math.round(base * it.t[l - 1]); }
 function itemNowTxt(H, it, l) { const q = ITEM_STAT[it.k]; if (!q) return ''; return (l >= 3 ? itemNow(H, it, 3) : l ? itemNow(H, it, l) + ' → ' + itemNow(H, it, l + 1) : itemNow(H, it, 1)) + ' ' + q[1] + ' for ' + H.M.name; }
+// Held items' pictures (v121): PokéAPI's 30×30 item sprites, fetched once through the asset cache as the cries are (the 21
+// come to about 6 kB) and shown at a whole number of screen pixels per sprite pixel (--icz). Covert Cloak is there only as a
+// 160 px render, so it is cut down to 28 px with a hard edge and a dark outline like the rest. Until a picture comes (or
+// offline, before one ever has) the item shows its two-letter code on its colour.
+const ITEM_ICO_BASE = srcParam('items', 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/'), itemIco = {}, itemIm = {};
+function itemIcoLoad(k) {
+  if (itemIco[k] !== undefined || !IBY[k]) return; itemIco[k] = null;
+  const img = function (u) { return new Promise(function (ok, no) { const im = new Image(); im.onload = function () { ok(im); }; im.onerror = no; im.src = u; }); };
+  getAsset(ITEM_ICO_BASE + IBY[k].n.toLowerCase().replace(/ /g, '-') + '.png').then(function (r) { return r.blob(); }).then(function (b) { return img(URL.createObjectURL(b)); })
+    .then(function (im) { return im.naturalWidth > 32 ? img(itemPix(im)) : im; })
+    .then(function (im) { itemIm[k] = im; itemIco[k] = im.src; document.querySelectorAll('.ico[data-ik="' + k + '"]').forEach(function (s) { s.firstChild.src = im.src; s.classList.add('ok'); }); },
+      function () { setTimeout(function () { delete itemIco[k]; }, 20000); }); // tried again on a later shop visit
+}
+// A large render cut to a 30 px sprite: drawn small in two halvings, its edge made hard, and a dark line round it.
+function itemPix(im) {
+  const W = 30, s = 28 / Math.max(im.naturalWidth, im.naturalHeight), a = document.createElement('canvas'), b = document.createElement('canvas');
+  a.width = Math.round(im.naturalWidth * s * 2); a.height = Math.round(im.naturalHeight * s * 2); const ga = a.getContext('2d'); ga.imageSmoothingQuality = 'high'; ga.drawImage(im, 0, 0, a.width, a.height);
+  b.width = b.height = W; const gb = b.getContext('2d', { willReadFrequently: true }); gb.imageSmoothingQuality = 'high'; gb.drawImage(a, Math.round((W - a.width / 2) / 2), Math.round((W - a.height / 2) / 2), a.width / 2, a.height / 2);
+  const d = gb.getImageData(0, 0, W, W), p = d.data, on = new Uint8Array(W * W);
+  for (let i = 0; i < W * W; i++) on[i] = p[i * 4 + 3] >= 110 ? 1 : 0;
+  for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) { const i = y * W + x, o = i * 4;
+    if (on[i]) { p[o + 3] = 255; continue; }
+    const edge = (x > 0 && on[i - 1]) || (x < W - 1 && on[i + 1]) || (y > 0 && on[i - W]) || (y < W - 1 && on[i + W]);
+    if (edge) { p[o] = 20; p[o + 1] = 22; p[o + 2] = 34; p[o + 3] = 255; } else p[o + 3] = 0; }
+  gb.putImageData(d, 0, 0); return b.toDataURL();
+}
+// An item's picture in a sunken square of its colour, for the shop and a Pokémon's page.
+function itemIcon(k, cls) {
+  const it = IBY[k], s = el('span', 'ico' + (cls ? ' ' + cls : '') + (itemIco[k] ? ' ok' : '')), im = document.createElement('img');
+  s.dataset.ik = k; s.style.setProperty('--c', it.c); im.alt = ''; im.draggable = false; if (itemIco[k]) im.src = itemIco[k];
+  s.appendChild(im); s.appendChild(el('span', 'fb', it.a)); itemIcoLoad(k); return s;
+}
+// The pictures' size: 30 sprite pixels at a whole number of screen pixels each, about 30 px on any screen.
+function itemIcoSize() { const d = window.devicePixelRatio || 1; document.documentElement.style.setProperty('--icz', (30 * Math.max(1, Math.round(d)) / d).toFixed(3) + 'px'); }
+itemIcoSize(); addEventListener('resize', itemIcoSize);
 // An item in a few words, for the held slots and plans ("+14% Sp. Atk", "heal cut 2.5 s").
 function itemShort(it, l) { const v = it.t[l - 1]; return it.u ? it.s + ' ' + v + ' ' + it.u : itemPct(v) + ' ' + it.s; }
 function itemPct(v) { return '+' + (v < 0.01 ? (v * 100).toFixed(1) : Math.round(v * 100)) + '%'; }
@@ -3292,9 +3339,29 @@ function itemRange(it) { return it.u ? [it.t[0] + ' → ' + it.t[2] + ' ' + it.u
 // line before any match.
 function suggestedBuild(path, cls, kit) { const f = BYDEX[path[path.length - 1][0]]; return cpuBuild({ cls: cls, atk: f.st[1], spa: f.st[3], path: path, kit: kit }, null); }
 // Your plan for a line: the items picked on its page (up to three, in order), or else the suggested ones.
-function planOf(base, path, kit, cls) {
-  const ln = lineOf(st.tr, base), b = Array.isArray(ln.build) ? ln.build.filter(function (k, i, a) { return IBY[k] && a.indexOf(k) === i && !itemNoUse(path, kit, k); }).slice(0, ITEM_SLOTS) : [];
-  return { own: Array.isArray(ln.build) && ln.build.length > 0, ks: Array.isArray(ln.build) && ln.build.length ? b : suggestedBuild(path, cls, kit) };
+// In a match (H, v121) the suggested build is the one a Normal CPU of your class takes against this other team (sw: what
+// each answer took the place of; until v121 it was the build for no team at all, so a Defender on the Rift was told Rocky
+// Helmet where CPU Defenders take Assault Vest), and your own plan leaves out what is of no use to you now (Eviolite once
+// fully evolved, a Lucky Egg at the top level). A plan left with nothing gives way to the suggested build.
+function planOf(base, path, kit, cls, H) {
+  const ln = lineOf(st.tr, base), b = Array.isArray(ln.build) ? ln.build.filter(function (k, i, a) { return IBY[k] && a.indexOf(k) === i && !itemNoUse(path, kit, k, H); }).slice(0, ITEM_SLOTS) : [];
+  if (b.length) return { own: true, ks: b, sw: {} };
+  const sw = {}; return { own: false, ks: H && S ? cpuBuild(H, S, 1, sw) : suggestedBuild(path, cls, kit), sw: sw };
+}
+// The player's plan in a match, worked out again at most once a second or when what they hold, their form or their moves
+// change (the HUD asks for it every frame, for Buy for me and the shop button).
+let planC = null;
+function shopPlan(H) {
+  const k = [Math.floor(S.t / 60), H.items.map(function (x) { return x.k + x.l; }).join(), H.pi, H.up.join(), H.lvl >= MAXLV].join('|');
+  if (!planC || planC.k !== k || planC.S !== S) planC = { k: k, S: S, P: planOf(H.path[0][0], H.path, H.kit, H.cls, H) };
+  return planC.P;
+}
+// The next of your plan to buy (v56): the first you don't hold, else the lowest you can still raise. v121: never one of no
+// use to you now (a plan's Eviolite was on Buy next once fully evolved, and bought).
+function shopNext(H, P) {
+  const nu = function (k) { return !!itemNoUse(H.path, H.kit, k, H); }, lv = function (k) { const o = H.items.filter(function (h) { return h.k === k; })[0]; return o ? o.l : 0; };
+  const n = P.ks.filter(function (k) { return !lv(k) && !nu(k) && itemCost(H, k); })[0];
+  return n || P.ks.filter(function (k) { return lv(k) && lv(k) < 3 && !nu(k); }).sort(function (a, c) { return lv(a) - lv(c); })[0] || '';
 }
 // Against this match's other team, each with why: a defense against the kind of damage most of them deal, the Poison Barb
 // against healing, Covert Cloak against statuses, Expert Belt when your type hits most of them hard.
@@ -3302,13 +3369,16 @@ function counterItems(H) {
   const foes = S.mons.filter(function (m) { return m.team !== H.team; }), n = foes.length, out = [];
   if (!n) return out;
   const F = foeRead(S, H.team, false), weak = foes.filter(function (m) { return typeMul(H.ty[0], m.ty) > 1.05; }).length;
+  // v121: the damage items only for the classes that deal it, as CPUs take them (Razor Claw and Expert Belt for Attackers,
+  // Speedsters and All-Rounders; Poison Barb for Attackers and Speedsters); Defenders and Supporters were offered all three
+  const dd = H.cls === 'Attacker' || H.cls === 'Speedster' || H.cls === 'All-Rounder', bb = H.cls === 'Attacker' || H.cls === 'Speedster';
   const of = function (k, what) { return n === 1 ? 'their Pokémon ' + what.replace(/^(hit|heal|use)/, '$1s') : k + ' of ' + n + ' ' + what; }, half = Math.max(1, Math.ceil(n / 2));
   if (F.ph >= half && F.ph > F.sp) out.push(['helmet', of(F.ph, 'hit mostly with Attack')]);
   if (F.sp >= half && F.sp > F.ph) out.push(['vest', of(F.sp, 'hit mostly with Sp. Atk')]);
-  if (F.tank * 2 >= n) out.push(['razor', n === 1 ? 'their Pokémon is a Defender or holds a defense item' : F.tank + ' of ' + n + ' are Defenders or hold a defense item']);
-  if (F.heal) out.push(['barb', of(F.heal, 'heal')]);
+  if (dd && F.tank * 2 >= n) out.push(['razor', n === 1 ? 'their Pokémon is a Defender or holds a defense item' : F.tank + ' of ' + n + ' are Defenders or hold a defense item']);
+  if (bb && F.heal) out.push(['barb', of(F.heal, 'heal')]);
   if (F.sts >= half) out.push(['cloak', of(F.sts, 'use moves that cause statuses')]);
-  if (weak >= half) out.push(['belt', 'your ' + TY[H.ty[0]] + ' attacks hit ' + (n === 1 ? 'it' : weak + ' of ' + n) + ' super effectively']);
+  if (dd && weak >= half) out.push(['belt', 'your ' + TY[H.ty[0]] + ' attacks hit ' + (n === 1 ? 'it' : weak + ' of ' + n) + ' super effectively']);
   return out;
 }
 // The shop's tabs: what suits your Pokémon (your plan, counters to this team and more that fit its class), then by kind.
@@ -3316,52 +3386,64 @@ const SHOP_TABS = [['you', 'For you'], ['atk', 'Attack'], ['def', 'Defense'], ['
 let shopTab = 'you';
 // The shop is built again only when what you hold or where you stand changes. As coins come in, its rows are only
 // enabled in place, so a tap is never lost to a rebuild. Selling takes two taps: the first asks, the second sells.
-let shopArm = -1, shopRows = [], shopCoin = null;
+let shopArm = -1, shopRows = [], shopCoin = null, shopGot = null, shopWas = -1, shopAuto = ''; // shopAuto: what Buy for me just asked for // shopGot: the item just bought, which flashes; shopWas: the coins last shown (v121)
+// An item's tier as three small squares (v121; the ●○ marks were in a font without them), with words for screen readers.
+// nx marks the tier the next purchase brings.
+function tierPips(l, nx) { const s = el('span', 'tier'); for (let i = 0; i < 3; i++) s.appendChild(el('i', i < l ? 'on' : nx && i === l ? 'nx' : '')); s.appendChild(el('span', 'sr', ', tier ' + (nx ? l + 1 : l) + ' of 3')); return s; }
 function drawShop() {
   const H = S.human, sh = canShop(H, S), key = [sh, H.items.map(function (x) { return x.k + x.l; }).join(), shopArm, shopTab, H.lvl >= MAXLV, H.pi].join('|');
   if (hc.shop !== key) { hc.shop = key; hc.shopc = -1;
-    const b = $('shop'), old = b.querySelector('.list'), top = old ? old.scrollTop : 0, fm = focusMark(b); b.textContent = ''; // keeping the list where it was scrolled
+    const b = $('shop'), old = b.querySelector('.list'), top = old ? old.scrollTop : 0, fm = focusMark(b), got = shopGot && performance.now() - shopGot.t < 700 ? shopGot.k : ''; b.textContent = ''; // keeping the list where it was scrolled
     const hd = el('div', 'hd'); hd.appendChild(el('b', '', 'Held items')); shopCoin = el('span', '', ''); hd.appendChild(shopCoin);
+    const ab = el('button', 'abuy', 'Buy for me'); ab.type = 'button'; ab.setAttribute('role', 'switch'); ab.setAttribute('aria-checked', st.abuy ? 'true' : 'false'); ab.title = 'Buy the next item of your build whenever you can';
+    ab.addEventListener('click', function () { st.abuy = !st.abuy; save(); pills.forEach(function (q) { q.draw(); }); hc.shop = ''; drawShop(); }); hd.appendChild(ab);
     const x = el('button', '', '✕'); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.addEventListener('click', function () { showShop(false); }); hd.appendChild(x); b.appendChild(hd);
     if (!sh) b.appendChild(el('div', 'note', 'Buy at your base, or while knocked out.'));
+    const P = shopPlan(H), next = shopNext(H, P), name = H.M.name, nu = function (k) { return itemNoUse(H.path, H.kit, k, H); }, ctr0 = counterItems(H);
+    const lvl = function (k) { const o = H.items.filter(function (h) { return h.k === k; })[0]; return o ? o.l : 0; };
+    // v121: with every slot full and an item of your plan not held, the slot to sell for it: one of no use to you now, else
+    // one outside your plan and this match's answers
+    const miss = H.items.length >= ITEM_SLOTS ? P.ks.filter(function (k) { return !lvl(k) && !nu(k); })[0] : '';
+    let sellAt = -1; if (miss) { sellAt = H.items.findIndex(function (h) { return nu(h.k); }); if (sellAt < 0) sellAt = H.items.findIndex(function (h) { return P.ks.indexOf(h.k) < 0 && !ctr0.some(function (q) { return q[0] === h.k; }); }); }
     const sl = el('div', 'slots');
     for (let i = 0; i < ITEM_SLOTS; i++) {
       const h = H.items[i];
-      if (!h) { sl.appendChild(el('div', 'slot empty', 'Empty')); continue; }
-      const it = IBY[h.k], d = el('div', 'slot'); d.style.setProperty('--c', it.c);
-      d.appendChild(el('span', '', it.n)); d.appendChild(el('span', 'pips', '●●●'.slice(0, h.l) + '○○○'.slice(h.l)));
-      const nu = itemNoUse(H.path, H.kit, h.k, H); d.appendChild(el('small', nu ? 'eff nu' : 'eff', nu ? 'No use now: ' + nu : itemShort(it, h.l)));
-      if (sh) { const arm = shopArm === i, sb = el('button', arm ? 'arm' : '', (arm ? 'Sell? ₽' : 'Sell ₽') + itemRefund(h, H)); sb.type = 'button';
+      if (!h) { sl.appendChild(el('div', 'slot empty', 'Empty slot')); continue; }
+      const it = IBY[h.k], d = el('div', 'slot' + (got === h.k ? ' got' : '')), top2 = el('div', 'st'); d.style.setProperty('--c', it.c);
+      top2.appendChild(itemIcon(h.k)); const nm = el('b', '', it.n); nm.appendChild(tierPips(h.l)); top2.appendChild(nm); d.appendChild(top2);
+      const nu1 = nu(h.k); d.appendChild(el('small', nu1 ? 'eff nu' : 'eff', nu1 ? 'No use now: ' + nu1 : itemShort(it, h.l)));
+      if (i === sellAt) { d.classList.add('hint'); d.appendChild(el('small', 'eff hn', 'Sell to make room for ' + IBY[miss].n)); }
+      if (sh) { const arm = shopArm === i, sb = el('button', arm ? 'arm' : '', (arm ? 'Sell? ₽' : 'Sell ₽') + itemRefund(h, H)); sb.type = 'button'; sb.setAttribute('aria-label', (arm ? 'Tap again to sell ' : 'Sell ') + it.n + ' for ' + itemRefund(h, H) + ' coins');
         sb.addEventListener('click', function () { if (shopArm === i) { held.sell = i; shopArm = -1; } else { shopArm = i; const k = i; setTimeout(function () { if (shopArm === k) { shopArm = -1; if (S) drawShop(); } }, 2500); } drawShop(); });
         d.appendChild(sb); }
       sl.appendChild(d);
     }
     b.appendChild(sl);
     const tb = el('div', 'tabs'); SHOP_TABS.forEach(function (q) { const t = el('button', shopTab === q[0] ? 'on' : '', q[1]); t.type = 'button'; t.setAttribute('aria-pressed', shopTab === q[0] ? 'true' : 'false'); t.addEventListener('click', function () { shopTab = q[0]; drawShop(); }); tb.appendChild(t); }); b.appendChild(tb);
-    const P = planOf(H.path[0][0], H.path, H.kit, H.cls), name = H.M.name, nu = function (k) { return itemNoUse(H.path, H.kit, k, H); };
-    const lvl = function (k) { const o = H.items.filter(function (h) { return h.k === k; })[0]; return o ? o.l : 0; };
-    // the next of your plan to buy: the first you don't hold, else the lowest you can still upgrade
-    let next = P.ks.filter(function (k) { return !lvl(k) && itemCost(H, k); })[0]; if (!next) next = P.ks.filter(function (k) { return lvl(k) && lvl(k) < 3; }).sort(function (a, c) { return lvl(a) - lvl(c); })[0];
     shopRows = [];
-    if (next) { // one tap for the next of your plan (v56)
-      const c = itemCost(H, next), nb = el('button', 'buynext'); nb.type = 'button'; nb.style.setProperty('--c', IBY[next].c);
-      nb.appendChild(el('span', '', 'Buy next')); nb.appendChild(el('b', '', IBY[next].n + (lvl(next) ? ' ' + '●●●'.slice(0, lvl(next) + 1) : ''))); nb.appendChild(el('em', '', '₽' + c));
-      nb.addEventListener('click', function () { held.buy = next; }); b.appendChild(nb); shopRows.push({ r: nb, c: c, no: false }); }
+    if (next) { // one tap for the next of your plan (v56); v121: its picture, and a bar filling as the coins come in
+      const c = itemCost(H, next), nb = el('button', 'buynext'), nm = el('b', '', IBY[next].n), em = el('em', '', '₽' + c), lb = el('span', 'lb', 'Buy next'); nb.type = 'button'; nb.style.setProperty('--c', IBY[next].c);
+      if (lvl(next)) nm.appendChild(tierPips(lvl(next), true));
+      nb.appendChild(itemIcon(next)); const tx = el('div'); tx.appendChild(lb); tx.appendChild(nm); nb.appendChild(tx); nb.appendChild(em);
+      nb.addEventListener('click', function () { held.buy = next; }); b.appendChild(nb); shopRows.push({ r: nb, c: c, no: false, em: em, nb: true }); }
     const ls = el('div', 'list'); b.appendChild(ls);
     const row = function (it, tag, why) {
-      const l = lvl(it.k), no = nu(it.k), r = el('button', 'it' + (l ? ' own' : '') + (no ? ' nouse' : '')); r.type = 'button'; r.style.setProperty('--c', it.c);
-      r.appendChild(el('i')); const m = el('div'), nm = el('b', '', it.n + (l ? ' ' + '●●●'.slice(0, l) : '')); if (tag) nm.appendChild(el('span', 'sug' + (tag === 'Next' ? ' nx' : ''), tag)); m.appendChild(nm);
-      const now = itemNowTxt(H, it, l); m.appendChild(el('small', '', (l >= 3 ? itemTxt(it, 3) : l ? itemTxt(it, l, l + 1) : itemTxt(it, 1)) + (now ? ' · ' + now : '')));
+      const l = lvl(it.k), no = nu(it.k), r = el('button', 'it' + (l ? ' own' : '') + (no ? ' nouse' : '') + (got === it.k ? ' got' : '')); r.type = 'button'; r.style.setProperty('--c', it.c);
+      r.appendChild(itemIcon(it.k)); const m = el('div'), nm = el('b', '', it.n); if (l) nm.appendChild(tierPips(l, l < 3)); if (tag) nm.appendChild(el('span', 'sug' + (tag === 'Next' ? ' nx' : ''), tag)); m.appendChild(nm);
+      const now = itemNowTxt(H, it, l); m.appendChild(el('small', '', (l >= 3 ? itemTxt(it, 3, 0, 1) : l ? itemTxt(it, l, l + 1, 1) : itemTxt(it, 1, 0, 1)) + (now ? ' · ' + now : '')));
       if (no) m.appendChild(el('small', 'why nu', 'No use to ' + name + ': ' + no)); else if (why) m.appendChild(el('small', 'why', why));
       r.appendChild(m);
       const c = itemCost(H, it.k), em = el('em', '', no ? '' : l >= 3 ? 'Max' : !c ? 'Slots full' : '₽' + c); r.appendChild(em);
       r.addEventListener('click', function () { if (!nu(it.k)) held.buy = it.k; });
-      ls.appendChild(r); shopRows.push({ r: r, c: c, no: !!no });
+      ls.appendChild(r); shopRows.push({ r: r, c: c, no: !!no, em: c && !no && l < 3 ? em : null });
     };
     if (shopTab === 'you') {
       const shown = {}, sec = function (t) { ls.appendChild(el('div', 'sec', t)); };
-      sec(P.own ? 'Your build' : 'Suggested build'); P.ks.forEach(function (k) { shown[k] = 1; row(IBY[k], k === next ? 'Next' : '', ''); });
-      const ctr = counterItems(H).filter(function (q) { return !shown[q[0]] && !nu(q[0]); });
+      // v121: why, where the build answers this team (and what the answer replaced), and for the damage item
+      const whyOf = function (k) { const q = ctr0.filter(function (c) { return c[0] === k; })[0]; if (P.sw[k]) return (q ? q[1].charAt(0).toUpperCase() + q[1].slice(1) + ': ' : 'Against this team: ') + 'instead of ' + IBY[P.sw[k]].n;
+        if (!P.own && (k === 'band' || k === 'glasses')) return 'Most of ' + name + '\'s damage uses ' + (k === 'band' ? 'Attack' : 'Sp. Atk'); return ''; };
+      sec(P.own ? 'Your build' : 'Suggested build'); P.ks.forEach(function (k) { shown[k] = 1; row(IBY[k], k === next ? 'Next' : '', whyOf(k)); });
+      const ctr = ctr0.filter(function (q) { return !shown[q[0]] && !nu(q[0]); });
       if (ctr.length) { sec('Against this team'); ctr.forEach(function (q) { shown[q[0]] = 1; row(IBY[q[0]], '', q[1]); }); }
       const also = (ITEM_ALSO[H.cls] || []).filter(function (k) { return !shown[k] && !nu(k); }).slice(0, 4);
       if (also.length) { sec('Also good for ' + (/^[AE]/.test(H.cls) ? 'an ' : 'a ') + H.cls); also.forEach(function (k) { shown[k] = 1; row(IBY[k], '', ''); }); }
@@ -3375,7 +3457,11 @@ function drawShop() {
     }
     ls.scrollTop = top; focusBack(b, fm);
   }
-  if (hc.shopc !== H.coin) { hc.shopc = H.coin; shopCoin.textContent = '₽' + H.coin; shopRows.forEach(function (q) { q.r.disabled = q.no || !sh || !q.c || H.coin < q.c; }); }
+  // As coins come in: rows enabled in place, a price you can't pay yet says how much more it needs, and Buy next's bar fills.
+  if (hc.shopc !== H.coin) { const dif = shopWas >= 0 ? H.coin - shopWas : 0; shopWas = hc.shopc = H.coin; shopCoin.textContent = '₽' + H.coin; if (Math.abs(dif) >= 20) { /* a purchase, a sale or a KO's coins: the count pops */ shopCoin.classList.remove('pop'); void shopCoin.offsetWidth; shopCoin.classList.add('pop'); }
+    shopRows.forEach(function (q) { const off = q.no || !sh || !q.c || H.coin < q.c; q.r.disabled = off;
+      if (q.nb) q.r.style.setProperty('--p', q.c ? Math.min(1, H.coin / q.c).toFixed(3) : '1');
+      if (q.em) { const short = sh && H.coin < q.c ? q.c - H.coin : 0; if (q.em.dataset.s !== String(short)) { q.em.dataset.s = String(short); q.em.textContent = '₽' + q.c; if (short) q.em.appendChild(el('small', '', '₽' + short + ' more')); } } }); }
 }
 // While you carry energy and the ring you can score at is off screen, an arrow on the screen's edge points to it.
 let goalObs = null; // what the goal arrow keeps off, measured once per layout
@@ -3403,7 +3489,7 @@ function goalPtr(H) {
 function drawBuffs(H) {
   const b = [];
   for (let k = 1; k <= NST; k++) if (H.sts[k] > 0) b.push([STAT[k].f, STAT[k].c, H.sts[k]]);
-  if (H.cutT > S.t) b.push([STATUS.cut.f, STATUS.cut.c, H.cutT - S.t]);
+  if (H.cutT > S.t || H.cutBT > S.t) b.push([STATUS.cut.f, STATUS.cut.c, Math.max(H.cutT, H.cutBT) - S.t]); // a Poison Barb's too (v121)
   if (H.weakT > S.t) b.push(['Weakened', '#f0a8d0', H.weakT - S.t]);
   if (H.shield > 0 && H.shieldT > 0) b.push(['Shield', '#e8f2ff', H.shieldT]);
   if (H.haste > 0) b.push(['Speed', '#7ce0a0', H.haste]);

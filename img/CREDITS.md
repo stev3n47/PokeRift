@@ -55,6 +55,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Held item icons
+
+The shop's and the Pokémon pages' held item icons are not in this folder. They are the item sprites of PokéAPI's sprite repository (`sprites/items/<item>.png` in https://github.com/PokeAPI/sprites), official game art, downloaded from it while playing and kept in Cache Storage like the cries (`js/main.js`, `itemIcoLoad`). Covert Cloak's is a larger render there, so the game shrinks it to the others' 30×30 and gives it a 1-pixel outline. Where a picture can't be downloaded, its two-letter code shows instead.
+
 ## Rebuilding
 
 To rebuild these files, unzip each pack into a folder named after its itch.io page (for example `packs/serenevillagerevamped/`) and run:

@@ -50,15 +50,15 @@ test('Poison Barb: hits on enemy Pokémon cut their healing for a while', functi
   const { G, S, a, b, c } = setup(), heal = G.get('heal'), hurt = G.get('hurt'), IBY = G.get('IBY');
   assert.ok(IBY.barb && G.get('itemCost')(a, 'barb') > 0, 'sold in the shop');
   a.items = [{ k: 'barb', l: 1 }]; hurt(S, a, c, { t: 0, pow: 30, kind: 'basic' });
-  assert.strictEqual(c.cutT, S.t + Math.round(IBY.barb.t[0] * 60));
-  c.hp = c.mhp / 2; heal(S, c, 100); assert.ok(Math.abs(c.hp - c.mhp / 2 - 100 * G.STATUS.cutK) < 1e-9);
-  S.t = c.cutT; c.hp = c.mhp / 2; heal(S, c, 100); assert.strictEqual(c.hp, c.mhp / 2 + 100, 'and then it wears off');
-  b.hp = b.mhp / 2; hurt(S, a, b, { t: 0, pow: 30, kind: 'basic' }); assert.strictEqual(b.cutT, 0, 'never on a teammate');
-  // CPU damage dealers buy it against a team that can heal
+  // v121: for BARB_T, by its tier's share (30, 45, 60%)
+  assert.strictEqual(c.cutBT, S.t + G.get('BARB_T')); assert.strictEqual(c.cutB, IBY.barb.t[0]);
+  c.hp = c.mhp / 2; heal(S, c, 100); assert.ok(Math.abs(c.hp - c.mhp / 2 - 100 * (1 - IBY.barb.t[0])) < 1e-9);
+  a.items = [{ k: 'barb', l: 3 }]; hurt(S, a, c, { t: 0, pow: 30, kind: 'basic' }); c.hp = c.mhp / 2; heal(S, c, 100); assert.ok(Math.abs(c.hp - c.mhp / 2 - 100 * (1 - IBY.barb.t[2])) < 1e-9, 'tier 3 cuts more');
+  S.t = c.cutBT; c.hp = c.mhp / 2; heal(S, c, 100); assert.strictEqual(c.hp, c.mhp / 2 + 100, 'and then it wears off');
+  b.hp = b.mhp / 2; hurt(S, a, b, { t: 0, pow: 30, kind: 'basic' }); assert.strictEqual(b.cutBT, 0, 'never on a teammate');
+  // v121: CPUs no longer swap one in against a team that heals (worth 1.3 points even there)
   const cpuBuild = G.get('cpuBuild'); a.cls = 'Attacker';
-  const heals = S.mons.some(function (m) { return m.team === 1 && (m.cls === 'Supporter' || m.mv.some(function (x) { return x && x.k === 'heal'; })); });
-  assert.strictEqual(cpuBuild(a, S).indexOf('barb') >= 0, heals);
-  S.mons.find(function (m) { return m.team === 1; }).cls = 'Supporter'; assert.ok(cpuBuild(a, S).indexOf('barb') >= 0);
+  S.mons.find(function (m) { return m.team === 1; }).cls = 'Supporter'; assert.strictEqual(cpuBuild(a, S).indexOf('barb'), -1);
 });
 
 test('burn: a burned Pokémon\'s physical hits do 20% less; special ones are unchanged', function () {

@@ -51,17 +51,20 @@ test('reading the other team: tanks, healers and statuses, and a player doing we
 test('CPU builds answer the other team: none on Easy, one change on Normal, all on Hard', function () {
   const { G, S, blue } = rift5(), D = G.get('DIFF'), build = G.get('cpuBuild');
   let F = null; G.get('(function (f) { foeRead = f; })')(function () { return F; }); // what the other team looks like, set here
-  const u = blue[0]; u.ai.D = D.normal; u.cls = 'Defender';
+  const u = blue[0]; u.ai.D = D.normal; u.cls = 'Defender'; const dm = G.get('dmgItem')(u);
   const at = function (d, f) { F = Object.assign({ n: 5, ph: 0, sp: 0, heal: 0, sts: 0, tank: 0 }, f); u.ai.D = D[d]; return build(u, S).join(); };
-  // a Defender on the Rift: Assault Vest, which becomes Rocky Helmet against a team that hits with Attack
-  assert.strictEqual(at('normal', { sp: 3, ph: 2 }), 'weight,vest,left');
-  assert.strictEqual(at('easy', { ph: 4, sts: 3 }), 'weight,vest,left', 'Easy builds the same every match');
-  assert.strictEqual(at('normal', { ph: 4, sts: 3 }), 'weight,helmet,left', 'one answer on Normal');
-  assert.strictEqual(at('hard', { ph: 4, sts: 3 }), 'weight,helmet,cloak', 'all of them on Hard, Covert Cloak against statuses');
-  assert.strictEqual(at('hard', { ph: 1, sp: 1, sts: 2 }), 'weight,vest,left', 'not against an even team');
+  // a Defender on the Rift: Assault Vest, which becomes Rocky Helmet against a team that hits with Attack (v121: and its
+  // damage item in place of Leftovers)
+  assert.strictEqual(at('normal', { sp: 3, ph: 2 }), 'weight,vest,' + dm);
+  assert.strictEqual(at('easy', { ph: 4, sts: 3 }), 'weight,vest,' + dm, 'Easy builds the same every match');
+  assert.strictEqual(at('normal', { ph: 4, sts: 3 }), 'weight,helmet,' + dm, 'one answer on Normal');
+  assert.strictEqual(at('hard', { ph: 1, sp: 1, sts: 2 }), 'weight,vest,' + dm, 'not against an even team');
+  // a Supporter takes Covert Cloak against statuses, in place of its Power Herb, on Hard with the other answers
+  u.cls = 'Supporter'; const sp0 = at('easy', { ph: 4, sts: 3 }).split(','), sp2 = at('hard', { ph: 4, sts: 3 }).split(','); assert.strictEqual(sp0[2], 'herb'); assert.strictEqual(sp2[2], 'cloak'); assert.strictEqual(sp2.slice(0, 2).join(), sp0.slice(0, 2).join());
+  u.cls = 'Defender';
   // a damage dealer takes Razor Claw against tanks, keeping a Poison Barb
-  u.cls = 'Attacker'; u.atk = u.spa + 10;
-  const plain = at('easy', { tank: 3 }).split(','); assert.strictEqual(plain[0], 'band');
+  u.cls = 'Attacker';
+  const plain = at('easy', { tank: 3 }).split(','); assert.strictEqual(plain[0], dm);
   const nrm = at('normal', { tank: 3 }).split(','); assert.ok(nrm.indexOf('razor') > 0);
   if (plain[2] === 'barb') assert.strictEqual(nrm[2], 'barb'); else assert.strictEqual(nrm[2], 'razor');
   assert.strictEqual(at('normal', { tank: 2 }).indexOf('razor'), -1, 'not against two tanks of five');
@@ -73,7 +76,7 @@ test('CPU builds: an item that can do nothing gives way to one that suits the cl
   get('BASES').some(function (m) { return linePaths(m.dex).some(function (path) { const kit = makeKit(path); if (classOf(path) === 'Supporter' && noUse(path, kit, 'soothe')) { sup = { path: path, kit: kit }; return true; } return false; }); });
   assert.ok(sup, 'a Supporter with no heal or shield');
   const st = get('BYDEX')[sup.path[sup.path.length - 1][0]].st, b = build({ cls: 'Supporter', atk: st[1], spa: st[3], path: sup.path, kit: sup.kit }, null);
-  assert.strictEqual(b.indexOf('soothe'), -1); assert.strictEqual(b.join(), 'weight,herb,left');
+  assert.strictEqual(b.indexOf('soothe'), -1); assert.strictEqual(b.join(), 'weight,left,herb'); // v121: Power Herb in its build, Leftovers first of the rest
   b.forEach(function (k) { assert.strictEqual(noUse(sup.path, sup.kit, k), '', k); });
 });
 

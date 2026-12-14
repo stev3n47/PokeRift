@@ -126,6 +126,8 @@ function sfx(n, ty) {
     else if (n === 'evo') { for (let i = 0; i < 8; i++) tn(400 + i * 110, 420 + i * 110, 0.12, 'sine', 0.058, i * 0.06); nz(0.8, 0.04, 'highpass', 3000, 7000, 1, 0.1); } else if (n === 'charge0') tone(300, 520, 0.12, 'triangle', 0.1);
     else if (n === 'fall') { tone(200, 40, 0.9, 'sawtooth', 0.11); noise(0.9, 0.27, 600); } else if (n === 'crumble') { noise(0.32, 0.2, 700); tone(110, 45, 0.3, 'triangle', 0.14); tn(160, 70, 0.14, 'triangle', 0.08, 0.12); } else if (n === 'bad') { tn(300, 150, 0.3, 'square', 0.06); tn(240, 120, 0.3, 'square', 0.05, 0.12); }
     else if (n === 'good') { [659, 880, 1175].forEach(function (f, i) { tn(f, f, 0.13, 'square', 0.05, i * 0.08); }); }
+    else if (n === 'buy') { tn(1175, 1175, 0.07, 'sine', 0.13); tn(1760, 1760, 0.2, 'sine', 0.12, 0.06); nz(0.1, 0.025, 'highpass', 5000, 9000, 1, 0.06); } // a coin's ring (v121: buying and selling both swapped before)
+    else if (n === 'sell') { tn(988, 988, 0.06, 'triangle', 0.1); tn(659, 659, 0.13, 'triangle', 0.1, 0.06); }
     else if (n === 'cut') { nz(0.09, 0.14, 'highpass', 6000, 2500, 0.7); tn(2100, 1500, 0.16, 'triangle', 0.07); tn(3150, 2600, 0.12, 'sine', 0.04, 0.01); }
     else if (n === 'flock') { for (let i = 0; i < 5; i++) nz(0.07, 0.05, 'bandpass', 1500 + i * 120, 900, 1.6, i * 0.055); } // wings: a flurry of soft beats
     else if (n === 'crowd') roar(1.5, 0.09); else if (n === 'stir') roar(0.9, 0.045);

@@ -62,8 +62,9 @@ test('items: Scope Lens crits, Life Orb and Expert Belt add damage, Power Herb s
   a.items = [{ k: 'belt', l: 3 }]; const nb = mean({ kind: 'move', t: 10 }), nbB = mean({ kind: 'basic', t: -1 }); a.items = []; assert.ok(Math.abs(nb / mean({ kind: 'move', t: 10 }) - (1 + bt)) < 0.06, 'less when it is not');
   assert.ok(Math.abs(nbB / mean({ kind: 'basic', t: -1 }) - 1) < 0.06, 'nothing on a basic attack, which has no type');
   // Life Orb's cost and Power Herb
+  // (v121: by tier, 1.4%, 2.2% and 3%; 3% at every tier until then)
   a.items = [{ k: 'orb', l: 1 }, { k: 'herb', l: 3 }]; a.cds[0] = 0; a.hp = a.mhp; const cd = a.mv[0].q.cd;
-  G.get('startCast')(S, a, 0, null); assert.ok(Math.abs(a.hp - a.mhp * 0.97) < 1, 'pays 3% HP'); assert.strictEqual(a.cds[0], Math.round(cd * (a.mv[0].plus ? 0.85 : 1) * 0.84));
+  G.get('startCast')(S, a, 0, null); assert.ok(Math.abs(a.hp - a.mhp * (1 - 0.014)) < 1, 'pays 1.4% HP at tier 1'); assert.strictEqual(a.cds[0], Math.round(cd * (a.mv[0].plus ? 0.85 : 1) * 0.84));
   // Eviolite: only while it can still evolve
   a.cast = null; a.items = []; G.get('restat')(a); const def = a.def; a.items = [{ k: 'evio', l: 1 }]; G.get('restat')(a); assert.ok(Math.abs(a.def / def - 1.2) < 1e-9);
   a.pi = a.path.length - 1; a.M = G.get('BYDEX')[a.path[a.pi][0]]; G.get('restat')(a); const d2 = a.def; a.items = []; G.get('restat')(a); assert.strictEqual(d2, a.def, 'fully evolved: no bonus');
@@ -72,12 +73,12 @@ test('items: Scope Lens crits, Life Orb and Expert Belt add damage, Power Herb s
 test('items: Focus Sash, Eject Button, Covert Cloak, Soothe Bell, and the Lucky Egg sells back in full at the top level', function () {
   const G = load(), S = G.newMatch({ blue: [{ base: 4 }, { base: 7 }], red: [{ base: 1 }], human: -1, minutes: 5, seed: 3 }), a = S.mons[2], b = S.mons[0], hurt = G.get('hurt');
   S.intro = 0; b.items = [{ k: 'sash', l: 1 }]; b.hp = 50;
-  hurt(S, a, b, { flat: 500, kind: 'move' }); assert.strictEqual(b.hp, 1, 'left at 1 HP'); assert.ok(!b.dead);
+  hurt(S, a, b, { flat: 500, kind: 'move' }); assert.strictEqual(b.hp, Math.round(b.mhp * 0.25), 'left at a quarter of its HP (v121; 1 HP until then)'); assert.ok(!b.dead);
   hurt(S, a, b, { flat: 500, kind: 'move' }); assert.ok(b.dead, 'once per 120 s');
   const c = S.mons[1]; c.items = [{ k: 'eject', l: 3 }]; c.hp = c.mhp * 0.35; c.haste = 0;
   hurt(S, a, c, { flat: Math.ceil(c.mhp * 0.1), kind: 'move' }); assert.strictEqual(c.haste, 150, '2.5 s of speed'); c.haste = 0; c.hp = c.mhp * 0.35;
   hurt(S, a, c, { flat: Math.ceil(c.mhp * 0.1), kind: 'move' }); assert.strictEqual(c.haste, 0, '40 s cooldown');
-  c.items = [{ k: 'cloak', l: 3 }]; G.get('clearSts')(c); G.get('applyStatus')(S, c, 4); assert.strictEqual(c.sts[4], Math.round(G.get('STAT')[4].t * 0.5));
+  c.items = [{ k: 'cloak', l: 3 }]; G.get('clearSts')(c); G.get('applyStatus')(S, c, 4); assert.strictEqual(c.sts[4], Math.round(G.get('STAT')[4].t * (1 - 0.8)), 'tier 3: 80% shorter (v121; 50% until then)');
   // Soothe Bell: a heal goes further
   G.get('clearSts')(c); c.mv[0] = Object.assign({}, c.mv[0], { k: 'heal', p: 0, q: { wind: 1, cd: 60, range: 9999 } }); c.cds[0] = 0; c.items = [];
   const heal = function () { c.hp = 1; c.cast = null; c.cds[0] = 0; G.get('startCast')(S, c, 0, null); G.get('fire')(S, c, c.cast); c.cast = null; return c.hp - 1; };
