@@ -2,7 +2,7 @@
 // Loaded before game.js. Coordinates are world units, y down. Each map is the same for both teams: its sym says how red's
 // half is made from blue's. 'point' turns it half a circle about the centre, (x, y) to (W - x, H - y). 'diag' reflects
 // it across the diagonal from the top-left corner, (x, y) to (y, x), as on League of Legends' map, so both teams share the
-// same top lane. Lanes run from the blue base to the red base and are the same reversed as reflected, so a red structure
+// same top lane. 'mirror' reflects it left to right, (x, y) to (W - x, y) (the Stadium, whose middle is not at H / 2). Lanes run from the blue base to the red base and are the same reversed as reflected, so a red structure
 // at distance s along a lane stands where a blue one at (lane length - s) would stand.
 'use strict';
 
@@ -45,22 +45,23 @@ function isStruct(u) { return u.k === 'tow' || u.k === 'core' || u.k === 'inhib'
 // ----- what lies where: where water is, where leaves may fall -----
 // The distance from (x, y) to the river's middle line (the Rift's river runs on the diagonal from the top-left corner).
 // The Rift's thickets keep clear of it (wallAt); the rest is for the art.
-function riverDist(M, x, y) { return M.river ? Math.abs(x - y) * Math.SQRT1_2 : Math.abs(x - M.RX); }
+// The Stadium has no river (Infinity).
+function riverDist(M, x, y) { return M.river ? Math.abs(x - y) * Math.SQRT1_2 : M.deep ? Math.abs(x - M.RX) : Infinity; }
 // The nearest lane's distance from (x, y).
 function laneNear(M, x, y) { let d = Infinity; for (let i = 0; i < M.lanes.length; i++) d = Math.min(d, laneDist(M.lanes[i], x, y)); return d; }
 // Open water: in the river, off the bridges and away from the boss dens. On Skirmish the river is deep (deepAt: nobody
 // can walk in it) except for the ford between the bridge and the boss's den; the Rift's river is shallow all along, so
-// Pokémon wade across it anywhere, as in League of Legends.
-function deepAt(M, x, y) { return !M.river && Math.abs(x - M.RX) < M.deep.w && (y > M.deep.s || y < M.deep.n); }
-function fordAt(M, x, y) { return !M.river && Math.abs(x - M.RX) < M.deep.w && y > M.deep.fn && y < M.deep.fs; }
+// Pokémon wade across it anywhere, as in League of Legends. The Stadium (no river, no M.deep) has no water at all.
+function deepAt(M, x, y) { return !M.river && !!M.deep && Math.abs(x - M.RX) < M.deep.w && (y > M.deep.s || y < M.deep.n); }
+function fordAt(M, x, y) { return !M.river && !!M.deep && Math.abs(x - M.RX) < M.deep.w && y > M.deep.fn && y < M.deep.fs; }
 function waterAt(M, x, y) {
   if (!M.river) return deepAt(M, x, y) || fordAt(M, x, y);
   if (riverDist(M, x, y) > M.riverW / 2 - 6 || laneNear(M, x, y) < M.laneW / 2 + 24) return false;
   return !M.camps.some(function (c) { return c.sz === 'boss' && Math.hypot(c.x - x, c.y - y) < 150; });
 }
-// The jungle: off the lanes, out of the river and outside the bases.
+// The jungle: off the lanes, out of the river and outside the bases (none in the Stadium).
 function inJungle(M, x, y) {
-  if (!M.river) return Math.abs(y - M.LY) > M.LH + 50 && Math.abs(x - M.RX) > 110;
+  if (!M.river) return !!M.deep && Math.abs(y - M.LY) > M.LH + 50 && Math.abs(x - M.RX) > 110;
   return laneNear(M, x, y) > M.laneW / 2 + 50 && riverDist(M, x, y) > M.riverW / 2 + 40 && !M.bases.some(function (b) { return Math.hypot(b.x - x, b.y - y) < M.baseR + 120; });
 }
 
@@ -70,7 +71,7 @@ function inJungle(M, x, y) {
 // camps: { dex, n, x, y, sz } for blue's side; a camp with mid: true sits on the line between the halves and has no twin.
 function buildMap(m) {
   m.lanes.forEach(prepLane);
-  const turn = m.turn = m.sym === 'diag' ? function (x, y) { return { x: y, y: x }; } : function (x, y) { return { x: m.W - x, y: m.H - y }; };
+  const turn = m.turn = m.sym === 'diag' ? function (x, y) { return { x: y, y: x }; } : m.sym === 'mirror' ? function (x, y) { return { x: m.W - x, y: y }; } : function (x, y) { return { x: m.W - x, y: m.H - y }; };
   m.bases = [m.base, turn(m.base.x, m.base.y)];
   m.structDefs = [0, 1].map(function (team) {
     return m.structs.map(function (d) {
@@ -95,7 +96,8 @@ function buildMap(m) {
 // 'lan' lantern, 'rune' standing stone.
 function buildProps(m) {
   const D = m.decor = [], add = function (dec, team, x, y, r) { D.push({ dec: dec, team: team, x: x, y: y, r: r || 0 }); };
-  if (!m.river) { // Skirmish: totems either side of each base's way out along the lane, banners behind, lanterns by each core
+  if (m.field) { /* the Stadium: an empty field, nothing in the way */ }
+  else if (!m.river) { // Skirmish: totems either side of each base's way out along the lane, banners behind, lanterns by each core
     [0, 1].forEach(function (t) { const sx = m.bases[t].x, dir = t ? -1 : 1; [-1, 1].forEach(function (s) { add('tot', t, sx + dir * 140, m.LY + s * (s < 0 ? 158 : 182), 24); add('ban', t, sx - dir * 66, m.LY + s * (s < 0 ? 150 : 176)); }); });
     m.structDefs[0].forEach(function (d) { if (d.k !== 'core') return; [d.x, m.W - d.x].forEach(function (x) { add('lan', -1, x, m.LY - 156, 10); add('lan', -1, x, m.LY + 176, 10); }); });
   } else { // the Rift: totems either side of each base's way out towards the middle, banners behind; lanterns off the nexus's roads
@@ -151,6 +153,14 @@ function buildWalls(m) {
 // Skirmish's walls: the deep river (all but the bridge, the ford below the boss's den and the den itself) and the forest
 // along the top and bottom edges.
 function skirmishWall(m, x, y) { return y < m.edgeN || y > m.edgeS || deepAt(m, x, y); }
+// Whether (x, y) is on the Stadium's field (m.field): a rectangle from (x0, y0) to (x1, y1) with corners rounded to r.
+// Everything else is the stands, a wall (arenaWall).
+function onField(m, x, y) {
+  const F = m.field; if (x < F.x0 || x > F.x1 || y < F.y0 || y > F.y1) return false;
+  const cx = Math.min(Math.max(x, F.x0 + F.r), F.x1 - F.r), cy = Math.min(Math.max(y, F.y0 + F.r), F.y1 - F.r); // the nearest point of the field's inner rectangle
+  return (x - cx) * (x - cx) + (y - cy) * (y - cy) <= F.r * F.r;
+}
+function arenaWall(m, x, y) { return !onField(m, x, y); }
 // ----- tall grass (phase 4): a Pokémon standing in it can't be seen from outside it (game.js hidden) -----
 // The index of the patch of tall grass at (x, y), or -1.
 function brushAt(m, x, y) { const B = m.brush; if (!B) return -1; for (let i = 0; i < B.length; i++) { const b = B[i], dx = (x - b.x) / b.rx, dy = (y - b.y) / b.ry; if (dx * dx + dy * dy < 1) return i; } return -1; }
@@ -189,6 +199,17 @@ const MAPS = {
   // left and red's at the top right. Mid runs on the diagonal between them; top along the left and top edges; bottom along
   // the bottom and right edges, each with a cut corner. The river runs on the other diagonal, from the top-left corner to
   // the bottom-right one, with a boss den in each half. The jungle is the four triangles between lanes and river.
+  // The Stadium (v118): Duel and King of the hill. A rounded field with the stands all round it (walls), each team's yard
+  // (where it comes back and shops) at its end, and the hill's ring in the middle. No river, lanes of minions, towers,
+  // wild Pokémon, berries or launch pads. Its one lane, along the middle, is only for the code that measures along a lane.
+  arena: buildMap({
+    id: 'arena', name: 'Stadium', rules: 'skirmish', sym: 'mirror', W: 2000, H: 1200, baseR: 130, zoneR: 150,
+    LY: 620, LH: 150, RX: 1000, edgeN: 300, edgeS: 940,
+    wallCell: 20, cellWall: arenaWall, field: { x0: 260, y0: 300, x1: 1740, y1: 940, r: 140 },
+    base: { x: 380, y: 620 },
+    lanes: [{ id: 'mid', pts: [[0, 620], [2000, 620]] }],
+    structs: [], campDefs: []
+  }),
   rift: buildMap({
     id: 'rift', name: 'The Rift', rules: 'rift', sym: 'diag', W: 3600, H: 3600, baseR: 190, laneW: 130, riverW: 120, wallCell: 60, wallK: 0.4,
     base: { x: 230, y: 3370 },

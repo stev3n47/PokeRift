@@ -26,6 +26,7 @@ Object.keys(MAPS).forEach(function (id) {
     ['W', 'H', 'baseR', 'rules', 'lanes', 'bases', 'structDefs', 'camps'].forEach(function (k) { assert.ok(m[k] !== undefined, 'missing ' + k); });
     assert.ok(['skirmish', 'rift'].includes(m.rules));
     assert.strictEqual(m.bases.length, 2); assert.strictEqual(m.structDefs.length, 2);
+    if (m.field) return; // the Stadium (Duel and the hill): no structures or camps (tested below)
     assert.ok(m.structDefs[0].some(function (d) { return d.k === 'core'; }), 'each side needs a core');
     assert.ok(m.camps.filter(function (c) { return c.sz === 'boss'; }).length >= 1, 'a boss');
   });
@@ -131,4 +132,32 @@ test('crowds never shove a Pokémon into a thicket or off the map', function () 
   S.mons.forEach(function (u, k) { u.ai = null; u.x = (cx + 0.5) * W.C + (k % 3); u.y = (cy + 0.5) * W.C + k; });
   for (let i = 0; i < 30; i++) G.step(S, {});
   S.mons.forEach(function (u) { assert.ok(!blocked(M, u.x, u.y), 'in a thicket at ' + u.x.toFixed(1) + ',' + u.y.toFixed(1)); assert.ok(u.x >= 30 && u.y >= 46 && u.x <= M.W - 30 && u.y <= M.H - 30); });
+});
+
+// ----- the Stadium (v118): Duel and King of the hill -----
+test('arena: the geometry main.js paints (keep in step with it)', function () {
+  const M = MAPS.arena;
+  assert.strictEqual(M.id, 'arena'); assert.strictEqual(M.name, 'Stadium'); assert.strictEqual(M.rules, 'skirmish');
+  assert.strictEqual(M.W, 2000); assert.strictEqual(M.H, 1200); assert.strictEqual(M.wallCell, 20);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(M.field)), { x0: 260, y0: 300, x1: 1740, y1: 940, r: 140 });
+  assert.strictEqual(M.LY, 620); assert.strictEqual(M.LH, 150); assert.strictEqual(M.RX, 1000); assert.strictEqual(M.edgeN, 300); assert.strictEqual(M.edgeS, 940);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(M.bases)), [{ x: 380, y: 620 }, { x: 1620, y: 620 }]); assert.strictEqual(M.baseR, 130);
+  assert.strictEqual(M.lanes.length, 1); assert.deepStrictEqual(JSON.parse(JSON.stringify(M.lanes[0].pts)), [[0, 620], [2000, 620]]);
+  ['structs', 'camps', 'berries', 'pads', 'decor', 'solid'].forEach(function (k) { assert.strictEqual((M[k] || []).length, 0, 'no ' + k); });
+  assert.ok(!M.brush, 'no tall grass'); assert.ok(!M.river && !M.deep, 'no river');
+  for (let x = 0; x <= M.W; x += 50) for (let y = 0; y <= M.H; y += 50) { assert.ok(!G.get('waterAt')(M, x, y) && !G.get('deepAt')(M, x, y) && !G.get('fordAt')(M, x, y), 'no water at ' + x + ',' + y); assert.ok(!G.get('inJungle')(M, x, y)); }
+});
+test('arena: the field is walkable and the stands are not', function () {
+  const M = MAPS.arena, W = M.walls, blocked = G.get('blockedAt'), on = G.get('onField'), F = M.field;
+  // every cell is open exactly when its middle is on the field: a rectangle with corners rounded to r
+  for (let cy = 0; cy < W.rows; cy++) for (let cx = 0; cx < W.cols; cx++) { const x = (cx + 0.5) * W.C, y = (cy + 0.5) * W.C; assert.strictEqual(!W.g[cy * W.cols + cx], on(M, x, y), 'cell ' + cx + ',' + cy); }
+  [[1000, 620], [380, 620], [1620, 620], [F.x0 + 5, 620], [F.x1 - 5, 620], [1000, F.y0 + 5], [1000, F.y1 - 5], [F.x0 + F.r, F.y0 + 5], [F.x0 + 45, F.y0 + 45]].forEach(function (p) { assert.ok(!blocked(M, p[0], p[1]), 'open at ' + p); });
+  [[1000, F.y0 - 5], [1000, F.y1 + 5], [F.x0 - 5, 620], [F.x1 + 5, 620], [F.x0 + 15, F.y0 + 15], [F.x1 - 15, F.y1 - 15], [10, 10], [1990, 1190]].forEach(function (p) { assert.ok(blocked(M, p[0], p[1]), 'stands at ' + p); });
+  for (let y = 0; y < W.rows; y++) for (let x = 0; x < W.cols; x++) assert.strictEqual(W.g[y * W.cols + x], W.g[y * W.cols + W.cols - 1 - x], 'mirrored at ' + x + ',' + y);
+  const T = M.turn(380, 620); assert.deepStrictEqual([T.x, T.y], [1620, 620], 'red\'s half is blue\'s mirrored left to right');
+  // a Pokémon walking into the stands stops at the field's edge, whichever way
+  const S = G.newMatch({ blue: [{ base: 1 }], red: [{ base: 4 }], human: -1, minutes: 5, seed: 3, mode: 'duel' }), u = S.mons[0], moveUnit = G.get('moveUnit');
+  assert.strictEqual(S.map, M);
+  [[0, -4], [0, 4], [-4, 0], [4, 0], [-3, -3], [3, 3]].forEach(function (v) { u.x = 1000 + v[0] * 100; u.y = 620 + v[1] * 40; for (let i = 0; i < 300; i++) { moveUnit(S, u, v[0], v[1]); assert.ok(!blocked(M, u.x, u.y), 'in the stands at ' + u.x.toFixed(0) + ',' + u.y.toFixed(0)); }
+    assert.ok(on(M, u.x, u.y) && u.x >= F.x0 + u.r - 0.01 && u.x <= F.x1 - u.r + 0.01 && u.y >= F.y0 + u.r - 0.01 && u.y <= F.y1 - u.r + 0.01, 'kept on the field: ' + u.x.toFixed(1) + ',' + u.y.toFixed(1)); });
 });

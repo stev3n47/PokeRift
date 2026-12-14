@@ -238,7 +238,7 @@ test('rules (v115): in a duel the bases neither heal nor hurt nor speed you up, 
   S.intro = 0; a.x = B.x; a.y = B.y; b.x = B.x + 20; b.y = B.y; a.hp = Math.round(a.mhp / 2); const hb = b.hp;
   for (let i = 0; i < 120; i++) { S.t++; a.lastHurt = b.lastHurt = S.t; stepMon(S, a, idle()); stepMon(S, b, idle()); }
   assert.strictEqual(a.hp, Math.round(a.mhp / 2), 'no healing at your base'); assert.strictEqual(b.hp, hb, 'no harm at the other one');
-  const K = G.newMatch({ blue: [{ base: 1 }], red: [{ base: 4 }], human: -1, minutes: 5, seed: 7 }), k = K.mons[0], ratio = function (T, u) { u.hg = 0; u.x = B.x; u.y = B.y; const w = walk(T, u); u.x = T.map.W / 2; return w / walk(T, u); };
+  const K = G.newMatch({ blue: [{ base: 1 }], red: [{ base: 4 }], human: -1, minutes: 5, seed: 7 }), k = K.mons[0], ratio = function (T, u) { const TB = T.map.bases[0]; u.hg = 0; u.x = TB.x; u.y = TB.y; const w = walk(T, u); u.x = T.map.W / 2; return w / walk(T, u); }; // each match's own base (the duel's is the Stadium's, v118)
   assert.ok(Math.abs(ratio(K, k) - 1.4) < 1e-9 && Math.abs(ratio(S, a) - 1) < 1e-9, 'the base\'s speed is Skirmish\'s, not a duel\'s');
 });
 test('rules (v115): the sim counts the seconds the player was active, for the trainer XP', function () {
@@ -398,4 +398,19 @@ test('v117: a crossover fighter\'s stats are scaled XNORM of a Pokémon line\'s 
   const G = load(['js/data.js', 'js/cross.js', 'js/abilities.js', 'js/maps.js', 'js/game.js']), norm = G.get('statNorm'), BYDEX = G.get('BYDEX'), X = G.get('XNORM');
   assert.ok(X < 1 && X > 0.9);
   [20102, 20096].forEach(function (d) { const m = BYDEX[d], twin = { dex: 1, st: m.st }; assert.ok(Math.abs(norm(m) / norm(twin) - X) < 1e-9, m.name); });
+});
+test('v118: evolving heals 30% of max HP on top of the max HP it adds (capped, and not while knocked out); a plain level 8%', function () {
+  const G = load(), levelUp = G.get('levelUp');
+  const b = G.BASES.find(function (m) { const p = G.linePaths(m.dex)[0]; return p.length >= 2 && p[1][1] >= 3 && p[1][1] <= 6; }), at = G.linePaths(b.dex)[0][1][1];
+  const mk = function (lvl) { const S = G.newMatch({ blue: [{ base: b.dex, path: 0 }], red: [{ base: 4 }], human: -1, minutes: 10, seed: 3 }), u = S.mons[0]; while (u.lvl < lvl) levelUp(S, u); S.ev.length = 0; return { S: S, u: u }; };
+  const near = function (a, x, m) { assert.ok(Math.abs(a - x) < 1e-6, m + ': ' + a + ' vs ' + x); };
+  let X = mk(at - 2), u = X.u; assert.strictEqual(u.pi, 0);
+  u.hp = Math.round(u.mhp * 0.4); let was = u.mhp, hp = u.hp; levelUp(X.S, u);
+  assert.strictEqual(u.pi, 0, 'not yet'); near(u.hp, hp + (u.mhp - was) + u.mhp * 0.08, 'a plain level: the max HP it adds and 8%'); assert.ok(!X.S.ev.some(function (e) { return e.t === 'evo'; }));
+  u.hp = Math.round(u.mhp * 0.4); was = u.mhp; hp = u.hp; X.S.ev.length = 0; levelUp(X.S, u);
+  assert.strictEqual(u.pi, 1, 'evolved'); assert.ok(u.mhp > was); near(u.hp, hp + (u.mhp - was) + u.mhp * G.get('EVO_HEAL'), 'evolving: the max HP it adds and 30%'); assert.strictEqual(G.get('EVO_HEAL'), 0.3);
+  const e = X.S.ev.find(function (x) { return x.t === 'evo'; }); assert.ok(e && e.heal === Math.round(u.hp - hp), 'the evo event says how much'); assert.strictEqual(e.to, u.M.dex);
+  X = mk(at - 1); u = X.u; u.hp = u.mhp - 5; levelUp(X.S, u); assert.strictEqual(u.pi, 1); assert.strictEqual(u.hp, u.mhp, 'never above max HP');
+  X = mk(at - 1); u = X.u; u.dead = true; u.hp = 0; levelUp(X.S, u); assert.strictEqual(u.pi, 1, 'it evolves while knocked out'); assert.strictEqual(u.hp, 0, 'but is not healed');
+  assert.strictEqual(X.S.ev.find(function (x) { return x.t === 'evo'; }).heal, 0);
 });
