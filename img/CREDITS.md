@@ -1,6 +1,6 @@
 # Image credits
 
-Every image in this folder, except `fx/`, `pixelfx.png` and `pixelfx-atk.png`, comes from a free asset pack on itch.io. The files here are trimmed, scaled or recoloured copies, cut by `tools/build-art.py`, and they are here only as part of PokeRift.
+Every image in this folder, except `fx/` and the five `pixelfx*.png`, comes from a free asset pack on itch.io. The files here are trimmed, scaled or recoloured copies, cut by `tools/build-art.py`, and they are here only as part of PokeRift.
 
 They are not open for reuse. To use any of this art in something else, download the pack from its own page and follow that pack's licence.
 
@@ -26,9 +26,9 @@ The pictures in `fx/` are copied unchanged from Pokémon Showdown's client (`pla
 
 Showdown's `icicle.png`, `lightning.png` (Clint Bellanger, GPL or CC BY-SA 3.0), `rocks.png`, `rock1.png`, `rock2.png` (Gilad, GPLv3), `bone.png` and `icicle-pink.png` are not CC0 or not clearly so. They are not in this folder; the game downloads them from Showdown's repository when a move uses them.
 
-## pixelfx.png and pixelfx-atk.png
+## pixelfx.png, pixelfx-atk.png and the Pokémon moves' pictures
 
-Baked by `tools/build-pixelfx.mjs` from [pixelfx](https://github.com/patch-gg/pixelfx) (commit 5294518, v0.3.1), whose effects are code that draws each frame; the tool renders the ones the game uses, recoloured where it says, without pixelfx's stand-in character. In the game: a critical hit's burst, the dust and cracks of a landing off a launch pad, the beam of a respawn or a recall home (blue and red) and the puff where a recall left from, the heal of a berry or a potion, the pillar of light of your level-ups, and the z's of a sleeping Pokémon. `pixelfx-atk.png` holds the crossover fighters' attacks (shots, beams, flames, slashes, blows, blasts, lightning, tornadoes, warps and auras), baked in greys so the game can paint each fighter's moves in their own colours. No text and none of pixelfx's own font (`gallery/fonts`, not under this licence) is used. Several of the effects adapt Sprite Fusion's open-source pixel art VFX (https://www.spritefusion.com/pixel-art-vfx), by Hugo Duprez, under the same licence. Unlike the packs above, this one may be reused under its licence:
+Baked by `tools/build-pixelfx.mjs` from [pixelfx](https://github.com/patch-gg/pixelfx) (commit 5294518, v0.3.1), whose effects are code that draws each frame; the tool renders the ones the game uses, recoloured where it says, without pixelfx's stand-in character. `pixelfx.png` holds a critical hit's burst, the dust and cracks of a landing off a launch pad, the beam of a respawn or a recall home (blue and red) and the puff where a recall left from, the heal of a berry or a potion, the pillar of light of your level-ups, and the z's of a sleeping Pokémon. `pixelfx-atk.png` holds the crossover fighters' attacks (shots, beams, flames, slashes, blows, blasts, lightning, tornadoes, warps and auras), baked in greys so the game can paint each fighter's moves in their own colours. The Pokémon's moves are drawn from three more (`js/movefx.js` says which effect each part of each move plays): `pixelfx-mona.png` (water splashes, jets, crashing waves and geysers; frost breath, ice that shatters, snowflake bursts and ice spikes; electric zaps and thunderclaps, recoloured from pixelfx's blue to yellow; fire breath, flamethrowers and rings of fire), `pixelfx-monb.png` (vine whips, leaf storms, healing blooms, thorns, acid, poison clouds, quakes, earth spikes, dirt bursts, shadow tendrils, feather bursts, blessings, and the stars and anger marks of status), both in colour, and `pixelfx-mong.png` in greys (hammer smashes, cleaves, whip cracks, scythe and spear sweeps, life drain, rune circles, shields, smites, falling stars and spore bursts), painted in each move's type colours as the attacks are. A match fetches only the pictures its Pokémon's moves use. No text and none of pixelfx's own font (`gallery/fonts`, not under this licence) is used. Several of the effects adapt Sprite Fusion's open-source pixel art VFX (https://www.spritefusion.com/pixel-art-vfx), by Hugo Duprez, under the same licence. Unlike the packs above, this one may be reused under its licence:
 
 ```
 MIT License
@@ -64,9 +64,9 @@ python3 tools/build-art.py packs
 python3 tools/build-vfx.py packs
 ```
 
-and for `pixelfx.png` and `pixelfx-atk.png` (and `js/pixelfx.js`, which says where each frame is), from a clone of pixelfx:
+and for the `pixelfx*.png` (and `js/pixelfx.js`, which says where each frame is), from a clone of pixelfx:
 
 ```
 node tools/build-pixelfx.mjs ../pixelfx
-oxipng -o 2 --strip safe img/pixelfx.png img/pixelfx-atk.png
+oxipng -o 2 --strip safe img/pixelfx*.png
 ```

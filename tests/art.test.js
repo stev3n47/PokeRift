@@ -47,12 +47,13 @@ test('the art keeps its licence and the names its credits use', function () {
 function pngSize(f) { const b = fs.readFileSync(f); assert.strictEqual(b.toString('latin1', 1, 4), 'PNG', f); return [b.readUInt32BE(16), b.readUInt32BE(20)]; }
 
 test('pixelfx: js/pixelfx.js matches its pictures, every effect main.js plays is in it, and the credits carry its licence', function () {
-  const c = {}; vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'js/pixelfx.js'), 'utf8') + ';this.PFX = PFX; this.PFX_TOP = PFX_TOP; this.PFX_IMG = PFX_IMG; this.PFX_GREY0 = PFX_GREY0;', c);
+  const c = {}; vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'js/pixelfx.js'), 'utf8') + ';this.PFX = PFX; this.PFX_TOP = PFX_TOP; this.PFX_IMG = PFX_IMG; this.PFX_GREY0 = PFX_GREY0; this.PFX_GREY = PFX_GREY;', c);
   const main = fs.readFileSync(path.join(ROOT, 'js/main.js'), 'utf8');
-  assert.deepStrictEqual(Array.from(c.PFX_IMG), ['pixelfx.png', 'pixelfx-atk.png']);
+  assert.deepStrictEqual(Array.from(c.PFX_IMG), ['pixelfx.png', 'pixelfx-atk.png', 'pixelfx-mona.png', 'pixelfx-monb.png', 'pixelfx-mong.png']);
+  assert.deepStrictEqual(Array.from(c.PFX_GREY), [0, 1, 0, 0, 1]);
   const size = c.PFX_IMG.map(function (f) { const [W, H] = pngSize(path.join(ROOT, 'img', f)); assert.ok(W <= 2048 && H <= 4096, 'small enough for any phone: ' + f + ' ' + W + 'x' + H); return [W, H]; });
-  // the attacks' picture is in greys (PNG colour type 4: grey and alpha), its ramps running from PFX_GREY0 to white
-  assert.strictEqual(fs.readFileSync(path.join(ROOT, 'img', c.PFX_IMG[1]))[25], 4, 'the attacks are in greys');
+  // the grey pictures are in greys (PNG colour type 4: grey and alpha), their ramps running from PFX_GREY0 to white; the rest in colour
+  c.PFX_IMG.forEach(function (f, i) { const t = fs.readFileSync(path.join(ROOT, 'img', f))[25]; assert.ok(c.PFX_GREY[i] ? t === 4 : t === 6, f + (c.PFX_GREY[i] ? ' is in greys' : ' is in colour')); });
   assert.ok(c.PFX_TOP > 0 && c.PFX_GREY0 > 0 && c.PFX_GREY0 < 128);
   Object.keys(c.PFX).forEach(function (k) {
     const d = c.PFX[k], [W, H] = size[d.s]; assert.ok(d.n > 0 && d.fps > 0 && (d.f || d.b) && size[d.s], k);
@@ -65,18 +66,37 @@ test('pixelfx: js/pixelfx.js matches its pictures, every effect main.js plays is
   main.replace(/xAt\(L, '(\w+)'|PFX\.(\w+)\b|pfxDraw\('(\w+)'/g, function (m, a, b, d) { grey.add(a || b || d); return m; });
   used.forEach(function (k) { assert.ok(c.PFX[k] && c.PFX[k].s === 0, 'main.js plays ' + k); });
   grey.forEach(function (k) { assert.ok(c.PFX[k] && c.PFX[k].s === 1, 'main.js paints ' + k + ' off the grey picture'); });
-  assert.ok(grey.has('beam') && grey.has('pop') && grey.has('warpin'));
+  assert.ok(grey.has('breath') && grey.has('pop') && grey.has('warpin'));
   assert.ok(/<script defer src="js\/pixelfx\.js\?v=[^"]+"><\/script>\s*<script defer src="js\/main\.js/.test(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')), 'loaded just before main.js');
   const cr = fs.readFileSync(path.join(ROOT, 'img/CREDITS.md'), 'utf8');
-  assert.ok(/## pixelfx\.png and pixelfx-atk\.png/.test(cr) && /Copyright \(c\) 2026 Patch/.test(cr) && /Copyright \(c\) 2026 Hugo Duprez/.test(cr) && /Permission is hereby granted, free of charge/.test(cr), 'the MIT notice');
+  assert.ok(/## pixelfx\.png, pixelfx-atk\.png and the Pokémon moves' pictures/.test(cr) && c.PFX_IMG.every(function (f) { return cr.includes('`' + f + '`'); }) && /Copyright \(c\) 2026 Patch/.test(cr) && /Copyright \(c\) 2026 Hugo Duprez/.test(cr) && /Permission is hereby granted, free of charge/.test(cr), 'the MIT notice');
 });
-test('pixelfx: the painted copies of crossover attacks are let go: the longest unused past the budget, and all as a match starts', function () {
+// js/movefx.js: every Pokémon move gets a look, each part an effect main.js can draw, in a ramp it can paint
+test('pixelfx: every Pokémon move has a look: each effect in js/pixelfx.js, each ramp 8 steps, each move it names real', function () {
+  const c = {}; vm.runInNewContext(['js/data.js', 'js/pixelfx.js', 'js/crossmoves.js', 'js/movefx.js'].map(function (f) { return fs.readFileSync(path.join(ROOT, f), 'utf8'); }).join(';\n') + ';this.DATA = DATA; this.PFX = PFX; this.PFX_GREY = PFX_GREY; this.XPAL = XPAL; this.MFX_TYPE = MFX_TYPE; this.MFX_MOVE = MFX_MOVE; this.mfxParse = mfxParse;', c);
+  const ROLES = ['shot', 'hit', 'hex', 'blow', 'cone', 'beam', 'area', 'land', 'zone', 'self', 'dash', 'drain', 'wall'], names = new Set(c.DATA.moves.map(function (m) { return m[0]; }));
+  const main = fs.readFileSync(path.join(ROOT, 'js/main.js'), 'utf8'), set = function (n) { const m = new RegExp('const ' + n + ' = (\\{[^}]*\\})').exec(main); return Object.keys(Function('return ' + m[1])()); };
+  const SHOT = set('X_SHOT'), NOZ = set('M_NOZ');
+  const check = function (s, where) { const L = c.mfxParse(s, 'x'); Object.keys(L).forEach(function (r) { if (r === 'pal') { assert.ok(c.XPAL[L.pal], where + ': ramp ' + L.pal); return; }
+    assert.ok(ROLES.indexOf(r) >= 0, where + ': part ' + r); [L[r], L[r].and].forEach(function (R) { if (!R) return; assert.ok(c.PFX[R.k], where + ': ' + r + ' ' + R.k + ' is an effect');
+      assert.ok(!c.PFX_GREY[c.PFX[R.k].s] || R.pal === 'x' || c.XPAL[R.pal], where + ': ' + r + ' ramp ' + R.pal); });
+    if (r === 'shot') assert.ok(SHOT.indexOf(L[r].k) >= 0, where + ': a shot flies'); if (r === 'beam') assert.ok(NOZ.indexOf(L[r].k) >= 0, where + ': a beam streams'); }); };
+  assert.strictEqual(c.MFX_TYPE.length, 18, 'a look for each type');
+  c.MFX_TYPE.forEach(function (s, t) { check(s, 'type ' + t); ROLES.slice(0, 11).forEach(function (r) { assert.ok(new RegExp('\\b' + r + '=').test(s), 'type ' + t + ' has a ' + r); }); });
+  Object.keys(c.MFX_MOVE).forEach(function (n) { assert.ok(names.has(n), n + ' is a move'); check(c.MFX_MOVE[n], n); });
+  Object.keys(c.XPAL).forEach(function (p) { assert.ok(c.XPAL[p].length === 8 && c.XPAL[p].every(function (h) { return /^#[0-9a-f]{6}$/.test(h); }), p); });
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), at = function (f) { return html.indexOf('src="js/' + f); };
+  assert.ok(at('crossmoves.js') < at('movefx.js') && at('movefx.js') < at('pixelfx.js'), 'loaded after crossmoves.js (its ramps) and before main.js');
+});
+test('pixelfx: the painted copies of effects (and those cut from the colour pictures) are let go: the longest unused past the budget, and all as a match starts', function () {
   const main = fs.readFileSync(path.join(ROOT, 'js/main.js'), 'utf8'), a = main.indexOf('const xLuts = {}'), b = main.indexOf('\n', main.indexOf('function xClear('));
   assert.ok(a > 0 && b > a && /pfxs\.length = 0; xClear\(\);/.test(main), 'beginMatch clears them');
   // the cache's own code, painting into stand-in canvases of 8 MB each
   const canvas = function () { const c = { width: 0, height: 0, getContext: function () { return { drawImage: function () { }, putImageData: function () { }, getImageData: function () { return { data: new Uint8ClampedArray(c.width * c.height * 4) }; } }; } }; return c; };
   const PFX = {}; for (let i = 0; i < 8; i++) PFX['k' + i] = { s: 1, n: 1, f: [0, 0, 1000, 2000, 1, 0, 0] };
-  const c = { PFX: PFX, XPAL: { red: ['#000000', '#ff0000'] }, ART: { pfxa: { ok: true } }, XLOOK: { Move: { k: 'k0', pal: 'red', ok: true } }, clamp: function (v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }, document: { createElement: canvas } };
+  PFX.col = { s: 2, n: 1, f: [0, 0, 1000, 500, 1, 0, 0] }; // from a colour picture: cut out, not painted
+  const c = { PFX: PFX, PFX_GREY: [0, 1, 0, 0, 1], XPAL: { red: ['#000000', '#ff0000'] }, ART: { pfxa: { ok: true } }, XLOOK: { Move: { k: 'k0', pal: 'red', ok: true } }, clamp: function (v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }, document: { createElement: canvas } };
+  c.pfxSheet = function () { return c.ART.pfxa; };
   vm.runInNewContext(main.slice(a, b) + ';this.T = { xTint: xTint, xClear: xClear, tints: xTints, max: X_TINT_MAX, bytes: function () { return xTintB; } };', c);
   const T = c.T, paint = function (i) { return T.xTint('k' + i, 'f', 'red'); }, kept = function () { return Object.keys(T.tints).map(function (k) { return k.split('.')[0]; }).sort().join(' '); };
   assert.ok(T.max >= 32e6 && T.max <= 64e6, 'a budget a phone can hold');
@@ -85,6 +105,7 @@ test('pixelfx: the painted copies of crossover attacks are let go: the longest u
   const k0 = paint(0); assert.strictEqual(paint(0), k0, 'kept while it is used');
   paint(5); // 48 MB: the longest unused go, down to three quarters of the budget
   assert.strictEqual(kept(), 'k0 k3 k4 k5'); assert.ok(T.bytes() <= T.max * 0.75);
+  const before = T.bytes(), col = T.xTint('col', 'f', ''); assert.ok(col && col.width === 1000, 'a colour effect is cut out without a ramp'); assert.strictEqual(T.bytes(), before + 2e6, 'and counted in the same budget');
   const k3 = T.tints['k3.f.red']; T.xClear();
   assert.strictEqual(kept(), ''); assert.strictEqual(T.bytes(), 0); assert.strictEqual(k3.width, 0, 'its memory given back');
   assert.strictEqual(c.XLOOK.Move.ok, undefined, 'and each look is checked again');

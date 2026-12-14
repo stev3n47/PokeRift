@@ -14,7 +14,7 @@
 //   git clone https://github.com/patch-gg/pixelfx ../pixelfx
 //   node tools/build-pixelfx.mjs ../pixelfx [--sheet DIR]   # --sheet: also a contact sheet of every effect, to look at
 //
-// Then squeeze the pictures losslessly as the rest were: oxipng -o 2 --strip safe img/pixelfx.png img/pixelfx-atk.png
+// Then squeeze the pictures losslessly as the rest were: oxipng -o 2 --strip safe img/pixelfx*.png
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
@@ -45,9 +45,10 @@ const FX = [
   { k: 'lvlup', id: 'ui/level-up', fps: 15, keep: 1.4, opts: { text: '' } }, // the pillar; the game says the level itself
 ];
 // dot: one pixel of body, at the feet (under the Pokemon's own), for an effect that throws sparks off its outline
-const ghost = function (dot) {
+// px: a body of clear pixels rather than none, for the effects that light or tint it (only what they add round it shows)
+const ghost = function (dot, px) {
   const a = stockActor(2), data = new Uint8Array(a.w * a.h); if (dot) data[(a.h - 1) * a.w + (a.w >> 1)] = 1;
-  return { ...a, mask: { w: a.w, h: a.h, data }, pixels: null, eyes: [] };
+  return { ...a, mask: { w: a.w, h: a.h, data }, pixels: px ? new Uint32Array(a.w * a.h) : null, eyes: [] };
 };
 const TOP = stockActor(2).h;
 
@@ -84,6 +85,56 @@ const ATK = [
   { k: 'warpin', id: 'arcane/blink-in', fps: 15, keep: 1.0 },
   { k: 'warpout', id: 'arcane/blink-out', fps: 15, keep: 1.0 },
 ];
+// The Pokemon's moves (js/movefx.js), in three pictures, so a match fetches only those its moves use. MONA and MONB:
+// effects that belong to a type, baked in pixelfx's own colours (water is blue, a quake is earth) and drawn as they
+// are: MONA water, ice, electric and fire, MONB grass, poison, ground and rock, ghost, flying and the rest. MONG: more
+// shapes baked in greys like ATK, painted in each type's colours. opts are added to what pixelfx would use (in MONG, its
+// colours still turned to greys).
+const VOLT = ['#1c1404', '#403008', '#7a6010', '#b89418', '#e8c828', '#fff060', '#fffcc0', '#ffffff'], VOLTS = ['#b89418', '#f8d838', '#fff6a0', '#ffffff'];
+const MONA = [
+  { k: 'splash', id: 'water/splash', fps: 12, keep: 0.9, opts: { stone: false } },
+  { k: 'jet', id: 'water/water-jet', fps: 12 },
+  { k: 'wave', id: 'water/wave-crash', fps: 10, skip: 0.5, keep: 1.5 },
+  { k: 'geyser', id: 'water/geyser', fps: 8, skip: 1.6, keep: 1.5 },
+  { k: 'frost', id: 'ice/frost-breath', fps: 12 },
+  { k: 'shatter', id: 'ice/ice-shatter', fps: 12, keep: 1.0 },
+  { k: 'flake', id: 'ice/snowflake-burst', fps: 10, keep: 1.4 },
+  { k: 'spikes', id: 'ice/ice-spikes', fps: 10, keep: 1.5 },
+  { k: 'zap', id: 'lightning/zap-hit', fps: 15, keep: 0.7, opts: { palette: VOLT, sparks: VOLTS } }, // Pokemon's electricity is yellow
+  { k: 'clap', id: 'lightning/thunderclap', fps: 12, keep: 1.2, opts: { palette: VOLT, sparks: VOLTS } },
+  { k: 'fbreath', id: 'fire/fire-breath', fps: 12 },
+  { k: 'flame', id: 'fire/flamethrower', fps: 10 },
+  { k: 'fring', id: 'fire/fire-ring', fps: 10, keep: 1.4 },
+];
+const MONB = [
+  { k: 'vine', id: 'nature/vine-whip', fps: 12, keep: 1.2 },
+  { k: 'leaves', id: 'nature/leaf-storm', fps: 10 },
+  { k: 'bloom', id: 'nature/healing-bloom', fps: 10, skip: 0.3, keep: 1.8 },
+  { k: 'thorns', id: 'nature/thorns', fps: 10, keep: 1.4 },
+  { k: 'acid', id: 'nature/acid-splash', fps: 12, skip: 0.25, keep: 0.9 },
+  { k: 'gas', id: 'nature/poison-cloud', fps: 5 },
+  { k: 'quake', id: 'nature/quake', fps: 10, keep: 1.5 },
+  { k: 'spike', id: 'nature/earth-spike', fps: 8, skip: 0.3, keep: 1.4 },
+  { k: 'dirt', id: 'explosions/dirt-explosion', fps: 8, keep: 1.2 },
+  { k: 'tendril', id: 'shadow/shadow-tendrils', fps: 10, skip: 0.3, keep: 1.5 },
+  { k: 'feather', id: 'holy/feather-burst', fps: 10, keep: 1.5 },
+  { k: 'bless', id: 'holy/blessing', fps: 10 },
+  { k: 'confused', id: 'status/confused', fps: 10 }, // over the head: those drawn on the body (burning, frozen...) need its outline
+  { k: 'rage', id: 'status/rage', fps: 10 },
+];
+const MONG = [
+  { k: 'hammer', id: 'melee/hammer-smash', fps: 12, keep: 1.1 },
+  { k: 'cleave', id: 'melee/heavy-cleave', fps: 12, skip: 0.4, keep: 1.0 },
+  { k: 'whip', id: 'melee/whip-crack', fps: 15, keep: 0.7 },
+  { k: 'reap', id: 'melee/scythe-reap', fps: 12, keep: 1.1 },
+  { k: 'sweep', id: 'melee/spear-sweep', fps: 12, keep: 0.9 },
+  { k: 'drain', id: 'shadow/life-steal', fps: 12, keep: 1.6 },
+  { k: 'rune', id: 'arcane/rune-circle', fps: 8 },
+  { k: 'shield', id: 'holy/divine-shield', fps: 10 },
+  { k: 'smite', id: 'holy/smite', fps: 10, skip: 0.6, keep: 1.2 },
+  { k: 'stars', id: 'arcane/star-fall', fps: 10, keep: 1.6 },
+  { k: 'spore', id: 'nature/spore-burst', fps: 10, skip: 0.8, keep: 1.6 },
+];
 const grey = function (v) { v = Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0'); return '#' + v + v + v; };
 const lum = function (h) { h = h.replace('#', ''); if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2]; const n = parseInt(h.slice(0, 6), 16); return 0.299 * (n >> 16 & 255) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255); };
 // GREY0: the darkest step of a palette baked in greys (js/main.js maps GREY0..255 onto a ramp's ends)
@@ -97,7 +148,9 @@ const greyOpts = function (o) {
   return out;
 };
 
-const W = 2048, out = {}, sheets = [{ file: 'pixelfx.png', fx: FX, items: [] }, { file: 'pixelfx-atk.png', fx: ATK, items: [], grey: true }];
+const W = 2048, out = {}, sheets = [{ file: 'pixelfx.png', fx: FX, items: [] }, { file: 'pixelfx-atk.png', fx: ATK, items: [], grey: true },
+  { file: 'pixelfx-mona.png', fx: MONA, items: [], px: true }, { file: 'pixelfx-monb.png', fx: MONB, items: [], px: true },
+  { file: 'pixelfx-mong.png', fx: MONG, items: [], grey: true, px: true }];
 const add = function (a, b) { // light from the two layers, summed
   const o = new Uint32Array(a.length);
   for (let i = 0; i < a.length; i++) { const p = a[i], q = b[i]; if (!((p | q) & 0xffffff)) continue; let v = 0xff000000; for (let s = 0; s < 24; s += 8) v |= Math.min(255, ((p >>> s) & 255) + ((q >>> s) & 255)) << s; o[i] = v >>> 0; }
@@ -107,8 +160,8 @@ for (let si = 0; si < sheets.length; si++) for (const F of sheets[si].fx) {
   const items = sheets[si].items;
   const fx = await loadEffect(F.id, join(SRC, 'src/fx')), M = fx.meta, [w0, h0] = M.size, [OX, OY] = M.origin;
   const n = Math.round((F.keep ?? M.duration) * F.fps) + (M.loop ? 0 : 1);
-  const opts = sheets[si].grey ? greyOpts(M.options || {}) : F.opts;
-  const inst = createFx(fx.mod, { x: OX, y: OY, ...opts, actor: ghost(F.dot) }), frames = [];
+  const opts = sheets[si].grey ? { ...greyOpts(M.options || {}), ...greyOpts(F.opts || {}) } : F.opts;
+  const inst = createFx(fx.mod, { x: OX, y: OY, ...opts, actor: ghost(F.dot, sheets[si].px) }), frames = [];
   for (let i = 0; i < Math.round((F.skip || 0) * F.fps); i++) inst.update(1 / F.fps);
   for (let i = 0; i < n; i++) {
     if (i > 0) inst.update(1 / F.fps);
@@ -177,9 +230,9 @@ const js = '// Generated by tools/build-pixelfx.mjs from pixelfx (https://github
   '// each [x, y, w, h, cols, ax, ay]: its frames from x, y, cols to a row, w x h art pixels, with the feet of whoever it is\n' +
   '// on at ax, ay in a frame. b: colour behind the Pokemon; f: colour in front; l: light, kept at half size (frames w/2 + 1\n' +
   '// x h/2 + 1, the extra row and column dark), added on top. 0: none. PFX_TOP: how far above the feet the head is.\n' +
-  '// The second picture is in greys, for js/main.js to colour: a palette\'s steps run evenly from PFX_GREY0 to white.\n' +
+  '// PFX_GREY: which pictures are in greys, for js/main.js to colour: a palette\'s steps run evenly from PFX_GREY0 to white.\n' +
   '// piv: where an effect aimed some way turns, from the feet.\n' +
-  'const PFX_TOP = ' + TOP + ', PFX_GREY0 = ' + GREY0 + ', PFX_IMG = ' + JSON.stringify(sheets.map(function (s) { return s.file; })) + ', PFX = {\n' +
+  'const PFX_TOP = ' + TOP + ', PFX_GREY0 = ' + GREY0 + ', PFX_IMG = ' + JSON.stringify(sheets.map(function (s) { return s.file; })) + ', PFX_GREY = ' + JSON.stringify(sheets.map(function (s) { return s.grey ? 1 : 0; })) + ', PFX = {\n' +
   Object.keys(out).map(function (k) { const o = out[k]; return '  ' + (/^[a-z_]\w*$/.test(k) ? k : JSON.stringify(k)) + ': { n: ' + o.n + ', fps: ' + o.fps + ', loop: ' + o.loop + ', s: ' + o.s + ', b: ' + lay(o.b) + ', f: ' + lay(o.f) + ', l: ' + lay(o.l) + (o.piv ? ', piv: [' + o.piv.join(', ') + ']' : '') + ' }'; }).join(',\n') + ',\n};\n';
 writeFileSync(join(ROOT, 'js/pixelfx.js'), js);
 for (const k in out) console.log('  ' + k.padEnd(7) + String(out[k].n).padStart(3) + ' frames  ' + ['b', 'f', 'l'].map(function (L) { const o = out[k][L]; return L + ' ' + (o ? o.w + 'x' + o.h : '-'); }).join('  '));

@@ -94,7 +94,9 @@ function maPic(file) {
   return im;
 }
 // Load the pictures a match's moves will need before they are first used.
-function maPreload(S) { S.mons.forEach(function (u) { (u.mv || []).concat(u.ultMv ? [u.ultMv] : []).forEach(function (m) { const r = m && maRecord(m.n); if (r) r.files.forEach(maPic); }); }); }
+// A move js/main.js draws with pixelfx (js/movefx.js) needs none of its pictures, only how it moves the Pokémon.
+function maOwn(n) { return typeof mLook === 'function' && !!mLook(n); }
+function maPreload(S) { S.mons.forEach(function (u) { (u.mv || []).concat(u.ultMv ? [u.ultMv] : []).forEach(function (m) { const r = m && !maOwn(m.n) && maRecord(m.n); if (r) r.files.forEach(maPic); }); }); }
 
 // --- playing ---
 // A cast starts the animation. Its clock is run up to twice as fast, and its start skipped, so the impact lands on time.
@@ -111,7 +113,8 @@ function maCast(e) {
   let tx = e.tx, ty = e.ty; if (k === 'erupt') { tx = u.x + e.ax * 250; ty = u.y + e.ay * 250; }
   if (maLive.length >= MA_MAX) { const i = maLive.findIndex(function (a) { return a.u !== S.human; }); maLive.splice(i < 0 ? 0 : i, 1); }
   maLive.push({ rec: rec, u: u, tg: self ? null : (k === 'rain' || k === 'erupt' || k === 'nova' || k === 'cone' ? null : tg), self: self, ax: u.x, ay: u.y, tx: tx, ty: ty, fx: e.ax, fy: e.ay,
-    t: t0, rate: rate, k: k, shot: k === 'shot' || k === 'multi' || k === 'hex', pid: 0, fixA: k === 'shot' || k === 'multi' || k === 'hex' || k === 'rain' || k === 'erupt' });
+    t: t0, rate: rate, k: k, shot: k === 'shot' || k === 'multi' || k === 'hex', pid: 0, fixA: k === 'shot' || k === 'multi' || k === 'hex' || k === 'rain' || k === 'erupt',
+    lite: typeof mLite === 'function' && mLite(e.mn, e.k) }); // drawn with pixelfx: only its moves of the Pokémon and its shake are kept
 }
 function maShot(e) { for (let i = maLive.length - 1; i >= 0; i--) { const a = maLive[i]; if (a.u.id === e.id && a.shot && !a.pid) { a.pid = e.pid; a.ax = a.u.x; a.ay = a.u.y; return; } } }
 // A single shot that Showdown's animation follows is drawn faintly by the game (main.js), so the two do not double up.
@@ -189,14 +192,14 @@ function drawMoveAnims() {
     if (!seen((F.ax + a.tx) / 2, (F.ay + a.ty) / 2, F.len / 2 + 200)) continue;
     if (r.shake && !a.shook && t >= r.hit) { a.shook = true; if (st.shake) trauma = Math.min(1, trauma + 0.3); }
     // background flashes: a soft wash of colour around the target
-    for (let j = 0; j < r.bg.length && !st.calm; j++) { // Fewer effects: no washes
+    for (let j = 0; j < r.bg.length && !st.calm && !a.lite; j++) { // Fewer effects: no washes
       const b = r.bg[j]; if (t < b.t0 || t > b.t1) continue;
       const env = Math.min(1, (t - b.t0) / 250, (b.t1 - t) / 250), cx = F.ax + F.ux * F.len * 0.6, cy = F.ay + F.uy * F.len * 0.6, R = 150 + F.len * 0.5;
       const gr = ctx.createRadialGradient(cx, cy, 0, cx, cy, R); gr.addColorStop(0, b.c); gr.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.globalAlpha = 0.35 * b.op * env; ctx.fillStyle = gr; ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
     }
     for (let j = 0; j < r.fx.length; j++) {
-      const f = r.fx[j], o = maFxAt(f, t); if (!o || o.op <= 0.01) continue;
+      const f = r.fx[j]; if (a.lite && !f.self) continue; const o = maFxAt(f, t); if (!o || o.op <= 0.01) continue;
       const P = maMap(F, o.x, o.y, o.z), h = P.h + o.arc * (o.arcLen * MA_K * 0.35);
       if (f.self) { // a copy of the Pokémon itself, for after-images
         const v = f.self === 1 ? a.u : a.tg; const set = v && v.M && scGet(v.M.dex);
