@@ -13,8 +13,8 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="preload" href="fonts/silkscreen-700.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/pressstart2p-400.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/style.css?v=9be5e0f0">
-<script id="build">var PR_BUILD = 'ee730191', PR_VERSION = 117, PR_DATE = '2026-12-13', PR_REV = {"ambient.png":"42ce6ec8","apple-touch-icon.png":"a5bd0bf6","arsenal.png":"29f5b76d","banners.png":"3e9ba99c","cainos-props.png":"d765ea11","cainos-stone.png":"77efa962","favicon-32.png":"9aa88c02","fx.webp":"7aef6766","icon-192.png":"625e41bd","icon-512.png":"b1d3be50","icon-maskable-512.png":"e74dc3d2","orbs.webp":"92b43fcd","pixelfx-atk.png":"489963a4","pixelfx.png":"54696dd7","serene-village.png":"e204716e","serene-waves.png":"a9fb469b","slashes.webp":"7a7d24f3","totems.png":"e36e8b48","towers.webp":"efbf65b3","vfx.png":"71c7d5d0"};</script>
+<link rel="stylesheet" href="css/style.css?v=aa610cb9">
+<script id="build">var PR_BUILD = '56a50a30', PR_VERSION = 118, PR_DATE = '2026-12-14', PR_REV = {"ambient.png":"42ce6ec8","apple-touch-icon.png":"a5bd0bf6","arsenal.png":"29f5b76d","banners.png":"3e9ba99c","cainos-props.png":"d765ea11","cainos-stone.png":"77efa962","favicon-32.png":"9aa88c02","fx.webp":"7aef6766","icon-192.png":"625e41bd","icon-512.png":"b1d3be50","icon-maskable-512.png":"e74dc3d2","orbs.webp":"92b43fcd","pixelfx-atk.png":"489963a4","pixelfx.png":"54696dd7","serene-village.png":"e204716e","serene-waves.png":"a9fb469b","slashes.webp":"7a7d24f3","totems.png":"e36e8b48","towers.webp":"efbf65b3","vfx.png":"71c7d5d0"};</script>
 <script>
 // Browsers and GitHub's CDN keep each file for ten minutes, so just after a release a phone can be left with an old page.
 // Every file the page loads carries its own version (tools/stamp.js), so the files always match one another; this checks
@@ -111,11 +111,11 @@
   <p><b>Win</b> by destroying the enemy core, or by having more points when time runs out, whichever comes first. Each team has an outer tower, an inner tower and a core, and they fall in that order: only the front one can be damaged or scored at.</p>
   <p><b>Points:</b> defeating minions, wild Pokémon and enemy Pokémon gives you energy (◆, up to 50). Stand in the ring around the enemy's front tower to score it. Scoring takes longer the more you carry, a hit from an enemy Pokémon stops it, and every point you score also damages that tower. In the last two minutes, points count double. If you are knocked out, half the energy you carry drops as orbs that anyone can pick up by walking over them, and the rest is lost. Energy you gain past 50 drops as orbs for your teammates.</p>
   <p><b>Terrakion:</b> a little after halfway (minute 5 of 10), Terrakion comes to Snorlax's den at the top of the river, and Snorlax leaves. The team that beats it gains as from Snorlax, and Terrakion charges down the lane for them at the other team's front tower, knocking off almost a third of its health when it gets there. Stop it on the way and it's gone.</p>
-  <p><b>Survival, Duel and Hill</b> (under Skirmish): no energy to score in any of them.</p>
+  <p><b>Survival, Duel and Hill</b> (under Skirmish): no energy to score in any of them. Survival is on Skirmish's lane; Duel and Hill are in the Stadium, a walled field with the crowd all round it.</p>
   <ul>
     <li><b>Survival:</b> you (and up to two teammates) hold your lane against ten waves of wild Pokémon from the far end; Ursaring leads wave 5 and Tyranitar wave 10. A wave comes 10 seconds after the last is beaten, or 50 seconds after it began, whatever happens. Your towers fight them, but hit hard only while one of your team is out there with them. Beat the tenth wave to win; lose your core and it's over. You start at level 3 with ₽300, and each wave beaten pays the whole team.</li>
-    <li><b>Duel:</b> 1 v 1 with no towers, minions or wild Pokémon, both at level 9 with ₽450. Each round starts in the middle; the first to three KOs wins (after five minutes, whoever is ahead). Bases neither heal nor hurt in a duel.</li>
-    <li><b>King of the hill:</b> a ring on the bridge. Each second, a team with Pokémon on it and none of the other team's scores a point; the first to 100 wins. You come back sooner, and Snorlax and Terrakion stay away.</li>
+    <li><b>Duel:</b> 1 v 1 in the Stadium, with no towers, minions or wild Pokémon, both at level 9 with ₽450. Each round starts in the middle; the first to three KOs wins (after five minutes, whoever is ahead). Bases neither heal nor hurt in a duel.</li>
+    <li><b>King of the hill:</b> a ring in the middle of the Stadium. Each second, a team with Pokémon on it and none of the other team's scores a point; the first to 100 wins. There are only the Pokémon: no towers, minions or wild Pokémon. You come back sooner, at your team's end of the field, where you can shop.</li>
   </ul>
   <h3>The Rift</h3>
   <p><b>Win</b> by destroying the enemy nexus. Each lane (top, mid and bottom) has an outer tower, an inner tower, an inhibitor tower and an inhibitor, which fall in that order. The nexus, in front of the enemy base, shoots back, and it can be damaged once any of its team's inhibitors is down. A fallen inhibitor rebuilds after 3 minutes. While it is down, that lane's enemy waves bring a super minion.</p>
@@ -130,7 +130,8 @@
   <p><b>Jungling:</b> wild Pokémon on the Rift come in packs and hit hard, and the whole pack fights back when you hit one; one camp attacks from range. Only the jungler has <b>Smite</b> (the bolt button, or V): a big hit on a wild Pokémon or minion within reach, which also heals you a little, every 40 seconds. Use it to finish a buff, a boss or a crab before the enemy can. The jungler's companion grows with each wild Pokémon you defeat, making you hit wild Pokémon harder and take less from them; fully grown, it shortens Smite's wait and lets Smite hit an enemy Pokémon and slow it. Two <b>river crabs</b> wander the river and never fight back: take one and your team gets a shrine there for a minute, which speeds up teammates near it and sees into nearby tall grass.</p>
   <p><b>Pings:</b> tap the minimap (or press G at the cursor) to tell your team: on an enemy structure, attack it; on one of yours, defend it; on a boss that is up, take it; anywhere else, on my way. Your CPU teammates follow the first three.</p>
   <p><b>Comebacks:</b> knocking out a Pokémon whose team leads on points pays a shutdown bonus (the gold +number over it), and a team 20 or more points behind gets a bounty on the enemy tower (bonus points for its next score there) and on the big wild Pokémon. Defeating it also makes your team's scoring twice as fast and impossible to interrupt for 45 seconds, and gives extra experience to a team behind on levels. When a tower falls, its big minions join the next three waves, and they are worth more energy to the defenders.</p>
-  <p><b>Grow:</b> experience comes from everything you defeat, and a little over time. Your Pokémon evolves at the levels shown on its page. You learn your second move at level 2, choose an upgrade for each move at levels 5 and 7, and unlock your ultimate at level 9. Levels 11 and 13 strengthen your moves (+). Levels come faster in shorter matches, so you reach your ultimate about two fifths of the way through any match, and past level 15 experience charges your ultimate. Knocking out a higher-level Pokémon gives more experience, a lower-level one less.</p>
+  <p><b>Grow:</b> experience comes from everything you defeat, and a little over time. Your Pokémon evolves at the levels shown on its page. You learn your second move at level 2, choose an upgrade for each move at levels 5 and 7, and unlock your ultimate at level 9. Levels 11 and 13 strengthen your moves (+). Levels come faster in shorter matches, so you reach your ultimate about two fifths of the way through any match, and past level 15 experience charges your ultimate. Knocking out a higher-level Pokémon gives more experience, a lower-level one less. Evolving also heals you 30% of your health, on top of what the new form adds.</p>
+  <p><b>Cutting shots:</b> Pokémon that fight up close (a basic attack's reach of 100 or less) cut enemy Pokémon's shots out of the air, up to three a swing. Their basic attacks cut the shots of moves in the way they swing; their melee moves, flurries and charges cut basic attacks' shots too. Holding ATTACK with nothing in reach swings at a shot coming at you. Ultimates, beams, and the shots of towers, minions and wild Pokémon can't be cut.</p>
   <p><b>Shop:</b> you earn coins (₽) by scoring, knocking out and helping knock out enemy Pokémon, defeating minions, wild Pokémon and towers, and a little every second. The team behind earns more. Tap the bag with your coins (₽), at the top left, or press I to see the held items. You can buy at your base or while knocked out. You hold up to three, and buying one again raises it a tier (three at most). Selling gives back half. Items count in fights with Pokémon, not against towers.</p>
   <p><b>Abilities:</b> every Pokémon has one of its real abilities, shown on its page: Blaze powers up Fire moves when you're low, Levitate halves Ground hits, Intimidate weakens physical hits near you, and so on. A Pokémon whose abilities aren't in the game has its type's. Every third basic attack is boosted, and adds an effect of your Pokémon's first type: Fire burns, Ice and Ground slow, Electric paralyses, Grass drains, Water knocks back, Ghost cuts healing, and so on.</p>
   <p><b>Hooks, walls and blinks:</b> some moves pull the first enemy they hit to you (Vine Whip, Whirlpool, Dragon Tail...), raise a line of rocks enemies can't pass for 3 s (Rock Tomb, Rock Slide, Ancient Power), or take you to the spot at once (Shadow Sneak, Feint Attack).</p>
@@ -182,18 +183,18 @@
 <script defer src="js/cross.js?v=ac33dff7"></script>
 <script defer src="js/crossmoves.js?v=7887585d"></script>
 <script defer src="js/abilities.js?v=5526b4aa"></script>
-<script defer src="js/maps.js?v=99f5d067"></script>
-<script defer src="js/game.js?v=dc036554"></script>
+<script defer src="js/maps.js?v=eb4e9953"></script>
+<script defer src="js/game.js?v=843600ae"></script>
 <script defer src="js/progress.js?v=43f047c5"></script>
-<script defer src="js/assets.js?v=d6b0a5d8"></script>
+<script defer src="js/assets.js?v=38671b02"></script>
 <script defer src="js/pixel.js?v=88c017d7"></script>
-<script defer src="js/audio.js?v=07847d37"></script>
+<script defer src="js/audio.js?v=46811c6e"></script>
 <script defer src="js/music.js?v=ac0a1a8e"></script>
-<script defer src="js/fx.js?v=66a54225"></script>
+<script defer src="js/fx.js?v=2b601c71"></script>
 <script defer src="js/scars.js?v=768ebcb0"></script>
 <script defer src="js/moveanims.js?v=663cfd16"></script>
 <script defer src="js/moveanim.js?v=1fbce229"></script>
 <script defer src="js/pixelfx.js?v=86aec5cb"></script>
-<script defer src="js/main.js?v=1a2a7e8d"></script>
+<script defer src="js/main.js?v=a510f632"></script>
 </body>
 </html>

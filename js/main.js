@@ -58,7 +58,7 @@ function mode() {
   return { map: 'rift', rift: true, size: st.rsize, mins: st.rmins, role: roles.indexOf(st.role) >= 0 ? st.role : roles[0] };
 }
 // Skirmish's other modes (game.js MODES), in a line each under the mode row.
-const MODE_NOTE = { survival: 'Hold your lane against ten waves of wild Pokémon, with bosses on waves 5 and 10.', duel: 'One against one, in rounds: the first to three KOs wins.', hill: 'Stand on the ring on the bridge: a point a second while only your team is on it. First to 100.' };
+const MODE_NOTE = { survival: 'Hold your lane against ten waves of wild Pokémon, with bosses on waves 5 and 10.', duel: 'One against one in the Stadium, in rounds: the first to three KOs wins.', hill: 'In the Stadium: stand in the ring in the middle, a point a second while only your team is on it. First to 100.' };
 // The day's Brawl twist: the same for everyone on the same day, from the local date.
 function todayMut() { const k = Object.keys(MUTATORS), n = Math.round(Date.parse(today() + 'T00:00:00Z') / 864e5) || 0; return k[((n % k.length) + k.length) % k.length]; }
 function matchRows() {
@@ -1312,8 +1312,8 @@ function unitAt(cx, cy) {
 const COACH = {
   skirmish: { t: 'Skirmish: one lane', s: ['Push right along the lane with your minions. Hold ATTACK to fight.', 'Beat minions and wild Pokémon for experience and energy ◆.', 'Carry energy into the ring at the enemy tower to score; it hurts the tower too.', 'Destroy the enemy core, or lead on points at the end.'] },
   survival: { t: 'Survival: hold the lane', s: ['Waves of wild Pokémon come down the lane at your towers: ' + MODES.survival.waves + ' of them, with bosses leading waves 5 and 10. Hold ATTACK to fight.', 'Coins ₽ buy items in the shop (the bag) at your base.', 'Your towers hit the wild Pokémon hard only while one of your team is out there with them.', 'Beat the last wave to win. If your core falls, it\'s over.'] },
-  duel: { t: 'Duel: one against one', s: ['No towers, minions or wild Pokémon: just you and one rival. Hold ATTACK to fight.', 'Each KO wins a round, and the next round starts from your sides. Bases neither heal nor hurt here.', 'The first to ' + MODES.duel.kos + ' KOs wins. If time runs out, the one ahead wins.'] },
-  hill: { t: 'King of the hill', s: ['Stand in the ring on the bridge. Each second your team holds it alone scores a point. Hold ATTACK to fight.', 'Any rival standing in it stops the count: knock them out or push them off.', 'The first team to ' + MODES.hill.win + ' points wins. If time runs out, the one ahead wins.'] },
+  duel: { t: 'Duel: one against one', s: ['No towers, minions or wild Pokémon: just you and one rival, in the Stadium. Hold ATTACK to fight.', 'Fighters who hit up close cut shots out of the air with their swings.', 'Each KO wins a round, and the next round starts from your sides. Bases neither heal nor hurt here.', 'The first to ' + MODES.duel.kos + ' KOs wins. If time runs out, the one ahead wins.'] },
+  hill: { t: 'King of the hill', s: ['Stand in the ring in the middle of the Stadium. Each second your team holds it alone scores a point. Hold ATTACK to fight.', 'Any rival standing in it stops the count: knock them out or push them off.', 'The first team to ' + MODES.hill.win + ' points wins. If time runs out, the one ahead wins.'] },
   brawl: { t: 'Brawl: random Pokémon', s: ['Three against three on one lane, ' + BRAWL.mins + ' minutes, everyone on a random Pokémon. Hold ATTACK to fight.', 'You start at level ' + BRAWL.lvl + ' with ₽' + BRAWL.coin + ': buy an item in the shop (the bag) before you leave base.', 'Carry energy ◆ into the ring by the enemy tower to score. Destroy the enemy core, or lead on points when time runs out.'] },
   rift: { t: 'The Rift: three lanes and a jungle', s: ['Head for your role\'s lane, or the jungle between the lanes if you are the jungler. Hold ATTACK to fight.', 'Last hits on minions and wild Pokémon pay coins ₽ and experience. Spend coins in the shop (the bag) at your base.', 'Push with your minions: each lane has towers, then an inhibitor guarding the nexus.', 'Destroy the enemy nexus to win. Bosses and Rayquaza help a push, and tall grass hides you.'] }
 };
@@ -1435,7 +1435,7 @@ function drainEvents() {
             if (e.ult) { flashO = { life: 5, max: 5, c: TLT[ty] }; punchT = 8; punchK = 0.035; }
           } } break;
       case 'spray': scarEvent(e); if (vis) sprayFx(maHas(e.mn) || xEvent(e) ? Object.assign({}, e, { lite: true }) : e); break;
-      case 'cut': if (vis) { /* a melee fighter cut a projectile out of the air (v118): no impact follows */ const u = unitById(e.id); cutFx({ x: e.x, y: e.y, ty: e.ty, a: u ? Math.atan2(e.y - u.y, e.x - u.x) + 1.5708 : -0.6 }); if (seen(e.x, e.y, 0)) { sfx('cut'); if (e.id === H.id && texts.length < 70) texts.push({ x: e.x, y: e.y - 30, s: 'Cut!', c: '#ffffff', life: 45 }); } } break;
+      case 'cut': maImpact(e); if (vis) { /* a melee fighter cut a shot out of the air (v118): no impact follows. (x, y) is where the shot was drawn, 16 over the ground */ const u = unitById(e.id); cutFx({ x: e.x, y: e.y + 16, ty: e.ty, a: u ? Math.atan2(e.y + 16 - u.y, e.x - u.x) + 1.5708 : -0.6 }); if (seen(e.x, e.y, 0)) { sfx('cut'); if (e.id === H.id && texts.length < 70) texts.push({ x: e.x, y: e.y - 30, s: 'Cut!', c: '#ffffff', life: 45 }); } } break;
       case 'swing': if (vis && !maHas(e.mn) && !xEvent(e) && !slashFx(e)) swingFx(e); break; // a move with its own animation needs no slash
       case 'cast': if (vis || (!S.fog && seen(e.tx, e.ty))) maCast(e); if (vis) xEvent(e); break; // in the fog, only casts you can see the caster of
       case 'shot': maShot(e); { // small visual kickback on the caster: 1-2 px opposite the projectile, springs out over 6 frames
@@ -1465,7 +1465,7 @@ function drainEvents() {
         if (e.id === H.id) { sfx('lvl'); toast('Level ' + e.lvl + (UNLOCK[e.lvl] === 'b' ? ': move 2 learned' : UNLOCK[e.lvl] === 'ult' ? ': ultimate unlocked' : '')); } break;
       case 'unlock': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { spr('v_crit', u.x, u.y - 22, 1.6); spr('sparkle', u.x, u.y - 10, 1.2); emit('magic', u.x, u.y, 14, 18, { spd: 2, up: 2.4, life: 24, s: 4, jx: 24, ty: 17 }); } if (e.id === H.id) sfx('evo'); break; } // ult unlocked: a silent moment before; now a sparkle and a cry
       case 'rebuilt': { const s = unitById(e.id); if (s && seen(s.x, s.y)) { spr('v_tele', s.x, s.y + 4, 1.8); emit('spark', s.x, s.y, 20, 14, { spd: 3, up: 3, life: 22 }); } sfx(e.team === H.team ? 'good' : 'tick'); break; } // an inhibitor rebuilds: a little sparkle and a note
-      case 'evo': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { evoFx(u.x, u.y); spr('sparkle', u.x, u.y + 10, 1.4); cry(e.to, 1, 0.45); } scGet(e.to, true); if (e.id === H.id) { if (look.style) scGet(e.to, true, look.style); sfx('evo'); banner(BYDEX[e.from].name + ' evolved into ' + BYDEX[e.to].name + '!', '#ffffff'); pset($('mep'), e.to); $('mep').dataset.dex = e.to; } break; }
+      case 'evo': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { evoFx(u.x, u.y); spr('sparkle', u.x, u.y + 10, 1.4); if (e.heal > 0 && texts.length < 70) texts.push({ x: u.x, y: u.y - 40, s: '+' + e.heal, c: '#8ff0a8', big: true, life: 50 }); /* evolving heals 30% (v118) */ cry(e.to, 1, 0.45); } scGet(e.to, true); if (e.id === H.id) { if (look.style) scGet(e.to, true, look.style); sfx('evo'); banner(BYDEX[e.from].name + ' evolved into ' + BYDEX[e.to].name + '!', '#ffffff'); pset($('mep'), e.to); $('mep').dataset.dex = e.to; } break; }
       case 'upg': if (e.id === H.id) toast('New move: ' + e.n); break;
       case 'buy': if (e.id === H.id) { sfx('swap'); toast(IBY[e.k].n + (e.l > 1 ? ' raised to tier ' + e.l : ' bought')); const u = unitById(e.id); if (u && !u.dead) spr('v_lvlup', u.x, u.y, 2); } break;
       case 'sell': if (e.id === H.id) { sfx('swap'); toast(IBY[e.k].n + ' sold'); } break;
@@ -2134,14 +2134,15 @@ function drawGrass(t, pushers) {
 // Draw the blades of patch P whose bases lie in the box: three passes, one colour each (stem, blade, tip). A blade bent
 // by L art pixels is L + 1 runs, each a pixel further over, so it stays joined; bent hard, it is a pixel shorter.
 function grassDraw(P, xa, xb, ya, yb) {
-  const g = ctx;
-  for (let c = 0; c < 3; c++) { g.fillStyle = GCOL[c];
+  const g = ctx; // each colour is one path of rects, filled once: far fewer draw calls than a fillRect a run
+  for (let c = 0; c < 3; c++) { g.beginPath();
     for (let i = 0; i < P.n; i++) { const bx = P.bx[i], by = P.by[i]; if (bx < xa || bx > xb || by < ya || by > yb) continue;
       const L = Math.max(-2, Math.min(2, Math.round(P.pos[i]))), a = L < 0 ? -L : L, sg = L < 0 ? -2 : 2, h = P.h[i] - (a > 1 ? 1 : 0);
-      if (c === 2) { g.fillRect(bx + sg * a, by - h * 2, 2, 2); continue; }
-      if (a === 0) { const lo = (h + 1) >> 1; if (c === 0) g.fillRect(bx, by - lo * 2, 2, lo * 2); else if (h - 1 > lo) g.fillRect(bx, by - (h - 1) * 2, 2, (h - 1 - lo) * 2); continue; }
-      for (let j = c === 0 ? 0 : 1; j <= (c === 0 ? 0 : a); j++) { const r0 = Math.round(h * j / (a + 1)), r1 = Math.min(h - 1, Math.round(h * (j + 1) / (a + 1))); if (r1 > r0) g.fillRect(bx + sg * j, by - r1 * 2, 2, (r1 - r0) * 2); }
-    } }
+      if (c === 2) { g.rect(bx + sg * a, by - h * 2, 2, 2); continue; }
+      if (a === 0) { const lo = (h + 1) >> 1; if (c === 0) g.rect(bx, by - lo * 2, 2, lo * 2); else if (h - 1 > lo) g.rect(bx, by - (h - 1) * 2, 2, (h - 1 - lo) * 2); continue; }
+      for (let j = c === 0 ? 0 : 1; j <= (c === 0 ? 0 : a); j++) { const r0 = Math.round(h * j / (a + 1)), r1 = Math.min(h - 1, Math.round(h * (j + 1) / (a + 1))); if (r1 > r0) g.rect(bx + sg * j, by - r1 * 2, 2, (r1 - r0) * 2); }
+    }
+    g.fillStyle = GCOL[c]; g.fill(); }
 }
 // Birds: a small flock flies in and lands on open ground near you, pecking and hopping about. A Pokémon you can see
 // coming near, or a hit landing close by, puts it up (each bird a beat after the last), and it flies off away from the
