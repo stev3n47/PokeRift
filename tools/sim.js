@@ -12,7 +12,7 @@
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const ctx = { console: console, Math: Math, Object: Object, JSON: JSON, Set: Set, Map: Map, module: { exports: {} } };
 vm.createContext(ctx);
-['data.js', 'abilities.js', 'maps.js', 'game.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), ctx, { filename: f }));
+['data.js', 'learn.js', 'abilities.js', 'maps.js', 'game.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), ctx, { filename: f }));
 const G = ctx.module.exports, get = name => vm.runInContext(name, ctx);
 const argv = process.argv.slice(2);
 const flag = (name, takes) => { const i = argv.indexOf(name); if (i < 0) return takes ? '' : false; const v = argv.splice(i, takes ? 2 : 1); return takes ? v[1] : true; };

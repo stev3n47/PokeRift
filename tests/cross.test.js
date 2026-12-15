@@ -3,7 +3,7 @@
 'use strict';
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path');
 const { load, ROOT } = require('./load');
-const WITH = ['js/data.js', 'js/cross.js', 'js/abilities.js', 'js/maps.js', 'js/game.js'];
+const WITH = ['js/data.js', 'js/learn.js', 'js/cross.js', 'js/abilities.js', 'js/maps.js', 'js/game.js'];
 const ANIMS = ['Walk', 'Idle', 'Attack', 'Shoot', 'Charge', 'Hurt'];
 const MAN = JSON.parse(fs.readFileSync(path.join(ROOT, 'tools/cross/cross.json'), 'utf8'));
 
@@ -86,7 +86,7 @@ test('cross: the pick screen\'s series row has a chip per franchise, and CPU dra
 });
 
 // js/crossmoves.js: each fighter's own moves (Kamehameha, Hadouken...) in place of the Pokémon moves its row stands in with.
-const WITHX = ['js/data.js', 'js/cross.js', 'js/crossmoves.js', 'js/abilities.js', 'js/maps.js', 'js/game.js'];
+const WITHX = ['js/data.js', 'js/learn.js', 'js/cross.js', 'js/crossmoves.js', 'js/abilities.js', 'js/maps.js', 'js/game.js'];
 test('cross: with js/crossmoves.js every fighter fights with its own moves and Ultimate, in the class its row gave it', function () {
   const G = load(WITHX), B = load(WITH), BYDEX = G.get('BYDEX'), MOVES = G.get('MOVES'), XKIT = G.get('XKIT'), XMOVES = G.get('XMOVES'), types = G.get('DATA').types;
   const used = new Set();

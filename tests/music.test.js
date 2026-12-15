@@ -2,7 +2,7 @@
 'use strict';
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path');
 const { load, picker, ROOT } = require('./load');
-const FILES = ['js/data.js', 'js/abilities.js', 'js/maps.js', 'js/game.js', 'js/music.js'];
+const FILES = ['js/data.js', 'js/learn.js', 'js/abilities.js', 'js/maps.js', 'js/game.js', 'js/music.js'];
 const lines = function (G, n, from) { return G.BASES.slice(from || 0, (from || 0) + n).map(function (b) { return { base: b.dex }; }); };
 function match(o) { const G = load(FILES), pk = picker(4), b = [], r = []; for (let i = 0; i < (o.n || 3); i++) { b.push(pk(G)); r.push(pk(G)); } const S = G.newMatch(Object.assign({ blue: b, red: r, human: 0, minutes: 10, seed: 5 }, o)); S.intro = 0; return { G: G, S: S, mood: G.get('musicMood') }; }
 

@@ -45,7 +45,7 @@ function worker() {
   const c = parse(process.argv.slice(2));
   const ctx = { console: console, Math: Math, Object: Object, JSON: JSON, Set: Set, Map: Map, module: { exports: {} } };
   vm.createContext(ctx);
-  ['data.js', 'abilities.js', 'maps.js', 'game.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), ctx, { filename: f }));
+  ['data.js', 'learn.js', 'abilities.js', 'maps.js', 'game.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), ctx, { filename: f }));
   const G = ctx.module.exports, get = name => vm.runInContext(name, ctx), X = require('./metrics.js');
   if (!get('MAPS')[c.map] || (c.mode && (!G.MODES[c.mode] || c.rift))) { process.send({ err: 'unknown map or mode' }); return; }
   if (c.metrics) X.install(ctx, vm);

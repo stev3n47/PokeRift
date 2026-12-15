@@ -186,7 +186,37 @@ function makeKit(path) {
   // a Supporter line that knows a healing move gets the team heal as its ultimate
   // (a crossover fighter's is the one its kit names)
   const healer = fm.xu !== undefined ? fm.xu : classOf(path) === 'Supporter' ? pool.filter(function (i) { return MOVES[i].k === 'heal'; }).pop() : undefined;
-  return { a: a, b: b, opts: [[r[n - 1], r[n - 3]].filter(function (x) { return x !== undefined; }), [r[n - 2], r[n - 4]].filter(function (x) { return x !== undefined; })], ult: ultOf(fm, pool, healer) };
+  const opts = [[r[n - 1], r[n - 3]].filter(function (x) { return x !== undefined; }), [r[n - 2], r[n - 4]].filter(function (x) { return x !== undefined; })];
+  if (!XO[fm.dex]) moreOpts(path, pool, a, b, opts);
+  return { a: a, b: b, opts: opts, ult: ultOf(fm, pool, healer) };
+}
+// More moves to choose from (v122): each upgrade offers up to KIT_N, the two above and more from the moves the line knows
+// (its forms' four in DATA that aren't offered, then what they learn by levelling up, js/learn.js), as sidegrades: no
+// stronger than the strongest move that upgrade offered before (so no power creep), stronger than the moves it starts
+// with, of its better attack stat (KIT_FIT), and at most one that does no damage, worth as much to its class as a
+// damaging one (UTIL). The first upgrade, which takes the place of a move of its own types, leans to its own types; the
+// second to other types and moves that do no damage. Each pick favours a shape and a type the upgrade doesn't offer yet.
+// Until v122 an upgrade offered two moves at most, and in 163 of 468 lines one (a line that knows only four moves).
+const KIT_N = 3, LEARNED = typeof LEARN !== 'undefined' ? LEARN : {}, OPT_UTIL = { heal: 1, guard: 1, haste: 1, power: 1, hex: 1, blink: 1, wall: 1 };
+function moreOpts(path, pool, a, b, opts) {
+  const fm = BYDEX[path[path.length - 1][0]], s = fm.st, top = Math.max(s[1], s[3], 1), cls = classOf(path), tys = [], cand = [];
+  path.forEach(function (e) { BYDEX[e[0]].ty.forEach(function (t) { if (tys.indexOf(t) < 0) tys.push(t); }); });
+  pool.concat.apply(pool, path.map(function (e) { return LEARNED[e[0]] || []; })).forEach(function (i) { if (cand.indexOf(i) < 0) cand.push(i); });
+  const used = [a, b].concat(opts[0], opts[1]), pw = function (i) { return MOVES[i].p > 0 && MOVES[i].k !== 'hex' ? MOVES[i].p : 0; };
+  const floor = Math.max(50, Math.min(pw(a), pw(b)) + 10), utilV = function (i) { const t = UTIL[MOVES[i].k] || {}; return t[cls] || t[''] || 60; };
+  const cap = opts.map(function (o, k) { const q = o.length ? o : opts[1 - k]; return Math.max(80, Math.max.apply(null, q.map(pw).concat([0]))); });
+  const ok = function (i) { const x = MOVES[i]; if (used.indexOf(i) >= 0) return false; return pw(i) ? x.p >= floor && (x.sp ? s[3] : s[1]) / top >= KIT_FIT : !!OPT_UTIL[x.k] && utilV(i) >= 85; };
+  const worth = function (i, k) { const x = MOVES[i], own = tys.indexOf(x.t) >= 0, mine = pool.indexOf(i) >= 0 ? 1.1 : 1;
+    if (pw(i)) return x.p * (own ? 1.2 : 1) * (x.sp ? s[3] : s[1]) / top * (k ? (own ? 0.95 : 1.05) : (own ? 1.1 : 0.9)) * mine;
+    return utilV(i) * (k ? 1.05 : 0.85) * mine; };
+  for (let round = 0; round < KIT_N; round++) for (let k = 0; k < 2; k++) {
+    const o = opts[k]; if (o.length >= KIT_N) continue;
+    const util = o.some(function (i) { return !pw(i); }); let bi = -1, bv = -1;
+    cand.forEach(function (i) { if (!ok(i) || (pw(i) && MOVES[i].p > cap[k]) || (!pw(i) && util)) return;
+      const v = worth(i, k) * (o.some(function (j) { return MOVES[j].k === MOVES[i].k; }) ? 0.85 : 1) * (o.some(function (j) { return MOVES[j].t === MOVES[i].t; }) ? 0.9 : 1);
+      if (v > bv || (v === bv && i < bi)) { bv = v; bi = i; } });
+    if (bi >= 0) { o.push(bi); used.push(bi); }
+  }
 }
 function mvObj(i, plus) { const m = MOVES[i]; return { i: i, n: m.n, t: m.t, p: m.p * (plus ? 1.2 : 1), k: m.k, sp: m.sp, drain: m.drain, ail: m.ail, ch: m.ch, hm: m.hm, q: m.q, plus: !!plus }; }
 // Level milestones. Everything else a level gives is stats.
@@ -293,6 +323,7 @@ function canShop(u, S) { return u.dead || inBase(u, u.team) || !!S && S.mode ===
 // less. Until v115 it was 60% more and 30% less, with the points gap counting twice as much (/ 150), and in Skirmish the
 // losing team out-earned the winners in 73% of 120 CPU matches (43% with these values).
 function coinK(S, team) {
+  if (!S.mons.some(function (m) { return m.team !== team; })) return 1; // Survival: nobody to catch up with (v122: it took waves beaten for a lead, and cut every coin by 15%)
   let a = 0, b = 0; S.mons.forEach(function (m) { if (m.team === team) a += m.earned; else b += m.earned; });
   const g = (rift(S) ? 0 : (S.score[1 - team] - S.score[team]) / 300) + (b - a) / (a + b + 1500) * 2; // on the Rift, S.score counts KOs
   return clamp(1 + g, 0.85, 1.3);
@@ -321,7 +352,7 @@ function dmgItem(u) {
   if (u.items) for (let i = 0; i < u.items.length; i++) if (u.items[i].k === 'band' || u.items[i].k === 'glasses') return u.items[i].k;
   if (!u.path || !u.kit) return u.atk >= u.spa ? 'band' : 'glasses';
   const f = BYDEX[u.path[u.path.length - 1][0]].st, w = [[u.kit.ult, 1]];
-  [0, 1].forEach(function (s) { const o = u.kit.opts[s]; if (u.up && u.up[s] && u.mv && u.mv[s]) w.push([MOVES[u.mv[s].i], 1]); else o.forEach(function (i) { w.push([MOVES[i], 1 / o.length]); }); });
+  [0, 1].forEach(function (s) { const o = u.kit.opts[s]; if (u.up && u.up[s] && u.mv && u.mv[s]) w.push([MOVES[u.mv[s].i], 1]); else if (!o.length) w.push([MOVES[u.mv && u.mv[s] ? u.mv[s].i : s ? u.kit.b : u.kit.a], 1]); /* (v122) no choice: the move it has (Unown counted as physical until its +) */ else o.forEach(function (i) { w.push([MOVES[i], 1 / o.length]); }); });
   let p = f[1] >= f[3] ? 2 : 0, q = 2 - p;
   w.forEach(function (x) { if (x[0] && x[0].p > 0) { if (x[0].sp) q += x[1]; else p += x[1]; } });
   return p > q || (p === q && f[1] >= f[3]) ? 'band' : 'glasses';
@@ -350,9 +381,12 @@ function cpuBuild(u, S, lvo, sw) {
   const lv = lvo !== undefined ? lvo : S && u.ai && u.ai.D ? u.ai.D.counter || 0 : 0, F = lv && S ? foeRead(S, u.team, lv >= 2) : null;
   if (F && F.n) {
     const sw2 = [], di = b.indexOf('helmet') >= 0 ? b.indexOf('helmet') : b.indexOf('vest');
-    if (di >= 0) { const want = F.sp > F.ph ? 'vest' : F.ph > F.sp ? 'helmet' : b[di]; if (want !== b[di] && b.indexOf(want) < 0) sw2.push([di, want]); }
-    if (b[0] === dmg && F.tank * 2 >= F.n && b.indexOf('razor') < 0) sw2.push([2, 'razor']);
-    if (F.sts * 2 >= F.n && u.cls === 'Supporter' && b.indexOf('cloak') < 0) sw2.push([2, 'cloak']); // in place of its Power Herb (Leftovers until v121)
+    // never in place of an item it holds (v122): the build is read again at each visit to the shop, and a Defender whose
+    // foes came to read as Sp. Atk bought the vest beside its helmet, filling the slot its damage item was to have
+    const held = function (i) { return !!(u.items && itemL(u, b[i])); };
+    if (di >= 0) { const want = F.sp > F.ph ? 'vest' : F.ph > F.sp ? 'helmet' : b[di]; if (want !== b[di] && b.indexOf(want) < 0 && !held(di)) sw2.push([di, want]); }
+    if (b[0] === dmg && F.tank * 2 >= F.n && b.indexOf('razor') < 0 && !held(2)) sw2.push([2, 'razor']);
+    if (F.sts * 2 >= F.n && u.cls === 'Supporter' && b.indexOf('cloak') < 0 && !held(2)) sw2.push([2, 'cloak']); // in place of its Power Herb (Leftovers until v121)
     sw2.slice(0, lv >= 2 ? 3 : 1).forEach(function (q) { if (sw) sw[q[1]] = b[q[0]]; b[q[0]] = q[1]; }); // sw (the shop's): what each answer took the place of
   }
   return b;
@@ -369,7 +403,7 @@ function foeRead(S, team, fed) {
     // only for damage. Until v121 all six counted, though a Pokémon learns one of each pair: 67 of 119 lines read as dealing
     // in statuses only by taking both.
     const w = fed && m.ctl === 'human' && m.kos >= 3 && m.kos >= top ? 2 : 1, mv = [[m.kit.ult, 1]];
-    [0, 1].forEach(function (s) { const o = m.kit.opts[s]; if (m.up && m.up[s] && m.mv[s]) mv.push([MOVES[m.mv[s].i], 1]); else o.forEach(function (i) { mv.push([MOVES[i], 1 / o.length]); }); });
+    [0, 1].forEach(function (s) { const o = m.kit.opts[s]; if (m.up && m.up[s] && m.mv[s]) mv.push([MOVES[m.mv[s].i], 1]); else if (!o.length) mv.push([MOVES[m.mv[s] ? m.mv[s].i : s ? m.kit.b : m.kit.a], 1]); else o.forEach(function (i) { mv.push([MOVES[i], 1 / o.length]); }); });
     let p = m.atk >= m.spa ? 2 : 0, q = 2 - p, hl = 0, ai = 0;
     mv.forEach(function (x) { const o = x[0]; if (o.p > 0) { if (o.sp) q += x[1]; else p += x[1]; } if (o !== m.kit.ult) { if (o.k === 'heal') hl += x[1]; if (o.ail) ai += x[1]; } });
     r.n += w; if (p > q) r.ph += w; else if (q > p) r.sp += w;
@@ -505,7 +539,7 @@ function statNorm(m) { const s = m.st, w = s[0] + Math.max(s[1], s[3]) + s[2] + 
 function mkMon(S, team, pick, ctl) {
   const paths = linePaths(pick.base), path = paths[clamp(pick.path || 0, 0, paths.length - 1)], fin = BYDEX[path[path.length - 1][0]], cls = classOf(path);
   const u = mkUnit({ k: 'mon', team: team, r: 18, ctl: ctl, path: path, pi: 0, M: BYDEX[path[0][0]], lvl: 1, xp: 0, cls: cls, CL: CLS[cls],
-    n: statNorm(fin), dhp: S.mode === 'duel' && MODES.duel.hp[cls] || 1, single: path.length === 1, kit: null, mv: [null, null], up: [0, 0], pend: [], ultOn: false, ultMv: null, ult: 0,
+    n: statNorm(fin), dhp: S.mode === 'duel' && MODES.duel.hp[cls] || 1, single: path.length === 1, kit: null, mv: [null, null], up: [0, 0], kept: [0, 0], pend: [], ultOn: false, ultMv: null, ult: 0,
     cds: [0, 0, 0], basicCd: 0, basicN: 0, energy: 0, scoring: null, recall: null, cast: null, dash: null, beam: null, flurry: null, air: null,
     haste: 0, power: 0, respawn: 0, coin: 0, earned: 0, items: [], bi: hasOwn(BITEMS, pick.bi) ? pick.bi : biOf(S, cls), biCd: 0, kos: 0, deaths: 0, assists: 0, dealt: 0, taken: 0, scored: 0, log: [], ko: null, hitBy: {}, mhit: -9999, inp: null, ai: null });
   u.kit = makeKit(path); u.ultMv = u.kit.ult; u.mv[0] = mvObj(u.kit.a);
@@ -558,7 +592,7 @@ function newMatch(opts) {
   if (S.brawl && hasOwn(MUTATORS, opts.mut)) { S.mut = opts.mut; S.mk = mutK(opts.mut); }
   const auto = []; // the CPUs whose pick names no battle item: theirs is chosen once both teams are known (cpuBi)
   [0, 1].forEach(function (team) {
-    if (S.mode === 'duel' || S.mode === 'survival' && team === 1) return void (team ? opts.red : opts.blue).forEach(function (p, i) { const u = mkMon(S, team, p, team === 0 && i === opts.human ? 'human' : 'cpu'); S.mons.push(u); S.units.push(u); if (u.ctl === 'human') S.human = u; }); // no towers: a duel's, or the horde's side
+    if (S.mode === 'duel' || S.mode === 'survival' && team === 1) return void (team ? opts.red : opts.blue).forEach(function (p, i) { const u = mkMon(S, team, p, team === 0 && i === opts.human ? 'human' : 'cpu'); S.mons.push(u); S.units.push(u); if (u.ctl === 'human') S.human = u; if (!hasOwn(BITEMS, p.bi)) auto.push(u); }); // no towers: a duel's, or the horde's side (v122: a duel's Pokémon get their suggested battle item too; they all kept the Potion)
     MAP.structDefs[team].forEach(function (d) { const s = mkUnit({ k: d.k, team: team, x: d.x, y: d.y, ln: d.ln, s: d.s, heat: 0, back: 0, r: d.k === 'core' ? 46 : d.k === 'inhib' ? 30 : 34, hp: d.hp, mhp: d.hp, o: d.o, def: 100, sdf: 100 }); S.structs.push(s); S.units.push(s); });
     (team ? opts.red : opts.blue).forEach(function (p, i) { const u = mkMon(S, team, p, team === 0 && i === opts.human ? 'human' : 'cpu'); S.mons.push(u); S.units.push(u); if (u.ctl === 'human') S.human = u; if (!hasOwn(BITEMS, p.bi)) auto.push(u); }); // v121: the player too, when the line names none
   });
@@ -698,7 +732,7 @@ function hurt(S, src, tgt, o) {
       else if (sa.e === 'guts') { if (anySt(src)) dmg *= 1.3; }
       else if (sa.e === 'power') { if (!o.sp) dmg *= 1 + sa.k; }
       else if (sa.e === 'adapt') { if (stab > 1) dmg *= 1.4 / 1.2; }
-      else if (sa.e === 'sheer') { if (o.ail) dmg *= 1.25; }
+      else if (sa.e === 'sheer') { if (o.ail && o.kind !== 'hex') dmg *= 1.25; }
       else if (sa.e === 'boost' && o.mn && (sa.re ? sa.re.test(o.mn) : sa.bp ? o.bp > 0 && o.bp <= sa.bp : sa.mk.indexOf(o.mvk) >= 0)) dmg *= 1 + sa.k; }
     if (ta) { // the target's
       if (ta.e === 'resist') { if (ta.t.indexOf(o.t) >= 0) dmg *= ta.k; }
@@ -745,7 +779,7 @@ function hurt(S, src, tgt, o) {
     if (rift(S) && tgt.camp !== undefined) for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w !== tgt && !w.dead && w.k === 'wild' && w.camp === tgt.camp && !(w.tgtT > S.t)) { w.tgt = src.id; w.tgtT = S.t + 300; } } } // on the Rift the whole camp fights back
   if (o.drain && src.k === 'mon' && !src.dead) src.hp = Math.min(src.mhp, src.hp + dmg * o.drain / 100 * healK(S, src));
   if (src.k === 'mon' && !src.dead && src.items.length) { const sb = itemB(src, 'bell'); if (sb) src.hp = Math.min(src.mhp, src.hp + dmg * sb * (tgt.k === 'mon' ? 1 : isS ? 0 : 0.5) * healK(S, src)); } // Shell Bell: half as much from minions and wild Pokémon, nothing from towers
-  if (o.ail && !isStruct(tgt) && !(sa && sa.e === 'sheer') && !(ta && ta.e === 'dust' && o.kind !== 'hex') && (o.kind === 'hex' || rnd() * 100 < (o.ch || 30) * (sa && sa.e === 'luck' ? sa.x : 1))) applyStatus(S, tgt, o.ail);
+  if (o.ail && !isStruct(tgt) && !(sa && sa.e === 'sheer' && o.kind !== 'hex') /* (v122) a status move's status is the move, not an added effect: Trapinch's Toxic never poisoned */ && !(ta && ta.e === 'dust' && o.kind !== 'hex') && (o.kind === 'hex' || rnd() * 100 < (o.ch || 30) * (sa && sa.e === 'luck' ? sa.x : 1))) applyStatus(S, tgt, o.ail);
   if (src.k === 'mon' && tgt.k === 'mon' && src.team !== tgt.team && ((o.kind === 'basic' && src.range <= 100) || o.mvk === 'melee' || o.mvk === 'flurry' || o.mvk === 'dash')) { // up close
     if (ta && ta.e === 'contact' && rnd() < ta.p) applyStatus(S, src, ta.s || [1, 2, 5][Math.floor(rnd() * 3)]);
     if (ta && ta.e === 'rough' && !src.dead) src.hp = Math.max(1, src.hp - dmg * ta.k);
@@ -1047,15 +1081,26 @@ function levelUp(S, u) {
   ev(S, { t: 'lvl', id: u.id, lvl: u.lvl });
   const w = UNLOCK[u.lvl];
   if (w === 'b') u.mv[1] = mvObj(u.kit.b);
-  else if (w === 'upA' || w === 'upB') { const s = w === 'upA' ? 0 : 1, o = u.kit.opts[s]; if (o.length >= 2) { if (u.ctl === 'human') u.pend.push(s); else pickUpgrade(S, u, s, cpuPick(u, s)); } else if (o.length === 1) pickUpgrade(S, u, s, 0); else plusMove(S, u, s); }
+  else if (w === 'upA' || w === 'upB') offer(S, u, w === 'upA' ? 0 : 1); // since v122 with even one move to learn: it can be turned down
   else if (w === 'ult') { u.ultOn = true; u.ult = 60; ev(S, { t: 'unlock', id: u.id, s: 2 }); }
-  else if (w === 'plusA' || w === 'plusB') plusMove(S, u, w === 'plusA' ? 0 : 1);
+  else if (w === 'plusA' || w === 'plusB') { const s = w === 'plusA' ? 0 : 1; if (u.kept && u.kept[s] === 1 && u.kit.opts[s].length && u.pend.indexOf(s) < 0) offer(S, u, s); else plusMove(S, u, s); }
 }
+// An upgrade's choice (v122): learn one of the moves it offers, or keep the move you have (pickUpgrade with -1), which
+// then gets its + at once rather than at level 11 or 13. A move kept at level 5 or 7 is offered again at 11 or 13, the
+// new moves coming with their + (u.kept: 1 kept once, 2 kept twice, 0 learned or never offered). A player chooses when
+// they like (u.pend), as LoL holds a skill point; a CPU at once.
+function offer(S, u, s) { if (!u.kit.opts[s].length) { plusMove(S, u, s); return; } if (u.ctl === 'human') { if (u.pend.indexOf(s) < 0) u.pend.push(s); } else pickUpgrade(S, u, s, cpuPick(u, s)); }
 function pickUpgrade(S, u, s, o) {
+  if (o < 0) { keepMove(S, u, s); return; }
   const i = u.kit.opts[s][o]; if (i === undefined) return;
-  const plus = !!(u.mv[s] && u.mv[s].plus); // picked after level 11 or 13: the new move keeps its +
-  u.mv[s] = mvObj(i, plus); u.up[s] = plus ? 2 : 1; u.cds[s] = 0; u.pend = u.pend.filter(function (x) { return x !== s; });
+  const plus = !!(u.mv[s] && u.mv[s].plus); // picked after level 11 or 13 (or after keeping one): the new move keeps its +
+  u.mv[s] = mvObj(i, plus); u.up[s] = plus ? 2 : 1; u.cds[s] = 0; u.pend = u.pend.filter(function (x) { return x !== s; }); if (u.kept) u.kept[s] = 0;
   ev(S, { t: 'upg', id: u.id, s: s, n: u.mv[s].n + (plus ? '+' : '') });
+}
+function keepMove(S, u, s) {
+  const m = u.mv[s]; u.pend = u.pend.filter(function (x) { return x !== s; }); if (!m) return;
+  if (!m.plus) u.mv[s] = mvObj(m.i, true); u.up[s] = 2; u.kept = u.kept || [0, 0]; u.kept[s] = Math.min(2, (u.kept[s] || 0) + (u.lvl >= (s ? 13 : 11) ? 2 : 1));
+  ev(S, { t: 'upg', id: u.id, s: s, n: u.mv[s].n + '+', keep: true });
 }
 // What a move is worth to u as an upgrade (v59). A damaging move: its power, a fifth more for one of its own types,
 // scaled by the attack stat it uses against its better one, so a physical attacker doesn't take a special move for
@@ -1069,8 +1114,17 @@ function moveWorth(u, i, other) {
   const t = UTIL[m.k] || {}, v = t[u.cls] || t[''] || 60;
   return other && !(other.p > 0 && other.k !== 'hex') ? v * 0.5 : v;
 }
-// A CPU takes the option worth more to it, with a little variety.
-function cpuPick(u, s) { const o = u.kit.opts[s], other = u.mv[1 - s], a = moveWorth(u, o[0], other), b = moveWorth(u, o[1], other); return a === b || rnd() < 0.2 ? (rnd() * 2) | 0 : a > b ? 0 : 1; }
+// A CPU takes the option worth more to it, with a little variety (one time in five, any worth at least 80% of the best).
+// Since v122 it keeps the move it has (-1) when that is worth as much, counting a fifth more for the + keeping gives it
+// (once it has its +, so would a new move).
+const KEEP_K = 1.2;
+function cpuPick(u, s) {
+  const o = u.kit.opts[s], other = u.mv[1 - s], cur = u.mv[s], w = o.map(function (i) { return moveWorth(u, i, other); });
+  let bi = 0; for (let k = 1; k < w.length; k++) if (w[k] > w[bi]) bi = k;
+  if (cur && moveWorth(u, cur.i, other) * (cur.plus ? 1 : KEEP_K) >= w[bi]) return -1;
+  if (rnd() < 0.2) { const ok = []; w.forEach(function (v, k) { if (v >= w[bi] * 0.8) ok.push(k); }); return ok[(rnd() * ok.length) | 0]; }
+  return bi;
+}
 function plusMove(S, u, s) { const m = u.mv[s]; if (!m || m.plus) return; u.mv[s] = mvObj(m.i, true); u.up[s] = 2; ev(S, { t: 'upg', id: u.id, s: s, n: u.mv[s].n + '+' }); }
 
 // ----- defeats -----
@@ -1521,15 +1575,19 @@ function tickStatus(S, u) {
 }
 function moveUnit(S, u, dx, dy) { u.x += dx; u.y += dy; settle(S, u); }
 // Puts a unit where it may stand: out of structures, solid props and walls (unless it is in the air), and on the map.
+// Pushed out of a round obstacle straight back the way it came (dead on its middle), a unit walking on would stay pinned:
+// the launch pad landed you on the line of your own tower, and holding right kept you there (v122). A hair to one side
+// (by its id, so each goes its own way) lets it slide round.
+function offAxis(u, e) { return Math.abs(e) < 0.5 ? (u.id & 1 ? 0.5 : -0.5) : e; }
 function settle(S, u) {
-  for (let i = 0; i < S.structs.length; i++) { const s = S.structs[i]; if (s.dead) continue; const ex = u.x - s.x, ey = u.y - s.y, m = s.r + u.r; if (ex > m || ex < -m || ey > m || ey < -m) continue; const d = Math.hypot(ex, ey); if (d < m) { if (d < 0.01) { u.y += m; } else { u.x = s.x + ex / d * m; u.y = s.y + ey / d * m; } } }
+  for (let i = 0; i < S.structs.length; i++) { const s = S.structs[i]; if (s.dead) continue; let ex = u.x - s.x, ey = u.y - s.y; const m = s.r + u.r; if (ex > m || ex < -m || ey > m || ey < -m) continue; let d = Math.hypot(ex, ey); if (d < m) { if (d < 0.01) { u.y += m; } else { if (Math.abs(ex) > Math.abs(ey)) ey = offAxis(u, ey); else ex = offAxis(u, ex); d = Math.hypot(ex, ey); u.x = s.x + ex / d * m; u.y = s.y + ey / d * m; } } }
   if (!u.air) { solidPush(u); if (S.rocks && S.rocks.length) rockPush(S, u); if (MAP.walls) wallPush(MAP.walls, u); }
   u.x = clamp(u.x, 30, MAP.W - 30); u.y = clamp(u.y, 46, MAP.H - 30);
 }
 // Keeps a unit out of the solid props: fire totems, lanterns, the dens' standing stones (js/maps.js buildProps).
 function solidPush(u) {
   const P = MAP.solid; if (!P) return;
-  for (let i = 0; i < P.length; i++) { const s = P[i], ex = u.x - s.x, ey = u.y - s.y, m = s.r + u.r; if (ex > m || ex < -m || ey > m || ey < -m) continue; const d = Math.hypot(ex, ey); if (d < m) { if (d < 0.01) u.y += m; else { u.x = s.x + ex / d * m; u.y = s.y + ey / d * m; } } }
+  for (let i = 0; i < P.length; i++) { const s = P[i], m = s.r + u.r; let ex = u.x - s.x, ey = u.y - s.y; if (ex > m || ex < -m || ey > m || ey < -m) continue; let d = Math.hypot(ex, ey); if (d < m) { if (d < 0.01) u.y += m; else { if (Math.abs(ex) > Math.abs(ey)) ey = offAxis(u, ey); else ex = offAxis(u, ex); d = Math.hypot(ex, ey); u.x = s.x + ex / d * m; u.y = s.y + ey / d * m; } } }
 }
 // Keeps a unit out of the walls (js/maps.js buildWalls). A unit whose middle is inside one steps out through the nearest
 // side of its cell that is open, or failing that goes to the nearest open cell. Otherwise it slides along the cells it
@@ -1793,7 +1851,7 @@ function modeStart(S) {
   const K = MODES[S.mode];
   S.respK *= K.resp; if (K.xpK) S.xpK = K.xpK;
   S.mons.forEach(function (u) { while (u.lvl < (K.lvl || 1)) { u.xp = XP_AT[u.lvl + 1]; levelUp(S, u); } u.hp = u.mhp; if (K.coin) u.coin = K.coin; });
-  if (S.mode === 'survival') { S.nextWave = 1e12; S.hw = 0; S.hwAt = K.first; S.hleft = 0; S.hclear = true; S.hk = S.dif[1].wave || 1; }
+  if (S.mode === 'survival') { S.nextWave = 1e12; S.hw = 0; S.hpaid = 0; S.hwAt = K.first; S.hleft = 0; S.hclear = true; S.hk = S.dif[1].wave || 1; }
   if (S.mode === 'duel') { S.nextWave = 1e12; S.round = 1; S.roundAt = 0; S.mons.forEach(function (u) { duelSpot(S, u); }); }
   if (S.mode === 'hill') S.hill = { x: MAP.W / 2, y: MAP.LY, r: K.r, own: -1, n: [0, 0] }; // in the middle of the field (v118; it was on Skirmish's bridge, at 1800, 490)
   S.ev.length = 0; // the head start, quietly
@@ -1810,7 +1868,10 @@ function horde(S) {
   for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.horde && !w.dead) left++; }
   S.hleft = left;
   if (!left && !S.hclear) { S.hclear = true; S.score[0] = S.hw;
-    S.mons.forEach(function (m) { if (m.team === 0) { gainXp(S, m, 100 + 30 * S.hw); gainCoin(S, m, 50 + 10 * S.hw, true); } });
+    // every wave not yet paid for: one the next overran (it comes 50 s after the last began, whatever happens) was beaten
+    // with it, and until v122 its reward was lost (most often the wave 5 boss's)
+    for (let w = S.hpaid === undefined ? S.hw : S.hpaid + 1; w <= S.hw; w++) S.mons.forEach(function (m) { if (m.team === 0) { gainXp(S, m, 100 + 30 * w); gainCoin(S, m, 50 + 10 * w, true); } });
+    S.hpaid = S.hw;
     if (S.hw >= K.waves) { ev(S, { t: 'banner', s: 'All ' + K.waves + ' waves beaten!', c: '#ffd23f' }); S.over = { win: 0, why: 'waves' }; return; }
     ev(S, { t: 'banner', s: 'Wave ' + S.hw + ' beaten! The next comes in ' + K.gap / 60 + ' s', c: '#8fd0ff' }); S.hwAt = Math.min(S.hwAt, S.t + K.gap); }
   if (S.t < S.hwAt || S.hw >= K.waves) return;
@@ -2471,7 +2532,10 @@ function aiInput0(S, u) {
   // It gives ground towards its own tower and holds there, behind it, hitting what comes in reach. With two or more close
   // it runs for home, unless it is beside its tower and they have not come into the tower's reach. A camp or a push can wait.
   if (!duel && theirAll > 2 * myAll && (around.length > 1 || around.some(function (m) { return dist(m, u) < 400; }))) {
-    const close = around.filter(function (m) { return dist(m, u) < 450; }), b = ownTw || myFront || home; A.jungle = 0;
+    // (v122) On the hill, with no towers, it fell back all the way home and sat there while the ring was lost: it waits by
+    // the ring on its own side instead, to go back in with the next of its team.
+    const hb = S.mode === 'hill' && S.hill ? (function () { const h = S.hill, dx = home.x - h.x, dy = home.y - h.y, d = Math.hypot(dx, dy) || 1, R = Math.min(d, MODES.hill.r + 380); return { x: h.x + dx / d * R, y: h.y + dy / d * R }; })() : null;
+    const close = around.filter(function (m) { return dist(m, u) < 450; }), b = ownTw || hb || myFront || home; A.jungle = 0;
     if (close.length > 1 && !(ownTw && !close.some(function (m) { return dist(m, ownTw) < towerRange(ownTw); }))) { go(home.x, home.y); escape(S, u, inp, close, home); }
     else { const bd = Math.hypot(home.x - b.x, home.y - b.y) || 1; go(b.x + (home.x - b.x) / bd * 80, b.y + (home.y - b.y) / bd * 80, 30); }
     const ch = around.filter(function (m) { return dist(m, u) < u.range + m.r + 40; }).sort(function (x, y) { return x.hp - y.hp; })[0];

@@ -214,7 +214,7 @@ function drawVfx() {
       if (a < 14) { gL.globalAlpha = (1 - a / 14) * BRT; gL.strokeStyle = '#ffffff'; gL.lineWidth = PXS; gL.beginPath(); gL.arc(cx, cy, 10 + a * 3.2, 0, 6.2832); gL.stroke(); gL.globalAlpha = 1; }
       if (a < 4) light(cx, cy + 40, 120, '255,236,190', 0.7);
       gA.globalAlpha = al; gA.fillStyle = 'rgba(12,17,38,.5)'; gA.beginPath(); gA.ellipse(cx, cy + 4, 30, 26, 0, 0, 6.2832); gA.fill();
-      if (f.im) { gA.imageSmoothingEnabled = false; gA.drawImage(f.im, cx - 30, cy - 30, 60, 60); if (a < 5) { gL.globalAlpha = (1 - a / 5) * BRT; gL.fillStyle = '#ffffff'; disc(gL, cx, cy, 22); gL.globalAlpha = 1; } }
+      if (!f.im && typeof itemIm !== 'undefined') f.im = itemIm[f.ik] || null; /* arrived since */ if (f.im) { gA.imageSmoothingEnabled = false; gA.drawImage(f.im, cx - 30, cy - 30, 60, 60); if (a < 5) { gL.globalAlpha = (1 - a / 5) * BRT; gL.fillStyle = '#ffffff'; disc(gL, cx, cy, 22); gL.globalAlpha = 1; } }
       else { gA.fillStyle = f.c; disc(gA, cx, cy, 16); }
       for (let j = 0; j < 3; j++) { gA.fillStyle = '#16203a'; gA.fillRect(cx - 17 + j * 12, cy + 30, 10, 10); gA.fillStyle = j < f.l ? '#ffd23f' : '#4a5270'; gA.fillRect(cx - 15 + j * 12, cy + 32, 6, 6); }
       gA.globalAlpha = 1;
@@ -244,7 +244,7 @@ function evoFx(x, y) { vfxPush({ k: 'pillar', x: x, y: y, life: 40, max: 40, ty:
 // A held item bought (v121): its picture springs up over the buyer, one art pixel per sprite pixel, a white ring opens round it, glints fly off, and its tier shows under it as pips. It follows the buyer and fades after
 // about a second, or as the next item bought takes its place. Before its picture has come, a disc in the item's colour.
 // None for a buyer who is knocked out.
-function itemPop(u, k, l) { if (u.dead) return; for (let i = 0; i < vfx.length; i++) if (vfx[i].k === 'item' && vfx[i].u === u) vfx[i].life = Math.min(vfx[i].life, 10); /* the one before it fades */ vfxPush({ k: 'item', u: u, x: u.x, y: u.y, im: typeof itemIm !== 'undefined' && itemIm[k] || null, c: IBY[k].c, l: l, life: 66, max: 66 }); emit('spark', u.x, u.y, 70, 12, { spd: 3.4, up: 2.4, life: 18 }); }
+function itemPop(u, k, l) { if (u.dead) return; for (let i = 0; i < vfx.length; i++) if (vfx[i].k === 'item' && vfx[i].u === u) vfx[i].life = Math.min(vfx[i].life, 10); /* the one before it fades */ if (typeof itemIcoLoad === 'function') itemIcoLoad(k); /* (v122) its picture is fetched here too: it was only when the shop was opened, so with Buy for me the pop was a disc */ vfxPush({ k: 'item', u: u, ik: k, x: u.x, y: u.y, im: typeof itemIm !== 'undefined' && itemIm[k] || null, c: IBY[k].c, l: l, life: 66, max: 66 }); emit('spark', u.x, u.y, 70, 12, { spd: 3.4, up: 2.4, life: 18 }); }
 // A goal: energy streaming up out of the ring.
 function scoreFx(x, y, team) { const c = team ? '255,120,120' : '120,190,255'; vfxPush({ k: 'shock', x: x, y: y, r: 160, life: 26, max: 26, c: team ? '#ffb0b0' : '#b0dcff', rgb: c }); for (let i = 0; i < 50; i++) { const a = Math.random() * 6.2832, rr = Math.random() * 120; P2({ k: 'magic', x: x + Math.cos(a) * rr, y: y + Math.sin(a) * rr * 0.6, z: 4, vx: -Math.cos(a) * 1.2, vy: -Math.sin(a) * 0.8, vz: 3 + Math.random() * 4, life: 34, max: 34, s: 5, ty: team ? 9 : 10, d: Math.floor(Math.random() * 14) }); } }
 function drawSlash(f) {

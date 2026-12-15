@@ -149,3 +149,56 @@ test('v117: a line starts with moves of its better attack stat where it has them
     n++; if (could && !fits(m)) bad.push(f.name + ' ' + m.n); }); });
   assert.deepStrictEqual(bad, [], 'of ' + n + ' lines');
 });
+
+// ----- move choices (v122) -----
+const eq = function (a, b, m) { assert.strictEqual(JSON.stringify(a), JSON.stringify(b), m); }; // arrays from the game's own context
+test('v122: an upgrade offers up to three moves, from the line\'s curated pool and what it learns by level in the games, none it knows already', function () {
+  const G = load(), MOVES = G.MOVES, LEARN = G.get('LEARN'); let paths = 0, three = 0, two = 0;
+  assert.ok(Object.keys(LEARN).length > 900, 'learnsets for most of the dex');
+  for (const b of G.BASES) for (const p of G.linePaths(b.dex)) {
+    const K = G.makeKit(p), all = [K.a, K.b].concat(K.opts[0], K.opts[1]); paths++;
+    assert.ok(K.opts.every(function (o) { return o.length <= 3; }), p.map(function (e) { return e[0]; }).join() + ': at most three');
+    assert.strictEqual(new Set(all).size, all.length - (K.a === K.b ? 1 : 0), p.map(function (e) { return e[0]; }).join() + ': no move twice'); // (Unown knows one move, as both)
+    assert.ok(all.every(function (i) { return MOVES[i]; }));
+    if (K.opts.every(function (o) { return o.length === 3; })) three++; if (K.opts.every(function (o) { return o.length >= 2; })) two++;
+  }
+  assert.ok(three > paths * 0.7, 'three of each on most lines: ' + three + ' of ' + paths);
+  assert.ok(two > paths * 0.95, 'two at least on nearly all: ' + two + ' of ' + paths);
+  // Charizard's line: its curated two and a third from its learnset, the fire beam among them
+  const K = G.makeKit(G.linePaths(4)[0]), names = K.opts[0].concat(K.opts[1]).map(function (i) { return MOVES[i].n; });
+  assert.strictEqual(K.opts[0].length, 3); assert.ok(names.indexOf('Flamethrower') >= 0, names.join());
+});
+
+test('v122: keep the move you have: its + at once, offered again at 11, where a new move comes with its +; a CPU keeps one worth as much', function () {
+  const G = load(), S = G.newMatch({ blue: [{ base: 4, path: 0 }], red: [{ base: 7, path: 0 }], human: 0, seed: 3, minutes: 10 }), lv = G.get('levelUp'), pick = G.get('pickUpgrade');
+  const H = S.human, ev = function () { return S.ev.filter(function (e) { return e.t === 'upg' && e.id === H.id; }).pop(); };
+  while (H.lvl < 5) lv(S, H); eq(H.pend, [0]); assert.ok(H.kit.opts[0].length === 3);
+  const a = H.mv[0].n, p0 = H.mv[0].p; pick(S, H, 0, -1);
+  assert.ok(H.mv[0].plus && H.mv[0].n === a && Math.abs(H.mv[0].p - p0 * 1.2) < 1e-9, 'kept, with its +'); eq(H.pend, []); eq(H.kept, [1, 0]);
+  assert.ok(ev().keep && ev().n === a + '+');
+  while (H.lvl < 10) lv(S, H); eq(H.pend, [1], 'move 2 at level 7'); pick(S, H, 1, 2); assert.strictEqual(H.mv[1].i, H.kit.opts[1][2], 'the third option'); assert.ok(!H.mv[1].plus);
+  lv(S, H); assert.strictEqual(H.lvl, 11); eq(H.pend, [0], 'move 1 offered again');
+  pick(S, H, 0, 1); assert.strictEqual(H.mv[0].i, H.kit.opts[0][1]); assert.ok(H.mv[0].plus, 'the new move has its +'); eq(H.kept, [0, 0]);
+  lv(S, H); lv(S, H); assert.strictEqual(H.lvl, 13); assert.ok(H.mv[1].plus, 'move 2, learned at 7, gets its + at 13 as before'); eq(H.pend, []);
+  // kept twice: not offered a third time
+  const T = G.newMatch({ blue: [{ base: 4, path: 0 }], red: [{ base: 7, path: 0 }], human: 0, seed: 3, minutes: 10 }), U = T.human;
+  while (U.lvl < 5) lv(T, U); pick(T, U, 0, -1); while (U.lvl < 11) lv(T, U); pick(T, U, 1, -1); eq(U.pend, [0]); pick(T, U, 0, -1);
+  eq(U.kept, [2, 1]); eq(U.pend, []); lv(T, U); lv(T, U); eq(U.pend, [1], 'move 2, kept at 7, offered at 13');
+  // a choice not made by 11: the move it has gets its + meanwhile, and a move learned then keeps it
+  const V = G.newMatch({ blue: [{ base: 4, path: 0 }], red: [{ base: 7, path: 0 }], human: 0, seed: 3, minutes: 10 }), W = V.human;
+  while (W.lvl < 11) lv(V, W); assert.ok(W.mv[0].plus); eq(W.pend, [0, 1]); pick(V, W, 0, 0); assert.ok(W.mv[0].plus && W.mv[0].i === W.kit.opts[0][0]);
+  // a CPU: keeps a move worth as much as the best on offer, counting its + (KEEP_K)
+  const cpu = G.get('cpuPick'), worth = G.get('moveWorth'), c = S.mons.find(function (m) { return m.team === 1; }), mv = G.get('mvObj'), MOVES = G.MOVES;
+  const best = Math.max.apply(null, c.kit.opts[0].map(function (i) { return worth(c, i, c.mv[1]); }));
+  const strong = MOVES.findIndex(function (m, i) { return m.p > 0 && m.k !== 'hex' && worth(c, i, c.mv[1]) * G.get('KEEP_K') >= best && c.kit.opts[0].indexOf(i) < 0; });
+  c.mv[0] = mv(strong); for (let i = 0; i < 20; i++) assert.strictEqual(cpu(c, 0), -1, 'it keeps ' + MOVES[strong].n);
+  const weak = MOVES.findIndex(function (m) { return m.p > 0 && m.p <= 30 && m.k !== 'hex'; }); c.mv[0] = mv(weak); for (let i = 0; i < 20; i++) assert.ok(cpu(c, 0) >= 0, 'not ' + MOVES[weak].n);
+});
+
+test('v122: a match saved with two options to an upgrade (before v122) resumes and plays on', function () {
+  const G = load(), S = G.newMatch({ blue: [{ base: 4, path: 0 }], red: [{ base: 7, path: 0 }], human: 0, seed: 3, minutes: 10 }), lv = G.get('levelUp');
+  const H = S.human; H.kit.opts = H.kit.opts.map(function (o) { return o.slice(0, 2); }); delete H.kept; S.mons.forEach(function (m) { delete m.kept; });
+  const T = G.restore(JSON.parse(JSON.stringify(G.snapshot(S)))), U = T.human;
+  while (U.lvl < 5) lv(T, U); G.get('pickUpgrade')(T, U, 0, -1); assert.ok(U.mv[0].plus); while (U.lvl < 13) lv(T, U);
+  for (let i = 0; i < 600; i++) G.step(T, {});
+});

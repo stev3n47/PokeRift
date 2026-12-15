@@ -87,12 +87,15 @@ function musicSet() { if (!AC) return; if (mOut) mOut.gain.setTargetAtTime(music
 // first match's music (1 MB) was what held its VS screen to the full 8 s. What played before plays on meanwhile.
 function musicGet(k, now) {
   if (mBuf[k]) { mUsed[k] = Date.now(); return mBuf[k]; }
-  if (mLoad[k] || (!now && Object.keys(mLoad).some(function (j) { return mLoad[j] === 1; })) || scBusy || scQ.length) return null;
+  if (mLoad[k] || mFail[k] > Date.now() || (!now && Object.keys(mLoad).some(function (j) { return mLoad[j] === 1; })) || scBusy || scQ.length) return null;
   mLoad[k] = 1;
   getAsset('music/' + k + '.mp3?v=' + MUSIC_V).then(function (r) { return r.arrayBuffer(); }).then(decodeBuf).then(function (b) { mBuf[k] = b; mDur[k] = b.duration; mUsed[k] = Date.now(); delete mLoad[k]; musicTrim(); },
-    function (e) { mLoad[k] = e && e.missing ? 2 : 0; if (!mLoad[k]) delete mLoad[k]; }); // missing: not asked for again; else tried again later
+    function (e) { mLoad[k] = e && e.missing ? 2 : 0; if (!mLoad[k]) { delete mLoad[k]; mFail[k] = Date.now() + 30000; } }); // missing: not asked for again; else tried again in 30 s, or when the connection is back
   return null;
 }
+// (v122) Offline, a failed track was asked for again on every tick, four times a second, for the whole match.
+const mFail = {};
+if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('online', function () { Object.keys(mFail).forEach(function (k) { delete mFail[k]; }); });
 // Decoded music takes about 0.4 MB a second: keep at most MUSIC_MAX seconds of it (about 80 MB). The track the mood wants
 // now always stays, and what plays until that one is in; then the tracks the mood may lead to, in MUSIC_NEXT's order (the
 // end music first); what played longest ago goes first. Fetching ahead (musicTick) only takes a track that fits beside

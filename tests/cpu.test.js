@@ -405,9 +405,12 @@ test('upgrade picks: a damaging move by the stat it uses and its type, and a hel
   sup.cls = 'Supporter'; sup.atk = sup.spa = 100; assert.ok(worth(sup, heal) > worth(sup, weak) * 1.2, 'a Supporter takes the heal');
   sup.cls = 'Attacker'; const strong = idx(function (m) { return m.p >= 90 && m.k === 'shot'; }); assert.ok(worth(sup, strong) > worth(sup, heal), 'an Attacker takes the damage');
   sup.cls = 'Supporter'; const guard = X.get('mvObj')(idx(function (m) { return m.k === 'guard'; })); assert.ok(Math.abs(worth(sup, heal, guard) - worth(sup, heal) / 2) < 1e-9, 'not a second move that does no damage, if it can help it');
-  // cpuPick takes the better of the two most of the time
-  sup.kit = { a: weak, b: weak, opts: [[heal, weak], [heal, weak]], ult: sup.kit.ult }; sup.mv[1] = X.get('mvObj')(weak); let n = 0; for (let i = 0; i < 200; i++) if (X.get('cpuPick')(sup, 0) === 0) n++;
-  assert.ok(n > 150 && n < 200, 'the heal, with a little variety: ' + n + ' of 200');
+  // cpuPick takes the better option; since v122 its variety (one time in five) is only among those worth 80% of the best
+  sup.kit = { a: weak, b: weak, opts: [[heal, weak], [heal, weak]], ult: sup.kit.ult }; sup.mv[0] = sup.mv[1] = X.get('mvObj')(weak); /* (it would keep a better move it has) */ let n = 0; for (let i = 0; i < 200; i++) if (X.get('cpuPick')(sup, 0) === 0) n++;
+  assert.strictEqual(n, 200, 'the heal, every time: the weak move is worth far less');
+  const close = idx(function (m) { return m.k === 'shot' && m.p > 0 && Math.abs(worth(sup, weak) / worth(sup, MOVES.indexOf(m)) - 1) < 0.1 && MOVES.indexOf(m) !== weak; });
+  sup.cls = 'Attacker'; sup.kit.opts[0] = [weak, close, heal]; sup.mv[0] = X.get('mvObj')(idx(function (m) { return m.p > 0 && m.p <= 30 && m.k !== 'hex'; })); n = 0; for (let i = 0; i < 400; i++) if (X.get('cpuPick')(sup, 0) === 1) n++;
+  const wb = worth(sup, weak) >= worth(sup, close); assert.ok(wb ? n > 10 && n < 100 : n > 300 && n < 400, 'two near alike: the better mostly, the other now and then: ' + n + ' of 400');
 });
 
 // ----- team play on the Rift (v60) -----

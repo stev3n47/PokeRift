@@ -228,7 +228,7 @@ test('rules (v115): an Ultimate is the line\'s move of its better attack stat, w
   assert.ok(UK.dash > 1 && UK.shot > 1 && UK.beam < 1 && UK.rain < 1, 'a single hit that is easy to dodge pays more than a sure area');
 });
 test('rules (v115): E. Honda and Zangief are built as Defenders, with the totals of their rows', function () {
-  const G = load(['js/data.js', 'js/cross.js', 'js/abilities.js', 'js/maps.js', 'js/game.js']), BYDEX = G.get('BYDEX'), rows = G.get('CROSS_MONS');
+  const G = load(['js/data.js', 'js/learn.js', 'js/cross.js', 'js/abilities.js', 'js/maps.js', 'js/game.js']), BYDEX = G.get('BYDEX'), rows = G.get('CROSS_MONS');
   [20102, 20096].forEach(function (d) { const m = BYDEX[d], row = rows.find(function (r) { return r[0] === d; }), sum = function (a) { return a.reduce(function (x, y) { return x + y; }, 0); };
     assert.strictEqual(G.classOf([[d, 1]]), 'Defender', m.name); assert.strictEqual(m.bst, sum(row[3]), m.name + ' keeps its total'); });
 });
@@ -396,7 +396,7 @@ test('v117: in a duel max HP goes by class (MODES.duel.hp); in other modes it do
   });
 });
 test('v117: a crossover fighter\'s stats are scaled XNORM of a Pokémon line\'s with the same stats', function () {
-  const G = load(['js/data.js', 'js/cross.js', 'js/abilities.js', 'js/maps.js', 'js/game.js']), norm = G.get('statNorm'), BYDEX = G.get('BYDEX'), X = G.get('XNORM');
+  const G = load(['js/data.js', 'js/learn.js', 'js/cross.js', 'js/abilities.js', 'js/maps.js', 'js/game.js']), norm = G.get('statNorm'), BYDEX = G.get('BYDEX'), X = G.get('XNORM');
   assert.ok(X < 1 && X > 0.9);
   [20102, 20096].forEach(function (d) { const m = BYDEX[d], twin = { dex: 1, st: m.st }; assert.ok(Math.abs(norm(m) / norm(twin) - X) < 1e-9, m.name); });
 });
@@ -414,4 +414,41 @@ test('v118: evolving heals 30% of max HP on top of the max HP it adds (capped, a
   X = mk(at - 1); u = X.u; u.hp = u.mhp - 5; levelUp(X.S, u); assert.strictEqual(u.pi, 1); assert.strictEqual(u.hp, u.mhp, 'never above max HP');
   X = mk(at - 1); u = X.u; u.dead = true; u.hp = 0; levelUp(X.S, u); assert.strictEqual(u.pi, 1, 'it evolves while knocked out'); assert.strictEqual(u.hp, 0, 'but is not healed');
   assert.strictEqual(X.S.ev.find(function (x) { return x.t === 'evo'; }).heal, 0);
+});
+
+// ----- v122 bug sweep -----
+test('v122 Survival: no catch-up cut with nobody to catch up with, and a wave the next overran is paid when both are beaten', function () {
+  const G = load(), coinK = G.get('coinK'), horde = G.get('horde'), MODES = G.MODES;
+  const S = G.newMatch({ blue: [{ base: 4, path: 0 }, { base: 7, path: 0 }], red: [], human: -1, seed: 4, mode: 'survival', minutes: 30 }); S.intro = 0;
+  S.score[0] = 6; S.mons[0].earned = 900; assert.strictEqual(coinK(S, 0), 1);
+  const u = S.mons[0]; u.earned = 0; u.coin = 0; u.coinF = 0;
+  // wave 5 still up when wave 6 comes; both beaten at once: both paid
+  S.hw = 6; S.hpaid = 4; S.hclear = false; S.hwAt = S.t + 9999; S.units.forEach(function (w) { if (w.horde) w.dead = true; });
+  const c0 = u.coin; horde(S); assert.strictEqual(S.hpaid, 6); assert.strictEqual(u.coin - c0, (50 + 10 * 5) + (50 + 10 * 6), 'waves 5 and 6');
+  // a match saved before v122 (no hpaid): the latest wave only, as then
+  const T = G.newMatch({ blue: [{ base: 4, path: 0 }], red: [], human: -1, seed: 4, mode: 'survival', minutes: 30 }); T.intro = 0; delete T.hpaid;
+  T.hw = 3; T.hclear = false; T.hwAt = T.t + 9999; const v = T.mons[0], c1 = v.coin; horde(T); assert.strictEqual(v.coin - c1, 80);
+  assert.ok(MODES.survival);
+});
+
+test('v122: Sheer Force leaves a status move its status; a duel\'s Pokémon get their suggested battle item; a CPU never swaps out an item it holds', function () {
+  const G = load(), S = G.newMatch({ blue: [{ base: 328, path: 0 }], red: [{ base: 4, path: 0 }], human: -1, seed: 4 }); S.intro = 0;
+  const u = S.mons[0], foe = S.mons[1], MOVES = G.MOVES, toxic = MOVES.findIndex(function (m) { return m.n === 'Toxic'; });
+  assert.strictEqual(G.AB_OF[u.M.dex].n, 'Sheer Force');
+  const m = G.get('mvObj')(toxic); foe.sts.fill(0); G.get('hurt')(S, u, foe, { p: m.p, sp: m.sp, t: m.t, ail: m.ail, ch: m.ch, kind: m.k });
+  assert.ok(foe.sts[5] > 0, 'poisoned');
+  const D = G.newMatch({ blue: [{ base: 23, path: 0 }], red: [{ base: 23, path: 0 }], human: -1, seed: 4, mode: 'duel' });
+  D.mons.forEach(function (x) { assert.strictEqual(x.bi, G.get('cpuBi')(D, x), x.M.name); });
+  // a Defender holding Rocky Helmet keeps it in its build when its foes come to read as Sp. Atk
+  const cb = G.get('cpuBuild'), d = S.mons[0]; d.cls = 'Defender'; d.items = [{ k: 'helmet', l: 1 }]; const F = G.get('foeRead');
+  assert.ok(F(S, 0, true).sp > F(S, 0, true).ph, 'its foe hits with Sp. Atk'); assert.strictEqual(cb(d, S, 2).join(), 'weight,helmet,band', 'the helmet it holds stays');
+  d.items = []; assert.strictEqual(cb(d, S, 2).join(), 'weight,vest,band', 'holding none, the vest');
+});
+
+test('v122: walking dead on into a tower slides round it rather than stopping there', function () {
+  const G = load(), S = G.newMatch({ blue: [{ base: 4, path: 0 }], red: [{ base: 7, path: 0 }], human: 0, seed: 3, minutes: 10 }); S.intro = 0;
+  const H = S.human, tw = S.structs.filter(function (s) { return s.team === 0; }).sort(function (a, b) { return b.x - a.x; })[0];
+  H.x = tw.x - 200; H.y = tw.y;
+  for (let i = 0; i < 300; i++) { const inp = G.get('idleInp')(); inp.mx = 1; G.step(S, { human: inp }); }
+  assert.ok(H.x > tw.x + tw.r, 'past it: ' + Math.round(H.x) + ' vs ' + tw.x);
 });

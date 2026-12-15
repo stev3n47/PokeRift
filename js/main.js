@@ -105,7 +105,7 @@ function buildMenu() {
   // losing match can't be dodged by starting another.
   let goArm = 0, goWas = '';
   $('go').onclick = function () {
-    if (savedMatch() && Date.now() - goArm > 4000) { goArm = Date.now(); goWas = $('gosub').textContent; $('resm').classList.add('warn'); $('gosub').textContent = 'A match is in progress: tap Play again to forfeit it, or Resume it'; $('resm').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    if (savedMatch() && Date.now() - goArm > 4000) { drawResume(); /* (v122: the card may have been hidden while another tab's mark ran) */ goArm = Date.now(); goWas = $('gosub').textContent; $('resm').classList.add('warn'); $('gosub').textContent = 'A match is in progress: tap Play again to forfeit it, or Resume it'; $('resm').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       setTimeout(function () { if (goArm && Date.now() - goArm >= 3900) { goArm = 0; $('resm').classList.remove('warn'); $('gosub').textContent = goWas; } }, 4000); return; }
     goArm = 0; $('resm').classList.remove('warn'); forfeitSaved(); startMatch(false);
   };
@@ -190,8 +190,9 @@ function loadBuild(b) { const q = new URLSearchParams(location.search); q.set('b
 const KEYACT = [['w', 'Move up'], ['s', 'Move down'], ['a', 'Move left'], ['d', 'Move right'], ['q', 'Move 1'], ['e', 'Move 2'], ['r', 'Ultimate'], ['f', 'Attack'], ['z', 'Attack minions'], ['x', 'Attack the tower'], ['c', 'Attack Pokémon only'], ['b', 'Recall'], ['v', 'Smite'], ['t', 'Use your item'], ['g', 'Ping the map'], ['i', 'Shop'], ['p', 'Pause']];
 const KEYDEF = {}; KEYACT.forEach(function (a) { KEYDEF[a[0]] = 1; });
 let KEYIN = {};
+const KEYRES = 'hjklyn'; // (v122) the move picker's H J K L and a vote's Y N: bound to an action, they did that and picked nothing
 const KEYOK = /^[a-z;,.\/'\[\]\-=`]$/; // letters and punctuation: 1 2 3 stay Move 1, Move 2 and the Ultimate (v117)
-function curKey(a) { const u = st.keys && st.keys[a]; return typeof u === 'string' && KEYOK.test(u) ? u : a; }
+function curKey(a) { const u = st.keys && st.keys[a]; return typeof u === 'string' && KEYOK.test(u) && KEYRES.indexOf(u) < 0 ? u : a; } // (an older save's J or K: the action's own key again)
 function keyMap() { KEYIN = {}; KEYACT.forEach(function (a) { KEYIN[curKey(a[0])] = a[0]; }); keyHints(); }
 function K(a) { return keyName(curKey(a)); } // the key for an action, as the player set it
 // The letters on the buttons follow the player's keys (v117: only the move buttons did).
@@ -220,8 +221,8 @@ window.addEventListener('keydown', function (e) { // the next key pressed after 
   if (!keyWait) return; if (!$('settings').classList.contains('open')) { keyWait = null; return; } if (e.key === 'Tab') { const a = keyWait.a, r = $('keyrow').querySelectorAll('.vrow')[KEYACT.findIndex(function (x) { return x[0] === a; })]; keyWait = null; keyNote = ''; if (r) r.querySelector('em').textContent = keyName(curKey(a)); return; } // Tab leaves, never trapped
   e.preventDefault(); e.stopImmediatePropagation(); if (e.repeat) return;
   const k = keyLow(e), a = keyWait.a, at = KEYACT.findIndex(function (x) { return x[0] === a; }); keyWait = null;
-  if (k === 'escape') keyNote = ''; else if (!KEYOK.test(k)) { keyNote = 'Use a letter key'; keyWait = { a: a }; say(keyNote); } else keyNote = '';
-  if (KEYOK.test(k)) {
+  if (k === 'escape') keyNote = ''; else if (!KEYOK.test(k)) { keyNote = 'Use a letter key'; keyWait = { a: a }; say(keyNote); } else if (KEYRES.indexOf(k) >= 0) { keyNote = k.toUpperCase() + ' picks moves and answers votes: another key'; keyWait = { a: a }; say(keyNote); } else keyNote = '';
+  if (KEYOK.test(k) && KEYRES.indexOf(k) < 0) {
     const was = curKey(a), other = KEYIN[k]; st.keys = st.keys || {};
     if (other && other !== a) st.keys[other] = was; st.keys[a] = k;
     Object.keys(st.keys).forEach(function (x) { if (st.keys[x] === x) delete st.keys[x]; }); save();
@@ -340,7 +341,7 @@ window.addEventListener('popstate', function () {
   if (S && !S.over) { history.pushState({ pr: 1, match: 1 }, ''); if ($('vs').classList.contains('hid') && $('coach').classList.contains('hid')) togglePause(); }
 });
 // What a move does, in one line: type and shape, power and the stat it uses, cooldown, reach, and what else it does.
-const AIL_TXT = { 1: 'to paralyse', 2: 'to put to sleep', 3: 'to freeze', 4: 'to burn', 5: 'to poison' }, SUP_TXT = { heal: 'heals you 18% and allies near you 12%', guard: 'shields you for 22% of your max HP', haste: 'you move 30% faster', power: 'your attacks hit 25% harder', rally: 'heals allies 20%, shields 10% and speeds them up' };
+const AIL_TXT = { 1: 'to paralyse', 2: 'to put to sleep', 3: 'to freeze', 4: 'to burn', 5: 'to poison', 6: 'to slow' }, SUP_TXT = { heal: 'heals you 18% and allies near you 12%', guard: 'shields you for 22% of your max HP', haste: 'you move 30% faster', power: 'your attacks hit 25% harder', rally: 'heals allies 20%, shields 10% and speeds them up' };
 function moveInfo(mv) {
   const q = mv.q || {}, p = [TY[mv.t] + ' ' + KLABEL[mv.k]];
   if (SUP_TXT[mv.k]) p.push(SUP_TXT[mv.k]); else if (mv.p > 0) p.push('power ' + Math.round(mv.p) + (mv.sp ? ', Sp. Atk' : ', Attack'));
@@ -476,7 +477,7 @@ function openDetail(L, pi, from) {
   box.appendChild(el('div', 'sub', 'Moves'));
   const ml = el('div', 'mvl');
   ml.appendChild(moveCard(MOVES[kit.a], 'move 1')); ml.appendChild(moveCard(MOVES[kit.b], 'move 2, level 2'));
-  [0, 1].forEach(function (s) { const o = kit.opts[s]; if (!o.length) return; ml.appendChild(el('div', 'or', 'Level ' + (s ? 7 : 5) + ': move ' + (s + 1) + ' becomes ' + (o.length > 1 ? 'your choice of' : ''))); o.forEach(function (i) { ml.appendChild(moveCard(MOVES[i])); }); });
+  [0, 1].forEach(function (s) { const o = kit.opts[s]; if (!o.length) return; ml.appendChild(el('div', 'or', 'Level ' + (s ? 7 : 5) + ': learn ' + (o.length > 1 ? 'one of these' : 'this') + ' for move ' + (s + 1) + ', or keep ' + MOVES[s ? kit.b : kit.a].n + ', which gets its + at once')); o.forEach(function (i) { ml.appendChild(moveCard(MOVES[i])); }); }); // v122: up to three, or keep
   const u = moveCard(kit.ult, 'ultimate, level 9'); u.className = 'ult'; ml.appendChild(u);
   box.appendChild(ml);
   box.appendChild(looksRow(L, fin.dex));
@@ -579,8 +580,9 @@ function vsScreen() {
   if (S.mode === 'duel' && H.pend.length) { // v117: a duel starts at level 9: both new moves are chosen here, not over the first fight
     const pk = el('div', 'vpk'); vsPick = {};
     H.pend.slice().sort().forEach(function (s) { const r = el('div', 'vpr'), bs = []; r.setAttribute('role', 'group'); r.setAttribute('aria-label', 'Level ' + (s ? 7 : 5) + ' move'); r.appendChild(el('b', '', 'Lv ' + (s ? 7 : 5)));
-      H.kit.opts[s].forEach(function (i, o) { const m = MOVES[i], b = el('button', 'btn', m.n); b.type = 'button'; b.style.setProperty('--c', TCOL[m.t]); b.title = moveInfo(m); pressed(b, o === 0); bs.push(b);
-        b.onpointerdown = function (e) { e.stopPropagation(); }; b.onclick = function (e) { e.stopPropagation(); vsPick[s] = o; t0 = Math.max(t0, performance.now() - 3000); bs.forEach(function (x, j) { pressed(x, j === o); }); }; r.appendChild(b); });
+      const cur = H.mv[s], ch = H.kit.opts[s].map(function (i, o) { return [MOVES[i], o]; }); if (cur) ch.push([cur, -1]); // v122: or keep the move it has, which gets its + at once
+      ch.forEach(function (c) { const m = c[0], o = c[1], b = el('button', o < 0 ? 'btn keep' : 'btn', o < 0 ? 'Keep ' + m.n + '+' : m.n); b.type = 'button'; b.style.setProperty('--c', TCOL[m.t]); b.title = o < 0 ? 'Keep ' + m.n + ': its + now, 20% more power and a 15% shorter cooldown' : moveInfo(m); b.dataset.o = o; pressed(b, o === 0); bs.push(b);
+        b.onpointerdown = function (e) { e.stopPropagation(); }; b.onclick = function (e) { e.stopPropagation(); vsPick[s] = o; t0 = Math.max(t0, performance.now() - 3000); bs.forEach(function (x) { pressed(x, +x.dataset.o === o); }); }; r.appendChild(b); });
       vsPick[s] = 0; pk.appendChild(r); });
     pk.appendChild(el('small', '', 'You start with ₽' + H.coin + (st.abuy ? '. A second into each round\'s countdown, Buy for me spends it on your build; to choose yourself, open the shop (the bag) before then. The countdown waits while the shop is open.' : ': open the shop (the bag) during each round\'s countdown to spend it. The countdown waits while the shop is open.')));
     mid.insertBefore(pk, l); }
@@ -619,7 +621,9 @@ function preload() {
 // closes the browser, a reload or a crash costs at most half a minute. The menu then offers it: Resume, or Forfeit (a loss,
 // as in a match). One from another release is dropped, since the game's tables may have changed. A match that ends, or a
 // new one, leaves none.
-const MSAVE = 'pokerift-match', LIVE = 'pokerift-live', TAB = Math.random().toString(36).slice(2);
+// A tab keeps its id over a reload (sessionStorage, v122): with a new id each load, a reload took the tab's own mark for
+// another tab's for 25 s, hid Resume, and let one tap on Play drop the match without a loss.
+const MSAVE = 'pokerift-match', LIVE = 'pokerift-live', TAB = (function () { let t = ''; try { t = sessionStorage.getItem('pokerift-tab') || ''; if (!t) { t = Math.random().toString(36).slice(2); sessionStorage.setItem('pokerift-tab', t); } } catch (e) { } return t || Math.random().toString(36).slice(2); })();
 let msaveAt = 0, broken = false, liveT = 0, pausedAt = 0;
 // A match open in another tab writes LIVE every few seconds: this tab then neither offers its save nor forfeits it (v117).
 function liveElse() { try { const L = JSON.parse(localStorage.getItem(LIVE) || 'null'); return !!(L && L.tab !== TAB && Date.now() - L.at < 25000); } catch (e) { return false; } }
@@ -650,7 +654,8 @@ function savedMatch() {
   return J;
 }
 function drawResume() {
-  const r = $('resm'), J = savedMatch(); r.textContent = ''; r.classList.toggle('hid', !J); if (!J) return;
+  const r = $('resm'), J = savedMatch(); r.textContent = ''; r.classList.toggle('hid', !J); clearTimeout(drawResume.t);
+  if (!J) { try { if (localStorage.getItem(MSAVE) && liveElse()) drawResume.t = setTimeout(function () { if (!S) drawResume(); }, 5000); } catch (e) { } return; } // (v122) offered once the other tab's mark runs out
   const d = J.desc, tx = el('div', 'pt'), bs = el('div', 'bs');
   r.appendChild(pimg(d.dex, true));
   tx.appendChild(el('b', '', 'Match in progress')); tx.appendChild(el('span', '', d.name + ' · ' + d.kind)); tx.appendChild(el('small', '', d.where)); r.appendChild(tx);
@@ -996,7 +1001,7 @@ function drawCheer(t, x0, y0, x1, y1) {
 // team's colour and gold between, fluttering in the wind. When a Duel or King of the hill is won, confetti falls over the
 // whole view in the winner's colours, with gold and white, each piece turning as it falls.
 let flashT = 0, flashX = 0, confN = 0; const FLASH = [], CONF = [];
-function flashes(n, x) { if (!bg || !bg.seats) return; flashT = Math.max(flashT, n); flashX = x; }
+function flashes(n, x) { if (!bg || !bg.seats || st.calm) return; /* (v122) Fewer effects: no camera flashes either */ flashT = Math.max(flashT, n); flashX = x; }
 function drawFlags(t) {
   const Q = bg.seats; if (!Q) return;
   if (!bg.flags) { bg.flags = []; // at the foot of each aisle of the far stand (bakeArena keeps them clear), where the front row meets the wall
@@ -1310,7 +1315,7 @@ function bindInput() {
     if (k === 'tab') { e.preventDefault(); if (!e.repeat) showBoard(true); return; }
     const raw = keyLow(e), free = keyOf(raw) === raw && !KEYACT.some(function (a) { return a[0] === raw; }); // a key no action uses
     if (free && !e.repeat && voteOpen() && (raw === 'y' || raw === 'n')) { e.preventDefault(); audio(); answerVote(raw === 'y'); return; }
-    if (free && !e.repeat && (raw === 'j' || raw === 'k') && !$('upg').classList.contains('hid')) { const b = $('upg').querySelectorAll('button')[raw === 'j' ? 0 : 1]; e.preventDefault(); if (b) b.click(); return; }
+    if (free && !e.repeat && /^[jklh]$/.test(raw) && !$('upg').classList.contains('hid')) { const b = raw === 'h' ? $('upg').querySelector('button.keep') : $('upg').querySelectorAll('button:not(.keep)')['jkl'.indexOf(raw)]; e.preventDefault(); if (b) b.click(); return; } // v122: L, and H to keep
     if (k === 'i') { e.preventDefault(); if (!e.repeat) showShop($('shop').classList.contains('hid')); return; }
     if (k === 'w' || k === 'arrowup') held.up = 1; else if (k === 's' || k === 'arrowdown') held.dn = 1; else if (k === 'a' || k === 'arrowleft') held.lf = 1; else if (k === 'd' || k === 'arrowright') held.rt = 1;
     else if (k === 'g') { if (!e.repeat && !paused && MAP.river) { const H = S.human, at = useMouse && mouseAim ? { x: (mouseAim.x - vw / 2) / zoom + camX, y: (mouseAim.y - vh / 2) / zoom + camY } : { x: H.x, y: H.y }; held.ping = at; } } // ping where the cursor is
@@ -1332,7 +1337,7 @@ function bindInput() {
   $('score').addEventListener('pointerdown', function (e) { e.preventDefault(); showBoard($('board').classList.contains('hid')); }); $('board').addEventListener('click', function () { showBoard(false); }); // on a tap, so a long board can be scrolled
   $('again').addEventListener('click', function () { startMatch(true); }); $('back').addEventListener('click', endMatch);
   document.addEventListener('visibilitychange', function () { if (document.hidden && S && !S.over && !paused) togglePause(); if (document.hidden) saveMatch(); });
-  window.addEventListener('pagehide', saveMatch);
+  window.addEventListener('pagehide', function () { saveMatch(); liveMark(false); }); // (v122: the mark stayed, and the page that came back took it for another tab's)
   $('vyes').onclick = function () { audio(); answerVote(true); }; $('vno').onclick = function () { audio(); answerVote(false); };
   $('coach').addEventListener('click', dismissCoach); // on a tap, so tips taller than a small phone's screen can be scrolled
   // Safari on iPhone zooms on a quick second tap and pinches to zoom, whatever the viewport says. In a match, touches on the
@@ -1341,11 +1346,22 @@ function bindInput() {
   // button, close to the first, is stopped there: a quick tap on another button (ATTACK, then an upgrade) still counts.
   const bt = $('battle'); let lastEnd = 0, lastT = null, lastX = 0, lastY = 0;
   const clicky = function (t) { return t.closest && t.closest('#pz,#upg,#paused,#over,#board,#shopb,#shop,#coach,#vote,#vs .rr,#vs .vpr'); }, shopT = function (t) { return t.closest && t.closest('#shopb,#shop'); };
-  bt.addEventListener('touchstart', function (e) { if (!clicky(e.target)) e.preventDefault(); }, { passive: false });
+  bt.addEventListener('touchstart', function (e) { if (!clicky(e.target) && e.cancelable) e.preventDefault(); }, { passive: false }); // (v122: not when it can't be, which only warned)
   bt.addEventListener('touchend', function (e) { if (shopT(e.target)) return; /* quick taps to buy: touch-action stops the zoom there */ const now = Date.now(), c = e.changedTouches[0], x = c ? c.clientX : 0, y = c ? c.clientY : 0, on = clicky(e.target) && (e.target.closest('button') || clicky(e.target));
     if (on && on === lastT && now - lastEnd < 350 && Math.abs(x - lastX) + Math.abs(y - lastY) < 40 && e.cancelable) e.preventDefault();
     lastEnd = now; lastT = on; lastX = x; lastY = y; }, { passive: false });
   bt.addEventListener('dblclick', function (e) { e.preventDefault(); });
+  // A tap with another finger down (the stick held) makes no click in phone browsers: the move picker, Pause, the shop bag,
+  // the scoreboard and a vote ignored it (v122). Such a tap clicks on its own when it lifts on what it pressed, and a click
+  // the browser sends after all is dropped.
+  const fingers = new Set(); let tap = null, made = null;
+  const tapEl = function (t) { return clicky(t) && (t.closest('button,#board,#coach') || null); };
+  document.addEventListener('pointerdown', function (e) { if (e.pointerType !== 'touch') return; tap = fingers.size && tapEl(e.target) ? { id: e.pointerId, el: tapEl(e.target), x: e.clientX, y: e.clientY } : tap; fingers.add(e.pointerId); }, true);
+  document.addEventListener('pointerup', function (e) { if (e.pointerType !== 'touch') return; fingers.delete(e.pointerId); const q = tap; if (!q || q.id !== e.pointerId) return; tap = null;
+    const on = document.elementFromPoint(e.clientX, e.clientY); if (Math.abs(e.clientX - q.x) + Math.abs(e.clientY - q.y) > 24 || !on || !q.el.contains(on) || q.el.disabled) return;
+    made = { el: q.el, t: performance.now() }; q.el.click(); }, true);
+  document.addEventListener('pointercancel', function (e) { fingers.delete(e.pointerId); if (tap && tap.id === e.pointerId) tap = null; }, true);
+  document.addEventListener('click', function (e) { if (made && e.isTrusted && performance.now() - made.t < 600 && made.el.contains(e.target)) { e.stopImmediatePropagation(); e.preventDefault(); made = null; } }, true);
   ['gesturestart', 'gesturechange'].forEach(function (n) { document.addEventListener(n, function (e) { if (S && !paused) e.preventDefault(); }, { passive: false }); }); // paused, a pinch can still zoom out
   window.addEventListener('online', function () { Object.keys(netPause).forEach(function (h) { netPause[h] = 0; netBack[h] = 0; }); }); // downloads waiting out a dropped connection retry at once (each site's pause)
 }
@@ -1402,7 +1418,7 @@ function dismissCoach() { audio(); $('coach').classList.add('hid'); const k = co
 // Forfeit asks first and counts as a loss, so a losing match can't be dodged by quitting.
 function ffAsk(on) { const had = $('paused').contains(document.activeElement); $('prow').classList.toggle('hid', on); $('frow').classList.toggle('hid', !on); $('ffq').classList.toggle('hid', !on); if (had) $(on ? 'ffno' : 'quit').focus({ preventScroll: true }); } // focus stays in the panel, on the safe answer (v117)
 function forfeit() { if (!S || S.over) return; ffAsk(false); paused = false; $('paused').classList.add('hid'); blurIn('paused'); S.over = { win: 1 - S.human.team, why: 'ff' }; showOver(); }
-function togglePause() { if (!S || S.over || !$('coach').classList.contains('hid') || !$('vs').classList.contains('hid')) return; keysUp(); held.casts.length = 0; held.basicT = 0; paused = !paused; ffAsk(false); $('paused').classList.toggle('hid', !paused); last = performance.now(); if (paused) { pausedAt = last; saveMatch(); $('resume').focus({ preventScroll: true }); say('Paused'); } else blurIn('paused'); }
+function togglePause() { if (!S || S.over || !$('coach').classList.contains('hid') || !$('vs').classList.contains('hid')) return; keysUp(); held.casts.length = 0; held.basicT = 0; paused = !paused; ffAsk(false); if (paused) showShop(false); /* (v122) it stayed open under the menu, and Escape closed it first */ $('paused').classList.toggle('hid', !paused); last = performance.now(); if (paused) { pausedAt = last; saveMatch(); $('resume').focus({ preventScroll: true }); say('Paused'); } else blurIn('paused'); }
 function frame(now) {
   raf = requestAnimationFrame(frame); if (!S) return;
   if (now - liveT > 5000 && !S.over) { liveT = now; liveMark(true); }
@@ -1536,10 +1552,10 @@ function drainEvents() {
       case 'unlock': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { spr('v_crit', u.x, u.y - 22, 1.6); spr('sparkle', u.x, u.y - 10, 1.2); emit('magic', u.x, u.y, 14, 18, { spd: 2, up: 2.4, life: 24, s: 4, jx: 24, ty: 17 }); } if (e.id === H.id) sfx('evo'); break; } // ult unlocked: a silent moment before; now a sparkle and a cry
       case 'rebuilt': { const s = unitById(e.id); if (s && seen(s.x, s.y)) { spr('v_tele', s.x, s.y + 4, 1.8); emit('spark', s.x, s.y, 20, 14, { spd: 3, up: 3, life: 22 }); } sfx(e.team === H.team ? 'good' : 'tick'); break; } // an inhibitor rebuilds: a little sparkle and a note
       case 'evo': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { evoFx(u.x, u.y); spr('sparkle', u.x, u.y + 10, 1.4); if (e.heal > 0 && texts.length < 70) texts.push({ x: u.x, y: u.y - 40, s: '+' + e.heal, c: '#8ff0a8', big: true, life: 50 }); /* evolving heals 30% (v118) */ cry(e.to, 1, 0.45); } scGet(e.to, true); if (e.id === H.id) { if (look.style) scGet(e.to, true, look.style); sfx('evo'); banner(BYDEX[e.from].name + ' evolved into ' + BYDEX[e.to].name + '!', '#ffffff'); pset($('mep'), e.to); $('mep').dataset.dex = e.to; } break; }
-      case 'upg': if (e.id === H.id) toast('New move: ' + e.n); break;
+      case 'upg': if (e.id === H.id) toast((e.keep ? 'Kept: ' : 'New move: ') + e.n); break;
       case 'buy': if (e.id === H.id) { sfx('buy'); const au = shopAuto === e.k; shopAuto = '';
         // what Buy for me buys in a row is told in one toast, once it stops (the HUD, hc.abL)
-        if (au) { (hc.abL = hc.abL || []).push(IBY[e.k].n + (e.l > 1 ? ' (tier ' + e.l + ')' : '')); hc.abT = S.t + 40; } else toast(IBY[e.k].n + (e.l > 1 ? ' raised to tier ' + e.l : ' bought')); shopGot = { k: e.k, t: performance.now() }; const u = unitById(e.id); if (u && !u.dead) { spr('v_lvlup', u.x, u.y, 2); itemPop(u, e.k, e.l); } } break; // v121: the item itself rises over you
+        if (au) { hc.abL = (hc.abL || []).filter(function (x) { return x.k !== e.k; }); hc.abL.push({ k: e.k, t: IBY[e.k].n + (e.l > 1 ? ' (tier ' + e.l + ')' : '') }); hc.abT = S.t + 40; } /* (v122) an item raised twice is told once, at its last tier */ else toast(IBY[e.k].n + (e.l > 1 ? ' raised to tier ' + e.l : ' bought')); shopGot = { k: e.k, t: performance.now() }; const u = unitById(e.id); if (u && !u.dead) { spr('v_lvlup', u.x, u.y, 2); itemPop(u, e.k, e.l); } } break; // v121: the item itself rises over you
       case 'sell': if (e.id === H.id) { sfx('sell'); toast(IBY[e.k].n + ' sold'); } break;
       case 'ultgo': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { cheer = Math.max(cheer, 0.8); cheerX = u.x; if (MAP.id === 'arena') { sfx('stir'); flashes(40, cheerX); } cry(u.M.dex, 1, 0.5); trauma = Math.min(1, trauma + 0.2); if (u.ultMv && !st.calm) cutin(u); } break; }
       case 'ko': dieFx(e); cheer = 1; { const ku = unitById(e.id); if (ku) cheerX = ku.x; } if (MAP.id === 'arena') { sfx('crowd'); flashes(90, cheerX); } if (e.first) { const k = unitById(e.by); if (k) banner('First KO! ' + k.M.name, k.team === H.team ? '#8fd0ff' : '#ff8a8a'); }
@@ -2238,6 +2254,16 @@ function watWet(x, y) {
   for (let i = 0; i < WLN.boss.length; i++) { const c = WLN.boss[i], dx = c.x - x, dy = c.y - y; if (dx * dx + dy * dy < 22500) return false; }
   return true;
 }
+// Each cell's water, kept per map once worked out (0 not yet, else watCell + 1), and worked out ahead a little each frame
+// (v122): a camera jump (a launch pad, a recall, a respawn) worked out a whole view afresh, a 25 to 74 ms hitch on the Rift.
+let WMEM = null; const WARM_MS = 1; // at most a millisecond a frame: the Rift's is done in about 10 s on a computer
+function watMemFor() { if (!WMEM || WMEM.id !== MAP.id) { const n = Math.ceil(MAP.W / 2) + 1, m = Math.ceil(MAP.H / 2) + 1; WMEM = { id: MAP.id, n: n, m: m, a: new Uint8Array(n * m), at: 0 }; } return WMEM; }
+function watMem(cx, cy) {
+  const M = WMEM && WMEM.id === MAP.id ? WMEM : watMemFor(); if (cx < 0 || cy < 0 || cx >= M.n || cy >= M.m) return 0; // (watCell: outside the map is dry)
+  const i = cy * M.n + cx, v = M.a[i]; if (v) return v - 1;
+  const c = watCell(cx, cy); M.a[i] = c + 1; return c;
+}
+function watWarm(ms) { const M = watMemFor(), a = M.a, N = a.length, n = M.n, t0 = performance.now(); let k = 0; while (M.at < N) { if (!a[M.at]) a[M.at] = watCell(M.at % n, (M.at / n) | 0) + 1; M.at++; if (++k === 64) { k = 0; if (performance.now() - t0 > ms) break; } } }
 function watCell(cx, cy) { // 0 dry, 1 open water, 2 the shallows by a bank (waves break there and die sooner)
   const x = cx * 2 + 1, y = cy * 2 + 1; if (x < 0 || y < 0 || x > MAP.W || y > MAP.H || !watWet(x, y)) return 0;
   return watWet(x - 8, y) && watWet(x + 8, y) && watWet(x, y - 8) && watWet(x, y + 8) ? 1 : 2;
@@ -2253,14 +2279,14 @@ function watSync(ix, iy) {
     if (WAT.W !== W || WAT.H !== H || !WAT.h) { WAT.h = new Float32Array(W * H); WAT.v = new Float32Array(W * H); WAT.m = new Uint8Array(W * H); WAT.cv = document.createElement('canvas'); WAT.cv.width = W; WAT.cv.height = H; WAT.g = WAT.cv.getContext('2d'); WAT.img = WAT.g.createImageData(W, H); WAT.u = new Uint32Array(WAT.img.data.buffer); WAT.r0 = new Int16Array(H); WAT.r1 = new Int16Array(H); }
     else { WAT.h.fill(0); WAT.v.fill(0); }
     WAT.map = MAP.id; WAT.W = W; WAT.H = H; WAT.gx = gx; WAT.gy = gy; WAT.x1 = WAT.y1 = -1;
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) WAT.m[y * W + x] = watCell(gx + x, gy + y);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) WAT.m[y * W + x] = watMem(gx + x, gy + y);
     watCount(); return;
   }
   const dx = gx - WAT.gx, dy = gy - WAT.gy; if (!dx && !dy) return;
   const N = W * H, off = dy * W + dx;
   (WAT.x1 >= WAT.x0 ? [WAT.h, WAT.v, WAT.m] : [WAT.m]).forEach(function (A) { if (off > 0) A.copyWithin(0, off, N); else A.copyWithin(-off, 0, N + off); }); // asleep, the heights are all 0: only the map of the water moves
   WAT.gx = gx; WAT.gy = gy;
-  const fresh = function (x, y) { const i = y * W + x; WAT.h[i] = 0; WAT.v[i] = 0; WAT.m[i] = watCell(gx + x, gy + y); };
+  const fresh = function (x, y) { const i = y * W + x; WAT.h[i] = 0; WAT.v[i] = 0; WAT.m[i] = watMem(gx + x, gy + y); };
   if (dx > 0) for (let y = 0; y < H; y++) for (let x = W - dx; x < W; x++) fresh(x, y);
   else if (dx < 0) for (let y = 0; y < H; y++) for (let x = 0; x < -dx; x++) fresh(x, y);
   if (dy > 0) for (let y = H - dy; y < H; y++) for (let x = 0; x < W; x++) fresh(x, y);
@@ -2319,7 +2345,8 @@ function watSources(t) {
   if (S.event && S.event.on && S.event.k === 'rain' && WAT.any) for (let k = 0; k < 6; k++) { const x = (WAT.gx + WMG + Math.random() * (WAT.W - WMG * 2)) * 2, y = (WAT.gy + WMG + Math.random() * (WAT.H - WMG * 2)) * 2; if (waterAt(MAP, x, y)) watPush(x, y, 2, -0.9); }
 }
 function drawWater(t, ix, iy) {
-  watSync(ix, iy); if (!WAT.any) return;
+  watSync(ix, iy); if ((MAP.river || MAP.deep) && WMEM && WMEM.at < WMEM.a.length) watWarm(WARM_MS); // the rest of the map's water, a little a frame (v122)
+  if (!WAT.any) return;
   if (!paused) { watSources(t); watStep(); }
   if (WAT.x1 < WAT.x0) return;
   const W = WAT.W, h = WAT.h, m = WAT.m, U = WAT.u, r0 = WAT.r0, r1 = WAT.r1, x0 = Math.max(1, WAT.x0), x1 = Math.min(W - 2, WAT.x1), y0 = Math.max(1, WAT.y0), y1 = Math.min(WAT.H - 2, WAT.y1), C = WCOL, ph = t >> 2;
@@ -3221,7 +3248,7 @@ function hints(H) {
   if (!H.dead && S.structs.some(function (s) { return !s.dead && s.team !== H.team && s.tgt === H.id; }) && hint('tower', 'the enemy tower is shooting you. Let your minions walk in first: towers hit minions before Pokémon.')) return;
   if (H.ultOn && H.ult >= 100 && hint('ult', 'your Ultimate is ready. It is your strongest move: save it for a fight with enemy Pokémon.')) return;
   const cheap = ITEMS.some(function (it) { const c = itemCost(H, it.k); return c && c <= H.coin; });
-  if (cheap && canShop(H, S) && hint('shop', 'you have ₽' + H.coin + ' to spend. Open the shop (the bag) to buy a held item; you can only shop at base, while knocked out, or in a duel\'s countdown.')) return;
+  if (cheap && canShop(H, S) && !st.abuy && hint('shop', 'you have ₽' + H.coin + ' to spend. Open the shop (the bag) to buy a held item; you can only shop at base, while knocked out, or in a duel\'s countdown.')) return;
   if (!kbTips() && !H.dead && S.t > 20 * 60 && hint('aim', 'drag from a move button to aim it; a quick tap fires at the nearest enemy.')) return;
   if (MAP.river && H.role === 'jungle' && hint('smite', 'as the jungler, Smite ' + (kbTips() ? '(' + K('v') + ') ' : '') + 'finishes off a wild Pokémon for coins and grows your companion. Leave the lane minions to your laners.')) return;
 }
@@ -3255,7 +3282,7 @@ function updateHud() {
     // (a second after you can shop, so that one who opens the shop at once, as in a duel's countdown, chooses for themselves)
     if (sh !== hc.shOn) { hc.shOn = sh; hc.shT = S.t; }
     if (st.abuy && sh && aff && !S.over && S.t - hc.shT >= 60 && S.t >= (hc.abuyT || 0) && $('shop').classList.contains('hid')) { held.buy = nx; shopAuto = nx; hc.abuyT = S.t + 30; }
-    if (hc.abL && S.t >= hc.abT) { const tip = !st.abuyTip; toast('Bought for you: ' + hc.abL.join(', ') + (tip ? '. Buy for me is on: ' + (document.body.classList.contains('touch') ? 'tap' : 'click') + ' ₽ for the shop and its switch' : ''), tip ? 260 : 150); hc.abL = null; if (tip) { st.abuyTip = true; save(); } }
+    if (hc.abL && S.t >= hc.abT) { const tip = !st.abuyTip; toast('Bought for you: ' + hc.abL.map(function (x) { return x.t; }).join(', ') + (tip ? '. Buy for me is on: ' + (document.body.classList.contains('touch') ? 'tap' : 'click') + ' ₽ for the shop and its switch' : ''), tip ? 260 : 150); hc.abL = null; if (tip) { st.abuyTip = true; save(); } }
     if (hc.aff !== (aff && !sh)) { hc.aff = aff && !sh; $('shopb').classList.toggle('aff', hc.aff); }
     if (hc.can !== can) { hc.can = can; $('shopb').classList.toggle('can', can); if (can && !hc.shopHint && !(st.abuy && aff) && $('shop').classList.contains('hid')) { hc.shopHint = 1; toast(document.body.classList.contains('touch') ? 'Tap ₽ to open the shop' : 'Click ₽ or press I to open the shop'); } } /* once a match, the first time something can be bought */ if (!$('shop').classList.contains('hid')) drawShop(); }
   if (H.energy > 0 && !st.tipEn) { st.tipEn = true; save(); toast("Bring ◆ to the enemy tower's ring to score", 260); } // once, the first time you carry energy
@@ -3271,15 +3298,27 @@ function updateHud() {
   const ps = H.pend.length && !H.dead && !(held.pickQ && held.pickQ.length) ? H.pend[0] : -1;
   if (hc.pend !== ps) { hc.pend = ps; const u = $('upg'); u.textContent = ''; u.classList.toggle('hid', ps < 0);
     $('battle').classList.toggle('upgon', ps >= 0);
-    if (ps >= 0) { const t0 = performance.now(); u.appendChild(el('b', '', 'Level ' + (ps ? 7 : 5) + ': choose a new move ' + (ps + 1)));
-      H.kit.opts[ps].forEach(function (i, o) { const m = MOVES[i], b = el('button'), nb = el('b', '', m.n); b.type = 'button'; b.style.setProperty('--c', TCOL[m.t]); nb.appendChild(el('i', 'kh', o ? 'K' : 'J')); b.setAttribute('aria-keyshortcuts', o ? 'K' : 'J'); b.appendChild(nb); b.appendChild(el('span', '', moveInfo(m))); b.addEventListener('pointerdown', function (e) { e.preventDefault(); e.stopPropagation(); });
-        b.addEventListener('click', function () { if (performance.now() - t0 > 400) held.pick = [ps, o]; }); u.appendChild(b); }); // on release, and not a tap already on its way when the panel appeared
-      $('battle').style.setProperty('--upgh', u.offsetHeight + 'px'); say('Level ' + (ps ? 7 : 5) + ': choose a new move. ' + H.kit.opts[ps].map(function (i, o) { return (o ? 'K: ' : 'J: ') + MOVES[i].n; }).join('. ')); } }
+    if (ps >= 0) upgPanel(u, H, ps); }
   // knocked out: the world goes grey and a recap says what did it
   const dd = H.dead && !S.over;
   if (dd !== wasDead) { wasDead = dd; $('dead').classList.toggle('hid', !dd); $('battle').classList.toggle('ko', dd); if (dd) { drawRecap(H); say('You were knocked out. Back in ' + Math.ceil(H.respawn / 60) + ' seconds'); } }
   if (dd) setTxt('deadt', 'Back in ' + Math.ceil(H.respawn / 60) + ' s');
   if (S.t % 15 === 0) { drawFeed(); if (!$('board').classList.contains('hid')) drawBoard(); }
+}
+// The upgrade picker (v122): up to three moves to learn (J, K, L), or keep the one you have (H), which gets its + at once.
+// A move kept at level 5 or 7 is offered again at 11 or 13, the new moves then coming with their +. It waits for you, as
+// LoL holds a skill point: the move you have works meanwhile.
+const UPG_KEYS = ['J', 'K', 'L'];
+function upgPanel(u, H, ps) {
+  const t0 = performance.now(), cur = H.mv[ps], again = !!(H.kept && H.kept[ps] === 1), lv = again ? (ps ? 13 : 11) : (ps ? 7 : 5), plus = !!(cur && cur.plus);
+  u.appendChild(el('b', '', 'Level ' + lv + ': ' + (again ? 'learn a new move ' + (ps + 1) + ' after all?' : 'a new move ' + (ps + 1) + '?')));
+  const pick = function (b, o) { b.type = 'button'; b.addEventListener('pointerdown', function (e) { e.preventDefault(); e.stopPropagation(); });
+    b.addEventListener('click', function () { if (performance.now() - t0 > 400) held.pick = [ps, o]; }); u.appendChild(b); }; // on release, and not a tap already on its way when the panel appeared
+  H.kit.opts[ps].forEach(function (i, o) { const m = MOVES[i], b = el('button'), nb = el('b', '', m.n + (plus ? '+' : '')); b.style.setProperty('--c', TCOL[m.t]); nb.appendChild(el('i', 'kh', UPG_KEYS[o])); b.setAttribute('aria-keyshortcuts', UPG_KEYS[o]); b.appendChild(nb); b.appendChild(el('span', '', moveInfo(m))); pick(b, o); });
+  if (cur) { const b = el('button', 'keep'), nb = el('b', '', 'Keep ' + cur.n + '+'); b.style.setProperty('--c', TCOL[cur.t]); nb.appendChild(el('i', 'kh', 'H')); b.setAttribute('aria-keyshortcuts', 'H'); b.appendChild(nb);
+    b.appendChild(el('span', '', cur.plus ? 'it has its + already' : 'its + now: more power, shorter cooldown')); pick(b, -1); }
+  $('battle').style.setProperty('--upgh', u.offsetHeight + 'px');
+  say('Level ' + lv + ': a new move ' + (ps + 1) + '? ' + H.kit.opts[ps].map(function (i, o) { return UPG_KEYS[o] + ': ' + MOVES[i].n; }).join('. ') + (cur ? '. H: keep ' + cur.n : ''));
 }
 // The shop: what you hold, with a sell button each, and every item with what its next tier gives and costs.
 function showShop(on) { if (!on) shopTab = 'you'; if (!S || S.over) on = false; $('shop').classList.toggle('hid', !on); if (on) { hc.shop = ''; shopWas = -1; drawShop(); } else { shopArm = -1; blurIn('shop'); } }
@@ -3398,7 +3437,7 @@ function drawShop() {
     const ab = el('button', 'abuy', 'Buy for me'); ab.type = 'button'; ab.setAttribute('role', 'switch'); ab.setAttribute('aria-checked', st.abuy ? 'true' : 'false'); ab.title = 'Buy the next item of your build whenever you can';
     ab.addEventListener('click', function () { st.abuy = !st.abuy; save(); pills.forEach(function (q) { q.draw(); }); hc.shop = ''; drawShop(); }); hd.appendChild(ab);
     const x = el('button', '', '✕'); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.addEventListener('click', function () { showShop(false); }); hd.appendChild(x); b.appendChild(hd);
-    if (!sh) b.appendChild(el('div', 'note', 'Buy at your base, or while knocked out.'));
+    if (!sh) b.appendChild(el('div', 'note', S.mode === 'duel' ? 'Buy during each round\'s countdown.' : 'Buy at your base, or while knocked out.')); // (v122: a duel has no base)
     const P = shopPlan(H), next = shopNext(H, P), name = H.M.name, nu = function (k) { return itemNoUse(H.path, H.kit, k, H); }, ctr0 = counterItems(H);
     const lvl = function (k) { const o = H.items.filter(function (h) { return h.k === k; })[0]; return o ? o.l : 0; };
     // v121: with every slot full and an item of your plan not held, the slot to sell for it: one of no use to you now, else
@@ -3560,7 +3599,7 @@ function drawBoard() {
   [0, 1].forEach(function (t) {
     const all = S.structs.filter(function (u) { return u.team === t; }), up = all.filter(function (u) { return !u.dead; }).length, rf = !!MAP.river;
     const T = S.pers && PERS[S.pers[t]], pn = T && T.n ? ' · ' + T.n + (S.behind && S.behind[t] ? ', playing safe while behind' : '') : '';
-    cell(row(), el('div', 't ' + (t ? 'r' : 'b'), (t ? 'Red' : 'Blue') + ' team' + pn + ' · ' + S.score[t] + (rf ? ' KOs · ' : ' points · ') + up + ' of ' + all.length + ' standing'));
+    cell(row(), el('div', 't ' + (t ? 'r' : 'b'), (t ? 'Red' : 'Blue') + ' team' + pn + ' · ' + S.score[t] + (rf || S.mode === 'duel' ? ' KOs' : ' points') + (all.length ? ' · ' + up + ' of ' + all.length + ' standing' : ''))); // (v122: a duel, with no structures, read "0 of 0 standing")
     const hr = row(); ['', 'Pokémon', 'KO / out / ast', rf ? 'Role' : '◆', rf ? 'Coins' : 'Scored', 'Damage'].forEach(function (h, i) { cell(hr, el('span', i < 2 ? 'h hl' : 'h', h), 'columnheader'); });
     S.mons.filter(function (m) { return m.team === t; }).forEach(function (m) {
       const c = (m === S.human ? 'me' : t ? 'r' : 'b') + (m.dead ? ' dd' : ''), im = pimg(m.M.dex, true), r = row(), pc = cell(r, el('i', 'pi')); if (m.dead) im.className = 'dd'; pc.appendChild(im);
@@ -3605,7 +3644,7 @@ function showOver() {
   oi.appendChild(el('div', '', S.over.why === 'ff' ? 'You forfeited. It counts as a loss.' : S.over.why === 'surrender' ? 'Your team surrendered.' : S.over.why === 'mercy' ? 'The red team surrendered.' : S.mode ? modeOverTxt(win) : S.over.why === 'core' ? (win ? 'You destroyed the red ' + (MAP.river ? 'nexus.' : 'core.') : 'Your ' + (MAP.river ? 'nexus' : 'core') + ' was destroyed.') : MAP.river ? riftOverTxt() : 'Time up. Points: blue ' + S.score[0] + ', red ' + S.score[1] + '.'));
   const g = el('div', 'stats'), rf = !!MAP.river; ['Pokémon', '', 'KO / out / ast', rf ? 'Coins' : 'Scored', 'Damage'].forEach(function (h) { g.appendChild(el('span', 'h', h)); });
   S.mons.slice().sort(function (a, b) { return a.team - b.team; }).forEach(function (m) { const c = m === H ? 'me' : m.team ? 'r' : 'b'; g.appendChild(el('span', c, m.M.name)); g.appendChild(el('span', '', 'Lv ' + m.lvl)); g.appendChild(el('span', '', m.kos + ' / ' + m.deaths + ' / ' + m.assists)); g.appendChild(el('span', '', rf ? '₽' + m.earned : String(m.scored))); g.appendChild(el('span', '', (m.dealt / 1000).toFixed(1) + 'k')); });
-  const pod = podium(H, w); if (pod) oi.appendChild(pod);
+  let pod = null; try { pod = podium(H, w); } catch (e) { } if (pod) oi.appendChild(pod); // (v122) the podium is a nicety: a fault in it must not keep the results from showing
   oi.appendChild(g);
   // trainer XP: the bar fills from where it was once the screen is up; a level up names what it unlocked
   if (easyDone) oi.appendChild(el('div', 'tip', 'You have the hang of it: opponents are on Normal from now on. You can change this in the menu.'));
@@ -3614,7 +3653,7 @@ function showOver() {
   const tr = el('div', 'tr'), up = A.to.lvl > A.from.lvl, star = A.to.stars > A.from.stars, bar = el('i'), fill = el('u');
   tr.appendChild(el('b', '', 'Trainer level ' + A.to.lvl + (A.to.stars ? ' ★' + A.to.stars : '') + ' · ' + titleOf(A.to.lvl))); tr.appendChild(el('span', '', '+' + A.xp + ' XP'));
   const chips = el('div', 'chips'); if (A.grade) chips.appendChild(el('em', 'g' + A.grade, 'Grade ' + A.grade + (A.gradeXP ? ' · +' + A.gradeXP + ' XP' : '')));
-  if (A.daily) chips.appendChild(el('em', '', 'First win of the day · +' + A.daily + ' XP')); if (A.bond.to > A.bond.from) chips.appendChild(el('em', '', 'Bond ' + A.bond.to + ' with ' + LBYDEX[H.path[0][0]].m.name));
+  if (A.daily) chips.appendChild(el('em', '', 'First win of the day · +' + A.daily + ' XP')); if (A.bond.to > A.bond.from) chips.appendChild(el('em', '', 'Bond ' + A.bond.to + ' with ' + (LBYDEX[H.path[0][0]] ? LBYDEX[H.path[0][0]].m.name : H.M.name))); // (v122: a line not in this release, from a saved match, threw here)
   if (chips.children.length) tr.appendChild(chips);
   if (A.grade) tr.appendChild(el('small', 'gw', gradeWhy(H, ranked, A.grade)));
   if (actOf(H) < TRAINER.act) tr.appendChild(el('small', 'gw', 'You were idle for much of the match, so it earned less XP.'));
@@ -3661,9 +3700,10 @@ function podium(H, w) {
   if (S.mons.length < 2) return null;
   const best = function (t) { return S.mons.filter(function (m) { return m.team === t; }).sort(function (a, b) { return mvpScore(b) - mvpScore(a); })[0]; };
   const wt = w === 1 ? 1 : 0, A = best(wt), B = best(1 - wt), side = function (t) { return t === H.team ? 'your team' : 'red'; };
-  const cards = [[A, w === -1 ? 'Best on ' + side(A.team) : 'MVP'], [B, 'Best on ' + side(B.team)]]; if (H !== A && H !== B) cards.push([H, 'You']);
+  // (v122: Survival has no red Pokémon, so one side can have nobody: it threw, and the results never showed)
+  const cards = [A && [A, w === -1 ? 'Best on ' + side(A.team) : 'MVP', w !== -1], B && [B, 'Best on ' + side(B.team)]].filter(Boolean); if (H !== A && H !== B) cards.push([H, 'You']);
   const d = el('div', 'podium');
-  cards.forEach(function (q, i) { const m = q[0], k = el('div', 'pc ' + (m.team === H.team ? 'b' : 'r') + (i === 0 && w !== -1 ? ' mvp' : '') + (m === H ? ' me' : '')); k.appendChild(pimg(m.M.dex, true)); k.appendChild(el('small', '', q[1])); k.appendChild(el('b', '', m.M.name)); k.appendChild(el('span', '', m.kos + ' / ' + m.deaths + ' / ' + m.assists)); d.appendChild(k); });
+  cards.forEach(function (q) { const m = q[0], k = el('div', 'pc ' + (m.team === H.team ? 'b' : 'r') + (q[2] ? ' mvp' : '') + (m === H ? ' me' : '')); k.appendChild(pimg(m.M.dex, true)); k.appendChild(el('small', '', q[1])); k.appendChild(el('b', '', m.M.name)); k.appendChild(el('span', '', m.kos + ' / ' + m.deaths + ' / ' + m.assists)); d.appendChild(k); });
   return d;
 }
 
