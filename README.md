@@ -12,6 +12,8 @@ Two maps and three more modes, against CPU Pokémon:
 
 **A living world:** rivers ripple around wading Pokémon and under hits and rain, lily pads bob and drift, leaves float downstream and fish jump; tall grass parts as Pokémon walk through and is flattened by big hits, which throw up dust; birds scatter from fights; trees sway, cloud shadows pass over, sand keeps footprints, and in the Stadium flags flutter, cameras flash and confetti falls on the winner.
 
+**Choose your moves:** at level 5 (move 1) and level 7 (move 2) a Pokémon learns a new move, chosen from up to three that its line learns in the main games, or keeps the one it has, which then gets its + at once (20% more power and a 15% shorter cooldown). A move kept is offered again at level 11 or 13, the new moves then coming with their +. The choice waits until you make it, and the CPUs choose too, sometimes keeping theirs.
+
 Every match earns trainer XP (shown at the top of the menu). Trainer levels unlock **styles** for your Pokémon (Shiny, Golden, Shadow, Crystal) and **trails** it leaves as it walks (Sparkles, Embers, Bubbles, Petals, Frost, Rainbow), chosen for each Pokémon in its details. Progress, each Pokémon's games and wins, and the settings are saved in the browser, and so is a match in progress, every 30 seconds of play: the menu offers to resume it.
 
 **Crossover fighters:** besides Pokémon, 115 fighters from other games can be picked: Goku, Vegeta, Naruto, Sasuke, Luffy, Ichigo and 65 more Jump Ultimate Stars characters (Super Saiyan forms, Frieza, Piccolo, Zoro, Sanji, Kakashi, Rukia, Gon, Killua, Yusuke, Hiei, Kenshin, Kenshiro, Raoh, Jotaro, DIO, Gintoki, Bobobo, Yugi and others); Sonic, Shadow, Knuckles, Tails, Amy, Cream, Rouge, Dr. Eggman, Chaos, E-102 Gamma and Emerl from Sonic Battle; Mega Man, Proto Man, Bass and Duo; Zero; and 28 Street Fighter Alpha 3 fighters (Ryu, Ken, Chun-Li, Akuma, Sagat, M. Bison, Guy, Cammy, Zangief, Dhalsim, Sakura, Vega, Balrog, Blanka, E. Honda, Rose, Gen, Rolento, Cody, Dan, Juli, Juni, Charlie, Karin, Adon, Birdie, R. Mika and Sodom). The pick screen's series row filters by franchise (Pokémon, Jump Ultimate, SEGA, Capcom) and combines with the class chips. Each plays as a line of one, with a class and its own signature moves and Ultimate (`js/crossmoves.js`): Goku's Ki Blast, Kamehameha and Spirit Bomb, Ryu's Hadouken, Shoryuken and Shinku Hadouken, Sonic's Homing Attack, Mega Man's Mega Buster, and so on for all 115, each drawn with its own effect in its own colours. CPU teams draft one about one pick in ten.
@@ -37,8 +39,13 @@ The full plan (CPU roles, jungle walls and tall grass, Styles) is in [docs/DESIG
 | Pause | II, or the phone's Back button | P or Esc |
 | Scoreboard | Tap the points | Hold Tab |
 | Shop | The bag under the pause button (buy at your base or while knocked out) | I |
+| Battle item | The item button on the small arc | T |
+| Smite (a jungler's) | The lightning button | V |
+| Ping the map (the Rift) | Tap the minimap | G, where the mouse points |
+| New move (levels 5 and 7; 11 and 13 after keeping) | Tap a move to learn it, or Keep | J, K or L to learn, H to keep |
+| Surrender vote | Yes or No | Y or N |
 
-Left-handed controls, and attacking the weakest Pokémon in reach instead of the nearest, are in Settings and in the pause menu. Forfeit, in the pause menu, counts as a loss. A team far behind can surrender: a CPU team gives up, and when it's yours you're asked.
+Left-handed controls, and attacking the weakest Pokémon in reach instead of the nearest, are in Settings and in the pause menu. Settings also lets you change the computer keys above, all but H, J, K, L, Y and N. Forfeit, in the pause menu, counts as a loss. A team far behind can surrender: a CPU team gives up, and when it's yours you're asked.
 
 ## Files
 
