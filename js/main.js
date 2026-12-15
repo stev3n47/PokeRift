@@ -4,7 +4,7 @@
 // current one. At most once a minute, so a tab that was sent back to an old page later still recovers, and nothing can loop.
 if (!window.PR_BUILD && location.protocol !== 'file:') { try { if (Date.now() - (+sessionStorage.getItem('pr-old') || 0) > 60000) { sessionStorage.setItem('pr-old', String(Date.now())); location.replace(location.pathname + '?b=' + Date.now().toString(36)); } } catch (e) { } }
 const SAVE = 'pokerift-v1';
-let st = { pick: null, map: 'skirmish', smode: '', size: 3, rsize: 5, role: 'mid', diff: 'normal', mins: 10, rmins: 15, snd: true, quiet: false, cries: true, music: true, mquiet: false, shake: true, left: false, weak: false, big: false, thin: false, calm: false, abuy: true, seen: false, rec: { w: 0, l: 0, d: 0 }, tr: null };
+let st = { pick: null, map: 'skirmish', smode: '', size: 3, rsize: 5, role: 'mid', diff: 'normal', mins: 10, rmins: 15, snd: true, quiet: false, cries: true, music: true, mquiet: false, shake: true, left: false, weak: false, big: false, thin: false, calm: false, abuy: true, stack: true, seen: false, rec: { w: 0, l: 0, d: 0 }, tr: null };
 try { if (!localStorage.getItem(SAVE)) { st.diff = 'easy'; st.easyStart = true; } } catch (e) { } // a new player starts on Easy
 try { const raw = localStorage.getItem(SAVE); let o = null; try { o = JSON.parse(raw || 'null'); } catch (e) { try { localStorage.setItem(SAVE + '-bad', raw); } catch (e2) { } } if (o && typeof o === 'object') st = Object.assign(st, o); } catch (e) { } // a save that can't be read is kept aside, never just overwritten
 // Respect the OS-level reduced-motion preference: while it is set, calm mode is on (no shake, dimmer impact-reactions)
@@ -233,11 +233,11 @@ window.addEventListener('keydown', function (e) { // the next key pressed after 
 const pills = [];
 function setPills(row) {
   [['snd', 'Sound'], ['quiet', 'Quieter sound', 'Half the volume'], ['cries', 'Pokémon cries'], ['music', 'Music', 'Original music by Marllon Silva (xDeviruchi)'], ['mquiet', 'Quieter music', 'Half the music\'s volume'], ['shake', 'Screen shake'], ['left', 'Left-handed controls', 'Stick on the right, buttons on the left'], ['weak', 'Attack the weakest Pokémon', 'Instead of the nearest one in reach'],
-    ['big', 'Bigger buttons', 'Larger battle buttons, for big thumbs or a tablet'], ['thin', 'See-through buttons', 'See more of the battle behind them'], ['calm', 'Fewer effects', 'Fewer particles, and no slow motion, colour washes, Ultimate flashes, swaying trees or shaking ground'], ['auto', 'Auto-attack', 'Attack what is in reach without holding a button; the minion and tower buttons (Z, X) switch on and off'], ['abuy', 'Buy items for me', 'In a match, buy the next held item of your build whenever you can shop and have the coins']].forEach(function (d) {
+    ['big', 'Bigger buttons', 'Larger battle buttons, for big thumbs or a tablet'], ['thin', 'See-through buttons', 'See more of the battle behind them'], ['stack', '3D trees and rocks', 'Trees, bushes and stones built in layers that lean as the camera moves and sway in the wind'], ['calm', 'Fewer effects', 'Fewer particles, and no slow motion, colour washes, Ultimate flashes, swaying trees or shaking ground'], ['auto', 'Auto-attack', 'Attack what is in reach without holding a button; the minion and tower buttons (Z, X) switch on and off'], ['abuy', 'Buy items for me', 'In a match, buy the next held item of your build whenever you can shop and have the coins']].forEach(function (d) {
     const key = d[0], b = el('button', 'sw'); b.type = 'button'; b.setAttribute('role', 'switch');
     const tx = el('span', 'swt'); tx.appendChild(el('b', '', d[1])); if (d[2]) tx.appendChild(el('small', '', d[2])); b.appendChild(tx); b.appendChild(el('i', 'swk'));
     b.draw = function () { b.setAttribute('aria-checked', st[key] ? 'true' : 'false'); };
-    b.onclick = function () { st[key] = !st[key]; if (key === 'calm' || key === 'shake') st.mset = true; if (key === 'abuy' && S && !$('shop').classList.contains('hid')) { hc.shop = ''; drawShop(); } if (key === 'auto' && !st.auto) { held.lh = held.tw = held.mon = false; latchShow(); } save(); pills.forEach(function (x) { x.draw(); }); if (key === 'snd') soundSet(); if (key === 'quiet' || key === 'cries') mixSet(); if (key === 'snd' || key === 'music' || key === 'mquiet') musicSet(); if (key === 'left' || key === 'big' || key === 'thin') { applyLook(); if (S) layoutZone(); } };
+    b.onclick = function () { st[key] = !st[key]; if (key === 'calm' || key === 'shake') st.mset = true; if (key === 'abuy' && S && !$('shop').classList.contains('hid')) { hc.shop = ''; drawShop(); } if (key === 'stack') { bg = null; if (S) bakeMap(); } if (key === 'auto' && !st.auto) { held.lh = held.tw = held.mon = false; latchShow(); } save(); pills.forEach(function (x) { x.draw(); }); if (key === 'snd') soundSet(); if (key === 'quiet' || key === 'cries') mixSet(); if (key === 'snd' || key === 'music' || key === 'mquiet') musicSet(); if (key === 'left' || key === 'big' || key === 'thin') { applyLook(); if (S) layoutZone(); } };
     b.draw(); pills.push(b); row.appendChild(b);
   });
 }
@@ -717,6 +717,8 @@ let artGo = false;
 // 70% of what arrived during the first VS screen).
 function artLoad() { if (artGo) return; artGo = true; Object.keys(ART).forEach(function (k) { const im = ART[k]; if (im.f && !im.src) { try { im.fetchPriority = 'low'; } catch (e) { } im.src = 'img/' + im.f + (window.PR_REV && PR_REV[im.f] ? '?v=' + PR_REV[im.f] : ''); } }); } // versioned by tools/stamp.js
 window.addEventListener('load', function () { setTimeout(function () { if (window.requestIdleCallback) requestIdleCallback(artLoad, { timeout: 1500 }); else artLoad(); }, 600); });
+// the 3D trees and rocks (js/stack.js) built in idle moments on the menu, so the first map is not slower to paint
+window.addEventListener('load', function () { setTimeout(function () { if (stackOn() && !S) STK.warm(); }, 2500); });
 function mapArt() { return ART.sv.ok && ART.cp.ok && ART.cs.ok; }
 // Fire totems at each base's gate and team banners at its back, drawn live so they can flicker and wave.
 const DECOR = [];
@@ -774,6 +776,62 @@ function drawTrees(t, x0, y0, x1, y1) {
       if (ra >= 0 && (!has || off !== ro)) { run(ra, tx, ty, ro); ra = -1; }
       if (has && ra < 0) { ra = tx; ro = off; } } }
 }
+// ----- sprite stacking (v123, js/stack.js) -----
+// With 3D trees and rocks on (st.stack, the default), the painters below hand the trees, bushes and stones they would
+// paint to stkProp, which places them as voxel models (c.stk) instead: drawn each frame among the Pokémon, in the order
+// of their feet, so whoever walks behind a tree is hidden by it and whoever walks in front stands over it. Their shadows
+// are painted into the map (stkShadows). The painters' random draws are the same either way, so the maps keep their
+// layout. Drawn (drawStk), a model leans away from the middle of the view by its height, as things seen from a camera
+// above that middle would, so the forest moves in depth as the camera pans; it bends with the gusts that run through
+// the tall grass; and it shakes when a big hit lands by it.
+function stackOn() { return st.stack !== false && typeof STK !== 'undefined'; }
+const STK_LEAN = 1 / 1500; // the lean at a model's top, in art pixels, per art pixel from the view's middle and per art pixel of its height
+// r: the sprite rectangle the painter chose, standing at art pixel (x, y). True if it became a model (or was dropped).
+// sp: the room between trees, checked on a grid that size (the Rift's thickets are planted closer than the models are
+// wide); there one tree in seven is a pine.
+function stkProp(c, r, x, y, sp) {
+  let k = '', i = 0; const h = (Math.round(x) * 73856093 ^ Math.round(y) * 19349663) >>> 0;
+  if (SVR.trees.indexOf(r) >= 0) { k = 'oak'; i = SVR.trees.indexOf(r) * 2 + (h & 1); }
+  else if (r === SVR.small) { k = 'oakS'; i = h % 4; }
+  else if (r === SVR.bush) { k = 'bush'; i = h % 5; }
+  else if (SVR.rocks.indexOf(r) >= 0) { k = 'rock'; i = SVR.rocks.indexOf(r); }
+  else if (SVR.big.indexOf(r) >= 0 || r === CPR.boulder) { k = 'boulder'; i = h & 1; }
+  else return false;
+  if (sp && (k === 'oak' || k === 'oakS')) { const g = c.stkG = c.stkG || {}, key = Math.round(x / sp) + ',' + Math.round(y / sp * 1.4); if (g[key]) return true; g[key] = 1; if (h % 7 === 0) { k = 'pine'; i = h % 3; } }
+  const L = STK.models()[k]; (c.stk = c.stk || []).push({ vox: 1, m: L[i % L.length], x: Math.round(x) * 2, y: Math.round(y) * 2, ax: Math.round(x), ay: Math.round(y), ph: h % 628 / 100, wob: 0, wv: 0 });
+  return true;
+}
+// the models' shadows, all on one mask laid on the map at once, so where two overlap the ground is no darker; then the
+// models sorted in the order they are drawn in
+function stkShadows(c, g) {
+  if (!c.stk) return; const M = document.createElement('canvas'); M.width = c.width; M.height = c.height; const q = M.getContext('2d');
+  c.stk.forEach(function (p) { STK.shadow(q, p.m, p.ax, p.ay, 1); });
+  g.globalAlpha = 0.26; g.drawImage(M, 0, 0); g.globalAlpha = 1; c.stk.sort(function (a, b) { return a.y - b.y; }); delete c.stkG;
+}
+function drawStk(p, t) {
+  const m = p.m; let tx = 0;
+  if (!st.calm) {
+    tx = (p.x - camX) * 0.5 * m.h * STK_LEAN + (p.ps || 0);
+    if (m.sway) { const g = Math.sin(t * 0.035 - (p.x + p.y * 0.5) * 0.011), gust = g > 0.3 ? (g - 0.3) / 0.7 : 0; tx += m.sway * (gust * 2.2 + Math.sin(t * 0.021 + p.ph) * 0.6); }
+    if (p.wob) { if (p.wd > 0) { if (!paused) p.wd--; } else { tx += p.wob * Math.sin(p.wv); if (!paused) { p.wv += 0.42; p.wob *= 0.94; if (Math.abs(p.wob) < 0.25) p.wob = 0; } } }
+  }
+  STK.draw(ctx, m, p.ax, p.ay, tx, 2);
+}
+// A big hit's shock (quake) running out through the trees and bushes: each, as the front reaches it, sways away from
+// the hit and back, harder the nearer it stands, and a few of the trees shed leaves.
+function stkShake(x, y, r, big) {
+  const K = bg && bg.stk; if (!K) return; const R = r + 90; let leaves = big ? 4 : 2;
+  for (let i = 0; i < K.length; i++) { const p = K[i], dx = p.x - x, dy = p.y - y; if (dx > R || dx < -R || dy > R || dy < -R || !p.m.sway) continue;
+    const d = Math.hypot(dx, dy * 1.3); if (d > R) continue; const a = (big ? 4.5 : 3) * (1 - d / R) * (p.m.k === 'bush' ? 0.7 : 1); if (a < 0.6 || a < Math.abs(p.wob)) continue;
+    p.wob = (dx < 0 ? -a : a); p.wv = 0; p.wd = Math.round(d / (big ? 6 : 5));
+    if (leaves > 0 && p.m.leaf && Math.random() < 0.7 && seen(p.x, p.y, 0)) { leaves--; emit('leaf', p.x, p.y, p.m.h * 1.5, big ? 3 : 2, { spd: 0.6, up: 0.1, life: 80, s: 3, jx: p.m.wide * 1.2, jz: p.m.h * 0.5, delay: p.wd, c: p.m.leaf }); } }
+}
+// A bush someone walks into: it gives a shake, then leans away from them while they stand in it.
+function stkBrush(p, lp) {
+  let tg = 0; for (let j = 0; j < lp.length; j++) { const u = lp[j], dx = p.x - u.x, dy = p.y - u.y; if (dx * dx / 900 + dy * dy / 324 < 1) { tg = dx >= 0 ? 1.6 : -1.6; break; } }
+  if (tg && !p.ps && !p.wob) { p.wob = tg * 1.3; p.wv = 0; p.wd = 0; }
+  p.ps = (p.ps || 0) + (tg - (p.ps || 0)) * 0.2; if (Math.abs(p.ps) < 0.05) p.ps = 0;
+}
 function bakeTiles() {
   const BW = MAP.W / 2, BH = MAP.H / 2, LY = MAP.LY / 2, RX = MAP.RX / 2, c = document.createElement('canvas'); c.width = BW; c.height = BH;
   const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
@@ -792,7 +850,8 @@ function bakeTiles() {
   const GRASS = [[3, 0], [4, 0], [5, 0], [4, 1], [4, 2], [4, 3]];
   for (let y = 0; y < BH; y += 16) for (let x = 0; x < BW; x += 16) { const q = GRASS[ri(GRASS.length)]; T(q[0], q[1], x, y); }
   // camps: trampled dirt ringed with rocks; the boss rests in a rocky den at the top of the river, between two old standing stones
-  const props = [], push = function (im, r, x, y) { props.push([Math.round(y), im, r, x]); }, tprops = [], pushT = function (im, r, x, y) { tprops.push([Math.round(y), im, r, x]); }; // tprops: the forest, on a layer of its own that sways (drawTrees)
+  const SK = stackOn(); // the trees, bushes and stones as models (stkProp)
+  const props = [], push = function (im, r, x, y) { if (SK && stkProp(c, r, x, y)) return; props.push([Math.round(y), im, r, x]); }, tprops = [], pushT = function (im, r, x, y) { if (SK && stkProp(c, r, x, y)) return; tprops.push([Math.round(y), im, r, x]); }; // tprops: the forest, on a layer of its own that sways (drawTrees)
   MAP.camps.forEach(function (cp) { const x = cp.x / 2, y = cp.y / 2;
     if (cp.sz === 'boss') return; // its den is drawn over the river, below, and its standing stones with the other props
     const w = cp.sz === 'big' ? 6 : 5, h = 4; dirt(Math.round(x - w * 8), Math.round(y - h * 8), w, h);
@@ -833,6 +892,7 @@ function bakeTiles() {
   for (let i = 0; i < 80; i++) { const top = R() < 0.5, x = 40 + ri(BW - 80), y = top ? LY - 96 - ri(100) : LY + 98 + ri(100); if (Math.abs(x - RX) < 52 || nearCamp(x, y, 56) || nearBase(x, y, 40) || nearBoss(x, y, 6)) continue; const q = R(); push(SV, q < 0.6 ? SVR.bush : q < 0.85 ? SVR.rocks[ri(2)] : SVR.flowers[ri(5)], x, y); }
   // lanterns by each core and the boss's standing stones, where the simulation keeps Pokémon out of them (js/maps.js buildProps)
   MAP.decor.forEach(function (d) { if (d.dec === 'lan') push(CP, CPR.lantern, d.x / 2, d.y / 2); else if (d.dec === 'rune') push(CP, CPR.rune[d.team], d.x / 2, d.y / 2); });
+  if (SK) stkShadows(c, g);
   props.sort(function (a, b) { return a[0] - b[0]; }).forEach(function (p) { P(p[1], p[2], p[3], p[0]); });
   treeLayer(c, tprops, function (q, p) { const r = p[2]; q.drawImage(p[1], r[0], r[1], r[2], r[3], Math.round(p[3] - r[2] / 2), Math.round(p[0] - r[3]), r[2], r[3]); });
   c.water = []; // the deep water the river animation draws over, in 32-unit cells
@@ -1080,7 +1140,8 @@ function bakeRift(art) {
   // wild flowers by the lanes and the river
   if (art) for (let i = 0; i < 900; i++) { const x = ri(BW), y = ri(BH), wx = x * 2, wy = y * 2, dl = laneNear(MAP, wx, wy); if (dl < MAP.laneW / 2 + 10 || dl > MAP.laneW / 2 + 160 || riverDist(MAP, wx, wy) < MAP.riverW / 2 + 20 || near(MAP.bases, x, y, MAP.baseR / 2 + 10)) continue; const r = R() < 0.3 ? SVR.flowers[ri(5)] : SVR.tiny[ri(5)]; g.drawImage(SV, r[0], r[1], r[2], r[3], x - (r[2] >> 1), y - r[3], r[2], r[3]); }
   // camps: trampled dirt ringed with rocks
-  const props = [], push = function (im, r, x, y, flip) { props.push([Math.round(y), im, r, Math.round(x), flip]); }, tprops = [], pushT = function (im, r, x, y, flip) { tprops.push([Math.round(y), im, r, Math.round(x), flip]); }; // tprops: the thickets, on a layer of their own that sways (drawTrees)
+  const SK = art && stackOn(); // the trees, bushes and stones as models (stkProp), the thickets' trees at least 15 pixels apart
+  const props = [], push = function (im, r, x, y, flip) { if (SK && stkProp(c, r, x, y)) return; props.push([Math.round(y), im, r, Math.round(x), flip]); }, tprops = [], pushT = function (im, r, x, y, flip) { if (SK && stkProp(c, r, x, y, 15)) return; tprops.push([Math.round(y), im, r, Math.round(x), flip]); }; // tprops: the thickets, on a layer of their own that sways (drawTrees)
   const dirtFill = tile(10, 2, '#c9b083');
   camps.forEach(function (cp) { if (cp.sz === 'boss' || cp.sz === 'crab') return; const x = H2(cp.x), y = H2(cp.y), w = cp.sz === 'big' ? 46 : 38;
     layer(function (mg) { mg.beginPath(); mg.ellipse(x, y, w, w * 0.7, 0, 0, 6.2832); mg.fill(); for (let i = 0; i < 9; i++) { const a = i * 0.7 + R(); mg.beginPath(); mg.arc(x + Math.cos(a) * w * 0.95, y + Math.sin(a) * w * 0.65, 4 + R() * 6, 0, 6.2832); mg.fill(); } }, dirtFill, 1, [x - w - 14, y - w - 14, x + w + 14, y + w + 14]);
@@ -1146,6 +1207,7 @@ function bakeRift(art) {
   // the lanterns by each nexus and the dens' standing stones, where the simulation keeps Pokémon out of them (js/maps.js buildProps)
   if (art) MAP.decor.forEach(function (d) { if (d.dec === 'lan') push(CP, CPR.lantern, H2(d.x), H2(d.y)); else if (d.dec === 'rune') push(CP, CPR.rune[d.team], H2(d.x), H2(d.y)); });
   const drawP = function (q, p) { const r = p[2], X = Math.round(p[3] - r[2] / 2); if (p[4]) q.setTransform(-1, 0, 0, 1, 2 * X + r[2], 0); q.drawImage(p[1], r[0], r[1], r[2], r[3], X, Math.round(p[0] - r[3]), r[2], r[3]); if (p[4]) q.setTransform(1, 0, 0, 1, 0, 0); };
+  if (SK) stkShadows(c, g);
   props.sort(function (a, b) { return a[0] - b[0]; }).forEach(function (p) { drawP(g, p); });
   if (art) treeLayer(c, tprops, drawP);
   // open water the river animation may draw over (js/main.js drawRiver), in 32-unit cells
@@ -2416,6 +2478,7 @@ const GBITS = { dirt: ['#b08a5a', '#7e6040'], sand: ['#ead8a4', '#c4aa74'], turf
 function quake(x, y, r, big) {
   if (st.calm || !seen(x, y, 60)) return;
   SHOCKS.push({ x: x, y: y, r: 0, R: r, v: big ? 6 : 5 }); if (SHOCKS.length > 6) SHOCKS.shift();
+  stkShake(x, y, r, big);
   const gk = groundAt(x, y); if (gk === 'water') return; const B = GBITS[gk];
   emit('dust', x, y, 2, big ? 12 : 7, { spd: big ? 3 : 2.2, life: 28, s: 6, jx: 18, c: gk === 'turf' || gk === 'grass' ? '#d8e4c0' : B[0] });
   emit('debris', x, y, 4, big ? 8 : 4, { spd: 2.2, up: 2.6, life: 24, s: 2.5, jx: 10, c: B[1] });
@@ -2835,11 +2898,13 @@ function drawBar(u) {
 // The river crabs' shrines (game.js SHRINE): a slow ring in the team's colour where the crab fell, while it lasts.
 // Berry bushes: a bush, with three golden berries while one is ripe. Launch pads: a ring in their team's colour with
 // chevrons running the way they throw you; the other team's are dim (only their own team can use them).
+const BERRYV = new WeakMap(); // each berry bush's 3D bush (kept off the simulation's own objects)
 function drawBerries(t) {
   if (!S.berries) return;
   for (let i = 0; i < S.berries.length; i++) { const b = S.berries[i]; if (!seen(b.x, b.y, 40)) continue; const x = Math.round(b.x / 2) * 2, y = Math.round(b.y / 2) * 2, ripe = S.t >= b.at && !fogged(b.x, b.y);
     ctx.globalAlpha = 0.3; ctx.fillStyle = '#000'; pxOval(ctx, x, y + 4, 12, 4); ctx.globalAlpha = 1;
-    if (ART.sv.ok) { const q = SVR.bush; ctx.drawImage(ART.sv, q[0], q[1], q[2], q[3], x - q[2], y - q[3] * 2 + 6, q[2] * 2, q[3] * 2); }
+    if (stackOn() && bg.stk) { let v = BERRYV.get(b); if (!v) BERRYV.set(b, v = { m: STK.models().bush[0], x: b.x, y: b.y, ax: x / 2, ay: y / 2 + 2, ph: i, wob: 0, wv: 0 }); drawStk(v, t); } // the 3D bush (v123)
+    else if (ART.sv.ok) { const q = SVR.bush; ctx.drawImage(ART.sv, q[0], q[1], q[2], q[3], x - q[2], y - q[3] * 2 + 6, q[2] * 2, q[3] * 2); }
     else { ctx.fillStyle = '#3a8a3a'; pxOval(ctx, x, y - 8, 12, 10); }
     if (ripe) { const bob = Math.round(Math.sin(t * 0.08 + i) * 1.5); [[-8, -14], [6, -18], [0, -6]].forEach(function (o) { ctx.fillStyle = '#16203a'; pxOval(ctx, x + o[0], y + o[1] + bob, 3, 3); ctx.fillStyle = '#ffc83a'; pxOval(ctx, x + o[0], y + o[1] + bob, 2, 2); ctx.fillStyle = '#fff6c0'; pxBox(ctx, Math.round((x + o[0]) / 2) - 1, Math.round((y + o[1] + bob) / 2) - 1, 1, 1, '#fff6c0'); });
       if (!paused) light(x, y - 12, 50, '255,210,90', 0.12 + 0.05 * Math.sin(t * 0.1)); } }
@@ -3064,6 +3129,7 @@ function render() {
   const list = [];
   for (let i = 0; i < S.units.length; i++) { const u = S.units[i]; if ((u.dead && !isStruct(u)) || !seen(u.x, u.y, 200) || hidden(S, H.team, u)) continue; list.push(u); } // not enemies hidden in tall grass
   for (let i = 0; i < DECOR.length; i++) if (seen(DECOR[i].x, DECOR[i].y, 160)) list.push(DECOR[i]);
+  if (bg.stk) for (let i = 0, K = bg.stk; i < K.length; i++) if (seen(K[i].x, K[i].y, 150)) { const p = K[i]; list.push(p); if (p.m.k === 'bush' && !paused && !st.calm) stkBrush(p, lp); } // the trees, bushes and stones (v123)
   for (let i = 0; i < S.rocks.length; i++) { const r = S.rocks[i]; if (seen(r.x, r.y, 60) && (r.team === H.team || !fogged(r.x, r.y))) list.push(r); }
   dying = dying.filter(function (d) { return t - d.t0 < (d.T || DIE_T) && t >= d.t0; }); for (let i = 0; i < dying.length; i++) list.push(dying[i]);
   if (mLookQ.length) mLookWarm(); pfxList(list, t);
@@ -3071,8 +3137,8 @@ function render() {
     for (let p = 0; p < GRS.P.length; p++) { const P = GRS.P[p]; if (P.vis && u.x > P.x0 && u.x < P.x1 && u.y > P.y0 && u.y < P.y1) { list.push({ gf: P, x: u.x, y: u.y + 1, y0: u.y }); break; } } }
   list.sort(function (a, b) { return a.y - b.y; });
   meGhost = null; let iMe = -1;
-  for (let i = 0; i < list.length; i++) { const u = list[i]; if (u === H) iMe = i; if (u.gf) grassDraw(u.gf, u.x - 18, u.x + 18, u.y0 + 1, u.y0 + 13); else if (u.pb || u.pf) pfxItem(u); else if (u.dy) drawDying(u, t); else if (u.rk) drawRock(u); else if (u.dec) drawDecor(u, t); else if (isStruct(u)) drawStruct(u, t); else drawUnit(u, t); }
-  if (meGhost && iMe >= 0) for (let i = iMe + 1; i < list.length; i++) { const u = list[i]; if (u.pb || u.pf || u.gf) continue; const big = isStruct(u) || u.dec, dx = Math.abs(u.x - H.x), dy = u.y - H.y; // something drawn over you
+  for (let i = 0; i < list.length; i++) { const u = list[i]; if (u === H) iMe = i; if (u.vox) drawStk(u, t); else if (u.gf) grassDraw(u.gf, u.x - 18, u.x + 18, u.y0 + 1, u.y0 + 13); else if (u.pb || u.pf) pfxItem(u); else if (u.dy) drawDying(u, t); else if (u.rk) drawRock(u); else if (u.dec) drawDecor(u, t); else if (isStruct(u)) drawStruct(u, t); else drawUnit(u, t); }
+  if (meGhost && iMe >= 0) for (let i = iMe + 1; i < list.length; i++) { const u = list[i]; if (u.pb || u.pf || u.gf) continue; const big = isStruct(u) || u.dec || u.vox, dx = Math.abs(u.x - H.x), dy = u.y - H.y; // something drawn over you
     if (dx < (big ? 52 : 34) && dy > 0 && dy < (big ? 120 : 60)) { const G = meGhost, ga = ctx.globalAlpha; ctx.globalAlpha = 0.9; scOutline(ctx, G[0], G[1], G[2], G[3], G[4], G[5], G[6], '#ffd23f', G[7]); ctx.globalAlpha = 0.6; scDraw(ctx, G[0], G[1], G[2], G[3], G[4], G[5], G[6], null, G[7]); ctx.globalAlpha = ga; break; } } // v117: you show through, rimmed in gold
   drawClouds(); // over the ground and everyone on it, under the moves' light
   for (let i = 0; i < S.zones.length; i++) { const z = S.zones[i]; if (z.team === H.team || !fogged(z.x, z.y)) drawZone(z); }
