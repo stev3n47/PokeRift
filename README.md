@@ -14,6 +14,8 @@ Two maps and three more modes, against CPU Pokémon:
 
 **A living world:** rivers ripple around wading Pokémon and under hits and rain, lily pads bob and drift, leaves float downstream and fish jump; tall grass parts as Pokémon walk through and is flattened by big hits, which throw up dust; birds scatter from fights; trees sway, cloud shadows pass over, sand keeps footprints, and in the Stadium flags flutter, cameras flash and confetti falls on the winner.
 
+**Day into dusk:** a match on the Rift or Skirmish starts in daylight and ends in the evening. The light turns gold, then a dim lavender; lanterns by the bases light up, and from the golden hour on the glow of totems, crystals and moves lights the Pokémon standing near them. At dusk, fireflies come out over the jungle. Pokémon in or by the river show upside down in it, rippling with the waves, and the sun glints on open water. Light falls in slanting shafts through the jungle canopy, with dust turning in it. Butterflies flutter over the open grass, settle, and take off when a Pokémon comes near. A tower's crystal flares each time the tower fires, and when a tower, inhibitor or core falls its crystal bursts into shards. The Time of day setting keeps it daytime all match. The Stadium stays as it was.
+
 **Choose your moves:** at level 5 (move 1) and level 7 (move 2) a Pokémon learns a new move, chosen from up to three that its line learns in the main games, or keeps the one it has, which then gets its + at once (20% more power and a 15% shorter cooldown). A move kept is offered again at level 11 or 13, the new moves then coming with their +. The choice waits until you make it, and the CPUs choose too, sometimes keeping theirs.
 
 Every match earns trainer XP (shown at the top of the menu). Trainer levels unlock **styles** for your Pokémon (Shiny, Golden, Shadow, Crystal) and **trails** it leaves as it walks (Sparkles, Embers, Bubbles, Petals, Frost, Rainbow), chosen for each Pokémon in its details. Progress, each Pokémon's games and wins, and the settings are saved in the browser, and so is a match in progress, every 30 seconds of play: the menu offers to resume it.
@@ -72,6 +74,7 @@ Left-handed controls, and attacking the weakest Pokémon in reach instead of the
 | `js/fx.js` | Particles, projectiles, beams and blasts |
 | `js/scars.js` | Arena damage: marks moves leave on the ground, and towers that crack, smoke and burn as they lose health |
 | `js/stack.js` | 3D trees, bushes, stones and tower crystals (sprite stacking): voxel models built and lit in code, cut into slices, and the cache of their stacked images |
+| `js/life.js` | The hour of the day and its light, reflections and sun glints on the water, light shafts through the canopy, butterflies, and tower crystals that flare and shatter |
 | `js/moveanims.js` | Pokémon Showdown's move animations (generated, see below) |
 | `js/moveanim.js` | Plays those animations on the map |
 | `js/movefx.js` | Which pixel-art effect each part of each Pokémon move plays (`js/main.js` draws them) |

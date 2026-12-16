@@ -4,7 +4,7 @@
 // current one. At most once a minute, so a tab that was sent back to an old page later still recovers, and nothing can loop.
 if (!window.PR_BUILD && location.protocol !== 'file:') { try { if (Date.now() - (+sessionStorage.getItem('pr-old') || 0) > 60000) { sessionStorage.setItem('pr-old', String(Date.now())); location.replace(location.pathname + '?b=' + Date.now().toString(36)); } } catch (e) { } }
 const SAVE = 'pokerift-v1';
-let st = { pick: null, map: 'skirmish', smode: '', size: 3, rsize: 5, role: 'mid', diff: 'normal', mins: 10, rmins: 15, snd: true, quiet: false, cries: true, music: true, mquiet: false, shake: true, left: false, weak: false, big: false, thin: false, calm: false, abuy: true, stack: true, seen: false, rec: { w: 0, l: 0, d: 0 }, tr: null };
+let st = { pick: null, map: 'skirmish', smode: '', size: 3, rsize: 5, role: 'mid', diff: 'normal', mins: 10, rmins: 15, snd: true, quiet: false, cries: true, music: true, mquiet: false, shake: true, left: false, weak: false, big: false, thin: false, calm: false, abuy: true, stack: true, tod: true, seen: false, rec: { w: 0, l: 0, d: 0 }, tr: null };
 try { if (!localStorage.getItem(SAVE)) { st.diff = 'easy'; st.easyStart = true; } } catch (e) { } // a new player starts on Easy
 try { const raw = localStorage.getItem(SAVE); let o = null; try { o = JSON.parse(raw || 'null'); } catch (e) { try { localStorage.setItem(SAVE + '-bad', raw); } catch (e2) { } } if (o && typeof o === 'object') st = Object.assign(st, o); } catch (e) { } // a save that can't be read is kept aside, never just overwritten
 // Respect the OS-level reduced-motion preference: while it is set, calm mode is on (no shake, dimmer impact-reactions)
@@ -233,7 +233,7 @@ window.addEventListener('keydown', function (e) { // the next key pressed after 
 const pills = [];
 function setPills(row) {
   [['snd', 'Sound'], ['quiet', 'Quieter sound', 'Half the volume'], ['cries', 'Pokémon cries'], ['music', 'Music', 'Original music by Marllon Silva (xDeviruchi)'], ['mquiet', 'Quieter music', 'Half the music\'s volume'], ['shake', 'Screen shake'], ['left', 'Left-handed controls', 'Stick on the right, buttons on the left'], ['weak', 'Attack the weakest Pokémon', 'Instead of the nearest one in reach'],
-    ['big', 'Bigger buttons', 'Larger battle buttons, for big thumbs or a tablet'], ['thin', 'See-through buttons', 'See more of the battle behind them'], ['stack', '3D trees, rocks and crystals', 'Trees, bushes and stones built in layers that lean as the camera moves and sway in the wind, and the towers\' crystals turning'], ['calm', 'Fewer effects', 'Fewer particles, and no slow motion, colour washes, Ultimate flashes, swaying trees or shaking ground'], ['auto', 'Auto-attack', 'Attack what is in reach without holding a button; the minion and tower buttons (Z, X) switch on and off'], ['abuy', 'Buy items for me', 'In a match, buy the next held item of your build whenever you can shop and have the coins']].forEach(function (d) {
+    ['big', 'Bigger buttons', 'Larger battle buttons, for big thumbs or a tablet'], ['thin', 'See-through buttons', 'See more of the battle behind them'], ['stack', '3D trees, rocks and crystals', 'Trees, bushes and stones built in layers that lean as the camera moves and sway in the wind, and the towers\' crystals turning'], ['tod', 'Time of day', 'Matches on the Rift and Skirmish run from day into the evening: the light warms, then dims, and the lanterns and fireflies come out'], ['calm', 'Fewer effects', 'Fewer particles, and no slow motion, colour washes, Ultimate flashes, swaying trees or shaking ground'], ['auto', 'Auto-attack', 'Attack what is in reach without holding a button; the minion and tower buttons (Z, X) switch on and off'], ['abuy', 'Buy items for me', 'In a match, buy the next held item of your build whenever you can shop and have the coins']].forEach(function (d) {
     const key = d[0], b = el('button', 'sw'); b.type = 'button'; b.setAttribute('role', 'switch');
     const tx = el('span', 'swt'); tx.appendChild(el('b', '', d[1])); if (d[2]) tx.appendChild(el('small', '', d[2])); b.appendChild(tx); b.appendChild(el('i', 'swk'));
     b.draw = function () { b.setAttribute('aria-checked', st[key] ? 'true' : 'false'); };
@@ -1678,7 +1678,7 @@ function drainEvents() {
       case 'pet': if (e.id === H.id) { sfx('evo'); banner(e.st === 2 ? 'Your companion is fully grown: Smite now hits enemy Pokémon and slows them' : 'Your companion grew: you deal more to wild Pokémon and take less', '#c8ff7a'); } break;
       case 'ping': if (e.team === H.team) { sfx('pick'); const u = unitById(e.id); toast((e.id === H.id ? 'You' : u ? u.M.name : 'Ally') + ': ' + e.s); } break;
       case 'score': if (seen(e.x, e.y)) { scoreFx(e.x, e.y, e.team); sfx('score'); const u = unitById(e.id); if (u) spr('coins', u.x, u.y - 24, 1.3); } if (e.id === H.id) banner('Scored ' + e.pts + '!' + (e.bon ? ' Bounty +' + e.bon : ''), '#8fe3ff'); else if (e.bon && e.team !== H.team) banner('Red claimed a bounty: +' + e.bon, '#ff8a8a'); break;
-      case 'struct': scarEvent(e); if (seen(e.x, e.y) || e.k === 'core') { spr('boom', e.x, e.y + 14, e.k === 'core' ? 2.2 : 1.7); for (let i = 0; i < 3; i++) emit('debris', e.x, e.y + 4, 40, 9, { spd: 3.4, up: 5, life: 42, s: 4.5, jx: 60, c: OBC[i] }); spr('v_rocks', e.x, e.y - 30, 4); novaFx({ x: e.x, y: e.y, r: e.k === 'core' ? 260 : 190, ty: e.team ? 9 : 10, ult: e.k === 'core', dim: 1 }); /* a tower is rubble and dust, not an Ultimate's pillar of light */ trauma = 1; stopT = Math.max(stopT, 6); slowT = 24; } sfx('fall'); sfx(e.team === H.team ? 'bad' : 'good'); break;
+      case 'struct': scarEvent(e); crysShatter(e); if (seen(e.x, e.y) || e.k === 'core') { spr('boom', e.x, e.y + 14, e.k === 'core' ? 2.2 : 1.7); for (let i = 0; i < 3; i++) emit('debris', e.x, e.y + 4, 40, 9, { spd: 3.4, up: 5, life: 42, s: 4.5, jx: 60, c: OBC[i] }); spr('v_rocks', e.x, e.y - 30, 4); novaFx({ x: e.x, y: e.y, r: e.k === 'core' ? 260 : 190, ty: e.team ? 9 : 10, ult: e.k === 'core', dim: 1 }); /* a tower is rubble and dust, not an Ultimate's pillar of light */ trauma = 1; stopT = Math.max(stopT, 6); slowT = 24; } sfx('fall'); sfx(e.team === H.team ? 'bad' : 'good'); break;
       case 'banner': if (/holds the hill$/.test(e.s)) { if (S.t - hillBanT < 20 * 60) break; hillBanT = S.t; } banner(e.s, e.c); break; // the hill changed hands every 11 s: a banner at most every 20 s, the line under the score says the rest (v117)
       case 'recalled': case 'spawn': { const u = unitById(e.id); // a puff where it left from, and a beam of its team's colour writes it in at home
         if (u && e.t === 'recalled' && u.rcT !== undefined && S.t - u.rcT < 6 && seen(u.rcX, u.rcY) && !fogged(u.rcX, u.rcY)) pfxAdd('poof', u.rcX, u.rcY, { s: unitPx(u) / 2 });
@@ -1953,6 +1953,7 @@ function drawUnit(u, t) {
     // A rim in its team's colour (gold for you) round each Pokémon, so a crowd reads at a glance as two sides.
     if (u.k === 'mon' && !u.dead) { const ga = ctx.globalAlpha; ctx.globalAlpha = ga * 0.8; scOutline(ctx, set, u.an, ft, u.row, x + lx, sy, px, u === H ? '#ffd23f' : TEAMC[u.team], u.sq); ctx.globalAlpha = ga; }
     scDraw(ctx, set, u.an, ft, u.row, x + lx, sy, px, wash, u.sq); if (u === H) meGhost = [set, u.an, ft, u.row, x + lx, sy, px, u.sq];
+    if (WAT.any && !u.dead) { u.rf = [set, u.an, ft, u.row, x + lx, sy, px, u.sq, wade ? y - 4 - wl : y + 2]; u.rfT = RFN; } // v125: kept for its reflection (js/life.js)
     if (wy !== null && wi > 0.4) { ctx.save(); ctx.beginPath(); ctx.rect(x - 400, wy, 800, 8); ctx.clip(); scDraw(ctx, set, u.an, ft, u.row, x + lx, sy, px, '#ffffff', u.sq); ctx.restore(); }
     ctx.restore();
     if (pk) { pfxDraw(pk, 'f', pf, pX, pY, ps, false); pfxDraw(pk, 'l', pf, pX, pY, ps, false); }
@@ -2630,9 +2631,14 @@ function tickMotes(t) {
   // Pollen across the viewable area, denser when flying through grass / jungle; keeps spawn rate low so a stationary camera
   // isn't choked. The actual spawn point is biased to the camera box but can land just off-screen for a drift-in feel.
   const hw = vw / 2 / zoom + 60, hh = vh / 2 / zoom + 60;
-  if (MOTES.length < MOTE_MAX && Math.random() < 0.08) {
+  if (MOTES.length < MOTE_MAX && Math.random() < 0.08 * (1 - TODK * 0.8)) {
     const x = camX + (Math.random() * 2 - 1) * hw, y = camY + (Math.random() * 2 - 1) * hh;
     if (x > 0 && x < MAP.W && y > 0 && y < MAP.H && !fogged(x, y)) spawnMote('pollen', x, y);
+  }
+  // v125: as the evening comes (js/life.js), fireflies rise all through the jungle
+  if (TODK > 0.45 && MOTES.length < MOTE_MAX && Math.random() < 0.12 * TODK) {
+    const x = camX + (Math.random() * 2 - 1) * hw, y = camY + (Math.random() * 2 - 1) * hh;
+    if (x > 0 && x < MAP.W && y > 0 && y < MAP.H && inJungle(MAP, x, y) && !fogged(x, y)) spawnMote('firefly', x, y);
   }
   // Fireflies near ripe berry bushes: three to four per bush, spawned slowly so a bush close to the camera always has a
   // swarm around it. Cheap check: at most two bushes per tick.
@@ -2814,7 +2820,9 @@ function towerPx(row, k) {
 function stkCrystal(s, x, cy, r, H, t, f) {
   const F = STK.crystals(s.team, r, H), m = F[st.calm ? 0 : Math.floor((t + s.id * 13) / 7) % STK.CFR], X = Math.round(x / 2), Y = Math.round(cy / 2) + (H >> 1);
   STK.draw(ctx, m, X, Y, 0, 2);
-  if (f) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.6; STK.draw(ctx, m, X, Y, 0, 2); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; }
+  const fl = crysFlare(s, t); // v125: it flares as its tower fires (js/life.js)
+  if (f || fl > 0) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = Math.max(f ? 0.6 : 0, 0.85 * fl); STK.draw(ctx, m, X, Y, 0, 2); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; }
+  if (fl > 0 && !paused) light(x, cy, 70 + 60 * fl, TEAMRGB[s.team], 0.55 * fl);
 }
 function drawInhib(s, t) {
   const x = Math.round(s.x / 2) * 2, y = Math.round(s.y / 2) * 2, col = TEAMC[s.team], prot = !exposed(S, s);
@@ -2849,6 +2857,7 @@ function drawStruct(s, t) {
     if (f) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.45; ctx.drawImage(C, fr * P.w, 0, P.w, P.h, dx, dy, P.w * 2, P.h * 2); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; }
     const cy = y + (TWF.crys[lv] - TWF.ay) * k;
     if (stackOn()) stkCrystal(s, x, cy + Math.round(Math.sin(t * 0.05 + s.id)) * 2 - (core ? 6 : 4), core ? 7 : 5, core ? 26 : 18, t, f); // v124: over the art's own small crystal, a faceted one that turns
+    else { const fl = crysFlare(s, t); if (fl > 0 && !paused) light(x, cy, 70 + 60 * fl, rgb, 0.55 * fl); }
     towerSmoke(s, lv, k, t);
     light(x, cy, core ? 150 : 100, rgb, prot ? 0.2 : 0.4);
     if (prot) { const r = core ? 20 : 15; ctx.globalAlpha = 0.16; ctx.fillStyle = '#e8f4ff'; pxOval(ctx, x, cy, r, r); ctx.globalAlpha = 0.7; ctx.fillStyle = '#ffffff'; pxCircle(ctx, x, cy, r * 2, 1); ctx.globalAlpha = 1; }
@@ -3147,7 +3156,7 @@ function cutin(u) {
   void b.offsetWidth; b.classList.add('go');
 }
 function render() {
-  const H = S.human, t = S.t;
+  const H = S.human, t = S.t; todFrame(); crysShots(t); // v125: the hour, and the towers that just fired (js/life.js)
   if (S.over && endAt) { // the end: the camera goes to the core that fell, and it goes up in a few more blasts
     camX += (endAt.x - camX) * 0.09; camY += (endAt.y - 10 - camY) * 0.09;
     if (!paused) { endT++; if (endT === 16 || endT === 32 || endT === 50) { const j = endT % 3 - 1; spr('boom', endAt.x + j * 34, endAt.y + 12 - Math.abs(j) * 16, 1.6); emit('spark', endAt.x, endAt.y, 30, 14, { spd: 4, up: 4, life: 18 }); trauma = Math.min(1, trauma + 0.45); sfx('crumble'); } }
@@ -3172,7 +3181,7 @@ function render() {
   { // only the part of the painted map in view: copying all of it costs a phone a millisecond or more a frame
     const kb = bg.width / MAP.W, x0 = Math.max(0, ix * 2 - 4), y0 = Math.max(0, iy * 2 - 4), x1 = Math.min(MAP.W, (ix + wv.width) * 2 + 4), y1 = Math.min(MAP.H, (iy + wv.height) * 2 + 4);
     if (x1 > x0 && y1 > y0) { ctx.drawImage(bg, x0 * kb, y0 * kb, (x1 - x0) * kb, (y1 - y0) * kb, x0, y0, x1 - x0, y1 - y0); drawTrees(t, x0, y0, x1, y1); drawCheer(t, x0, y0, x1, y1); if (bg.seats) { drawFlags(t); drawFlashes(); } } }
-  const lp = lifePushers(); drawRiver(t); drawWater(t, ix, iy); drawFloat(t, lp); drawPrints(t, lp); drawScars(t); drawShrines(t); drawPads(t); drawBerries(t); drawHill(t);
+  const lp = lifePushers(); drawRiver(t); drawReflect(t); drawWater(t, ix, iy); drawGlints(t); drawFloat(t, lp); drawPrints(t, lp); drawScars(t); drawShrines(t); drawPads(t); drawBerries(t); drawHill(t);
   fxFrame(); if (!paused) { tickParts(); tickShocks(); }
   drawLights();
   drawGrass(t, lp); tickFlocks(t, lp); drawFlocks(t, 0);
@@ -3192,10 +3201,11 @@ function render() {
   if (meGhost && iMe >= 0) for (let i = iMe + 1; i < list.length; i++) { const u = list[i]; if (u.pb || u.pf || u.gf) continue; const big = isStruct(u) || u.dec || u.vox, dx = Math.abs(u.x - H.x), dy = u.y - H.y; // something drawn over you
     if (dx < (big ? 52 : 34) && dy > 0 && dy < (big ? 120 : 60)) { const G = meGhost, ga = ctx.globalAlpha; ctx.globalAlpha = 0.9; scOutline(ctx, G[0], G[1], G[2], G[3], G[4], G[5], G[6], '#ffd23f', G[7]); ctx.globalAlpha = 0.6; scDraw(ctx, G[0], G[1], G[2], G[3], G[4], G[5], G[6], null, G[7]); ctx.globalAlpha = ga; break; } } // v117: you show through, rimmed in gold
   drawClouds(); // over the ground and everyone on it, under the moves' light
+  todGrade(); drawShafts(t); // v125: the hour's light over all of it, and light through the canopy (js/life.js)
   for (let i = 0; i < S.zones.length; i++) { const z = S.zones[i]; if (z.team === H.team || !fogged(z.x, z.y)) drawZone(z); }
   drawOrbs(t); drawLoot(t); drawTethers();
   for (let i = 0; i < S.proj.length; i++) { const p = S.proj[i]; if (seen(p.x, p.y, 60) && !fogged(p.x, p.y)) drawProj(p, t); }
-  drawFlocks(t, 1);
+  drawFlocks(t, 1); if (!paused) bflyTick(t, lp); drawBflies(t);
   drawAim();
   drawAmbient(); tickMotes(t); drawMotes(t); drawSlashes(); drawMoveAnims(); drawSprites(); drawVfx(); drawParts();
   fxBlit(fxA); fxBlit(fxL, 'lighter', 0.45 + 0.55 * BRT);

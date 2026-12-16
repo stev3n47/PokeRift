@@ -38,7 +38,11 @@ function lightSprite(rgb) {
   c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
   gr.addColorStop(0, 'rgba(' + rgb + ',1)'); gr.addColorStop(1, 'rgba(' + rgb + ',0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return (lightSpr[rgb] = c);
 }
+// lightFresh: the buffer holds this frame's lights. Past LIGHT_LATE of the way to dusk (js/life.js) they are added later,
+// over the Pokémon as well as the ground, and stronger (lightLate; todGrade calls lightsAgain).
+const LIGHT_LATE = 0.25; let lightFresh = false, lightLate = false;
 function drawLights() {
+  lightFresh = lights.length > 0; lightLate = typeof TODK !== 'undefined' && TODK > LIGHT_LATE;
   if (lights.length) {
     if (!lightC) { lightC = document.createElement('canvas'); lightG = lightC.getContext('2d'); }
     const w = Math.ceil(fW * PXS / LK) + 2, h = Math.ceil(fH * PXS / LK) + 2, g = lightG; if (w !== lW || h !== lH) { lW = lightC.width = w; lH = lightC.height = h; }
@@ -46,10 +50,17 @@ function drawLights() {
     g.setTransform(1 / LK, 0, 0, 1 / LK, -vL / LK, -vT / LK); g.globalCompositeOperation = 'lighter';
     for (let i = 0; i < lights.length; i += 5) { const x = lights[i], y = lights[i + 1], r = lights[i + 2]; g.globalAlpha = Math.min(1, lights[i + 4] / LMAX); g.drawImage(lightSprite(lights[i + 3]), x - r, y - r * 0.66, r * 2, r * 1.32); }
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+    if (lightLate) { lights = lightsNext; lightsNext = []; return; }
     const sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = true; ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = LMAX;
     ctx.drawImage(lightC, vL, vT, lW * LK, lH * LK); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.imageSmoothingEnabled = sm;
   }
   lights = lightsNext; lightsNext = [];
+}
+// The frame's lights added at a times LMAX (v125, js/life.js: in the evening, over everyone and stronger).
+function lightsAgain(a) {
+  if (a <= 0.01 || !lightFresh || !lightC || !lW) return;
+  const sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = true; ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = Math.min(1, LMAX * a);
+  ctx.drawImage(lightC, vL, vT, lW * LK, lH * LK); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.imageSmoothingEnabled = sm;
 }
 function disc(g, x, y, r) { g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.fill(); }
 function P2(o) { if (parts.length < 720) parts.push(o); }

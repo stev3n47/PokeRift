@@ -1,0 +1,188 @@
+'use strict';
+// ===== The living world, part two (v125) =====
+// The hour of the day, the water's mirror and sparkle, light falling through the jungle canopy, butterflies, and tower
+// crystals that answer their towers. Cosmetic only: Math.random, never the match. The camera, ctx, S, MAP, st and the
+// water field (WAT, watMem, watAt) live in main.js; light, emit and the light buffer in fx.js.
+//
+// Ideas from how pixel-art games make a world feel lived in: a day that turns to evening with lights that matter more as
+// it darkens (Graveyard Keeper's ambient gradient and its lights tinted at nightfall; Dwerve's warm torch glow, added on
+// top and flickering); water that mirrors what stands in it, rippling (Wargroove); light in the scene rather than only on
+// it; small life that keeps to itself until you come near. All of it in flat pixel colours on the art grid, so it stays
+// as crisp as the sprites.
+
+// ----- the hour -----
+// A match on the Rift or Skirmish starts by day and ends at dusk, by its clock (S.t of S.end): the first two fifths are
+// plain day, then the light warms to a golden hour and dims to a lavender dusk. The world is multiplied by the hour's
+// colour on the small art canvas (so it costs next to nothing), the low sun glows in from the top left (the side the
+// art is lit from), and from the golden hour on the frame's lights are drawn over the graded world rather than under
+// the Pokémon, stronger the darker it is, so lanterns, totems, crystals and the moves themselves light the evening and
+// whoever stands by them. The moves are drawn after the grade, so they never dim.
+// Settings, Time of day: off, it stays day.
+let TODK = 0, RFN = 0; // the hour: 0 day to 1 dusk, worked out once a frame (todFrame); RFN counts the frames drawn
+const TODC = [[0, 255, 255, 255], [0.42, 255, 236, 204], [0.7, 246, 204, 176], [1, 186, 174, 222]]; // the multiply colour along the way
+function todOn() { return !!(S && st.tod !== false && MAP.id !== 'arena' && bg && !bg.proc); }
+function todFrame() {
+  RFN++; if (!todOn() || !S.end) { TODK = 0; return; }
+  const p = S.mode === 'survival' ? 0.55 : S.t / S.end; TODK = clamp((p - 0.4) / 0.6, 0, 1); // Survival: a warm late afternoon all through
+}
+function todCol(d) {
+  for (let i = 1; i < TODC.length; i++) { const a = TODC[i - 1], b = TODC[i]; if (d <= b[0]) { const k = (d - a[0]) / (b[0] - a[0]); return [Math.round(a[1] + (b[1] - a[1]) * k), Math.round(a[2] + (b[2] - a[2]) * k), Math.round(a[3] + (b[3] - a[3]) * k)]; } }
+  const z = TODC[TODC.length - 1]; return [z[1], z[2], z[3]];
+}
+// Over the ground, the Pokémon and the trees: after the clouds, before the moves, the shots and the bars. One multiply
+// pass with the hour's colour graded from the top left (where the low sun is: less dimmed, warmer) to the bottom right
+// (the hour's colour, a little deeper); then, past the golden hour, the frame's lights, drawn here instead of under
+// everyone (fx.js drawLights leaves them for now), stronger, so they light the Pokémon by them too.
+function todGrade() {
+  const d = TODK; if (d <= 0.002) return;
+  const c = todCol(d), W = wv.width, H = wv.height, k = Math.min(1, d * 1.6), c0 = [255, Math.round(255 - (255 - c[1]) * 0.35 - 14 * k), Math.round(255 - (255 - c[2]) * 0.35 - 40 * k)];
+  const c1 = [Math.round(c[0] * 0.96), Math.round(c[1] * 0.95), Math.round(c[2] * 0.97)];
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'multiply';
+  const gr = ctx.createLinearGradient(0, 0, W * 0.8, H); gr.addColorStop(0, 'rgb(' + c0.join(',') + ')'); gr.addColorStop(0.55, 'rgb(' + c.join(',') + ')'); gr.addColorStop(1, 'rgb(' + c1.join(',') + ')');
+  ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H); ctx.restore();
+  if (lightLate) lightsAgain(1 + 0.8 * (d - LIGHT_LATE) / (1 - LIGHT_LATE));
+  // the lanterns by the cores light up
+  if (d > 0.3 && MAP.decor) { const k = Math.min(1, (d - 0.3) / 0.3);
+    for (let i = 0; i < MAP.decor.length; i++) { const L = MAP.decor[i]; if (L.dec !== 'lan' || !seen(L.x, L.y, 60) || fogged(L.x, L.y)) continue;
+      const fl = 0.85 + 0.15 * Math.sin(S.t * 0.23 + L.x) * Math.sin(S.t * 0.071 + L.y), X = Math.round(L.x / 2), Y = Math.round(L.y / 2) - 27;
+      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.9 * k * fl; pxBox(ctx, X - 2, Y - 2, 4, 4, '#ffb040'); pxBox(ctx, X - 1, Y - 1, 2, 2, '#fff0b0'); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+      if (!paused) light(L.x, L.y - 50, 90, '255,180,90', 0.45 * k * fl); } }
+}
+
+// ----- the water's mirror -----
+// A Pokémon on the water, or by it, shows upside down in it: its last drawn frame (drawUnit keeps it as u.rf), flipped
+// about where it stands (a flier shows as far below as it flies above), each row nudged sideways by the ripples and a
+// slow wobble, cut to the water cell by cell (a bank, a boardwalk and the bridge hide it), tinted the river's blue and
+// fading with depth. The rows are moved, cut and tinted in one pass over the pixels on a canvas kept in memory (a draw
+// call a row cost a slowed phone 8 ms a frame), and the cut is kept while the box doesn't move. At most RFL_N a frame,
+// nearest the camera first.
+const RFL_N = 5, RFL = {};
+function rflCanvas(k, w, h) {
+  let c = RFL[k]; if (!c) { c = RFL[k] = document.createElement('canvas'); c.width = c.height = 8; c.g = c.getContext('2d', { willReadFrequently: true }); }
+  if (c.width < w || c.height < h) { c.width = Math.max(c.width, w); c.height = Math.max(c.height, h); c.g = c.getContext('2d', { willReadFrequently: true }); }
+  const g = c.g; g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.imageSmoothingEnabled = false; g.clearRect(0, 0, w, h); return c;
+}
+function rflWet(cx, cy) { return watMem(cx, cy) > 0; }
+function drawReflect(t) {
+  if ((!MAP.river && !MAP.deep) || !WMEM || WMEM.id !== MAP.id) return;
+  const cand = [];
+  for (let i = 0; i < S.units.length; i++) { const u = S.units[i];
+    if (u.dead || !u.rf || u.rfT === undefined || RFN - u.rfT > 1 || isStruct(u) || !seen(u.x, u.y, 40)) continue;
+    const cx = Math.floor(u.x / 2), cy = Math.floor(u.y / 2); if (!rflWet(cx, cy + 3) && !rflWet(cx, cy + 10) && !rflWet(cx, cy + 18)) continue;
+    cand.push(u); }
+  if (cand.length > RFL_N) cand.sort(function (a, b) { return Math.abs(a.x - camX) + Math.abs(a.y - camY) - Math.abs(b.x - camX) - Math.abs(b.y - camY); });
+  for (let i = 0; i < cand.length && i < RFL_N; i++) rflOne(cand[i], t);
+}
+const RFT = [[24, 62, 108], [42, 44, 90]]; // the tint: the river's blue, and at dusk a violet
+function rflOne(u, t) {
+  const R = u.rf, P = scPick(R[0], R[1], R[2], R[3]), a = P.a, G = scGeo(a, R[0], R[4], R[5], R[6], R[7]);
+  const ax = Math.floor(G.x / 2), ay = Math.floor(G.y / 2), aw = Math.ceil(G.w / 2) + 1, ah = Math.ceil(G.h / 2) + 1, fy = Math.round(R[8] / 2);
+  const ty = 2 * fy - (ay + ah), W = aw + 4, Hh = Math.min(ah, 72), r0 = Math.max(0, fy - ty); if (r0 >= Hh) return;
+  // the water, cell by cell, fading with depth (a box that hasn't moved keeps its cut)
+  const x0 = ax - 2, key = x0 + ',' + ty + ',' + W + ',' + Hh; let M = u.rfM;
+  if (!M || M.key !== key || M.map !== MAP.id) {
+    M = u.rfM = { key: key, map: MAP.id, a: new Uint8Array(W * Hh), any: false };
+    for (let r = r0; r < Hh; r++) { const al = r - r0 < 3 ? 255 : Math.max(64, Math.round(255 * (1 - 0.75 * (r - r0) / (Hh - r0)) / 32) * 32); for (let c = 0; c < W; c++) if (rflWet(x0 + c, ty + r)) { M.a[r * W + c] = al; M.any = true; } } }
+  if (!M.any) return;
+  // the sprite upside down: its row y lands on row ay + ah - y of the box
+  const A = rflCanvas('a', W, ah), ga = A.g; ga.setTransform(1, 0, 0, -1, 0, ah); ga.drawImage(a.img, P.sx, P.sy, a.fw, a.fh, G.x / 2 - ax + 2, G.y / 2 - ay, G.w / 2, G.h / 2); ga.setTransform(1, 0, 0, 1, 0, 0);
+  const src = ga.getImageData(0, 0, W, Hh).data, B = rflCanvas('b', W, Hh), out = B.g.createImageData(W, Hh), D = out.data, T = RFT[TODK > 0.6 ? 1 : 0], ma = M.a, calm = st.calm || paused;
+  for (let r = r0; r < Hh; r++) { const k = (r - r0) / Hh, wob = calm ? 0 : Math.round(Math.sin(t * 0.09 + (ty + r) * 0.7) * (0.35 + k) + watAt(u.x, (ty + r) * 2) * 0.8), row = r * W;
+    for (let c = 0; c < W; c++) { const m = ma[row + c]; if (!m) continue; const sc = c - wob; if (sc < 0 || sc >= W) continue; const i = (row + sc) * 4, al = src[i + 3]; if (!al) continue;
+      const o = (row + c) * 4; D[o] = (src[i] + T[0]) >> 1; D[o + 1] = (src[i + 1] + T[1]) >> 1; D[o + 2] = (src[i + 2] + T[2]) >> 1; D[o + 3] = (al * m) >> 8; } }
+  B.g.putImageData(out, 0, 0);
+  ctx.globalAlpha = u.recall ? 0.3 : 0.55; ctx.drawImage(B, 0, 0, W, Hh, x0 * 2, ty * 2, W * 2, Hh * 2); ctx.globalAlpha = 1;
+}
+
+// ----- sun glints -----
+// Now and then a cell of open water catches the sun: a pixel that swells to a little four-point star and goes. White by
+// day, gold at the golden hour, rose and fewer at dusk.
+const GLN = [];
+function drawGlints(t) {
+  if (!WAT.any || !WAT.m) { GLN.length = 0; return; }
+  const d = TODK, cap = Math.round(18 - 10 * Math.max(0, d - 0.5) * 2);
+  if (!paused && GLN.length < cap && Math.random() < 0.7) for (let k = 0; k < 5; k++) {
+    const cx = WMG + ((Math.random() * (WAT.W - WMG * 2)) | 0), cy = WMG + ((Math.random() * (WAT.H - WMG * 2)) | 0);
+    if (WAT.m[cy * WAT.W + cx] === 1 && !fogged((WAT.gx + cx) * 2, (WAT.gy + cy) * 2)) { GLN.push({ x: WAT.gx + cx, y: WAT.gy + cy, a: 0, n: 16 + ((Math.random() * 14) | 0) }); break; } }
+  const c0 = d < 0.35 ? '#ffffff' : d < 0.8 ? '#ffe6a8' : '#ffc4cc', c1 = d < 0.35 ? '#fff6cc' : d < 0.8 ? '#ffc060' : '#e890b0';
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = GLN.length - 1; i >= 0; i--) { const g = GLN[i], k = g.a / g.n; if (k >= 1) { GLN.splice(i, 1); continue; } if (!paused) g.a++;
+    const big = k > 0.25 && k < 0.75, peak = k > 0.4 && k < 0.6, X = g.x, Y = g.y;
+    ctx.globalAlpha = big ? 1 : 0.7; pxBox(ctx, X, Y, 1, 1, c0);
+    if (big) { ctx.globalAlpha = 0.75; pxBox(ctx, X - 1, Y, 3, 1, c1); pxBox(ctx, X, Y - 1, 1, 3, c1); ctx.globalAlpha = 1; pxBox(ctx, X, Y, 1, 1, c0); }
+    if (peak) { ctx.globalAlpha = 0.45; pxBox(ctx, X - 2, Y, 1, 1, c1); pxBox(ctx, X + 2, Y, 1, 1, c1); pxBox(ctx, X, Y - 2, 1, 1, c1); pxBox(ctx, X, Y + 2, 1, 1, c1); } }
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+}
+
+// ----- light through the canopy -----
+// In the jungle, shafts of light slant down from the top left through gaps in the trees, each fixed to its place on the
+// map (one in some 360-unit squares), breathing slowly, with dust turning in it. Warm at the golden hour; gone by dusk,
+// when the fireflies take over. One sprite, sheared into whole-pixel steps and dithered at its edges, drawn added.
+const SHAFT = []; let SH_N = 0; const SH_G = 360;
+function shaftSprite(warm) {
+  if (SHAFT[warm]) return SHAFT[warm];
+  const w = 14, L = 84, sk = 0.5, W = Math.ceil(w + L * sk) + 2, c = document.createElement('canvas'); c.width = W; c.height = L; const g = c.getContext('2d'), im = g.createImageData(W, L), D = im.data;
+  const BY = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  for (let y = 0; y < L; y++) { const ky = Math.min(1, y / 18, (L - y) / 30), x0 = Math.round(y * sk);
+    for (let i = 0; i < w; i++) { const kx = Math.min(1, (i + 0.5) / 4, (w - i - 0.5) / 4), v = ky * kx; if (v * 16 <= BY[((y & 3) << 2) | (i & 3)] * 0.9) continue; const o = (y * W + x0 + i) * 4; D[o] = 255; D[o + 1] = warm ? 178 : 246; D[o + 2] = warm ? 96 : 214; D[o + 3] = 255; } }
+  g.putImageData(im, 0, 0); return (SHAFT[warm] = c);
+}
+function drawShafts(t) {
+  const d = TODK; if (!MAP.walls && !MAP.deep) return; const fade = d < 0.6 ? 1 : Math.max(0, 1 - (d - 0.6) / 0.3); if (fade <= 0) return;
+  SH_N = 0; const S0 = shaftSprite(0), S1 = shaftSprite(1), wk = clamp((d - 0.25) / 0.3, 0, 1), hw = vw / 2 / zoom + 200, hh = vh / 2 / zoom + 200, a0 = Math.floor((camX - hw) / SH_G), a1 = Math.floor((camX + hw) / SH_G), b0 = Math.floor((camY - hh) / SH_G), b1 = Math.floor((camY + hh) / SH_G);
+  ctx.globalCompositeOperation = 'lighter';
+  for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) {
+    const h = ((a * 73856093) ^ (b * 19349663)) >>> 0; if (h % 5 > 1) continue;
+    const x = a * SH_G + (h >> 4) % (SH_G - 80) + 40, y = b * SH_G + (h >> 12) % (SH_G - 120) + 40; if (x < 0 || y < 0 || x > MAP.W || y > MAP.H || !inJungle(MAP, x, y + 160) || fogged(x, y + 160)) continue;
+    const br = 0.5 + 0.5 * Math.sin(t * 0.008 + (h & 255)), al = (0.13 + 0.1 * br) * fade, X = Math.round(x / 2), Y = Math.round(y / 2);
+    if (wk < 1) { ctx.globalAlpha = al * (1 - wk); ctx.drawImage(S0, X * 2, Y * 2, S0.width * 2, S0.height * 2); }
+    if (wk > 0) { ctx.globalAlpha = al * wk * 1.2; ctx.drawImage(S1, X * 2, Y * 2, S1.width * 2, S1.height * 2); } // the golden hour warms it
+    // dust turning in the light
+    SH_N++; if (st.calm) continue; ctx.globalAlpha = 0.7 * fade; for (let k = 0; k < 5; k++) { const s = ((t * 0.12 + k * 23 + (h & 63)) % 70) / 70, yy = Y + 8 + s * (S0.height - 20), xx = X + 4 + (yy - Y) * 0.5 + Math.round(Math.sin(t * 0.02 + k * 2 + h) * 3);
+      if (s > 0.08 && s < 0.92) pxBox(ctx, Math.round(xx), Math.round(yy), 1, 1, '#fff6d8'); } }
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+}
+
+// ----- butterflies -----
+// A few over the open grass by day: they flutter about, settle on the ground with their wings slowly opening and closing,
+// and take off and away from a Pokémon that comes near. None start after the golden hour, or with Fewer effects on.
+const BFLY = [], BFC = [['#ffffff', '#c8cce0'], ['#ffe060', '#d8a020'], ['#ffa848', '#c86020'], ['#9ad8ff', '#4a90d0'], ['#ffb8e0', '#c870a8']];
+function bflyTick(t, lp) {
+  const hw = vw / 2 / zoom, hh = vh / 2 / zoom;
+  if (TODK < 0.62 && !st.calm && BFLY.length < 6 && Math.random() < 0.025) { const x = camX + (Math.random() * 2 - 1) * hw, y = camY + (Math.random() * 2 - 1) * hh;
+    if (x > 40 && y > 40 && x < MAP.W - 40 && y < MAP.H - 40 && groundAt(x, y) === 'grass' && !wallAt(MAP, x, y) && !fogged(x, y)) BFLY.push({ x: x, y: y, z: 0, tx: x, ty: y, land: 60 + Math.random() * 120, c: (Math.random() * BFC.length) | 0, ph: Math.random() * 6.28, fl: 0 }); }
+  for (let i = BFLY.length - 1; i >= 0; i--) { const b = BFLY[i];
+    if (Math.abs(b.x - camX) > hw + 160 || Math.abs(b.y - camY) > hh + 160) { BFLY.splice(i, 1); continue; }
+    let near = null; for (let j = 0; j < lp.length; j++) { const u = lp[j]; if (Math.abs(u.x - b.x) < 60 && Math.abs(u.y - b.y) < 45) { near = u; break; } }
+    if (near && b.fl <= 0) { const dx = b.x - near.x, dy = b.y - near.y, l = Math.hypot(dx, dy) || 1; b.tx = b.x + dx / l * 220; b.ty = b.y + dy / l * 160; b.fl = 70; b.land = 0; } // up and away
+    if (b.land > 0) { b.land--; b.z = Math.max(0, b.z - 1); if (b.land <= 0) { b.tx = b.x + (Math.random() - 0.5) * 240; b.ty = b.y + (Math.random() - 0.5) * 160; } continue; }
+    const sp = b.fl > 0 ? 2.2 : 0.75, dx = b.tx - b.x, dy = b.ty - b.y, l = Math.hypot(dx, dy); if (b.fl > 0) b.fl--;
+    b.x += dx / (l || 1) * Math.min(sp, l) + Math.sin(t * 0.13 + b.ph) * 0.6; b.y += dy / (l || 1) * Math.min(sp, l) + Math.cos(t * 0.17 + b.ph) * 0.4;
+    b.z += ((b.fl > 0 ? 40 : 14 + 8 * Math.sin(t * 0.05 + b.ph)) - b.z) * 0.08;
+    if (l < 4 && b.fl <= 0) { if (groundAt(b.x, b.y) === 'grass' && Math.random() < 0.6) b.land = 90 + Math.random() * 160; else { b.tx = b.x + (Math.random() - 0.5) * 240; b.ty = b.y + (Math.random() - 0.5) * 160; } } }
+}
+function drawBflies(t) {
+  for (let i = 0; i < BFLY.length; i++) { const b = BFLY[i]; if (!seen(b.x, b.y, 20) || fogged(b.x, b.y)) continue;
+    const C = BFC[b.c], X = Math.round(b.x / 2), Y = Math.round((b.y - b.z) / 2), onG = b.land > 0 && b.z < 1;
+    if (b.z > 2) { ctx.globalAlpha = 0.22; pxBox(ctx, X - 1, Math.round(b.y / 2), 2, 1, '#000'); ctx.globalAlpha = 1; }
+    const w = onG ? (Math.sin(t * 0.05 + b.ph) > 0.4 ? 2 : 0) : [2, 1, 0, 1][((t * (b.fl > 0 ? 0.7 : 0.45) + b.ph * 3) | 0) & 3]; // wings: open, half, shut
+    if (w === 2) { pxBox(ctx, X - 3, Y - 2, 3, 2, C[0]); pxBox(ctx, X + 1, Y - 2, 3, 2, C[0]); pxBox(ctx, X - 3, Y - 2, 1, 1, C[1]); pxBox(ctx, X + 3, Y - 2, 1, 1, C[1]); pxBox(ctx, X - 2, Y, 2, 1, C[1]); pxBox(ctx, X + 1, Y, 2, 1, C[1]); }
+    else if (w === 1) { pxBox(ctx, X - 2, Y - 2, 2, 2, C[0]); pxBox(ctx, X + 1, Y - 2, 2, 2, C[0]); pxBox(ctx, X - 1, Y, 1, 1, C[1]); pxBox(ctx, X + 1, Y, 1, 1, C[1]); }
+    else { pxBox(ctx, X - 1, Y - 3, 1, 2, C[0]); pxBox(ctx, X + 1, Y - 3, 1, 2, C[0]); }
+    pxBox(ctx, X, Y - 2, 1, 3, '#2a2030'); }
+}
+
+// ----- crystals that answer their towers -----
+// A tower's crystal flares as the tower fires (its shot is seen leaving it), and when a tower, an inhibitor or a core falls
+// its crystal bursts into shards of its own colour that fall and bounce.
+const TSHOT = new WeakSet();
+function crysShots(t) {
+  for (let i = 0; i < S.proj.length; i++) { const p = S.proj[i]; if (!p.tower || TSHOT.has(p)) continue; TSHOT.add(p); const s = p.src; if (s && isStruct(s) && seen(s.x, s.y, 60)) s.crF = t; }
+}
+function crysFlare(s, t) { return s.crF === undefined || st.calm ? 0 : clamp(1 - (t - s.crF) / 16, 0, 1); }
+const SHARDC = [['#bfe0ff', '#5a92ee', '#2a4aa0'], ['#ffc8b4', '#ec5c48', '#90202e']];
+function crysShatter(e) {
+  if (!seen(e.x, e.y, 60)) return; const C = SHARDC[e.team === 1 ? 1 : 0], z = e.k === 'core' ? 80 : e.k === 'inhib' ? 56 : 96;
+  for (let i = 0; i < 3; i++) emit('debris', e.x, e.y, z, e.k === 'tow' ? 6 : 8, { spd: 4.6, up: 5.5, life: 60, s: 7 - i, c: C[i], jx: 16, jz: 20 });
+  emit('spark', e.x, e.y, z, 10, { spd: 4, up: 3, life: 16 }); light(e.x, e.y - z, 220, e.team === 1 ? '255,120,100' : '120,180,255', 0.6);
+}
