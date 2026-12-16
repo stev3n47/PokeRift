@@ -10,7 +10,7 @@ Two maps and three more modes, against CPU Pokémon:
 
 **Pixel-art attacks:** every move is drawn frame by frame in pixel art: Flamethrower streams fire, Hydro Pump a water jet, Thunderbolt a crackling bolt, Ice Beam frost; Surf crashes in as two waves, Earthquake splits the ground, Vine Whip lashes a vine, drains pull a stream of life back, and buffs, shields and heals glow on the Pokémon. Each type has its own colours and each famous move its own look.
 
-**3D trees and rocks:** the trees, bushes and stones of Skirmish and the Rift are small voxel models drawn in stacked slices (sprite stacking), lit from the art's top-left sun with their own shadows. They lean with the camera as it pans, sway in the wind, shake and drop leaves when a big hit lands near them, and bushes give way as Pokémon push through. Settings can turn them back into flat sprites.
+**3D trees, rocks and crystals:** the trees, bushes and stones of Skirmish and the Rift are small voxel models drawn in stacked slices (sprite stacking), lit from the art's top-left sun with their own shadows. They lean with the camera as it pans, sway in the wind, shake and drop leaves when a big hit lands near them, and bushes give way as Pokémon push through. The Rift's thickets have rounded, shaded edges lined with undergrowth, and the towers, inhibitors and cores carry faceted crystals in their team's colours that slowly turn. Settings can turn all of it back into flat sprites.
 
 **A living world:** rivers ripple around wading Pokémon and under hits and rain, lily pads bob and drift, leaves float downstream and fish jump; tall grass parts as Pokémon walk through and is flattened by big hits, which throw up dust; birds scatter from fights; trees sway, cloud shadows pass over, sand keeps footprints, and in the Stadium flags flutter, cameras flash and confetti falls on the winner.
 
@@ -71,7 +71,7 @@ Left-handed controls, and attacking the weakest Pokémon in reach instead of the
 | `music/` | Nine tracks from xDeviruchi's 16-bit Fantasy & Adventure, cut into loops by `tools/music.js`. Part of the game only, not licensed for reuse |
 | `js/fx.js` | Particles, projectiles, beams and blasts |
 | `js/scars.js` | Arena damage: marks moves leave on the ground, and towers that crack, smoke and burn as they lose health |
-| `js/stack.js` | 3D trees, bushes and stones (sprite stacking): voxel models built and lit in code, cut into slices, and the cache of their stacked images |
+| `js/stack.js` | 3D trees, bushes, stones and tower crystals (sprite stacking): voxel models built and lit in code, cut into slices, and the cache of their stacked images |
 | `js/moveanims.js` | Pokémon Showdown's move animations (generated, see below) |
 | `js/moveanim.js` | Plays those animations on the map |
 | `js/movefx.js` | Which pixel-art effect each part of each Pokémon move plays (`js/main.js` draws them) |

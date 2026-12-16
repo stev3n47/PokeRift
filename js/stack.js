@@ -155,6 +155,44 @@ const STK = (function () {
     for (let z = 2; z < H; z++) for (let y = 0; y < D; y++) for (let x = 0; x < W; x++) if (B.at(x, y, z) && !B.at(x, y, z + 1) && noise(x / 3, y / 3, 0, seed + 7) > 0.56) B.set(x, y, z, MID.moss, 0);
     return bake(B, { lift: 0.15, seed: seed, shade: 0.35, sway: 0, ax: cx, ay: cy, base: 0.24, smooth: 2 });
   }
+  // ----- crystals -----
+  // The towers' crystals: a six-sided prism with a point at each end, in the team's colours. Its faces are flat, so each
+  // takes one light, worked out exactly rather than from the voxels round it: the sun on the face, and a glint where
+  // the face mirrors the sun into the eye (the eye looks down from the front, at the same 45 degrees as the map's depth).
+  // It turns about its upright axis; having six sides, a sixth of a turn brings it back, so 12 frames over 60 degrees
+  // make a smooth turn. Built when first wanted, the 12 frames of one size and team at once.
+  const CRYS = {
+    0: ['#141c3c', '#1e2f6a', '#2a4aa0', '#3a6ad0', '#5a92ee', '#86bcff', '#bfe0ff', '#ffffff'],
+    1: ['#2c0e18', '#5a1426', '#90202e', '#c8343a', '#ec5c48', '#ff8e72', '#ffc8b4', '#ffffff']
+  };
+  const CFR = 12, crys = {};
+  function crystal(team, r, H, a) {
+    const FS = 0.7, ri = r * Math.cos(Math.PI / 6), zb = Math.round(H * 0.3), zt = H - Math.round(H * 0.3), w = Math.ceil(r * 2) + 3, d = Math.ceil(r * 2 * FS) + 3, cx = w / 2, cy = d / 2;
+    const ramp = CRYS[team].map(function (c) { return [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)]; }), n0 = ramp.length - 1;
+    const C = document.createElement('canvas'); C.width = w * H; C.height = d; const g = C.getContext('2d'), img = g.createImageData(w * H, d), px = img.data;
+    const ca = Math.cos(a), sa = Math.sin(a), V = [0, Math.SQRT1_2, Math.SQRT1_2];
+    for (let z = 0; z < H; z++) { const zc = z + 0.5, sc = zc < zb ? zc / zb : zc > zt ? (H - zc) / (H - zt) : 1;
+      for (let y = 0; y < d; y++) for (let x = 0; x < w; x++) {
+        const u = x + 0.5 - cx, v = (y + 0.5 - cy) / FS, U = u * ca + v * sa, W2 = -u * sa + v * ca; // the voxel in the crystal's own frame
+        let best = -1e9, k0 = 0; for (let k = 0; k < 6; k++) { const th = k * Math.PI / 3 + Math.PI / 6, p = U * Math.cos(th) + W2 * Math.sin(th); if (p > best) { best = p; k0 = k; } }
+        if (best > ri * sc) continue;
+        // its face's normal: upright on the prism, tipped up or down on the points; turned back into the map's frame
+        const th = k0 * Math.PI / 3 + Math.PI / 6, tz = zc < zb ? -ri / zb : zc > zt ? ri / (H - zt) : 0;
+        let nu = Math.cos(th), nv = Math.sin(th), nz = tz; const nn = Math.hypot(nu, nv, nz); nu /= nn; nv /= nn; nz /= nn;
+        const nx = nu * ca - nv * sa, ny = nu * sa + nv * ca, dl = nx * L[0] + ny * L[1] + nz * L[2];
+        const rx = 2 * dl * nx - L[0], ry = 2 * dl * ny - L[1], rz = 2 * dl * nz - L[2], sp = Math.max(0, rx * V[0] + ry * V[1] + rz * V[2]);
+        const lv = 0.17 + 0.64 * Math.max(0, (dl + 0.35) / 1.35) + 1.0 * Math.pow(sp, 4) + 0.14 * (zc / H - 0.5);
+        let idx = Math.round(1 + lv * (n0 - 1)); idx = idx < 1 ? 1 : idx > n0 ? n0 : idx;
+        const c = ramp[idx], o = (y * w * H + z * w + x) * 4; px[o] = c[0]; px[o + 1] = c[1]; px[o + 2] = c[2]; px[o + 3] = 255;
+      } }
+    g.putImageData(img, 0, 0);
+    return { w: w, d: d, h: H, sl: C, ax: cx, ay: cy, sh: null, sx0: 0, sy0: 0, id: nid++, k: 'crystal', wide: w, sway: 0 };
+  }
+  // the frames of one crystal: crystals(team, r, H)[frame]. A set is built a frame at a time, so warm can spread one
+  // over idle moments (on a phone a set takes most of a tenth of a second); one still unbuilt when wanted is finished.
+  function crysSet(team, r, H) { const key = team + ':' + r + ':' + H; return crys[key] || (crys[key] = { f: [], team: team, r: r, H: H }); }
+  function crysStep(q) { q.f.push(crystal(q.team, q.r, q.H, q.f.length / CFR * Math.PI / 3)); }
+  function crystals(team, r, H) { const q = crysSet(team, r, H); while (q.f.length < CFR) crysStep(q); return q.f; }
   // ----- the cache of stacked renders -----
   // The models are built in a fixed order (so each has the same id on every device), one at a time: all at once when a
   // map is first painted (models), or a few in each idle moment on the menu before that (warm), as on a phone the set
@@ -170,10 +208,14 @@ const STK = (function () {
   }
   function step() { const j = jobs.shift(), m = j[1](); m.id = nid++; m.k = j[0]; (built[j[0]] = built[j[0]] || []).push(m); }
   function models() { plan(); while (jobs.length) step(); return built; }
-  function warm() {
-    plan(); const later = typeof requestIdleCallback === 'function' ? function (f) { requestIdleCallback(f, { timeout: 1000 }); } : function (f) { setTimeout(f, 40); };
-    const go = function () { const t0 = performance.now(); while (jobs.length && performance.now() - t0 < 8) step(); if (jobs.length) later(go); };
-    if (jobs.length) later(go);
+  // sets: crystals to build after the models, each [team, r, H]
+  let cq = [], warming = false;
+  function warm(sets) {
+    plan(); if (sets) sets.forEach(function (q) { const c = crysSet(q[0], q[1], q[2]); if (c.f.length < CFR) cq.push(c); });
+    const later = typeof requestIdleCallback === 'function' ? function (f) { requestIdleCallback(f, { timeout: 1000 }); } : function (f) { setTimeout(f, 40); };
+    const left = function () { while (cq.length && cq[0].f.length >= CFR) cq.shift(); return jobs.length || cq.length; };
+    const go = function () { const t0 = performance.now(); while (left() && performance.now() - t0 < 8) { if (jobs.length) step(); else crysStep(cq[0]); } if (left()) later(go); else warming = false; };
+    if (!warming && left()) { warming = true; later(go); }
   }
   // The stacked image of m bent tx whole pixels sideways at its top, the lean (the camera's parallax) and the sway (the
   // wind, a hit) together: slice z moves by tx times (z / h) to the power 1.4, so the foot stays put, a trunk barely
@@ -203,6 +245,6 @@ const STK = (function () {
   }
   function shadow(g, m, X, Y, k) { k = k || 1; g.drawImage(m.sh, (X - m.ax + m.sx0) * k, (Y - m.ay + m.sy0) * k, m.sh.width * k, m.sh.height * k); }
   function clampI(v, n) { v = Math.round(v); return v < -n ? -n : v > n ? n : v; }
-  return { models: models, warm: warm, draw: draw, shadow: shadow, render: render, cache: cache, RAMPS: RAMPS, MAXT: MAXT };
+  return { models: models, warm: warm, crystals: crystals, CFR: CFR, draw: draw, shadow: shadow, render: render, cache: cache, RAMPS: RAMPS, MAXT: MAXT };
 })();
 if (typeof module !== 'undefined') module.exports = STK;

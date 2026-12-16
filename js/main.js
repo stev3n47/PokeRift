@@ -233,7 +233,7 @@ window.addEventListener('keydown', function (e) { // the next key pressed after 
 const pills = [];
 function setPills(row) {
   [['snd', 'Sound'], ['quiet', 'Quieter sound', 'Half the volume'], ['cries', 'Pokémon cries'], ['music', 'Music', 'Original music by Marllon Silva (xDeviruchi)'], ['mquiet', 'Quieter music', 'Half the music\'s volume'], ['shake', 'Screen shake'], ['left', 'Left-handed controls', 'Stick on the right, buttons on the left'], ['weak', 'Attack the weakest Pokémon', 'Instead of the nearest one in reach'],
-    ['big', 'Bigger buttons', 'Larger battle buttons, for big thumbs or a tablet'], ['thin', 'See-through buttons', 'See more of the battle behind them'], ['stack', '3D trees and rocks', 'Trees, bushes and stones built in layers that lean as the camera moves and sway in the wind'], ['calm', 'Fewer effects', 'Fewer particles, and no slow motion, colour washes, Ultimate flashes, swaying trees or shaking ground'], ['auto', 'Auto-attack', 'Attack what is in reach without holding a button; the minion and tower buttons (Z, X) switch on and off'], ['abuy', 'Buy items for me', 'In a match, buy the next held item of your build whenever you can shop and have the coins']].forEach(function (d) {
+    ['big', 'Bigger buttons', 'Larger battle buttons, for big thumbs or a tablet'], ['thin', 'See-through buttons', 'See more of the battle behind them'], ['stack', '3D trees, rocks and crystals', 'Trees, bushes and stones built in layers that lean as the camera moves and sway in the wind, and the towers\' crystals turning'], ['calm', 'Fewer effects', 'Fewer particles, and no slow motion, colour washes, Ultimate flashes, swaying trees or shaking ground'], ['auto', 'Auto-attack', 'Attack what is in reach without holding a button; the minion and tower buttons (Z, X) switch on and off'], ['abuy', 'Buy items for me', 'In a match, buy the next held item of your build whenever you can shop and have the coins']].forEach(function (d) {
     const key = d[0], b = el('button', 'sw'); b.type = 'button'; b.setAttribute('role', 'switch');
     const tx = el('span', 'swt'); tx.appendChild(el('b', '', d[1])); if (d[2]) tx.appendChild(el('small', '', d[2])); b.appendChild(tx); b.appendChild(el('i', 'swk'));
     b.draw = function () { b.setAttribute('aria-checked', st[key] ? 'true' : 'false'); };
@@ -718,7 +718,10 @@ let artGo = false;
 function artLoad() { if (artGo) return; artGo = true; Object.keys(ART).forEach(function (k) { const im = ART[k]; if (im.f && !im.src) { try { im.fetchPriority = 'low'; } catch (e) { } im.src = 'img/' + im.f + (window.PR_REV && PR_REV[im.f] ? '?v=' + PR_REV[im.f] : ''); } }); } // versioned by tools/stamp.js
 window.addEventListener('load', function () { setTimeout(function () { if (window.requestIdleCallback) requestIdleCallback(artLoad, { timeout: 1500 }); else artLoad(); }, 600); });
 // the 3D trees and rocks (js/stack.js) built in idle moments on the menu, so the first map is not slower to paint
-window.addEventListener('load', function () { setTimeout(function () { if (stackOn() && !S) STK.warm(); }, 2500); });
+// the towers' crystals (v124): [r, H] of a tower's, an inhibitor's and a core's; both teams', the first team's first
+const CRYS_SZ = [[5, 18], [6, 22], [7, 26]];
+function crysSets(tm) { const a = []; [tm, 1 - tm].forEach(function (k) { CRYS_SZ.forEach(function (q) { a.push([k, q[0], q[1]]); }); }); return a; }
+window.addEventListener('load', function () { setTimeout(function () { if (stackOn() && !S) STK.warm(crysSets(0)); }, 2500); });
 function mapArt() { return ART.sv.ok && ART.cp.ok && ART.cs.ok; }
 // Fire totems at each base's gate and team banners at its back, drawn live so they can flicker and wave.
 const DECOR = [];
@@ -730,7 +733,10 @@ function placeDecor() { DECOR.length = 0; MAP.decor.forEach(function (d) { if (d
 function pdisc(g, cx, cy, r) { g.beginPath(); for (let y = -r; y <= r; y++) { const h = Math.floor(Math.sqrt(r * r - y * y)); g.rect(cx - h, cy + y, h * 2 + 1, 1); } g.fill(); } // a disc with pixel edges
 function bakeMap() {
   if (bg && bg.map !== MAP.id) bg = null; // painted for the other map
-  if (!bg) { bg = MAP.id === 'arena' ? bakeArena(mapArt()) : MAP.river ? bakeRift(mapArt()) : mapArt() ? bakeTiles() : bakeProc(); bg.map = MAP.id; }
+  if (!bg) { bg = MAP.id === 'arena' ? bakeArena(mapArt()) : MAP.river ? bakeRift(mapArt()) : mapArt() ? bakeTiles() : bakeProc(); bg.map = MAP.id;
+    // the crystals by where the player starts, built now with the map (the first sight of a tower would stall a frame);
+    // the far side's after, in idle moments
+    if (stackOn() && S && S.human && S.units.some(isStruct)) { const tm = S.human.team; CRYS_SZ.forEach(function (q) { STK.crystals(tm, q[0], q[1]); }); STK.warm(crysSets(1 - tm)); } }
 }
 // Sprite rectangles [x, y, w, h] in the sheets
 const SVR = { flowers: [[33, 194, 14, 13], [49, 194, 14, 13], [65, 194, 14, 13], [81, 194, 14, 13], [97, 194, 14, 13]], tiny: [[37, 211, 6, 7], [32, 224, 6, 7], [42, 225, 6, 7], [33, 232, 6, 7], [41, 233, 6, 7]],
@@ -807,6 +813,10 @@ function stkShadows(c, g) {
   if (!c.stk) return; const M = document.createElement('canvas'); M.width = c.width; M.height = c.height; const q = M.getContext('2d');
   c.stk.forEach(function (p) { STK.shadow(q, p.m, p.ax, p.ay, 1); });
   g.globalAlpha = 0.26; g.drawImage(M, 0, 0); g.globalAlpha = 1; c.stk.sort(function (a, b) { return a.y - b.y; }); delete c.stkG;
+  // v124: a grid of 256-unit cells, so a frame looks only at the props in the cells it can see (the Rift has 6,000)
+  const G = 256, cols = Math.ceil(c.width * 2 / G) + 1, rows = Math.ceil(c.height * 2 / G) + 1, cells = new Array(cols * rows);
+  c.stk.forEach(function (p) { const i = clamp(Math.floor(p.y / G), 0, rows - 1) * cols + clamp(Math.floor(p.x / G), 0, cols - 1); (cells[i] = cells[i] || []).push(p); });
+  c.stkGrid = { G: G, cols: cols, rows: rows, cells: cells };
 }
 function drawStk(p, t) {
   const m = p.m; let tx = 0;
@@ -1183,11 +1193,32 @@ function bakeRift(art) {
   // the open ground below it shadowed; then trees, each only where the whole of it stands on blocked cells (a few art
   // pixels of leaves may hang over), so where the forest is drawn is where nobody can walk. Where a tall tree would hang
   // over open ground a smaller one stands, or a bush, or a boulder; bushes alone grow on the open ground beside them.
-  { const W = MAP.walls, C = W.C / 2, op = function (cx, cy) { return cx >= 0 && cy >= 0 && cx < W.cols && cy < W.rows && !W.g[cy * W.cols + cx]; };
+  // v124: with the 3D trees (SK) the floor is leaf litter, not a flat fill, and each thicket's outer corners are rounded,
+  // their soft edge cut to whole pixels by the dither, so a thicket is not a stack of squares; undergrowth lines its
+  // open edges (below). Their own random numbers (Math.random, a hash), so the trees stand where they always did.
+  const W = MAP.walls, C = W.C / 2, op = function (cx, cy) { return cx >= 0 && cy >= 0 && cx < W.cols && cy < W.rows && !W.g[cy * W.cols + cx]; };
+  if (SK) {
+    const RC = Math.round(C * 0.32);
+    const shape = function (mg, e) { for (let cy = 0; cy < W.rows; cy++) for (let cx = 0; cx < W.cols; cx++) { if (op(cx, cy)) continue;
+      const oL = op(cx - 1, cy), oR = op(cx + 1, cy), oT = op(cx, cy - 1), oB = op(cx, cy + 1), x0 = cx * C + (oL ? e : 0), y0 = cy * C + (oT ? e : 0), x1 = (cx + 1) * C - (oR ? e : 0), y1 = (cy + 1) * C - (oB ? e : 0), r = RC - e;
+      const tl = oL && oT ? r : 0, tr = oR && oT ? r : 0, br = oR && oB ? r : 0, bl = oL && oB ? r : 0;
+      mg.beginPath(); mg.moveTo(x0 + tl, y0); mg.lineTo(x1 - tr, y0); if (tr) mg.arcTo(x1, y0, x1, y0 + tr, tr); mg.lineTo(x1, y1 - br); if (br) mg.arcTo(x1, y1, x1 - br, y1, br);
+      mg.lineTo(x0 + bl, y1); if (bl) mg.arcTo(x0, y1, x0, y1 - bl, bl); mg.lineTo(x0, y0 + tl); if (tl) mg.arcTo(x0, y0, x0 + tl, y0, tl); mg.closePath(); mg.fill(); } };
+    const lit = document.createElement('canvas'); lit.width = lit.height = 24; const lq = lit.getContext('2d'); lq.fillStyle = '#1d4a24'; lq.fillRect(0, 0, 24, 24);
+    for (let i = 0; i < 70; i++) { const v = Math.random(); lq.fillStyle = v < 0.45 ? '#183f1f' : v < 0.85 ? '#22522a' : '#2c6232'; lq.fillRect((Math.random() * 24) | 0, (Math.random() * 24) | 0, v < 0.85 ? 1 : 2, 1); }
+    const box = [0, 0, BW, BH];
+    // the shade they cast on the ground below (soft: a shadow), their dark rim (cut to pixels: the one pass over the whole
+    // map that reads it back, the slow part on a phone), and the floor within it
+    mg.setTransform(1, 0, 0, 1, 0, 0); mg.globalAlpha = 1; mg.globalCompositeOperation = 'source-over'; mg.clearRect(0, 0, BW, BH); mg.fillStyle = '#0a1e0c';
+    mg.translate(0, 6); shape(mg, -1); mg.setTransform(1, 0, 0, 1, 0, 0); mg.globalCompositeOperation = 'destination-out'; shape(mg, 0); mg.globalCompositeOperation = 'source-over';
+    g.globalAlpha = 0.24; g.drawImage(m, 0, 0); g.globalAlpha = 1;
+    layer(function (mg) { shape(mg, 0); }, '#163a1c', 1, box);
+    g.fillStyle = g.createPattern(lit, 'repeat'); shape(g, 2);
+  } else
     for (let cy = 0; cy < W.rows; cy++) for (let cx = 0; cx < W.cols; cx++) { if (op(cx, cy)) continue; const x = cx * C, y = cy * C;
       g.fillStyle = '#1d4a24'; g.fillRect(x, y, C, C); g.fillStyle = '#163a1c';
       if (op(cx, cy - 1)) g.fillRect(x, y, C, 2); if (op(cx - 1, cy)) g.fillRect(x, y, 2, C); if (op(cx + 1, cy)) g.fillRect(x + C - 2, y, 2, C);
-      if (op(cx, cy + 1)) { g.fillRect(x, y + C - 2, C, 2); g.fillStyle = 'rgba(10,30,12,.28)'; g.fillRect(x, y + C, C, 4); g.fillStyle = 'rgba(10,30,12,.14)'; g.fillRect(x, y + C + 4, C, 3); } } }
+      if (op(cx, cy + 1)) { g.fillRect(x, y + C - 2, C, 2); g.fillStyle = 'rgba(10,30,12,.28)'; g.fillRect(x, y + C, C, 4); g.fillStyle = 'rgba(10,30,12,.14)'; g.fillRect(x, y + C + 4, C, 3); } }
   const solid = function (x0, y0, x1, y1) { const lim = 4; return blockedAt(MAP, (x0 + lim) * 2, (y0 + lim) * 2) && blockedAt(MAP, (x1 - lim) * 2, (y0 + lim) * 2) && blockedAt(MAP, (x0 + lim) * 2, (y1 - 1) * 2) && blockedAt(MAP, (x1 - lim) * 2, (y1 - 1) * 2) && blockedAt(MAP, ((x0 + x1) / 2) * 2, (y1 - 1) * 2); };
   // v117: the thickets read as wallpaper (a 13 x 11 grid, ±3/±2 jitter, green and teal trees mixed at random). Each row now
   // starts at its own offset, the trees stray further, half are mirrored (the sheet lights them from above), and the
@@ -1204,6 +1235,15 @@ function bakeRift(art) {
       else if (solid(jx - 7, jy - 10, jx + 7, jy + 4)) pushT(SV, SVR.bush, jx, jy + 4); }
     else if (art && q < 0.05 && clearOf(jx, jy, 40) && blockedAt(MAP, jx * 2 + 70, jy * 2) !== blockedAt(MAP, jx * 2 - 70, jy * 2)) push(SV, SVR.bush, jx, jy);
   }
+  // v124: undergrowth along each thicket's open edges, its foot a few pixels inside, so the bushes hang over the edge and
+  // hide its line; at the bottom (in front) closest, at the top (behind the crowns) sparsest
+  if (SK) { let hs = 91; const rr = function () { hs = (hs * 16807) % 2147483647; return hs / 2147483647; };
+    for (let cy = 0; cy < W.rows; cy++) for (let cx = 0; cx < W.cols; cx++) { if (op(cx, cy)) continue; const x = cx * C, y = cy * C;
+      const sides = [[op(cx, cy + 1), 0, 9], [op(cx - 1, cy), 1, 11], [op(cx + 1, cy), 2, 11], [op(cx, cy - 1), 3, 15]];
+      for (let k = 0; k < 4; k++) { if (!sides[k][0]) continue; const sd = sides[k][1], gap = sides[k][2];
+        for (let t = 2 + rr() * 6; t < C - 1; t += gap + rr() * 5) { const j = rr() * 2;
+          const X = sd === 0 || sd === 3 ? x + t : sd === 1 ? x + 5 + j : x + C - 5 - j, Y = sd === 0 ? y + C - 3 - j : sd === 3 ? y + 5 + j : y + t;
+          if (near(MAP.bases, X, Y, MAP.baseR / 2 + 24)) continue; push(SV, SVR.bush, X, Y); } } } }
   // the lanterns by each nexus and the dens' standing stones, where the simulation keeps Pokémon out of them (js/maps.js buildProps)
   if (art) MAP.decor.forEach(function (d) { if (d.dec === 'lan') push(CP, CPR.lantern, H2(d.x), H2(d.y)); else if (d.dec === 'rune') push(CP, CPR.rune[d.team], H2(d.x), H2(d.y)); });
   const drawP = function (q, p) { const r = p[2], X = Math.round(p[3] - r[2] / 2); if (p[4]) q.setTransform(-1, 0, 0, 1, 2 * X + r[2], 0); q.drawImage(p[1], r[0], r[1], r[2], r[3], X, Math.round(p[0] - r[3]), r[2], r[3]); if (p[4]) q.setTransform(1, 0, 0, 1, 0, 0); };
@@ -2768,6 +2808,14 @@ function towerPx(row, k) {
   return (TWP[row] = { c: c, w: W, h: HH, ax: Math.round(TWF.ax * s) + 1, ay: Math.round(TWF.ay * s) + 1 });
 }
 // An inhibitor: a ring of old stones with the team's crystal turning above it. While it is down, its rubble shows when it rebuilds.
+// A tower's crystal (v124): a voxel model (js/stack.js STK.crystals) in the team's colours, turning a twelfth of a sixth
+// of a turn every 7 frames (a whole turn in about 8 seconds), its faces catching the sun in turn; white for a moment
+// when the tower is hit. Still with Fewer effects.
+function stkCrystal(s, x, cy, r, H, t, f) {
+  const F = STK.crystals(s.team, r, H), m = F[st.calm ? 0 : Math.floor((t + s.id * 13) / 7) % STK.CFR], X = Math.round(x / 2), Y = Math.round(cy / 2) + (H >> 1);
+  STK.draw(ctx, m, X, Y, 0, 2);
+  if (f) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.6; STK.draw(ctx, m, X, Y, 0, 2); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; }
+}
 function drawInhib(s, t) {
   const x = Math.round(s.x / 2) * 2, y = Math.round(s.y / 2) * 2, col = TEAMC[s.team], prot = !exposed(S, s);
   if (s.dead) { drawRuin(s, t); const n = Math.max(0, Math.ceil((s.back - S.t) / 60)); ptext(ctx, Math.floor(n / 60) + ':' + ('0' + n % 60).slice(-2), x, y - 46, col, 7, '#101624'); s.top = undefined; return; }
@@ -2777,8 +2825,9 @@ function drawInhib(s, t) {
   light(x, cy, 110, TEAMRGB[s.team], prot ? 0.18 : 0.38);
   ctx.globalAlpha = 0.3; ctx.fillStyle = '#000'; pxOval(ctx, x, y + 2, 16, 5); ctx.globalAlpha = 1;
   const X = Math.round(x / 2), Y = Math.round(cy / 2), hw = w >> 1, hh2 = hh >> 1;
-  for (let j = -hh2 - 1; j <= hh2 + 1; j++) { const k = Math.round((hw + 1) * (1 - Math.abs(j) / (hh2 + 1))); pxBox(ctx, X - k, Y + j, k * 2 + 1, 1, '#101624'); }
-  for (let j = -hh2; j <= hh2; j++) { const k = Math.round(hw * (1 - Math.abs(j) / (hh2 + 1))); pxBox(ctx, X - k, Y + j, k * 2 + 1, 1, f ? '#ffffff' : j < 0 ? lit(col) : col); if (k > 0) pxBox(ctx, X - k, Y + j, 1, 1, lit(lit(col))); }
+  if (stackOn()) stkCrystal(s, x, cy, 6, 22, t, f); // v124: a faceted crystal that turns (js/stack.js)
+  else { for (let j = -hh2 - 1; j <= hh2 + 1; j++) { const k = Math.round((hw + 1) * (1 - Math.abs(j) / (hh2 + 1))); pxBox(ctx, X - k, Y + j, k * 2 + 1, 1, '#101624'); }
+    for (let j = -hh2; j <= hh2; j++) { const k = Math.round(hw * (1 - Math.abs(j) / (hh2 + 1))); pxBox(ctx, X - k, Y + j, k * 2 + 1, 1, f ? '#ffffff' : j < 0 ? lit(col) : col); if (k > 0) pxBox(ctx, X - k, Y + j, 1, 1, lit(lit(col))); } }
   if (prot) { ctx.globalAlpha = 0.16; ctx.fillStyle = '#e8f4ff'; pxOval(ctx, x, cy, 20, 20); ctx.globalAlpha = 0.7; ctx.fillStyle = '#ffffff'; pxCircle(ctx, x, cy, 40, 1); ctx.globalAlpha = 1; }
   s.top = cy - hh - 14;
 }
@@ -2798,8 +2847,9 @@ function drawStruct(s, t) {
     const C = towerWear(s, P, s.team * 3 + lv, lv, k, t); // cracked, smoking and burning as it loses health (js/scars.js)
     ctx.drawImage(C, fr * P.w, 0, P.w, P.h, dx, dy, P.w * 2, P.h * 2);
     if (f) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.45; ctx.drawImage(C, fr * P.w, 0, P.w, P.h, dx, dy, P.w * 2, P.h * 2); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; }
-    towerSmoke(s, lv, k, t);
     const cy = y + (TWF.crys[lv] - TWF.ay) * k;
+    if (stackOn()) stkCrystal(s, x, cy + Math.round(Math.sin(t * 0.05 + s.id)) * 2 - (core ? 6 : 4), core ? 7 : 5, core ? 26 : 18, t, f); // v124: over the art's own small crystal, a faceted one that turns
+    towerSmoke(s, lv, k, t);
     light(x, cy, core ? 150 : 100, rgb, prot ? 0.2 : 0.4);
     if (prot) { const r = core ? 20 : 15; ctx.globalAlpha = 0.16; ctx.fillStyle = '#e8f4ff'; pxOval(ctx, x, cy, r, r); ctx.globalAlpha = 0.7; ctx.fillStyle = '#ffffff'; pxCircle(ctx, x, cy, r * 2, 1); ctx.globalAlpha = 1; }
     s.top = y + (TWF.top[lv] - TWF.ay) * k - 6; return;
@@ -3129,7 +3179,8 @@ function render() {
   const list = [];
   for (let i = 0; i < S.units.length; i++) { const u = S.units[i]; if ((u.dead && !isStruct(u)) || !seen(u.x, u.y, 200) || hidden(S, H.team, u)) continue; list.push(u); } // not enemies hidden in tall grass
   for (let i = 0; i < DECOR.length; i++) if (seen(DECOR[i].x, DECOR[i].y, 160)) list.push(DECOR[i]);
-  if (bg.stk) for (let i = 0, K = bg.stk; i < K.length; i++) if (seen(K[i].x, K[i].y, 150)) { const p = K[i]; list.push(p); if (p.m.k === 'bush' && !paused && !st.calm) stkBrush(p, lp); } // the trees, bushes and stones (v123)
+  if (bg.stkGrid) { const Q = bg.stkGrid, G = Q.G, hw = vw / 2 / zoom + 150, hh = vh / 2 / zoom + 150, a0 = Math.max(0, Math.floor((camX - hw) / G)), a1 = Math.min(Q.cols - 1, Math.floor((camX + hw) / G)), b0 = Math.max(0, Math.floor((camY - hh) / G)), b1 = Math.min(Q.rows - 1, Math.floor((camY + hh) / G)); // the trees, bushes and stones (v123), by the cells in view (v124)
+    for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) { const K = Q.cells[b * Q.cols + a]; if (K) for (let i = 0; i < K.length; i++) { const p = K[i]; if (!seen(p.x, p.y, 150)) continue; list.push(p); if (p.m.k === 'bush' && !paused && !st.calm) stkBrush(p, lp); } } }
   for (let i = 0; i < S.rocks.length; i++) { const r = S.rocks[i]; if (seen(r.x, r.y, 60) && (r.team === H.team || !fogged(r.x, r.y))) list.push(r); }
   dying = dying.filter(function (d) { return t - d.t0 < (d.T || DIE_T) && t >= d.t0; }); for (let i = 0; i < dying.length; i++) list.push(dying[i]);
   if (mLookQ.length) mLookWarm(); pfxList(list, t);
