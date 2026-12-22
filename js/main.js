@@ -30,7 +30,7 @@ try { if (navigator.storage && navigator.storage.persist) navigator.storage.pers
 // A button that is one of a set of choices: its look and what a screen reader hears change together.
 function pressed(b, on) { b.classList.toggle('on', !!on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
 function el(tag, cls, txt) { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; }
-const KLABEL = { melee: 'strike', flurry: 'combo', dash: 'charge', shot: 'shot', multi: 'volley', beam: 'beam', cone: 'spray', nova: 'blast', air: 'fly', leap: 'leap', burrow: 'burrow', rain: 'barrage', erupt: 'eruption', hex: 'status', heal: 'heal', guard: 'shield', haste: 'speed up', power: 'power up', rally: 'team heal', hook: 'hook', wall: 'wall', blink: 'blink' };
+const KLABEL = { melee: 'strike', flurry: 'combo', dash: 'charge', shot: 'shot', multi: 'volley', beam: 'beam', cone: 'spray', nova: 'blast', air: 'swoop', leap: 'leap', burrow: 'burrow', rain: 'barrage', erupt: 'eruption', hex: 'status', heal: 'heal', guard: 'shield', haste: 'speed up', power: 'power up', rally: 'team heal', hook: 'hook', wall: 'wall', blink: 'blink' };
 const TEAMC = ['#4aa8ff', '#ff5a5a'], TEAMRGB = ['74,168,255', '255,90,90'];
 const CLASSES = Object.keys(CLS);
 const LINES = BASES.map(function (m) { const paths = linePaths(m.dex); return { m: m, paths: paths, cls: classOf(paths[0]) }; });
@@ -354,8 +354,8 @@ function moveInfo(mv) {
   else if (mv.k === 'blink') p.push('takes you there at once');
   return p.join(' · ');
 }
-function moveCard(mv, note) {
-  const d = el('div'); d.style.setProperty('--c', TCOL[mv.t]);
+function moveCard(mv, note, first) {
+  const d = el('div'), ic = typeof icoEl === 'function' && icoEl(mv, first); d.style.setProperty('--c', TCOL[mv.t]); if (ic) { d.classList.add('wi'); d.appendChild(ic); }
   d.appendChild(el('b', '', mv.n)); d.appendChild(el('span', '', moveInfo(mv) + (note ? ' · ' + note : '')));
   return d;
 }
@@ -476,9 +476,9 @@ function openDetail(L, pi, from) {
   box.appendChild(el('div', 'sub', 'Ability')); box.appendChild(ab2);
   box.appendChild(el('div', 'sub', 'Moves'));
   const ml = el('div', 'mvl');
-  ml.appendChild(moveCard(MOVES[kit.a], 'move 1')); ml.appendChild(moveCard(MOVES[kit.b], 'move 2, level 2'));
+  ml.appendChild(moveCard(MOVES[kit.a], 'move 1')); ml.appendChild(moveCard(MOVES[kit.b], 'move 2, level 2', MOVES[kit.a]));
   [0, 1].forEach(function (s) { const o = kit.opts[s]; if (!o.length) return; ml.appendChild(el('div', 'or', 'Level ' + (s ? 7 : 5) + ': learn ' + (o.length > 1 ? 'one of these' : 'this') + ' for move ' + (s + 1) + ', or keep ' + MOVES[s ? kit.b : kit.a].n + ', which gets its + at once')); o.forEach(function (i) { ml.appendChild(moveCard(MOVES[i])); }); }); // v122: up to three, or keep
-  const u = moveCard(kit.ult, 'ultimate, level 9'); u.className = 'ult'; ml.appendChild(u);
+  const u = moveCard(kit.ult, 'ultimate, level 9'); u.classList.add('ult'); ml.appendChild(u);
   box.appendChild(ml);
   box.appendChild(looksRow(L, fin.dex));
   box.appendChild(biRow(L, cls, kit));
@@ -3316,7 +3316,7 @@ function focusBack(box, m) { if (!m || box.contains(document.activeElement)) ret
   const e = f.find(function (x) { return x.textContent === m.t && x.getAttribute('aria-label') === m.l; }) || f[Math.max(0, Math.min(m.i, f.length - 1))]; if (e) e.focus({ preventScroll: true }); }
 function setTxt(id, v) { if (hc[id] !== v) { hc[id] = v; $(id).textContent = v; } }
 function buildHud() {
-  for (let s = 0; s < 3; s++) { const b = $('m' + s); b.textContent = ''; b.style.removeProperty('--cd'); b.style.removeProperty('--f'); b.appendChild(el('div', 'cdw')); b.appendChild(el('b')); b.appendChild(el('span')); b.appendChild(el('i', 'cdn')); b.appendChild(el('i', 'key', keyName(curKey(['q', 'e', 'r'][s])))); }
+  for (let s = 0; s < 3; s++) { const b = $('m' + s); b.textContent = ''; b.style.removeProperty('--cd'); b.style.removeProperty('--f'); b.classList.remove('ic'); b.appendChild(el('canvas', 'mico')); b.appendChild(el('div', 'cdw')); b.appendChild(el('b')); b.appendChild(el('span')); b.appendChild(el('i', 'cdn')); b.appendChild(el('i', 'key', keyName(curKey(['q', 'e', 'r'][s])))); }
   $('battle').classList.remove('upgon');
   Object.keys(hc).forEach(function (k) { delete hc[k]; }); $('upg').classList.add('hid'); $('feed').textContent = ''; BANQ.clear(); TOASTQ.clear(); $('buffs').textContent = ''; $('boss').classList.add('hid');
 }
@@ -3333,13 +3333,24 @@ function fitLabel(n, one) {
 function moveBtn(s) {
   const H = S.human, b = $('m' + s), mv = s === 2 ? H.ultMv : H.mv[s], locked = s === 2 ? !H.ultOn : !mv, k = 'mb' + s;
   const key = (mv ? mv.n + mv.plus : '') + locked + vw + 'x' + vh; // a resize measures the name again
-  if (hc[k] !== key) { hc[k] = key; const n = b.querySelector('b'); n.textContent = locked ? (s === 2 ? 'Ult' : 'Move 2') : mv.n + (mv.plus ? '+' : ''); n.classList.toggle('long', !locked && mv.n.length > 9); n.classList.toggle('one', locked); b.querySelector('span').textContent = locked ? 'Lv ' + (s === 2 ? 9 : 2) : mv.n.toLowerCase().indexOf(KLABEL[mv.k].toLowerCase()) >= 0 ? '' : KLABEL[mv.k]; /* no 'Shot' under Charge Shot (v115) */ b.querySelector('span').classList.toggle('long', !locked && KLABEL[mv.k].length > 6); b.style.setProperty('--c', locked ? '#59627e' : s === 2 ? '#ffd23f' : TCOL[mv.t]); b.classList.toggle('lock', locked); b.setAttribute('aria-label', locked ? (s === 2 ? 'Ultimate, unlocks at level 9' : 'Move 2, unlocks at level 2') : mv.n); if (!fitLabel(n, locked)) hc[k] = ''; }
+  if (hc[k] !== key) { hc[k] = key; const n = b.querySelector('b'); n.textContent = locked ? (s === 2 ? 'Ult' : 'Move 2') : mv.n + (mv.plus ? '+' : ''); n.classList.toggle('long', !locked && mv.n.length > 9); n.classList.toggle('one', locked); b.querySelector('span').textContent = locked ? 'Lv ' + (s === 2 ? 9 : 2) : mv.n.toLowerCase().indexOf(KLABEL[mv.k].toLowerCase()) >= 0 ? '' : KLABEL[mv.k]; /* no 'Shot' under Charge Shot (v115) */ b.querySelector('span').classList.toggle('long', !locked && KLABEL[mv.k].length > 6); b.style.setProperty('--c', locked ? '#59627e' : s === 2 ? '#ffd23f' : TCOL[mv.t]); b.classList.toggle('lock', locked); b.setAttribute('aria-label', locked ? (s === 2 ? 'Ultimate, unlocks at level 9' : 'Move 2, unlocks at level 2') : mv.n); moveBtnIco(b, locked ? null : mv, s === 1 ? H.mv[0] : null); if (!fitLabel(n, locked)) hc[k] = ''; }
   if (locked) return;
   if (s === 2) { const f = Math.floor(H.ult); if (hc.uf !== f) { hc.uf = f; b.style.setProperty('--f', (f / 100).toFixed(2)); b.classList.toggle('full', f >= 100); if (f >= 100) { b.classList.remove('rdy'); void b.offsetWidth; b.classList.add('rdy'); } } return; }
   const cd = H.cds[s], full = Math.round(mv.q.cd * (mv.plus ? 0.85 : 1)), fr = cd > 0 ? cd / full : 0, sec = cd > 0 ? Math.ceil(cd / 60) : 0, ck = 'cd' + s, q = Math.round(fr * 120);
   if (hc[ck] !== q) { hc[ck] = q; b.style.setProperty('--cd', (q / 120).toFixed(3)); }
   /* v117: the seconds text and data-cd change once a second, not on every sweep step */
   if (hc[ck + 's'] !== sec) { const was = hc[ck + 's'] > 0; hc[ck + 's'] = sec; b.querySelector('.cdn').textContent = sec ? sec : ''; b.dataset.cd = sec ? '1' : '0'; if (was && !sec) { b.classList.remove('rdy'); void b.offsetWidth; b.classList.add('rdy'); } }
+}
+// v126: the button's picture is the move's own effect (js/icons.js), the second move's another part of its look when the
+// first already shows the same. Until the picture is in, and for a move with none, the button is its name and kind.
+function moveBtnIco(b, mv, first) {
+  const c = b.querySelector('.mico'); if (typeof icoDraw !== 'function') return; b.classList.remove('ic'); c.ico = '';
+  if (mv) icoDraw(c, mv, first ? icoOf(first) : null, function () { b.classList.add('ic'); fitLabel(b.querySelector('b'), false); }); // the name is measured in its place under the picture
+}
+// The attack button wears the Pokémon's own basic attack, and glows when the next one is its boosted third.
+function basicBtn(H) {
+  const b = $('basic'), k = H.ty[0] + (H.range > 100 ? 'f' : 'n'), up = H.basicN % 3 === 2; if (hc.bsx !== up) { hc.bsx = up; b.classList.toggle('bst', up); }
+  if (hc.bas === k || typeof icoBasic !== 'function') return; hc.bas = k; b.classList.remove('ic'); const c = b.querySelector('.mico'), m = icoBasic(H.ty[0], H.range > 100); b.style.setProperty('--c', TCOL[H.ty[0]]); c.ico = ''; if (m) icoDraw(c, m, null, function () { b.classList.add('ic'); });
 }
 // One minute left: who wins if it ends now, and on what.
 function modeOverTxt(win) {
@@ -3419,7 +3430,7 @@ function updateHud() {
   if (H.pet) { const cd = H.smiteCd > 0 ? Math.ceil(H.smiteCd / 60) : 0, fin = !cd && !H.dead && cpuSmite(S, H) ? 1 : 0, k = cd + ':' + fin; // Smite: seconds left, and a glow when it would finish a boss, a buff, a crab or a big one
     if (hc.sm !== k) { hc.sm = k; const b = $('smb'); b.classList.toggle('cool', cd > 0); b.classList.toggle('fin', !!fin); b.querySelector('.cdn').textContent = cd ? String(cd) : ''; } }
   if (hc.lh !== farm) { hc.lh = farm; $('lh').classList.toggle('off', !farm); } if (hc.tw !== tow) { hc.tw = tow; $('tw').classList.toggle('off', !tow); }
-  for (let s = 0; s < 3; s++) moveBtn(s);
+  for (let s = 0; s < 3; s++) moveBtn(s); basicBtn(S.human);
   const rf = H.recall ? Math.round(H.recall.t / 180 * 100) : 0; if (hc.rf !== rf) { hc.rf = rf; $('rec').style.setProperty('--rf', (rf / 100).toFixed(2)); $('rec').classList.toggle('going', rf > 0); }
   // the upgrade picker
   const ps = H.pend.length && !H.dead && !(held.pickQ && held.pickQ.length) ? H.pend[0] : -1;
@@ -3436,13 +3447,14 @@ function updateHud() {
 // A move kept at level 5 or 7 is offered again at 11 or 13, the new moves then coming with their +. It waits for you, as
 // LoL holds a skill point: the move you have works meanwhile.
 const UPG_KEYS = ['J', 'K', 'L'];
+function upgIco(b, m) { const c = typeof icoEl === 'function' && icoEl(m); if (c) { b.classList.add('wi'); b.appendChild(c); } }
 function upgPanel(u, H, ps) {
   const t0 = performance.now(), cur = H.mv[ps], again = !!(H.kept && H.kept[ps] === 1), lv = again ? (ps ? 13 : 11) : (ps ? 7 : 5), plus = !!(cur && cur.plus);
   u.appendChild(el('b', '', 'Level ' + lv + ': ' + (again ? 'learn a new move ' + (ps + 1) + ' after all?' : 'a new move ' + (ps + 1) + '?')));
   const pick = function (b, o) { b.type = 'button'; b.addEventListener('pointerdown', function (e) { e.preventDefault(); e.stopPropagation(); });
     b.addEventListener('click', function () { if (performance.now() - t0 > 400) held.pick = [ps, o]; }); u.appendChild(b); }; // on release, and not a tap already on its way when the panel appeared
-  H.kit.opts[ps].forEach(function (i, o) { const m = MOVES[i], b = el('button'), nb = el('b', '', m.n + (plus ? '+' : '')); b.style.setProperty('--c', TCOL[m.t]); nb.appendChild(el('i', 'kh', UPG_KEYS[o])); b.setAttribute('aria-keyshortcuts', UPG_KEYS[o]); b.appendChild(nb); b.appendChild(el('span', '', moveInfo(m))); pick(b, o); });
-  if (cur) { const b = el('button', 'keep'), nb = el('b', '', 'Keep ' + cur.n + '+'); b.style.setProperty('--c', TCOL[cur.t]); nb.appendChild(el('i', 'kh', 'H')); b.setAttribute('aria-keyshortcuts', 'H'); b.appendChild(nb);
+  H.kit.opts[ps].forEach(function (i, o) { const m = MOVES[i], b = el('button'), nb = el('b', '', m.n + (plus ? '+' : '')); b.style.setProperty('--c', TCOL[m.t]); upgIco(b, m); nb.appendChild(el('i', 'kh', UPG_KEYS[o])); b.setAttribute('aria-keyshortcuts', UPG_KEYS[o]); b.appendChild(nb); b.appendChild(el('span', '', moveInfo(m))); pick(b, o); });
+  if (cur) { const b = el('button', 'keep'), nb = el('b', '', 'Keep ' + cur.n + '+'); b.style.setProperty('--c', TCOL[cur.t]); upgIco(b, cur); nb.appendChild(el('i', 'kh', 'H')); b.setAttribute('aria-keyshortcuts', 'H'); b.appendChild(nb);
     b.appendChild(el('span', '', cur.plus ? 'it has its + already' : 'its + now: more power, shorter cooldown')); pick(b, -1); }
   $('battle').style.setProperty('--upgh', u.offsetHeight + 'px');
   say('Level ' + lv + ': a new move ' + (ps + 1) + '? ' + H.kit.opts[ps].map(function (i, o) { return UPG_KEYS[o] + ': ' + MOVES[i].n; }).join('. ') + (cur ? '. H: keep ' + cur.n : ''));
@@ -3746,7 +3758,16 @@ function riftOverTxt() {
 function drawFeed() {
   const f = $('feed'), items = S.feed.filter(function (x) { return S.t - x.t < 420; }).slice(vh < 460 ? -3 : -4), key = items.map(function (x) { return x.t; }).join(',');
   if (hc.feed === key) return; hc.feed = key; f.textContent = ''; const nw = items[items.length - 1]; if (nw && nw.t > (hc.feedSaid || -1)) { hc.feedSaid = nw.t; say(nw.a + (nw.st ? ' destroyed ' : ' defeated ') + nw.b); }
-  items.forEach(function (x) { const d = el('div'); const a = el('span', x.at === 0 ? 'b' : x.at === 1 ? 'r' : 'n', x.a); const b = el('span', x.bt === 0 ? 'b' : x.bt === 1 ? 'r' : 'n', x.b); d.appendChild(a); d.appendChild(el('i', '', x.st ? ' ⤫ ' : ' › ')); d.appendChild(b); d.title = x.a + (x.st ? ' destroyed ' : ' defeated ') + x.b; f.appendChild(d); });
+  items.forEach(function (x) { const d = el('div'); d.appendChild(feedSide(x.a, x.at)); d.appendChild(el('i', x.st ? 'fall' : '')); d.appendChild(feedSide(x.b, x.bt, x.st)); d.title = x.a + (x.st ? ' destroyed ' : ' defeated ') + x.b; if (x.at === S.human.team && x.a === S.human.M.name || x.bt === S.human.team && x.b === S.human.M.name) d.className = 'me'; f.appendChild(d); });
+}
+// v126: who did it and to whom, as their portraits in their team's colours (a tower, a Poké Ball for minions and the wild,
+// a house for the base), with their names where there is room: on a phone the names ran under the minimap and were cut.
+let nameDex = null;
+function feedSide(n, tm, tower) {
+  if (!nameDex) { nameDex = {}; Object.keys(BYDEX).forEach(function (d) { const m = BYDEX[d]; if (m && !(m.name in nameDex)) nameDex[m.name] = +d; }); }
+  const s = el('span', tm === 0 ? 'b' : tm === 1 ? 'r' : 'n'), u = S.mons.find(function (m) { return m.M.name === n; }), dex = tower ? 0 : u ? u.M.dex : nameDex[n];
+  if (dex) s.appendChild(pimg(dex, true)); else { const g = $(tower || n === 'Tower' ? 'tw' : n === 'Enemy base' ? 'rec' : 'lh').querySelector('svg'); if (g) s.appendChild(g.cloneNode(true)); }
+  s.appendChild(el('b', '', n)); return s;
 }
 function showOver() {
   dropMatch(); $('vote').classList.add('hid'); hc.vote = false;
@@ -3770,7 +3791,7 @@ function showOver() {
   const oi = $('oi'); oi.textContent = '';
   oi.appendChild(el('div', '', S.over.why === 'ff' ? 'You forfeited. It counts as a loss.' : S.over.why === 'surrender' ? 'Your team surrendered.' : S.over.why === 'mercy' ? 'The red team surrendered.' : S.mode ? modeOverTxt(win) : S.over.why === 'core' ? (win ? 'You destroyed the red ' + (MAP.river ? 'nexus.' : 'core.') : 'Your ' + (MAP.river ? 'nexus' : 'core') + ' was destroyed.') : MAP.river ? riftOverTxt() : 'Time up. Points: blue ' + S.score[0] + ', red ' + S.score[1] + '.'));
   const g = el('div', 'stats'), rf = !!MAP.river; ['Pokémon', '', 'KO / out / ast', rf ? 'Coins' : 'Scored', 'Damage'].forEach(function (h) { g.appendChild(el('span', 'h', h)); });
-  S.mons.slice().sort(function (a, b) { return a.team - b.team; }).forEach(function (m) { const c = m === H ? 'me' : m.team ? 'r' : 'b'; g.appendChild(el('span', c, m.M.name)); g.appendChild(el('span', '', 'Lv ' + m.lvl)); g.appendChild(el('span', '', m.kos + ' / ' + m.deaths + ' / ' + m.assists)); g.appendChild(el('span', '', rf ? '₽' + m.earned : String(m.scored))); g.appendChild(el('span', '', (m.dealt / 1000).toFixed(1) + 'k')); });
+  S.mons.slice().sort(function (a, b) { return a.team - b.team; }).forEach(function (m) { const c = m === H ? 'me' : m.team ? 'r' : 'b'; const nm = el('span', c + ' nm'); nm.appendChild(pimg(m.M.dex, true)); nm.appendChild(el('b', '', m.M.name)); g.appendChild(nm); g.appendChild(el('span', '', 'Lv ' + m.lvl)); g.appendChild(el('span', '', m.kos + ' / ' + m.deaths + ' / ' + m.assists)); g.appendChild(el('span', '', rf ? '₽' + m.earned : String(m.scored))); g.appendChild(el('span', '', (m.dealt / 1000).toFixed(1) + 'k')); });
   let pod = null; try { pod = podium(H, w); } catch (e) { } if (pod) oi.appendChild(pod); // (v122) the podium is a nicety: a fault in it must not keep the results from showing
   oi.appendChild(g);
   // trainer XP: the bar fills from where it was once the screen is up; a level up names what it unlocked

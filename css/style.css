@@ -177,10 +177,14 @@ body.brawl :is(.pk,#find,#sets,#chips,#count,#grid,#rand){display:none}body.braw
 #mini{position:absolute;right:calc(8px + env(safe-area-inset-right));top:calc(8px + env(safe-area-inset-top));width:198px;height:55px;border-radius:10px;border:1px solid rgba(255,255,255,.25);pointer-events:none}
 #battle.arena #mini{width:110px;height:66px} /* the stadium (v118): its map is 2000 x 1200 */
 #feed{position:absolute;right:calc(8px + env(safe-area-inset-right));top:calc(70px + env(safe-area-inset-top));display:flex;flex-direction:column;align-items:flex-end;gap:3px;pointer-events:none}
-#feed div{font-size:11px;font-family:var(--font-ui);letter-spacing:.02em;padding:4px 10px;border-radius:6px;background:rgba(10,14,30,.82);box-shadow:0 0 0 1px var(--ui-outline);white-space:nowrap}#feed i{font-style:normal;color:rgba(255,255,255,.65)}
-#feed .b{color:#8fd0ff;font-weight:700}#feed .r{color:#ff9a9a;font-weight:700}#feed .n{color:#ffd23f;font-weight:700}
-/* the team is a shape too, not just a colour: a square for blue, a triangle for red */
-#feed .b::before,#feed .r::before{font-size:8px;margin-right:3px;vertical-align:1px}#feed .b::before{content:'■'}#feed .r::before{content:'▲'}
+#feed div{display:flex;align-items:center;gap:5px;font-size:11px;font-family:var(--font-ui);letter-spacing:.02em;padding:2px 7px 2px 3px;border-radius:15px;background:rgba(10,14,30,.82);box-shadow:0 0 0 1px var(--ui-outline);white-space:nowrap;animation:fdin .28s var(--out)}@keyframes fdin{from{opacity:0;transform:translateX(14px)}}
+#feed div.me{box-shadow:0 0 0 1px var(--ui-outline),0 0 0 2.5px var(--acc)}
+#feed span{display:flex;align-items:center;gap:5px;min-width:0}#feed b{font-weight:700;overflow:hidden;text-overflow:ellipsis}
+#feed img,#feed svg{width:22px;height:22px;flex:none;border-radius:50%;background:#1a2344;box-shadow:0 0 0 2px currentColor;image-rendering:pixelated}#feed svg{padding:3px;box-sizing:border-box}
+#feed .b{color:#8fd0ff}#feed .r{color:#ff9a9a}#feed .n{color:#ffd23f}
+/* crossed blades between the two (a falling tower: a broken block), in whole pixels */
+#feed i{flex:none;width:12px;height:12px;background:#fff;opacity:.9;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges'%3E%3Cpath d='M0 0h2v1h1v1h1v1h1v1h2V3h1V2h1V1h1V0h2v2h-1v1h-1v1H9v1H8v2h1v1h1V7h1v1h-1v1h1v1h1v2h-2v-1H9v-1H8v1H7v-1h1V9H7V8H5v1H4v1h1v1H4v-1H3v1H2v1H0v-2h1V9h1V8H1V7h1v1h1V7h1V5H3V4H2V3H1V2H0z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges'%3E%3Cpath d='M0 0h2v1h1v1h1v1h1v1h2V3h1V2h1V1h1V0h2v2h-1v1h-1v1H9v1H8v2h1v1h1V7h1v1h-1v1h1v1h1v2h-2v-1H9v-1H8v1H7v-1h1V9H7V8H5v1H4v1h1v1H4v-1H3v1H2v1H0v-2h1V9h1V8H1V7h1v1h1V7h1V5H3V4H2V3H1V2H0z'/%3E%3C/svg%3E") center/contain no-repeat}
+@media (max-height:500px),(max-width:700px){#feed b{display:none}#feed div{padding:2px 3px}} /* v126: portraits alone where there is no room for names */
 .sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 #banner{position:absolute;left:50%;top:max(24%, calc(184px + env(safe-area-inset-top)));transform:translateX(-50%);width:max-content;padding:8px 18px;border-radius:14px;background:rgba(10,14,30,.78);font-size:18px;font-weight:800;text-align:center;pointer-events:none;max-width:min(90vw,560px)}
 @media (orientation:landscape){#banner{top:17%;max-width:min(46vw,560px);font-size:16px}}@media (orientation:landscape) and (max-height:500px){#banner{top:70%}} /* v117: at 17% a phone's banner sat on the boss line and the fight ahead of you */
@@ -191,6 +195,8 @@ body.brawl :is(.pk,#find,#sets,#chips,#count,#grid,#rand){display:none}body.braw
    keeps to the free space between the pause and coin buttons and the move buttons (mirrored, left-handed) */
 @media (orientation:landscape){#toast{left:calc(96px + env(safe-area-inset-left));right:calc(24px + var(--cx) + var(--s) / 2 + env(safe-area-inset-right))}#battle.lefty #toast{right:12px;left:calc(24px + var(--cx) + var(--s) / 2 + env(safe-area-inset-left))}}
 @media (orientation:portrait){#toast{bottom:calc(26px + max(var(--ctop), var(--col)) + env(safe-area-inset-bottom))}}
+/* v126: at the buttons' height it lay over your own Pokémon on a phone held sideways: now along the bottom, between the stick and the buttons */
+@media (orientation:landscape) and (max-height:500px){#toast{bottom:calc(8px + env(safe-area-inset-bottom));left:calc(156px + env(safe-area-inset-left));padding:5px 12px;font-size:12px}#battle.lefty #toast{right:calc(156px + env(safe-area-inset-right))}#banner{top:64%}}
 @media (orientation:landscape){#battle.upgon #toast{bottom:calc(22px + var(--upgh,140px) + env(safe-area-inset-bottom))}#battle.rift.lefty.upgon #toast{right:calc(150px + env(safe-area-inset-right))}}
 @media (orientation:portrait){#battle.upgon #toast{bottom:calc(34px + max(var(--ctop), var(--col)) + var(--upgh,140px) + env(safe-area-inset-bottom))}}
 #pz{position:absolute;left:calc(8px + env(safe-area-inset-left));top:calc(80px + env(safe-area-inset-top));width:44px;height:44px;padding:0;display:flex;align-items:center;justify-content:center;gap:4px;z-index:8;transition:transform .14s var(--out)}#pz i{display:block;width:4px;height:14px;border-radius:2px;background:#fff}#pz:active{transform:scale(.92)}
@@ -290,12 +296,13 @@ body.brawl :is(.pk,#find,#sets,#chips,#count,#grid,#rand){display:none}body.braw
 #vs .side>div{transition:opacity .2s var(--out)}#vs:not(.hid) .side>div{animation:popin .3s var(--out) backwards}#vs:not(.hid) .side>div:nth-child(2){animation-delay:40ms}#vs:not(.hid) .side>div:nth-child(3){animation-delay:80ms}
 #over,#paused{position:absolute;inset:0;z-index:9;background:rgba(10,14,30,.78);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px;text-align:center;overflow-y:auto}
 #over,#paused{justify-content:flex-start}#over>:first-child,#paused>:first-child{margin-top:auto}#over>:last-child,#paused>:last-child{margin-bottom:auto} /* centred, but scrolls from the top when taller than the screen */
-#over h2,#paused h2{font-size:34px;letter-spacing:-.02em}#oi{font-size:14px;color:rgba(255,255,255,.85);width:min(380px,100%)}
+#over h2,#paused h2{font-size:34px;letter-spacing:-.02em}#over h2{font-family:var(--font-num);font-weight:400;font-size:26px;letter-spacing:.02em;text-shadow:0 3px 0 rgba(6,8,16,.8)}#oi{font-size:14px;color:rgba(255,255,255,.85);width:min(380px,100%)}
 #back{background:rgba(255,255,255,.14);color:#fff}
 #over .row,#paused .row{display:flex;gap:8px;width:min(360px,90%)}#over .row .btn,#paused .row .btn{flex:1}
-@media (orientation:landscape) and (max-height:520px){#oi{width:min(780px,100%);display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:0 12px;align-items:start}#oi>div:first-child{grid-column:1/3}#oi .tr{margin-top:8px}#oi>.stats{grid-column:1/3;width:min(560px,100%)}#over{gap:8px;padding:12px 20px}#over h2{font-size:28px}}
+@media (orientation:landscape) and (max-height:520px){#oi{width:min(800px,100%);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);grid-template-rows:auto auto auto 1fr;gap:6px 14px;align-items:start}#oi>div:first-child{grid-column:1/3;grid-row:1}#over #oi>.podium{grid-column:1;grid-row:2;margin:0}#oi>.tip{grid-column:1;grid-row:3;margin:0}#oi>.tr{grid-column:1;grid-row:4;margin:0;width:auto}#oi>.stats{grid-column:2;grid-row:2/5;width:100%;margin:0}#over{gap:6px;padding:10px 20px}#over h2{font-size:20px}}
 .stats{display:grid;grid-template-columns:minmax(64px,1fr) auto auto auto auto;gap:4px 10px;font-size:13px;text-align:left;margin:8px auto 2px;align-items:center;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);font-variant-numeric:tabular-nums;width:min(430px,100%)}.stats span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.stats span:not(:nth-child(5n+1)){overflow:visible;text-overflow:clip} /* v122: only the names give way: the numbers were cut to "10 / 3 …" */
-.stats .h{font-size:10px;color:var(--dim);text-transform:uppercase;white-space:normal;line-height:1.15;align-self:end}@media (max-width:420px),(max-height:430px){.stats{gap:4px 7px;padding:10px;font-size:12px}}.stats .b{color:#8fd0ff}.stats .r{color:#ff9a9a}.stats .me{color:var(--acc);font-weight:800}
+.stats .nm{display:flex;align-items:center;gap:6px;min-width:0}.stats .nm b{font-weight:inherit;min-width:0;overflow:hidden;text-overflow:ellipsis}.stats .nm img{width:18px;height:18px;flex:none;border-radius:4px;image-rendering:pixelated;background:rgba(255,255,255,.08)}
+.stats .h{overflow:visible;font-size:10px;color:var(--dim);text-transform:uppercase;white-space:normal;line-height:1.15;align-self:end}@media (max-width:420px),(max-height:430px){.stats{gap:4px 7px;padding:10px;font-size:12px}}.stats .b{color:#8fd0ff}.stats .r{color:#ff9a9a}.stats .me{color:var(--acc);font-weight:800}
 .key{position:absolute;right:4px;top:2px;font-style:normal;font-size:8px;font-family:var(--font-num);letter-spacing:.02em;color:#fff;text-shadow:0 1px 0 #000,0 0 3px #000}
 @media (pointer:coarse){.key{display:none}}
 #coach .kb,#coach .ph{display:none}@media (pointer:fine){#coach .kb{display:block}}@media (pointer:coarse){#coach .ph{display:block}}
@@ -332,6 +339,7 @@ body.brawl :is(.pk,#find,#sets,#chips,#count,#grid,#rand){display:none}body.braw
 .cb.dn{transform:scale(.92);filter:brightness(1.3)}.cb.lit{box-shadow:0 0 0 3px var(--acc),0 0 12px rgba(255,210,63,.6)}
 #keyrow .kk{font-style:normal;font-weight:800;min-width:30px;text-align:center;padding:3px 8px;border-radius:7px;background:#e3e7f1;color:#16203a}
 #basic{--d:var(--A);--x:calc(var(--A) / 2);--y:calc(var(--A) / 2);background:radial-gradient(circle at 50% 30%,rgba(255,255,255,.3),rgba(255,255,255,.08) 72%),rgba(16,22,48,.72);border:0;box-shadow:inset 0 0 0 2px rgba(255,255,255,.6),0 0 0 2px var(--ui-outline),0 3px 0 0 rgba(6,8,16,.55),0 4px 12px rgba(0,0,0,.3)}
+#basic.ic{background:rgba(10,14,30,.9);overflow:visible}#basic::before{content:'';position:absolute;inset:-5px;border-radius:50%;box-shadow:0 0 0 2px var(--c,#fff),0 0 14px 2px var(--c,#fff);opacity:0;transition:opacity .14s var(--out);pointer-events:none}#basic.bst::before{opacity:.9} /* v126: your next attack is the boosted third */
 /* Press Start 2P on ATTACK: short, uppercase, nests cleanly in the circle; the inherited key pill under it uses the same. */
 #basic b{font-size:11px;font-family:var(--font-num);font-weight:400;letter-spacing:.04em;text-shadow:0 1px 0 rgba(0,0,0,.7)}
 #m0{--d:var(--M);--x:calc(var(--A) / 2 + var(--R));--y:calc(var(--A) / 2)}
@@ -378,6 +386,22 @@ body.brawl :is(.pk,#find,#sets,#chips,#count,#grid,#rand){display:none}body.braw
 .mv .cdw{position:absolute;inset:0;border-radius:50%;background:conic-gradient(rgba(6,10,28,.74) calc(var(--cd,0) * 360deg),transparent 0);pointer-events:none}
 .mv .cdn{position:absolute;inset:0;z-index:2;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:14px;font-weight:400;font-family:var(--font-num);color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.9);pointer-events:none;letter-spacing:.02em}
 .mv[data-cd="1"] b,.mv[data-cd="1"] span{opacity:.55} /* v117: was .25, about 2.3:1 over the battle */
+.mico{image-rendering:pixelated;display:block}
+/* v126: the move's own effect as its picture (js/icons.js), its name under it; while it recharges the picture dims and the
+   seconds take the middle, and as it comes back the picture lights up again */
+.mv .mico{position:absolute;inset:3px;width:calc(100% - 6px);height:calc(100% - 6px);border-radius:50%;display:none;transition:filter .2s var(--out)}
+.mv.ic .mico{display:block}.mv.ic::after{content:'';position:absolute;inset:3px;border-radius:50%;background:linear-gradient(transparent 46%,rgba(6,9,22,.82) 84%);pointer-events:none}
+.mv.ic{background:rgba(10,14,30,.9)}.mv.ic span{display:none}
+.mv.ic{overflow:visible}.mv.ic b{position:absolute;left:50%;bottom:5%;transform:translateX(-50%);width:114%;max-width:none;font-size:8px;line-height:1;letter-spacing:0;z-index:2;text-shadow:1px 0 0 #0a0e1e,-1px 0 0 #0a0e1e,0 1px 0 #0a0e1e,0 -1px 0 #0a0e1e,1px 1px 0 #0a0e1e,-1px 1px 0 #0a0e1e}
+.mv.ic .cdw{inset:3px;z-index:1;background:conic-gradient(rgba(6,10,28,.6) calc(var(--cd,0) * 360deg),transparent 0)}.mv.ic .cdn{font-size:17px;z-index:3;text-shadow:2px 0 0 #0a0e1e,-2px 0 0 #0a0e1e,0 2px 0 #0a0e1e,0 -2px 0 #0a0e1e,0 4px 0 rgba(0,0,0,.6)}
+.mv.ic[data-cd="1"] .mico{filter:saturate(.6) brightness(.85)}.mv.ic[data-cd="1"] b{opacity:0}.mv.ic .key{z-index:3}
+#m2.ic .cdw{inset:0;background:conic-gradient(#ffd23f calc(var(--f,0) * 360deg),rgba(255,255,255,.12) 0)}
+#basic .mico{position:absolute;inset:4px;width:calc(100% - 8px);height:calc(100% - 8px);border-radius:50%;display:none}#basic.ic .mico{display:block}#basic.ic::after{content:'';position:absolute;inset:4px;border-radius:50%;background:linear-gradient(transparent 50%,rgba(6,9,22,.8) 88%);pointer-events:none}
+#basic.ic b{position:absolute;left:0;right:0;bottom:13%;z-index:2;font-size:10px;text-shadow:1px 0 0 #0a0e1e,-1px 0 0 #0a0e1e,0 1px 0 #0a0e1e,0 -1px 0 #0a0e1e,0 2px 0 #0a0e1e}#basic.ic .key{z-index:3}#m2.ic:not(.full) .mico{filter:saturate(calc(.25 + .6 * var(--f,0))) brightness(calc(.5 + .35 * var(--f,0)))}
+#m2.ic.full .mico{animation:ultg 1.6s ease-in-out infinite}@keyframes ultg{50%{transform:scale(1.07)}}
+@media (prefers-reduced-motion:reduce){#m2.ic.full .mico,#feed div{animation:none}}
+.mvl .wi{display:grid;grid-template-columns:38px minmax(0,1fr);column-gap:9px;align-items:center}.mvl .wi .mico{width:38px;height:38px;border-radius:9px;grid-row:1/3}.mvl .wi b{align-self:end}.mvl .wi span{align-self:start}
+#upg button.wi{display:grid;grid-template-columns:34px minmax(0,1fr);column-gap:9px;align-items:center;align-content:center}#upg button.wi .mico{width:34px;height:34px;border-radius:8px;grid-row:1/3}#upg button.wi b{align-self:end}#upg button.wi span{align-self:start}
 .mv.lock{background:rgba(16,22,48,.6);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.16)}.mv.lock b{opacity:.75}.mv.lock span{color:#c3cadf}
 #m2 .cdw{background:conic-gradient(#ffd23f calc(var(--f,0) * 360deg),rgba(255,255,255,.12) 0);-webkit-mask:radial-gradient(closest-side,transparent calc(100% - 4.5px),#000 calc(100% - 4px));mask:radial-gradient(closest-side,transparent calc(100% - 4.5px),#000 calc(100% - 4px))}
 #m2.lock .cdw{display:none}
@@ -470,7 +494,9 @@ body.brawl :is(.pk,#find,#sets,#chips,#count,#grid,#rand){display:none}body.braw
 .hil .hi b{display:block;font-size:14px}.hil .hi span{display:block;font-size:12px;color:#5a6480}
 .hil .hi.on{border-color:#16203a;background:#fff}.hil .hi.nu{opacity:.55}.hil .hi .why{color:#8f3a1a}
 #oi .tip{margin-top:8px;padding:8px 10px;border-radius:10px;background:rgba(143,208,255,.12);color:#cfe8ff;font-size:13px}
-#over .podium{display:flex;gap:8px;justify-content:center;margin:2px 0 10px}
+#over .podium{display:flex;gap:8px;justify-content:center;margin:8px 0 10px}
+/* v126: Play again stays in reach while the results scroll */
+#over .row{position:sticky;bottom:-20px;padding:14px 0 16px;margin-bottom:-20px!important;width:100%;max-width:none;justify-content:center;background:linear-gradient(transparent,rgba(10,14,30,.94) 34%);z-index:2}#over .row .btn{flex:0 1 176px}
 #over .pc{flex:0 1 118px;min-width:0;display:flex;flex-direction:column;align-items:center;gap:1px;padding:8px 6px;border-radius:12px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1)}
 #over .pc img{width:52px;height:52px;image-rendering:pixelated}#over .pc small{font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;opacity:.7}
 #over .pc b{font-size:14px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#over .pc span{font-size:12px;opacity:.85;font-variant-numeric:tabular-nums}
@@ -499,7 +525,7 @@ button:focus-visible,#q:focus-visible,#pick:focus-visible,label.btn:focus-visibl
 /* v117 phone HUD: the Rift kill feed sits left of the minimap on a landscape phone (it ran under the buttons), the
    knocked-out panel stays clear of the KO banner and the score, and below 320 px high the bag joins the Pause row and the
    Rift minimap shrinks (they lay on the stick and the Ultimate). */
-@media (orientation:landscape) and (max-height:500px){#battle.rift #feed{top:calc(8px + env(safe-area-inset-top));right:calc(18px + min(132px,23vw) + env(safe-area-inset-right));max-width:calc(50vw - 90px - min(132px,23vw))}#battle.rift #feed>:nth-child(n+3){display:none}#battle.rift #feed div{overflow:hidden;text-overflow:clip;max-width:100%}
+@media (orientation:landscape) and (max-height:500px){#battle.rift #feed{top:calc(8px + env(safe-area-inset-top));right:calc(18px + min(132px,23vw) + env(safe-area-inset-right));max-width:calc(50vw - 90px - min(132px,23vw))}#battle.rift #feed>:nth-last-child(n+3){display:none}#battle.rift #feed div{overflow:hidden;text-overflow:clip;max-width:100%}
   #dead{top:calc(76px + env(safe-area-inset-top));transform:translateX(-50%);max-height:calc(100% - 86px - env(safe-area-inset-top));overflow:hidden}}
 @media (orientation:portrait){#dead{top:calc(24% + 100px);transform:translateX(-50%)}}
 @media (orientation:landscape) and (max-height:320px){#shopb{top:calc(80px + env(safe-area-inset-top));left:calc(60px + env(safe-area-inset-left))}#battle.rift #mini{width:min(100px,20vw);height:min(100px,20vw)}#battle.rift #feed{right:calc(18px + min(100px,20vw) + env(safe-area-inset-right))}}
@@ -516,3 +542,5 @@ html{scroll-padding-top:calc(66px + env(safe-area-inset-top));scroll-padding-bot
 @media (prefers-reduced-motion:reduce){#vs:not(.hid) .side>div,#shop:not(.hid),#shop .got,#shop .hd span.pop,#shopb.aff::after,.mv.rdy,#itb.back{animation:none!important}} /* v117: the leftovers */
 /* v117: a duel's two new moves, chosen on the VS screen */
 #vs .vpk{display:flex;flex-direction:column;gap:6px;align-items:center;margin:6px 0;max-width:min(520px,92vw)}#vs .vpr{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:center}#vs .vpr>b{font-size:12px;min-width:34px}#vs .vpr .btn{min-height:44px;padding:6px 12px;font-size:13px;box-shadow:inset 0 0 0 2px var(--c,#fff);touch-action:manipulation}#vs .vpr .btn.on{background:var(--c,#fff);color:#16203a}#vs .vpk small{font-size:11px;opacity:.85;text-align:center}
+/* v126: left-handed with big buttons on a phone held sideways, the Ultimate reached up under the shop button: that goes beside pause */
+@media (orientation:landscape) and (max-height:460px){#battle.lefty.big #shopb{top:calc(80px + env(safe-area-inset-top));left:calc(60px + env(safe-area-inset-left))}}
