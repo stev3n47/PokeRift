@@ -1155,11 +1155,11 @@ const LEGEND_SK = { dex: 639, at: 0.55, warn: 60 * 60, again: 3 * 3600, hp: 6400
 function legOf(S) { return rift(S) ? LEGENDARY : LEGEND_SK; }
 function legendTick(S) {
   if (!S.legendAt) return;
-  if (!S.legendWarn && S.t >= S.legendAt - legOf(S).warn) { S.legendWarn = true; ev(S, { t: 'banner', s: BYDEX[legOf(S).dex].name + ' descends on Snorlax\'s den in one minute', c: '#7cffb0' }); }
+  if (!S.legendWarn && S.t >= S.legendAt - legOf(S).warn) { S.legendWarn = true; ev(S, { t: 'banner', s: BYDEX[legOf(S).dex].name + ' is coming', d: 'In one minute, to Snorlax\'s den', c: '#7cffb0', i: 'clock' }); }
   if (!S.legendCame && S.t >= S.legendAt) { S.legendCame = true; // Snorlax leaves; Rayquaza's camp spawns this tick
     const sn = S.camps.find(function (c) { return c.c.sz === 'boss' && (c.c.boss === 'snorlax' || !c.c.boss); }); if (!sn) return; const was = sn.alive > 0;
     S.units.forEach(function (u) { if (u.k === 'wild' && !u.dead && u.camp === sn.i) { u.dead = true; ev(S, { t: 'die', id: u.id, x: u.x, y: u.y, big: true }); } });
-    sn.alive = 0; sn.at = 1e12; sn.gone = true; if (was) ev(S, { t: 'banner', s: 'Snorlax wandered off', c: '#ffd23f' }); }
+    sn.alive = 0; sn.at = 1e12; sn.gone = true; if (was) ev(S, { t: 'banner', s: 'Snorlax wandered off', c: '#ffd23f', i: 'clock' }); }
 }
 // Map events (the Rift): from minute 3, every two and a half minutes, a spell of weather or a Pay Day, announced ten seconds
 // before. Rain: Water moves typeK stronger and Fire moves weaker; sun: the reverse; sandstorm: Pokémon that aren't Rock,
@@ -1167,11 +1167,11 @@ function legendTick(S) {
 // Pay Day: piles of coins along the river for whoever walks over them first.
 const EVENTS = { first: 3 * 3600, every: 150 * 60, warn: 10 * 60, typeK: 0.3, sand: 0.006, sandMin: 0.3, pile: 30, piles: 10, pickR: 46,
   kinds: {
-    rain: { n: 'Rain', t: 60 * 60, soon: 'Rain is coming', go: 'Rain: Water moves hit 30% harder and Fire moves 30% softer for a minute', c: '#8fc8ff' },
-    sun: { n: 'Harsh sunlight', t: 60 * 60, soon: 'The sunlight is getting harsh', go: 'Harsh sunlight: Fire moves hit 30% harder and Water moves 30% softer for a minute', c: '#ffc04a' },
-    sand: { n: 'Sandstorm', t: 60 * 60, sight: 0.8, soon: 'A sandstorm is brewing', go: 'Sandstorm: Pokémon that aren\'t Rock, Ground or Steel slowly lose health, and sight is shorter, for a minute', c: '#e0b070' },
-    fog: { n: 'Thick fog', t: 60 * 60, sight: 0.55, soon: 'Fog is rolling in', go: 'Thick fog: everyone sees about half as far for a minute', c: '#d8e0ea' },
-    payday: { n: 'Pay Day', t: 45 * 60, soon: 'Pay Day is coming', go: 'Pay Day! Piles of coins along the river, for whoever gets there first', c: '#ffd23f' } } };
+    rain: { n: 'Rain', t: 60 * 60, soon: 'Rain is coming', go: 'Rain', d: 'Water moves hit 30% harder and Fire moves 30% softer for a minute', c: '#8fc8ff' },
+    sun: { n: 'Harsh sunlight', t: 60 * 60, soon: 'Harsh sun is coming', go: 'Harsh sunlight', d: 'Fire moves hit 30% harder and Water moves 30% softer for a minute', c: '#ffc04a' },
+    sand: { n: 'Sandstorm', t: 60 * 60, sight: 0.8, soon: 'A sandstorm is brewing', go: 'Sandstorm', d: 'For a minute all but Rock, Ground and Steel slowly lose health, and sight is shorter', c: '#e0b070' },
+    fog: { n: 'Thick fog', t: 60 * 60, sight: 0.55, soon: 'Fog is rolling in', go: 'Thick fog', d: 'Everyone sees about half as far for a minute', c: '#d8e0ea' },
+    payday: { n: 'Pay Day', t: 45 * 60, soon: 'Pay Day is coming', go: 'Pay Day!', d: 'Piles of coins along the river, for whoever gets there first', i: 'coin', c: '#ffd23f' } } };
 function weather(S) { return S.event && S.event.on ? S.event.k : ''; }
 function mapEvents(S) {
   if (!S.evNext) return;
@@ -1180,8 +1180,8 @@ function mapEvents(S) {
   if (!E && S.t >= S.evNext - EVENTS.warn && S.evNext + 30 * 60 < S.end) {
     const ks = Object.keys(EVENTS.kinds).filter(function (k) { return k !== S.evLast; }), k = ks[(rnd() * ks.length) | 0], K = EVENTS.kinds[k];
     S.event = E = { k: k, at: S.evNext, until: S.evNext + K.t, on: false }; S.evLast = k; S.evNext += EVENTS.every;
-    ev(S, { t: 'banner', s: K.soon, c: K.c }); }
-  if (E && !E.on && S.t >= E.at) { const K = EVENTS.kinds[E.k]; E.on = true; S.sight = K.sight || 1; ev(S, { t: 'banner', s: K.go, c: K.c }); ev(S, { t: 'weather', k: E.k }); if (E.k === 'payday') payDay(S); }
+    ev(S, { t: 'banner', s: K.soon, c: K.c, i: 'clock' }); }
+  if (E && !E.on && S.t >= E.at) { const K = EVENTS.kinds[E.k]; E.on = true; S.sight = K.sight || 1; ev(S, { t: 'banner', s: K.go, d: K.d, c: K.c, i: K.i || 'cloud' }); ev(S, { t: 'weather', k: E.k }); if (E.k === 'payday') payDay(S); }
   if (E && E.on && E.k === 'sand' && S.t % 60 === 0) S.mons.forEach(function (m) { // a sandstorm wears down all but Rock, Ground and Steel
     if (m.dead || m.ty.some(function (t) { return t === 4 || t === 5 || t === T_STEEL; })) return; if (m.hp > m.mhp * EVENTS.sandMin) { m.hp = Math.max(m.mhp * EVENTS.sandMin, m.hp - m.mhp * EVENTS.sand); } });
   if (S.loot.length) stepLoot(S);
@@ -1235,7 +1235,7 @@ function giveBuff(S, u, k, t) {
   const f = k === 'blue' ? 'bb' : 'rb'; u[f] = Math.max(u[f] || 0, S.t + t);
   txt(S, u.x, u.y - 70, k === 'blue' ? 'Blue buff' : 'Red buff', k === 'blue' ? '#7cc8ff' : '#ff7a5a', true);
   ev(S, { t: 'campbuff', id: u.id, k: k });
-  if (u === S.human) ev(S, { t: 'banner', s: k === 'blue' ? 'Blue buff: your moves recharge faster for ' + Math.round(t / 60) + ' s' : 'Red buff: your attacks burn and slow for ' + Math.round(t / 60) + ' s', c: k === 'blue' ? '#7cc8ff' : '#ff9a7a' });
+  if (u === S.human) ev(S, { t: 'banner', s: k === 'blue' ? 'Blue buff' : 'Red buff', d: (k === 'blue' ? 'Your moves recharge faster for ' : 'Your attacks burn and slow for ') + Math.round(t / 60) + ' s', c: k === 'blue' ? '#7cc8ff' : '#ff9a7a', i: 'up' });
 }
 function nearAllies(S, team, x, y, r) { return S.mons.filter(function (m) { return m.team === team && !m.dead && Math.hypot(m.x - x, m.y - y) < r; }); }
 function kill(S, u, src) {
@@ -1262,7 +1262,7 @@ function kill(S, u, src) {
     ev(S, { t: 'ko', id: u.id, x: u.x, y: u.y, by: by ? by.id : 0, shut: by ? shut : 0, first: !S.firstKO && !!by }); if (by) S.firstKO = true;
     if (S.mode === 'duel') duelKO(S, u);
   } else if (u.k === 'min') {
-    if (u.hb) { S.mons.forEach(function (m) { if (m.team !== u.team) { gainXp(S, m, 250); gainCoin(S, m, 120, true); } }); ev(S, { t: 'banner', s: 'Your team beat ' + u.M.name + '!', c: '#8fd0ff' }); }
+    if (u.hb) { S.mons.forEach(function (m) { if (m.team !== u.team) { gainXp(S, m, 250); gainCoin(S, m, 120, true); } }); ev(S, { t: 'banner', s: u.M.name + ' beaten!', c: '#8fd0ff', i: 'crown', big: 1 }); }
     const mates = nearAllies(S, 1 - u.team, u.x, u.y, 720);
     mates.forEach(function (m) { gainXp(S, m, (m === by ? 30 : 18) * (u.big ? 2 : 1)); });
     if (by) { gainEn(S, by, u.big ? 5 : 2); gainCoin(S, by, rift(S) ? (u.sup ? RIFT.coin.super : u.big ? RIFT.coin.big : RIFT.coin.minion) : u.big ? 16 : 8); } // a big minion is worth more, so defending a breach pays
@@ -1278,13 +1278,12 @@ function kill(S, u, src) {
         S.buff[by.team] = S.t + BUFF_T;
         S.mons.forEach(function (m) { if (m.team === by.team) { gainXp(S, m, W.xp * xk); gainEn(S, m, W.en + bon, true); gainCoin(S, m, 120, true); } });
         S.feed.push({ t: S.t, a: by.M.name, at: by.team, b: u.M.name, bt: 2, boss: true });
-        ev(S, { t: 'banner', s: (by.team === 0 ? 'Your team' : 'The red team') + ' defeated ' + u.M.name + '!' + (bon ? ' Bounty +' + bon + '◆ each' : ''), c: by.team === 0 ? '#8fd0ff' : '#ff8a8a' });
-        ev(S, { t: 'banner', s: (by.team === 0 ? 'Your' : 'Red') + ' scoring can\'t be stopped and is twice as fast for ' + BUFF_T / 60 + ' s', c: by.team === 0 ? '#ffd23f' : '#ff8a8a' });
+        ev(S, { t: 'banner', s: by.team === 0 ? u.M.name + ' defeated!' : 'Red beat ' + u.M.name, d: (bon ? 'Bounty +' + bon + '◆ each. ' : '') + (by.team === 0 ? 'Your' : 'Its') + ' scoring can\'t be stopped and is twice as fast for ' + BUFF_T / 60 + ' s', c: by.team === 0 ? '#ffd23f' : '#ff8a8a', i: 'crown', big: 1 });
         ev(S, { t: 'buff', team: by.team });
       }
       else { gainXp(S, by, W.xp); gainEn(S, by, W.en); gainCoin(S, by, rift(S) ? W.coin : W.en * 8, true); mates.forEach(function (m) { if (m !== by) gainXp(S, m, Math.round(W.xp * 0.4)); });
         if (camp && camp.c.buff && rift(S)) giveBuff(S, by, camp.c.buff, RIFT.camp.t);
-        if (u.crab) { S.shrines.push({ x: u.x, y: u.y, team: by.team, until: S.t + SHRINE.t }); ev(S, { t: 'banner', s: (by.team === 0 ? 'Your' : 'The red') + ' team took the river crab: a shrine that speeds them up for ' + SHRINE.t / 60 + ' s', c: by.team === 0 ? '#8fe3ff' : '#ff8a8a' }); } }
+        if (u.crab) { S.shrines.push({ x: u.x, y: u.y, team: by.team, until: S.t + SHRINE.t }); ev(S, { t: 'banner', s: by.team === 0 ? 'River crab taken' : 'Red took the river crab', d: 'Its shrine speeds ' + (by.team === 0 ? 'you' : 'them') + ' up for ' + SHRINE.t / 60 + ' s', c: by.team === 0 ? '#8fe3ff' : '#ff8a8a', i: 'up' }); } }
       if (rift(S) && by.pet) { const was = petStage(by); by.pet.n += camp && camp.c.buff ? 2 : u.crab ? 3 : 1; const st = petStage(by); if (st > was) { ev(S, { t: 'pet', id: by.id, st: st }); txt(S, by.x, by.y - 80, st === 2 ? 'Companion fully grown!' : 'Companion grew!', '#c8ff7a', true); } }
     }
     if (camp) { camp.alive--; if (camp.alive <= 0) camp.at = S.t + (camp.c.boss && rift(S) ? RIFT.boss[camp.c.boss].again : W.again); }
@@ -1296,7 +1295,9 @@ function kill(S, u, src) {
     const nm = structName(S, u);
     S.feed.push({ t: S.t, a: by ? by.M.name : 'Minions', at: 1 - u.team, b: (u.team === 0 ? 'Blue ' : 'Red ') + nm, bt: u.team, st: true });
     ev(S, { t: 'struct', id: u.id, x: u.x, y: u.y, team: u.team, k: u.k });
-    ev(S, { t: 'banner', s: u.team === 0 ? 'Your ' + nm + ' was destroyed' : 'Enemy ' + nm + ' destroyed!', c: u.team === 0 ? '#ff8a8a' : '#ffd23f' });
+    const lane = rift(S) && u.k !== 'core', kn = lane ? nm.slice(nm.indexOf(' ') + 1) : nm, ln = lane ? { top: 'Top', mid: 'Middle', bot: 'Bottom' }[S.map.lanes[u.ln].id] || S.map.lanes[u.ln].id : ''; // the lane goes in the detail
+    const nx = rift(S) || u.k === 'core' ? null : frontOf(S, u.team); // what is open to attack and to score at now
+    ev(S, { t: 'banner', s: kn.charAt(0).toUpperCase() + kn.slice(1) + (u.team === 0 ? ' lost' : ' destroyed!'), d: nx ? (u.team === 0 ? 'Next they can score at your ' : 'Next, score at their ') + structName(S, nx) : (ln ? ln + ' lane, ' + (u.team === 0 ? 'to ' : 'by ') : u.team === 0 ? 'To ' : 'By ') + (by && by.M ? by.M.name : 'minions'), c: u.team === 0 ? '#ff8a8a' : '#ffd23f', i: 'tower', big: 1 });
     if (u.k === 'core' && !S.over) S.over = { win: 1 - u.team, why: 'core' }; // the first ending stands: both cores falling in one tick doesn't flip it
   }
 }
@@ -1536,10 +1537,10 @@ function step(S, inputs) {
   if (S.intro > 0) { const hu = inputs && inputs.human; if (S.mode === 'duel' && hu && hu.shop && S.intro <= 60 && (S.introHold || 0) < 1200) { S.introHold = (S.introHold || 0) + 1; S.end++; } else S.intro--; }
   const left = S.end - S.t;
   // the final stretch: not in Survival, a duel or on the hill, which have no goals
-  if (!S.stretch && !S.mode && left <= 2 * 3600 && S.end >= 4 * 3600) { S.stretch = true; ev(S, { t: 'banner', s: rift(S) ? 'Final push! Super minions in every lane' : 'Final stretch! Goals are worth double', c: '#ffd23f' }); }
+  if (!S.stretch && !S.mode && left <= 2 * 3600 && S.end >= 4 * 3600) { S.stretch = true; ev(S, { t: 'banner', s: rift(S) ? 'Final push!' : 'Final stretch!', d: rift(S) ? 'Super minions in every lane' : 'Goals are worth double', c: '#ffd23f', i: 'clock', big: 1 }); }
   // Survival is won only by beating every wave: out of time is a loss (v117; it counted as a win with any wave beaten)
   if (S.t >= S.end && !S.over) { const a = S.score[0], b = S.score[1]; S.over = rift(S) ? riftTieBreak(S) : S.mode === 'survival' ? { win: 1, why: 'time' } : { win: a > b ? 0 : b > a ? 1 : -1, why: 'time' }; }
-  if (rift(S)) for (let i = 0; i < S.structs.length; i++) { const s = S.structs[i]; if (s.k === 'inhib' && s.dead && S.t >= s.back) { s.dead = false; s.hp = Math.round(s.mhp * RIFT.inhibHp); s.tgt = 0; ev(S, { t: 'rebuilt', id: s.id, team: s.team }); ev(S, { t: 'banner', s: (s.team === 0 ? 'Your ' : 'Enemy ') + structName(S, s) + ' rebuilt', c: s.team === 0 ? '#8fd0ff' : '#ff8a8a' }); } }
+  if (rift(S)) for (let i = 0; i < S.structs.length; i++) { const s = S.structs[i]; if (s.k === 'inhib' && s.dead && S.t >= s.back) { s.dead = false; s.hp = Math.round(s.mhp * RIFT.inhibHp); s.tgt = 0; ev(S, { t: 'rebuilt', id: s.id, team: s.team }); ev(S, { t: 'banner', s: 'Inhibitor rebuilt', d: (s.team === 0 ? 'Your ' : 'Their ') + structName(S, s), c: s.team === 0 ? '#8fd0ff' : '#ff8a8a', i: 'tower' }); } }
   if (S.over) return;
   if (S.mode) modeTick(S);
   if (S.t % MERCY.every === 0 && S.human && !S.mode && S.mercy !== false) mercy(S);
@@ -1759,23 +1760,20 @@ function riftBoss(S, u, by, W) {
   if (lg) S.legend[by.team] = S.t + LEGENDARY.t; else if (drg) S.stacks[by.team] = Math.min(RIFT.dragonMax, S.stacks[by.team] + 1); else S.buff[by.team] = S.t + RIFT.buffT;
   S.mons.forEach(function (m) { if (m.team === by.team) { gainXp(S, m, W.xp * xk); gainCoin(S, m, lg ? LEGENDARY.coin : drg ? RIFT.coin.dragon : RIFT.coin.boss, true); } });
   if (lg) { const you = by.team === 0; S.feed.push({ t: S.t, a: by.M.name, at: by.team, b: u.M.name, bt: 2, boss: true });
-    ev(S, { t: 'banner', s: (you ? 'Your team' : 'The red team') + ' defeated Rayquaza!', c: you ? '#8fd0ff' : '#ff8a8a' });
-    ev(S, { t: 'banner', s: (you ? 'Your' : 'Red\'s') + ' minions hit harder and shrug off damage, and ' + (you ? 'your' : 'its') + ' Pokémon break structures faster, for ' + LEGENDARY.t / 60 + ' s', c: you ? '#7cffb0' : '#ff8a8a' });
+    ev(S, { t: 'banner', s: you ? 'Rayquaza defeated!' : 'Red beat Rayquaza', d: (you ? 'Your' : 'Its') + ' minions are tougher and ' + (you ? 'your' : 'its') + ' Pokémon break structures faster for ' + LEGENDARY.t / 60 + ' s', c: you ? '#7cffb0' : '#ff8a8a', i: 'crown', big: 1 });
     ev(S, { t: 'legend', team: by.team }); return; }
   S.feed.push({ t: S.t, a: by.M.name, at: by.team, b: u.M.name, bt: 2, boss: true });
-  const you = by.team === 0, c = you ? '#8fd0ff' : '#ff8a8a';
-  ev(S, { t: 'banner', s: (you ? 'Your team' : 'The red team') + ' defeated ' + u.M.name + '!', c: c });
-  ev(S, { t: 'banner', s: drg ? (you ? 'Your' : 'Red') + ' team deals ' + Math.round(RIFT.dragonK * 100 * S.stacks[by.team]) + '% more damage for the rest of the match' : (you ? 'Your' : 'Red') + ' team hits harder and its minions push for ' + RIFT.buffT / 60 + ' s', c: you ? '#ffd23f' : '#ff8a8a' });
+  const you = by.team === 0;
+  ev(S, { t: 'banner', s: you ? u.M.name + ' defeated!' : 'Red beat ' + u.M.name, d: drg ? Math.round(RIFT.dragonK * 100 * S.stacks[by.team]) + '% more damage from now on' : (you ? 'You hit' : 'It hits') + ' harder and ' + (you ? 'your' : 'its') + ' minions push for ' + RIFT.buffT / 60 + ' s', c: you ? '#ffd23f' : '#ff8a8a', i: 'crown', big: 1 });
   ev(S, { t: 'buff', team: by.team, drg: drg });
 }
 function skLegend(S, u, by, W) {
   const bon = bossBounty(S, by.team), xk = Math.min(2, 1 + 0.25 * Math.max(0, levelLag(S, by.team))), you = by.team === 0;
   S.mons.forEach(function (m) { if (m.team === by.team) { gainXp(S, m, W.xp * xk); gainEn(S, m, W.en + bon, true); gainCoin(S, m, W.coin, true); } });
   S.feed.push({ t: S.t, a: by.M.name, at: by.team, b: u.M.name, bt: 2, boss: true });
-  ev(S, { t: 'banner', s: (you ? 'Your team' : 'The red team') + ' beat Terrakion!' + (bon ? ' Bounty +' + bon + '◆ each' : ''), c: you ? '#8fd0ff' : '#ff8a8a' });
   const hp = Math.round(W.ramHp + W.ramHpm * minute(S)), r = mkUnit({ k: 'min', team: by.team, M: u.M, ty: u.M.ty, r: 26, big: true, ram: true, x: u.x, y: u.y, ln: 0, mhp: hp, atk: 60, spa: 60, def: 120, sdf: 120, spd: W.ramSpd, off: 0 });
   r.hp = hp; S.units.push(r);
-  const t = ramTarget(S, r); ev(S, { t: 'banner', s: 'Terrakion charges at ' + (you ? 'the red team\'s ' : 'your ') + (t ? structName(S, t) : 'base') + '!', c: you ? '#7cffb0' : '#ff8a8a' });
+  const t = ramTarget(S, r); ev(S, { t: 'banner', s: you ? 'Terrakion defeated!' : 'Red beat Terrakion', d: (bon ? 'Bounty +' + bon + '◆ each. ' : '') + 'It charges at ' + (you ? 'their ' : 'your ') + (t ? structName(S, t) : 'base'), c: you ? '#7cffb0' : '#ff8a8a', i: 'crown', big: 1 });
   ev(S, { t: 'legend', team: by.team });
 }
 // Terrakion's charge: straight for the enemy's front structure, paying no mind to anything that hits it on the way.
@@ -1786,7 +1784,7 @@ function stepRam(S, u) {
   if (d > 8) { const w = MAP.walls ? route(S, u, t.x, t.y) : t, dx = w.x - u.x, dy = w.y - u.y, l = Math.hypot(dx, dy) || 1; moveUnit(S, u, dx / l * u.spd, dy / l * u.spd); u.fx = dx / l; u.fy = dy / l; u.moving = true; return; }
   const n = hurt(S, u, t, { flat: Math.round(t.mhp * LEGEND_SK.ram), kind: 'ram', mn: 'Sacred Sword' });
   ev(S, { t: 'ram', x: t.x, y: t.y, team: u.team, n: n }); ev(S, { t: 'snd', n: 'boom', x: t.x, y: t.y }); ev(S, { t: 'jolt', n: 6 });
-  ev(S, { t: 'banner', s: 'Terrakion struck ' + (u.team === 0 ? 'the red team\'s ' : 'your ') + structName(S, t) + ' for ' + n + '!', c: u.team === 0 ? '#7cffb0' : '#ff8a8a' });
+  ev(S, { t: 'banner', s: 'Terrakion struck!', d: n + ' damage to ' + (u.team === 0 ? 'their ' : 'your ') + structName(S, t), c: u.team === 0 ? '#7cffb0' : '#ff8a8a', i: 'tower' });
   u.dead = true; ev(S, { t: 'die', id: u.id, x: u.x, y: u.y, big: true });
 }
 // Skirmish's CPUs go for Terrakion together while it is up: those with health to spare, when two or more of them can.
@@ -1845,7 +1843,7 @@ function mercy(S) {
   [0, 1].forEach(function (team) {
     if (S.over || !hopeless(S, team)) return;
     const you = S.human && S.human.team === team;
-    if (!you) { S.over = { win: 1 - team, why: 'mercy' }; ev(S, { t: 'banner', s: (team === 1 ? 'The red team' : 'The blue team') + ' surrendered', c: '#ffd23f' }); return; }
+    if (!you) { S.over = { win: 1 - team, why: 'mercy' }; ev(S, { t: 'banner', s: (team === 1 ? 'The red team' : 'The blue team') + ' surrendered', c: '#ffd23f', i: 'flag', big: 1 }); return; }
     if (!S.vote || S.t - S.vote.t >= MERCY.again) { S.vote = { team: team, t: S.t }; ev(S, { t: 'vote', team: team }); }
   });
 }
@@ -1875,8 +1873,8 @@ function horde(S) {
     // with it, and until v122 its reward was lost (most often the wave 5 boss's)
     for (let w = S.hpaid === undefined ? S.hw : S.hpaid + 1; w <= S.hw; w++) S.mons.forEach(function (m) { if (m.team === 0) { gainXp(S, m, 100 + 30 * w); gainCoin(S, m, 50 + 10 * w, true); } });
     S.hpaid = S.hw;
-    if (S.hw >= K.waves) { ev(S, { t: 'banner', s: 'All ' + K.waves + ' waves beaten!', c: '#ffd23f' }); S.over = { win: 0, why: 'waves' }; return; }
-    ev(S, { t: 'banner', s: 'Wave ' + S.hw + ' beaten! The next comes in ' + K.gap / 60 + ' s', c: '#8fd0ff' }); S.hwAt = Math.min(S.hwAt, S.t + K.gap); }
+    if (S.hw >= K.waves) { ev(S, { t: 'banner', s: 'All ' + K.waves + ' waves beaten!', c: '#ffd23f', i: 'crown', big: 1 }); S.over = { win: 0, why: 'waves' }; return; }
+    ev(S, { t: 'banner', s: 'Wave ' + S.hw + ' beaten!', d: 'The next comes in ' + K.gap / 60 + ' s', c: '#8fd0ff', i: 'star' }); S.hwAt = Math.min(S.hwAt, S.t + K.gap); }
   if (S.t < S.hwAt || S.hw >= K.waves) return;
   const n = ++S.hw, tier = Math.min(2, Math.floor((n - 1) / 3)), nb = S.mons.filter(function (m) { return m.team === 0; }).length, L = MAP.lanes[0];
   const tk = 0.45 + 0.55 * nb / 3, count = Math.round((3 + n) * (0.3 + 0.7 * nb / 3)), boss = HORDE.boss[n], k = S.hk, hk = k * K.hp * tk, ak = k * K.atk;
@@ -1893,7 +1891,7 @@ function horde(S) {
   };
   for (let i = 0; i < count; i++) { const r = i % 3 === 2, pool = r ? null : HORDE.melee[tier]; add(r ? HORDE.ranged[tier] : pool[i % pool.length], i, r ? 'ranged' : 'melee'); }
   if (boss) add(boss, count, 'boss');
-  ev(S, { t: 'banner', s: 'Wave ' + n + ' of ' + K.waves + (boss ? ': ' + BYDEX[boss].name + ' leads it!' : ''), c: boss ? '#ff8a8a' : '#ffd23f' }); ev(S, { t: 'wave', n: n, boss: !!boss });
+  ev(S, { t: 'banner', s: 'Wave ' + n + ' of ' + K.waves, d: boss ? BYDEX[boss].name + ' leads it!' : '', c: boss ? '#ff8a8a' : '#ffd23f', i: 'swords', big: boss ? 1 : 0 }); ev(S, { t: 'wave', n: n, boss: !!boss });
 }
 // Duel: each round starts with both Pokémon on their spots either side of the middle, at full health.
 function duelSpot(S, u) { u.x = MAP.W / 2 + (u.team ? 1 : -1) * MODES.duel.gap; u.y = MAP.LY || MAP.H / 2; u.fx = u.team ? -1 : 1; u.fy = 0; }
@@ -1901,7 +1899,7 @@ function duelTick(S) {
   if (!S.roundAt || S.t < S.roundAt) return;
   S.roundAt = 0; S.round++; S.proj.length = 0; S.zones.length = 0; if (S.rocks) S.rocks.length = 0; // a clean field
   S.mons.forEach(function (u) { u.dead = false; u.respawn = 0; u.hp = u.mhp; clearSts(u); u.cutT = u.cutBT = 0; u.shield = 0; u.cast = u.dash = u.beam = u.flurry = u.air = u.scoring = u.recall = null; u.cds = [0, 0, 0]; duelSpot(S, u); ev(S, { t: 'spawn', id: u.id }); });
-  S.intro = 90; S.introHold = 0; ev(S, { t: 'banner', s: 'Round ' + S.round + ': ' + S.score[0] + ' – ' + S.score[1], c: '#ffd23f' });
+  S.intro = 90; S.introHold = 0; ev(S, { t: 'banner', s: 'Round ' + S.round, d: S.score[0] + ' – ' + S.score[1], c: '#ffd23f', i: 'swords' });
 }
 // A KO in a duel: a point to the other side, and the match or the next round.
 function duelKO(S, u) {
@@ -1916,7 +1914,7 @@ function hillTick(S) {
   S.mons.forEach(function (m) { if (!m.dead && !m.air && m.team < 2 && Math.hypot(m.x - h.x, m.y - h.y) < h.r + m.r * 0.5) n[m.team]++; });
   const own = n[0] && !n[1] ? 0 : n[1] && !n[0] ? 1 : n[0] ? 2 : -1; // 2: both teams on it
   if (own !== h.own && own >= 0) ev(S, { t: 'hill', own: own });
-  if (own !== h.own && own < 2 && own >= 0) ev(S, { t: 'banner', s: own === 0 ? 'Your team holds the hill' : 'The red team holds the hill', c: own === 0 ? '#8fd0ff' : '#ff8a8a' });
+  if (own !== h.own && own < 2 && own >= 0) ev(S, { t: 'banner', s: own === 0 ? 'Your team holds the hill' : 'Red team holds the hill', c: own === 0 ? '#8fd0ff' : '#ff8a8a', i: 'flag' });
   h.own = own; h.n = n;
   if (own === 0 || own === 1) { S.score[own]++; if (S.score[own] >= MODES.hill.win && !S.over) S.over = { win: own, why: 'hill' }; }
 }
@@ -2041,9 +2039,9 @@ function camps(S) {
       if (c.rng) u.rng = true; if (c.sz === 'crab') { u.crab = true; u.spd = 1.2; }
       u.hx = u.x; u.hy = u.y; u.fx = c.x < MAP.W / 2 ? 1 : -1; S.units.push(u);
     }
-    if (c.sz === 'crab') ev(S, { t: 'banner', s: 'A river crab appeared', c: '#8fe3ff' });
-    if (c.boss === 'legend') ev(S, { t: 'banner', s: rift(S) ? 'Rayquaza descended on the river! Its blessing helps a team end the match' : 'Terrakion came to the river! Beat it and it charges the enemy\'s tower for you', c: '#7cffb0' });
-    else if (c.sz === 'boss') ev(S, { t: 'banner', s: BYDEX[c.dex].name + (rift(S) ? ' appeared in the river' : ' appeared at the top of the river'), c: '#ffd23f' });
+    if (c.sz === 'crab') ev(S, { t: 'banner', s: 'A river crab appeared', c: '#8fe3ff', i: 'star' });
+    if (c.boss === 'legend') ev(S, { t: 'banner', s: rift(S) ? 'Rayquaza is at the river!' : 'Terrakion is at the river!', d: rift(S) ? 'Its blessing helps a team end the match' : 'Beat it and it charges the enemy\'s tower for you', c: '#7cffb0', i: 'crown', big: 1 });
+    else if (c.sz === 'boss') ev(S, { t: 'banner', s: BYDEX[c.dex].name + ' appeared', d: rift(S) ? 'In the river' : 'At the top of the river', c: '#ffd23f', i: 'star' });
   });
 }
 function stepWild(S, u) {

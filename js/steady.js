@@ -3,11 +3,12 @@
 // needed, and, on a device that can't hold 60 drawings a second, leaves out the finest decoration until it can.
 // ----- the warm-up -----
 // WQ: small jobs, a millisecond or two each on a slow phone: every bend of the 3D trees and stones standing on this map,
-// the towers' crystals at each turn, and the save's table of the game's own data. The moves' paint has its own queue
+// the towers' crystals at each turn, the banners' icons, and the save's table of the game's own data. The moves' paint has its own queue
 // (main.js mLookQ). frame() runs them for as long as warmMs() allows; the VS screen waits for them a moment (vsScreen).
 let WQ = [], WQi = 0;
 function warmStart() {
-  WQ = []; WQi = 0; WQ.push(function () { snapReg(); }); if (!stackOn() || !bg) return;
+  WQ = []; WQi = 0; WQ.push(function () { snapReg(); }); ['#ffd23f', '#8fd0ff', '#ff8a8a'].forEach(function (c) { Object.keys(BICO).forEach(function (k) { WQ.push(function () { bico(k, c); }); }); }); // the banners' icons (v130)
+  if (!stackOn() || !bg) return;
   const ms = new Set(), half = scW / PXN / 2; (bg.stk || []).forEach(function (p) { ms.add(p.m); });
   if (S.units.some(isStruct)) for (let i = 0; i < STK.CFR; i++) crysSets(S.human.team).forEach(function (q) { WQ.push(function () { STK.render(STK.crysFrame(q[0], q[1], q[2], i), 0); }); });
   // the smallest leans first: they are the ones in the middle of the screen

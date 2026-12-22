@@ -52,3 +52,30 @@ function icoDraw(c, mv, not, then) {
   return I;
 }
 function icoEl(mv, first) { const c = document.createElement('canvas'); c.className = 'mico'; c.width = c.height = ICO_PX; c.setAttribute('aria-hidden', 'true'); return icoDraw(c, mv, first ? icoOf(first) : null) ? c : null; }
+
+// ----- the banners' icons (v130) -----
+// Small pixel pictures, 11 x 11: '#' the banner's colour, '+' a light of it, '-' a shade of it. A dark outline is added.
+const BICO = {
+  tower: ['#.#.#.#.#', '#########', '-#######-', '..#####..', '..##+##..', '..#+++#..', '..##+##..', '..#####..', '.#######.', '---------'],
+  crown: ['.........', '#...+...#', '##.###.##', '#########', '#+#####+#', '#########', '.........', '---------', '.#######.'],
+  star: ['....#....', '...###...', '...#+#...', '#########', '.##+++##.', '..#####..', '..#####..', '.###.###.', '.#-...-#.'],
+  clock: ['..#####..', '.#+++++#.', '#++++-++#', '#+++-+++#', '#+++-+++#', '#+++---+#', '#+++++++#', '.#+++++#.', '..#####..'],
+  swords: ['#.......#', '##.....##', '.##...##.', '..##.##..', '...###...', '..##+##..', '-##...##-', '.-.....-.', '-.-...-.-'],
+  up: ['....#....', '...###...', '..##+##..', '.##+++##.', '####+####', '...#+#...', '...#+#...', '...###...', '...---...'],
+  flag: ['-#####...', '-########', '-#++#####', '-########', '-#####...', '-........', '-........', '-........', '---......'],
+  coin: ['..#####..', '.#++###-.', '#+##-###-', '#+#-+-##-', '###-+-##-', '###-+-##-', '####-###-', '.######-.', '..-----..'],
+  cloud: ['...###...', '..#+++#..', '.#+++++##', '#++++++++', '#########', '.........', '.-..-..-.', '-..-..-..'],
+  gem: ['....#....', '...###...', '..#+###..', '.#++####.', '#+######-', '.######-.', '..####-..', '...##-...', '....-....'],
+  ko: ['#.......#', '##.....##', '.##...##.', '..##.##..', '...+++...', '..##.##..', '.##...##.', '##.....##', '#.......#'],
+  evo: ['....+....', '....#....', '.#..#..#.', '..#...#..', '+##.#.##+', '..#...#..', '.#..#..#.', '....#....', '....+....']
+};
+const BICO_AT = {};
+function bico(k, c) {
+  const id = k + c; let cv0 = BICO_AT[id]; if (cv0) return cv0; // one banner shows at a time, so each picture is kept and used again
+  const G = BICO[k] || BICO.star, w = G[0].length, h = G.length;
+  cv0 = document.createElement('canvas'); cv0.width = w + 2; cv0.height = h + 2; cv0.className = 'bico'; cv0.style.setProperty('--w', w + 2); const g = cv0.getContext('2d'), n = parseInt(c.slice(1).replace(/^(.)(.)(.)$/, '$1$1$2$2$3$3'), 16), q = [n >> 16, (n >> 8) & 255, n & 255];
+  const tone = { '#': c, '+': 'rgb(' + q.map(function (v) { return Math.round(v + (255 - v) * 0.65); }) + ')', '-': 'rgb(' + q.map(function (v) { return Math.round(v * 0.62); }) + ')' };
+  g.fillStyle = '#0b0f1d'; G.forEach(function (r, y) { for (let x = 0; x < w; x++) if (tone[r[x]]) { g.fillRect(x, y + 1, 3, 1); g.fillRect(x + 1, y, 1, 3); } });
+  G.forEach(function (r, y) { for (let x = 0; x < w; x++) if (tone[r[x]]) { g.fillStyle = tone[r[x]]; g.fillRect(x + 1, y + 1, 1, 1); } });
+  return (BICO_AT[id] = cv0);
+}

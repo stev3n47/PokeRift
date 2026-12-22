@@ -187,3 +187,12 @@ test('the service worker: a restarted worker reads its own release\'s cache at o
   done = null; V.on.activate({ waitUntil: function (p) { done = p; } }); await done;
   assert.deepStrictEqual(Object.keys(V.stores), ['pokerift-app-' + V.build], 'activating sweeps older releases');
 });
+
+// v130: the banners' pictures, and every banner whose words are fixed. The whole matches in tests/smoke.js check the ones that come up in play.
+test('banners: the icons are whole, every icon named exists, and the titles fit a phone', function () {
+  const K = require('./smoke'), rows = Array.from(K.icons.matchAll(/\[([^\]]*)\]/g)).map(function (m) { return m[1].match(/'([^']*)'/g).map(function (r) { return r.length - 2; }); });
+  assert.ok(K.ICONS.length >= 12 && rows.length === K.ICONS.length, K.ICONS.join()); rows.forEach(function (r, i) { assert.ok(r.every(function (n) { return n === r[0]; }), K.ICONS[i] + ': rows of one width'); });
+  ['js/game.js', 'js/main.js'].forEach(function (f) { const named = Array.from(fs.readFileSync(path.join(__dirname, '..', f), 'utf8').matchAll(/[{,] i: '([a-z]+)'/g)); assert.ok(named.length > 4, f + ': names icons'); named.forEach(function (m) { assert.ok(K.ICONS.includes(m[1]), f + ': icon ' + m[1]); }); });
+  const E = load().get('EVENTS').kinds; Object.keys(E).forEach(function (k) { assert.strictEqual(K.bannerBad({ i: 'cloud', s: E[k].soon, d: '' }), ''); assert.strictEqual(K.bannerBad({ i: E[k].i || 'cloud', s: E[k].go, d: E[k].d }), ''); });
+  assert.ok(K.bannerBad({ i: 'nope', s: 'Hi' }) && K.bannerBad({ i: 'star', s: 'A title that goes on for too long' }) && K.bannerBad({ i: 'star', s: 'undefined fell' }), 'the check itself catches a bad one');
+});

@@ -1692,14 +1692,14 @@ function drainEvents() {
         if (e.id === H.id) { sfx('lvl'); toast('Level ' + e.lvl + (UNLOCK[e.lvl] === 'b' ? ': move 2 learned' : UNLOCK[e.lvl] === 'ult' ? ': ultimate unlocked' : '')); } break;
       case 'unlock': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { spr('v_crit', u.x, u.y - 22, 1.6); spr('sparkle', u.x, u.y - 10, 1.2); emit('magic', u.x, u.y, 14, 18, { spd: 2, up: 2.4, life: 24, s: 4, jx: 24, ty: 17 }); } if (e.id === H.id) sfx('evo'); break; } // ult unlocked: a silent moment before; now a sparkle and a cry
       case 'rebuilt': { const s = unitById(e.id); if (s && seen(s.x, s.y)) { spr('v_tele', s.x, s.y + 4, 1.8); emit('spark', s.x, s.y, 20, 14, { spd: 3, up: 3, life: 22 }); } sfx(e.team === H.team ? 'good' : 'tick'); break; } // an inhibitor rebuilds: a little sparkle and a note
-      case 'evo': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { evoFx(u.x, u.y); spr('sparkle', u.x, u.y + 10, 1.4); if (e.heal > 0 && texts.length < 70) texts.push({ x: u.x, y: u.y - 40, s: '+' + e.heal, c: '#8ff0a8', big: true, life: 50 }); /* evolving heals 30% (v118) */ cry(e.to, 1, 0.45); } scGet(e.to, true); if (e.id === H.id) { if (look.style) scGet(e.to, true, look.style); sfx('evo'); banner(BYDEX[e.from].name + ' evolved into ' + BYDEX[e.to].name + '!', '#ffffff'); pset($('mep'), e.to); $('mep').dataset.dex = e.to; } break; }
+      case 'evo': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { evoFx(u.x, u.y); spr('sparkle', u.x, u.y + 10, 1.4); if (e.heal > 0 && texts.length < 70) texts.push({ x: u.x, y: u.y - 40, s: '+' + e.heal, c: '#8ff0a8', big: true, life: 50 }); /* evolving heals 30% (v118) */ cry(e.to, 1, 0.45); } scGet(e.to, true); if (e.id === H.id) { if (look.style) scGet(e.to, true, look.style); sfx('evo'); banner(BYDEX[e.to].name + '!', '#ffffff', { d: BYDEX[e.from].name + ' evolved', i: 'evo', big: 1 }); pset($('mep'), e.to); $('mep').dataset.dex = e.to; } break; }
       case 'upg': if (e.id === H.id) toast((e.keep ? 'Kept: ' : 'New move: ') + e.n); break;
       case 'buy': if (e.id === H.id) { sfx('buy'); const au = shopAuto === e.k; shopAuto = '';
         // what Buy for me buys in a row is told in one toast, once it stops (the HUD, hc.abL)
         if (au) { hc.abL = (hc.abL || []).filter(function (x) { return x.k !== e.k; }); hc.abL.push({ k: e.k, t: IBY[e.k].n + (e.l > 1 ? ' (tier ' + e.l + ')' : '') }); hc.abT = S.t + 40; } /* (v122) an item raised twice is told once, at its last tier */ else toast(IBY[e.k].n + (e.l > 1 ? ' raised to tier ' + e.l : ' bought')); shopGot = { k: e.k, t: performance.now() }; const u = unitById(e.id); if (u && !u.dead) { spr('v_lvlup', u.x, u.y, 2); itemPop(u, e.k, e.l); } } break; // v121: the item itself rises over you
       case 'sell': if (e.id === H.id) { sfx('sell'); toast(IBY[e.k].n + ' sold'); } break;
       case 'ultgo': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { cheer = Math.max(cheer, 0.8); cheerX = u.x; if (MAP.id === 'arena') { sfx('stir'); flashes(40, cheerX); } cry(u.M.dex, 1, 0.5); trauma = Math.min(1, trauma + 0.2); if (u.ultMv && !st.calm) cutin(u); } break; }
-      case 'ko': dieFx(e); cheer = 1; { const ku = unitById(e.id); if (ku) cheerX = ku.x; } if (MAP.id === 'arena') { sfx('crowd'); flashes(90, cheerX); } if (e.first) { const k = unitById(e.by); if (k) banner('First KO! ' + k.M.name, k.team === H.team ? '#8fd0ff' : '#ff8a8a'); }
+      case 'ko': dieFx(e); cheer = 1; { const ku = unitById(e.id); if (ku) cheerX = ku.x; } if (MAP.id === 'arena') { sfx('crowd'); flashes(90, cheerX); } if (e.first) { const k = unitById(e.by); if (k) banner('First KO!', k.team === H.team ? '#8fd0ff' : '#ff8a8a', { d: k === H ? 'By you' : 'By ' + (k.team === H.team ? 'your teammate ' : '') + k.M.name, i: 'ko' }); }
         koCall(e);
         if (seen(e.x, e.y)) { sfx('ko'); spr('v_crit', e.x, e.y - 22, 2); emit('spark', e.x, e.y, 14, 16, { spd: 4, up: 3, life: 18 }); stopT = Math.max(stopT, 3); } if (e.id === H.id) trauma = Math.min(1, trauma + 0.5);
         if (e.id === H.id || e.by === H.id) { stopT = Math.max(stopT, 6); slowT = 30; } break; // your KOs and your falls play in slow motion
@@ -1714,11 +1714,11 @@ function drainEvents() {
         if (!(hu && pfxAdd('heal', hu.x, hu.y, { id: hu.id, s: unitPx(hu) / 2 }))) emit('magic', e.x, e.y, 20, 12, { spd: 1.6, up: 1.2, life: 22, s: 4, jx: 20, ty: k === 'xattack' ? T_FIRE : k === 'xspeed' || k === 'balloon' ? 2 : k === 'xdefense' ? T_ICE : T_GRASS, c: c });
         sfx(k === 'balloon' ? 'dash' : k === 'xspeed' ? 'swap' : k === 'xattack' ? 'charge' : k === 'xdefense' ? 'block' : 'heal'); } break;
       case 'smite': if (vis) { spr('sparkle', e.x, e.y + 6, 1.4); emit('spark', e.x, e.y, 30, 18, { spd: 4, up: 4, life: 16, c: '#c8ff7a' }); sfx('boom'); stopT = Math.max(stopT, 2); } break;
-      case 'pet': if (e.id === H.id) { sfx('evo'); banner(e.st === 2 ? 'Your companion is fully grown: Smite now hits enemy Pokémon and slows them' : 'Your companion grew: you deal more to wild Pokémon and take less', '#c8ff7a'); } break;
+      case 'pet': if (e.id === H.id) { sfx('evo'); banner(e.st === 2 ? 'Your companion is fully grown' : 'Your companion grew', '#c8ff7a', { d: e.st === 2 ? 'Smite now hits enemy Pokémon and slows them' : 'You deal more to wild Pokémon and take less', i: 'up' }); } break;
       case 'ping': if (e.team === H.team) { sfx('pick'); const u = unitById(e.id); toast((e.id === H.id ? 'You' : u ? u.M.name : 'Ally') + ': ' + e.s); } break;
-      case 'score': if (seen(e.x, e.y)) { scoreFx(e.x, e.y, e.team); sfx('score'); const u = unitById(e.id); if (u) spr('coins', u.x, u.y - 24, 1.3); } if (e.id === H.id) banner('Scored ' + e.pts + '!' + (e.bon ? ' Bounty +' + e.bon : ''), '#8fe3ff'); else if (e.bon && e.team !== H.team) banner('Red claimed a bounty: +' + e.bon, '#ff8a8a'); break;
+      case 'score': if (seen(e.x, e.y)) { scoreFx(e.x, e.y, e.team); sfx('score'); const u = unitById(e.id); if (u) spr('coins', u.x, u.y - 24, 1.3); } if (e.id === H.id) banner('Scored ' + e.pts + '!', '#8fe3ff', { d: e.bon ? 'With a bounty of +' + e.bon : '', i: 'gem' }); else if (e.bon && e.team !== H.team) banner('Red claimed a bounty', '#ff8a8a', { d: '+' + e.bon + ' points', i: 'gem' }); break;
       case 'struct': scarEvent(e); crysShatter(e); if (seen(e.x, e.y) || e.k === 'core') { spr('boom', e.x, e.y + 14, e.k === 'core' ? 2.2 : 1.7); for (let i = 0; i < 3; i++) emit('debris', e.x, e.y + 4, 40, 9, { spd: 3.4, up: 5, life: 42, s: 4.5, jx: 60, c: OBC[i] }); spr('v_rocks', e.x, e.y - 30, 4); novaFx({ x: e.x, y: e.y, r: e.k === 'core' ? 260 : 190, ty: e.team ? 9 : 10, ult: e.k === 'core', dim: 1 }); /* a tower is rubble and dust, not an Ultimate's pillar of light */ trauma = 1; stopT = Math.max(stopT, 6); slowT = 24; } sfx('fall'); sfx(e.team === H.team ? 'bad' : 'good'); break;
-      case 'banner': if (/holds the hill$/.test(e.s)) { if (S.t - hillBanT < 20 * 60) break; hillBanT = S.t; } banner(e.s, e.c); break; // the hill changed hands every 11 s: a banner at most every 20 s, the line under the score says the rest (v117)
+      case 'banner': if (/holds the hill$/.test(e.s)) { if (S.t - hillBanT < 20 * 60) break; hillBanT = S.t; } banner(e.s, e.c, e); break; // the hill changed hands every 11 s: a banner at most every 20 s, the line under the score says the rest (v117)
       case 'recalled': case 'spawn': { const u = unitById(e.id); // a puff where it left from, and a beam of its team's colour writes it in at home
         if (u && e.t === 'recalled' && u.rcT !== undefined && S.t - u.rcT < 6 && seen(u.rcX, u.rcY) && !fogged(u.rcX, u.rcY)) pfxAdd('poof', u.rcX, u.rcY, { s: unitPx(u) / 2 });
         if (u && seen(u.x, u.y)) { if (pfxAdd(u.team === 1 ? 'beam1' : 'beam0', u.x, u.y, { id: u.id, s: unitPx(u) / 2 })) u.beamIn = S.t; else { spr('dust', u.x, u.y + 10, 0.7); spr('v_tele', u.x, u.y - 18, 2); } } if (u === H) { if (look.trail) trailFx(look.trail, u.x, u.y, 16, 3, S.t); if (look.style === 'shiny') spr('sparkle', u.x, u.y - 10, 1.2); } } if (e.t === 'recalled' && e.id === H.id) { camX = H.x; camY = H.y; } break;
@@ -1733,7 +1733,7 @@ function koCall(e) {
   if (k && k.k === 'mon') {
     let m = multi[k.id]; if (!m || S.t - m.t > 600) m = multi[k.id] = { n: 0, t: 0 }; m.n++; m.t = S.t;
     const nm = ['', '', 'Double KO', 'Triple KO', 'Quadra KO', 'Penta KO'][Math.min(5, m.n)], c = k.team === H.team ? '#8fd0ff' : '#ff8a8a';
-    if (m.n >= 4) { crest(nm.toUpperCase() + '!', c, 100, 2, 0, 0, 0, 'multi'); sfx(k.team === H.team ? 'win' : 'bad'); } else if (nm) banner((k === H ? 'You' : k.M.name) + ': ' + nm + '!', c);
+    if (m.n >= 4) { crest(nm.toUpperCase() + '!', c, 100, 2, 0, 0, 0, 'multi'); sfx(k.team === H.team ? 'win' : 'bad'); } else if (nm) banner(nm + '!', c, { d: k === H ? 'By you' : 'By ' + k.M.name, i: 'ko' });
   }
   if (v && v.k === 'mon' && S.mons.filter(function (m) { return m.team === v.team; }).length >= 3 && S.mons.every(function (m) { return m.team !== v.team || m.dead; })) {
     crest(v.team === H.team ? 'WIPED OUT' : 'ACE!', v.team === H.team ? '#ff8a8a' : '#8fd0ff', 100, 2, 20, 0, 0, 'ace'); sfx(v.team === H.team ? 'bad' : 'win');
@@ -1747,14 +1747,22 @@ function say(s) { if (!s || sayQ.indexOf(s) >= 0) return; sayQ.push(s); if (sayQ
 function sayFlush() { sayT = 0; const r = $('say'); if (!r || !sayQ.length) { sayQ.length = 0; return; } const m = sayQ.splice(0, 3).join('. '); r.textContent = ''; sayAt = Date.now();
   setTimeout(function () { r.textContent = m; }, 40); if (sayQ.length) sayT = setTimeout(sayFlush, 400); }
 // Banners and toasts queue rather than overwrite each other: a waiting message cuts the one on screen short, never before it has been read.
-function msgQ(id, long, short, anim) {
-  const q = []; let tm = 0, at = 0;
-  const next = function () { const b = $(id), x = q.shift(); clearTimeout(tm); if (!x) { b.classList.add('hid'); at = 0; return; } at = Date.now(); b.textContent = x[0]; say(x[0]); b.style.color = x[1] || ''; b.classList.remove('hid'); if (anim) { b.classList.remove('go'); void b.offsetWidth; b.classList.add('go'); } tm = setTimeout(next, q.length ? Math.max(700, short - 120 * (q.length - 1)) : x[2] || long); }; // a long queue moves faster
-  return { push: function (s, c, ms) { if (q.some(function (x) { return x[0] === s; })) return; q.push([s, c, ms]); if (q.length > 6) q.shift(); if (!at) next(); else if (q.length === 1) { clearTimeout(tm); tm = setTimeout(next, Math.max(0, at + short - Date.now())); } }, clear: function () { q.length = 0; next(); } };
+// A message: { s, d, c, i, big, ms }, its words, a detail under them, its colour, icon and whether it is a big moment. A big
+// one goes ahead of the small ones that wait, and stays longer; past six waiting, a small one is dropped first (v130).
+function msgQ(id, long, short, show) {
+  const q = []; let tm = 0, at = 0, now = null;
+  const least = function () { return now && (now.big || now.d) ? short + 700 : short; };
+  const next = function () { const b = $(id), x = now = q.shift() || null; clearTimeout(tm); if (!x) { b.classList.add('hid'); at = 0; return; } at = Date.now(); say(x.s + (x.d ? '. ' + x.d : '')); show(b, x); b.classList.remove('hid'); tm = setTimeout(next, q.length ? Math.max(700, least() - 120 * (q.length - 1)) : x.ms || long + (x.d ? 900 : 0)); };
+  return { push: function (x) { if (q.some(function (y) { return y.s === x.s; })) return; let k = q.length; if (x.big) while (k > 0 && !q[k - 1].big) k--; q.splice(k, 0, x);
+    if (q.length > 6) { let n = q.findIndex(function (y) { return !y.big; }); q.splice(n < 0 ? 0 : n, 1); } if (!at) next(); else if (q.length === 1) { clearTimeout(tm); tm = setTimeout(next, Math.max(0, at + least() - Date.now())); } }, clear: function () { q.length = 0; next(); } };
 }
-const BANQ = msgQ('banner', 2900, 1300, true), TOASTQ = msgQ('toast', 1760, 1100, false);
-function banner(s, c) { BANQ.push(s, c || '#fff'); }
-function toast(s, ticks) { TOASTQ.push(s, '', (ticks || 110) * 16); }
+const BANQ = msgQ('banner', 2900, 1300, function (b, x) {
+  const c = x.c || '#ffffff', t = el('div', 'bt'); t.appendChild(el('b', '', x.s)); if (x.d) t.appendChild(el('span', '', x.d));
+  b.textContent = ''; b.style.setProperty('--c', c); if (x.i) b.appendChild(bico(x.i, c)); b.appendChild(t); b.classList.toggle('big', !!x.big);
+  b.style.animationDuration = x.d ? '3.7s' : ''; if (!b.classList.contains('hid')) { b.classList.remove('go'); void b.offsetWidth; } b.classList.add('go'); // one that was hidden starts its animation by itself, without a second layout
+}), TOASTQ = msgQ('toast', 1760, 1100, function (b, x) { b.textContent = x.s; });
+function banner(s, c, o) { BANQ.push(Object.assign({ s: s, c: c || '#ffffff' }, o)); }
+function toast(s, ticks) { TOASTQ.push({ s: s, ms: (ticks || 110) * 16 }); }
 
 // ----- drawing -----
 const FIDGET = { Pose: 1, Nod: 1, Eat: 1 }; // played once standing still; walking off cuts one short

@@ -1,14 +1,19 @@
 // Plays a CPU match to the end and reports what went wrong, if anything: numbers that stopped being numbers, Pokémon stuck
-// in one spot, Pokémon outside the map. Shared by tests/sim.test.js and the Rift tests.
+// in one spot, Pokémon outside the map, a banner that wouldn't show well. Shared by tests/sim.test.js and the Rift tests.
 'use strict';
-const { load, picker } = require('./load');
+const { load, picker, ROOT } = require('./load'), fs = require('fs'), path = require('path');
+// v130: the banners' icons (js/icons.js BICO), and what is wrong with a banner: an icon that isn't there, a title too long
+// for one line on a phone, a word that failed to fill in. '' when it is fine.
+const icons = (function () { const t = fs.readFileSync(path.join(ROOT, 'js/icons.js'), 'utf8'); return t.slice(t.indexOf('const BICO = {'), t.indexOf('const BICO_AT')); })();
+const ICONS = Array.from(icons.matchAll(/^ {2}(\w+): \[/gm)).map(function (m) { return m[1]; });
+function bannerBad(e) { return !ICONS.includes(e.i) ? 'no icon ' + e.i : e.s.length > 26 ? e.s.length + ' letters' : /undefined|NaN/.test(e.s + (e.d || '')) ? 'words missing: ' + e.d : ''; }
 function play(o) {
   const G = load(), pick = picker(o.seed), blue = [], red = [];
   for (let i = 0; i < o.size; i++) { blue.push(pick(G)); red.push(pick(G)); }
   const S = G.newMatch({ blue: blue, red: red, human: -1, minutes: o.minutes, seed: o.seed, map: o.map, diff: o.diff || 'normal', brawl: o.brawl, mut: o.mut });
-  const bad = [], last = {}, still = {}, M = S.map;
+  const bad = [], last = {}, still = {}, M = S.map; let said = 0;
   while (!S.over) {
-    G.step(S, {}); S.ev.length = 0;
+    G.step(S, {}); S.ev.forEach(function (e) { const w = e.t === 'banner' && bannerBad(e); if (w) bad.push('banner "' + e.s + '": ' + w); if (e.t === 'banner') said++; }); S.ev.length = 0;
     if (S.t % 600 !== 0) continue; // every 10 s
     S.units.forEach(function (u) {
       if (u.dead) return;
@@ -21,6 +26,7 @@ function play(o) {
       if (still[m.id] === 4) bad.push('t' + S.t + ' ' + m.M.name + ' stuck at ' + Math.round(m.x) + ',' + Math.round(m.y));
     });
   }
+  if (!said) bad.push('no banner in the whole match');
   return { S: S, G: G, bad: bad };
 }
-module.exports = { play: play };
+module.exports = { play: play, bannerBad: bannerBad, ICONS: ICONS, icons: icons };

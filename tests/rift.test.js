@@ -470,7 +470,7 @@ test('legendary: Rayquaza comes to Snorlax\'s den two thirds of the way through,
   assert.strictEqual(lc.c.x, sn.c.x); assert.strictEqual(lc.c.y, sn.c.y);
   skipTo(S, S.legendAt - L.warn - 1); sn.alive = 0; sn.at = S.t + 2; // Snorlax comes back just before
   const banners = []; while (S.t < S.legendAt + 1) { G.step(S, {}); S.ev.forEach(function (e) { if (e.t === 'banner') banners.push(e.s); }); S.ev.length = 0; }
-  assert.ok(banners.some(function (b) { return /Rayquaza descends .* in one minute/.test(b); }), 'warned');
+  assert.ok(banners.some(function (b) { return /Rayquaza is coming/.test(b); }), 'warned');
   assert.ok(banners.indexOf('Snorlax wandered off') >= 0); assert.ok(sn.gone && sn.at > 1e11, 'Snorlax never returns');
   const ray = S.units.filter(function (u) { return u.k === 'wild' && !u.dead && u.camp === lc.i; });
   assert.strictEqual(ray.length, 1); assert.strictEqual(ray[0].M.dex, L.dex); assert.ok(ray[0].boss);
