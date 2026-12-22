@@ -67,6 +67,7 @@ Full game: three lanes (top, middle, bottom) each with an outer and inner tower,
   - **Counter-building (since v56):** on Normal and Hard, a CPU's build answers the other team (game.js `foeRead`, `cpuBuild`), read again at each visit to the shop while it has a free slot: the defense item that suits how most of them hit (a Defender's Assault Vest becomes Rocky Helmet against a team that hits with Attack), Razor Claw for a damage dealer in place of its third item when at least half of them are Defenders or hold a defense item, and, for a Supporter, Covert Cloak in place of its third item when at least half of them deal in statuses. Normal makes the first of these that applies, Hard all of them, never in place of an item it already holds (v122: a Defender whose foes came to read as Sp. Atk bought the vest beside its helmet, in the slot its damage item was to have), and Hard counts a player doing well (three KOs or more, the most on their team) twice, so the bots answer you. Easy builds the same every match. CPU allies play Normal. No CPU buys Poison Barb any more: even against healers it was worth about 1 point, in place of items worth 7 to 16.
   - **Reading the other team** (`foeRead`, v121): each Pokémon's moves as they will stand: a move learned in a slot counts whole, and while a slot's choices are open each counts its share (a half of two, a third of three since v122; a slot with none counts the move it has, where until v122 it counted nothing); the first two moves don't count, and the Ultimate counts for damage only. A healer is a Supporter or one with a heal; one that deals in statuses has two such moves. Until v121 all six moves counted, though a Pokémon learns one of each pair, and 67 of 119 lines read as dealing in statuses only by taking both.
 - **Balance:** in 160 CPU matches of 3 v 3 and 10 minutes, a Pokémon earns about 2,500 ₽ (1,400 to 4,600), enough for three items at tier 2. Before catch-up, with towers counting items and stronger healing items, a core fell in 19% of matches against 11% without items. Now it falls in about 16%, and the average points gap matches the game without items.
+- **An enemy scoring at your goal** (v129; main.js `goalWarn`): out of your sight, a red arrow at the screen's edge points there with what it is about to bank. A two-note alarm sounds as it starts, and the minimap rings the goal. A hit starts its score over, so there is time to stop it.
 - **Where to score:** while you carry energy and the ring you can score at is off screen, an arrow on the screen's edge points to it with your ◆. Near it, "SCORE ◆n HERE" floats over the tower. The first time you carry energy, a tip explains it.
 
 ## Comebacks
@@ -242,6 +243,21 @@ Wherever a rule below speaks of a Pokémon's health, it means the health left on
 
 - **Farming.** A CPU farms behind its wave and takes jungle camps when the lane is quiet, for about 7 s at a time before checking the lane again, and pushes towers while its minions tank.
 - **Scoring (Skirmish).** It picks up energy orbs it can reach first, and scores when it carries enough energy: less the lower its health, in the final stretch and with the boss's buff, and even at a guarded goal when it has more teammates there than the goal has guards. With a bounty on the enemy goal (its team 20 or more points behind) it scores with 40% less than it would otherwise wait for (v60). It finishes a score that nobody can stop rather than walk away, and doesn't start a move while scoring, which would cancel it.
+- **Banking and defending** (v129, Skirmish; game.js `bankCost`, `raider`; `bank` and `stop` in `DIFF`). Any enemy in view used to turn a carrier round: 3 trips to the goal in 100 scored, and after minute 4 the CPUs carried 20 or more energy most of the time without banking it.
+  - *Banking.* With enough energy, a CPU weighs what it stands to take on the way in and in the ring (the tower's shots, and the burst of each enemy that can be there in time) against its health. If it would live, it goes, whoever is in sight, and keeps going unless that turns clearly worse. Easy goes only with 1.6 times the health it needs.
+  - *Defending* (Normal and Hard). It goes for an enemy that is scoring at its goal before any other. When one with 12 or more energy walks at the goal and nobody stands there, the nearest healthy CPU goes back to meet it.
+  - *Measured* (3 v 3 on Normal, 10 minutes, the same 48 line-ups before and after):
+
+    | | v128 | v129 |
+    |---|---|---|
+    | Scores a match (median) | 8 | 13 |
+    | Longest wait between scores (median; 1 in 10 longer than) | 225 s; 363 s | 160 s; 239 s |
+    | Time alive carrying 30 or more energy | 32% | 21% |
+    | Lead changes a match; matches with none | 0.9; 20 | 2.5; 11 |
+    | Final margin, as a share of all points (median); over half | 0.41; 20 | 0.27; 7 |
+    | Ended at the core | 3 | 11 |
+
+    Neither rule costs its side matches (`tools/ab.js`, 60 pairs each): banking 56.7% (48.4% to 64.9%), defending 55.0% (47.0% to 63.0%). Going with only 0.75 of the health it needs lost to 1 (43.3%). Tried and left out: counting a goal where an enemy can get a hit in as twice as dear (9 scores a match, waits up to 307 s), and turning to fight whoever hits it in the ring (1.9 lead changes, 12 runaways, 47.5% of matches).
 - **Dodging.** It steps out of the way of a move winding up at it, or out of a barrage or eruption about to land (Normal 30% of the time, Hard 70%, Easy never), but not into an enemy tower's reach, a wall or off the map: then it takes the other side.
 - **The way there.** Its path goes round the reach of enemy towers and the enemy nexus when the way round is not much longer, and a straight line through one is not taken (`route` with `shy`; minions and wild Pokémon walk as before). Of all the v57 changes this cut knock-outs under enemy towers the most: before, a retreat or a walk to a camp often led straight under one.
 

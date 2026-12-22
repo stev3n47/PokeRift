@@ -738,3 +738,30 @@ test('v117: a CPU Attacker\'s second item goes by its line: a Scope Lens, a Life
   });
   ['scope', 'orb', 'razor'].forEach(function (k) { assert.ok(seen[k] >= 5, k + ': ' + JSON.stringify(seen)); });
 });
+
+// v129: a carrier banks its energy when it would live to, whoever is in sight (D.bank), and the other side answers (D.stop)
+test('banking: a CPU with enough energy goes to a goal it would live to score at, past an enemy in view, and sees it through', function () {
+  const X = stage(), S = X.S, u = X.rng, e = X.red[0], f = X.tower(1); X.only(u, e);
+  u.ai.D = Object.assign({}, X.get('DIFF').normal, { bank: 1, err: 0 }); u.energy = 34;
+  u.mhp = 3000; X.put(u, f.x - 420, 500, 1); X.put(e, f.x + 330, 330, 1); // healthy enough for the tower's shots
+  const inp = X.think(u); assert.strictEqual(u.ai.why, 'bank'); assert.ok(inp.mx > 0.5, 'towards the goal: ' + inp.mx);
+  u.ai.D = Object.assign({}, u.ai.D, { bank: 0 }); X.think(u); assert.notStrictEqual(u.ai.why, 'bank', 'switched off');
+  u.ai.D = Object.assign({}, u.ai.D, { bank: 1 }); e.ai = null; // the enemy only stands there
+  let t = 0; for (; t < 600 && !S.score[0]; t++) { X.G.step(S, {}); S.ev.length = 0; }
+  assert.ok(S.score[0] >= 34, 'banked ' + S.score[0] + ' after ' + t + ' ticks'); assert.strictEqual(u.energy, 0);
+});
+test('banking: not into a goal where it would be knocked out first', function () {
+  const X = stage(), u = X.rng, f = X.tower(1); X.only(u, X.red[0], X.red[1], X.red[2]);
+  u.ai.D = Object.assign({}, X.get('DIFF').normal, { bank: 1 }); u.energy = 34; X.put(u, f.x - 420, 500, 0.6);
+  X.red.forEach(function (m, i) { X.put(m, f.x - 60, 420 + i * 70, 1); });
+  assert.ok(X.get('bankCost')(X.S, u, f) > u.hp, 'three at the goal and its tower cost more than its health'); X.think(u); assert.notStrictEqual(u.ai.why, 'bank');
+});
+test('defending: the nearest CPU goes back when a loaded enemy walks at an empty goal, and one is enough', function () {
+  const X = stage(), S = X.S, f = X.tower(0), r = X.red[0], a = X.rng, b = X.mel; X.only(a, b, r);
+  [a, b].forEach(function (m) { m.ai.D = Object.assign({}, X.get('DIFF').normal, { stop: 1 }); });
+  X.put(r, f.x + 560, 500, 1); r.energy = 30; r.moving = true; r.fx = -1; r.fy = 0; X.put(a, f.x - 640, 500, 1); X.put(b, f.x - 900, 500, 1);
+  const q = X.get('raider')(S, 0, f); assert.ok(q && q.m === r && q.by === a.id, 'the nearer one is sent');
+  const inp = X.think(a); assert.strictEqual(a.ai.why, 'guard'); assert.ok(inp.mx > 0.5); X.think(b); assert.notStrictEqual(b.ai.why, 'guard');
+  r.energy = 3; assert.strictEqual(X.get('raider')(S, 0, f), null, 'nothing much to bank'); r.energy = 30; r.fx = 1; assert.strictEqual(X.get('raider')(S, 0, f), null, 'walking away');
+  r.fx = -1; X.put(b, f.x - 200, 500, 1); assert.strictEqual(X.get('raider')(S, 0, f), null, 'somebody stands there already');
+});

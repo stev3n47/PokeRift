@@ -3348,6 +3348,7 @@ function drawMini() {
     if (u.team !== ht) { const L = lastSeen[u.id] || (lastSeen[u.id] = {}); L.x = u.x; L.y = u.y; L.t = S.t; }
     if (u !== S.human) miniMon(g, u, u.x * k, u.y * k, mr, TEAMC[u.team], 1); }
   if (!S.human.dead) miniMon(g, S.human, S.human.x * k, S.human.y * k, mr * 1.25, '#ffd23f', 1); // you: larger, gold, on top
+  const sc = scorerAt(ht), sf = sc && frontOf(S, ht); if (sf) { g.strokeStyle = '#ff5a5f'; g.lineWidth = 2 * dpr; g.beginPath(); g.arc(sf.x * k, sf.y * k, (7 + 4 * ((S.t % 30) / 30)) * dpr, 0, 6.2832); g.stroke(); } // an enemy scoring at your goal (v129)
   const pg = livePing(); if (pg) { const q = ((S.t - pg.t) % 40) / 40; g.strokeStyle = PINGC[pg.k]; g.lineWidth = 2 * dpr; g.globalAlpha = 1 - q * 0.6; g.beginPath(); g.arc(pg.x * k, pg.y * k, (4 + 10 * (1 - q)) * dpr, 0, 6.2832); g.stroke(); g.globalAlpha = 1; } // your team's ping
   const hw = vw / 2 / zoom, hh = vh / 2 / zoom; g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = dpr; g.strokeRect((camX - hw) * k, (camY - hh) * k, hw * 2 * k, hh * 2 * k);
 }
@@ -3465,7 +3466,7 @@ function updateHud() {
   const low = !H.dead && hpw > 0 && hpw <= 22; if (hc.low !== low) { hc.low = low; $('battle').classList.toggle('lowhp', low); }
   const xw = H.lvl >= MAXLV ? 100 : Math.round((H.xp - XP_AT[H.lvl]) / (XP_AT[H.lvl + 1] - XP_AT[H.lvl]) * 100); if (hc.xp !== xw) { hc.xp = xw; $('mex').style.width = xw + '%'; $('mex').parentNode.setAttribute('aria-valuenow', xw); }
   drawBuffs(H); drawPips(); drawBoss();
-  goalPtr(H);
+  goalPtr(H); goalWarn(H);
   { const sh = canShop(H, S), can = sh && ITEMS.some(function (it) { const c = itemCost(H, it.k); return c && H.coin >= c; }); setTxt('coin', '₽' + H.coin);
     // v121: Buy for me (on unless switched off, in the shop or Settings) buys the next of your plan the moment you can shop
     // and have the coins, as a CPU does at its base; and away from the shop, the button shows a coin when you could buy it
@@ -3697,24 +3698,38 @@ function drawShop() {
 // While you carry energy and the ring you can score at is off screen, an arrow on the screen's edge points to it.
 let goalObs = null; // what the goal arrow keeps off, measured once per layout
 function goalPtr(H) {
-  const f = H.dead || H.energy <= 0 || S.over ? null : frontOf(S, 1 - H.team), g = $('goal');
-  let on = !!f && exposed(S, f);
-  if (on) { const hw = vw / 2 / zoom, hh = vh / 2 / zoom; on = Math.abs(f.x - camX) > hw - 20 || Math.abs(f.y - camY) > hh - 20; }
+  const f = H.dead || H.energy <= 0 || S.over ? null : frontOf(S, 1 - H.team), g = $('goal'), on = !!f && exposed(S, f) && offView(f);
   if (hc.goal !== on) { hc.goal = on; g.classList.toggle('hid', !on); }
   if (!on) return;
   const full = H.energy >= EN_MAX; if (hc.goalF !== full) { hc.goalF = full; g.classList.toggle('ready', full); }
   if (hc.goalN !== H.energy) { hc.goalN = H.energy; g.lastChild.textContent = '◆' + H.energy; }
+  edgePtr(g, 'goal', f);
+}
+// While an enemy scores at your goal out of your sight, a red arrow points there with what it is about to bank (v129),
+// with a sound as it starts; the minimap rings the goal too (drawMini).
+function scorerAt(team) { let b = null; if (!rift(S) && !S.mode && !S.over) S.mons.forEach(function (m) { if (m.team !== team && !m.dead && m.scoring && m.energy > 0 && (!b || m.energy > b.energy)) b = m; }); return b; }
+function goalWarn(H) {
+  const e = scorerAt(H.team), f = e && frontOf(S, H.team), g = $('gwarn'), on = !!f && offView(f);
+  if (e && hc.gwE !== e.id) sfx('warn'); hc.gwE = e ? e.id : 0;
+  if (hc.gwarn !== on) { hc.gwarn = on; g.classList.toggle('hid', !on); }
+  if (!on) return;
+  if (hc.gwarnN !== e.energy) { hc.gwarnN = e.energy; g.lastChild.textContent = '◆' + e.energy + '!'; }
+  edgePtr(g, 'gwarn', f);
+}
+function offView(f) { const hw = vw / 2 / zoom, hh = vh / 2 / zoom; return Math.abs(f.x - camX) > hw - 20 || Math.abs(f.y - camY) > hh - 20; }
+// Puts the arrow g at the screen's edge, pointing at f.
+function edgePtr(g, key, f) {
   // from the middle of the screen toward the ring, stopped at a rectangle clear of the score bar above and the buttons below
   // v117: clear of the notch, and pushed off any button, the panel or the minimap it would land on
   if (!goalObs) { const cr = $('battle').getBoundingClientRect(), sl = parseFloat(getComputedStyle($('me')).left) - 8, sr = parseFloat(getComputedStyle($('mini')).right) - 8; goalObs = { l: sl > 0 ? sl : 0, r: sr > 0 ? sr : 0, o: [] }; // the notch, from where the panel and minimap sit
-    ['me', 'score', 'mini', 'boss', 'basic', 'm0', 'm1', 'm2', 'smb', 'itb', 'rec', 'lh', 'tw', 'shopb', 'stick'].forEach(function (id) { const e = $(id); if (!e || e.classList.contains('hid')) return; const q = e.getBoundingClientRect(); if (q.width && q.height) goalObs.o.push([q.left - cr.left - 22, q.top - cr.top - 16, q.right - cr.left + 22, q.bottom - cr.top + 16]); }); }
+    ['me', 'score', 'mini', 'boss', 'basic', 'm0', 'm1', 'm2', 'smb', 'itb', 'rec', 'lh', 'tw', 'pz', 'shopb', 'stick'].forEach(function (id) { const e = $(id); if (!e || e.classList.contains('hid')) return; const q = e.getBoundingClientRect(); if (q.width && q.height) goalObs.o.push([q.left - cr.left - 34, q.top - cr.top - 16, q.right - cr.left + 34, q.bottom - cr.top + 16]); }); }
   const dx = (f.x - camX) * zoom, dy = (f.y - camY) * zoom, L = 40 + goalObs.l, R = vw - 40 - goalObs.r, T = 110, B = Math.max(T + 40, vh - (vw > vh ? 120 : 210)), cx = vw / 2, cy = clamp(vh / 2, T, B);
   let k = 1e9; if (dx > 0) k = Math.min(k, (R - cx) / dx); if (dx < 0) k = Math.min(k, (L - cx) / dx); if (dy > 0) k = Math.min(k, (B - cy) / dy); if (dy < 0) k = Math.min(k, (T - cy) / dy);
   let x = Math.round(cx + dx * k), y = Math.round(cy + dy * k); const a = Math.atan2(dy, dx).toFixed(2);
-  for (let n = 0; n < 3; n++) { const o = goalObs.o.find(function (q) { return x > q[0] && x < q[2] && y > q[1] && y < q[3]; }); if (!o) break; // slide toward the middle, along the shorter way out
-    const ox = x < cx ? o[2] - x : x - o[0], oy = y < cy ? o[3] - y : y - o[1]; if (ox < oy) x = x < cx ? Math.round(o[2]) : Math.round(o[0]); else y = y < cy ? Math.round(o[3]) : Math.round(o[1]); }
-  if (hc.goalP !== x + ',' + y) { hc.goalP = x + ',' + y; g.style.transform = 'translate(' + x + 'px,' + y + 'px) translate(-50%,-50%)'; }
-  if (hc.goalA !== a) { hc.goalA = a; g.firstChild.style.setProperty('--a', a + 'rad'); }
+  // on a button, it slides along its line toward the middle until it is clear of them all (v129: it went the shortest way out of one, and under the next)
+  for (let q = 1; q > 0.3 && goalObs.o.some(function (o) { return x > o[0] && x < o[2] && y > o[1] && y < o[3]; }); q -= 0.03) { x = Math.round(cx + dx * k * q); y = Math.round(cy + dy * k * q); }
+  if (hc[key + 'P'] !== x + ',' + y) { hc[key + 'P'] = x + ',' + y; g.style.transform = 'translate(' + x + 'px,' + y + 'px) translate(-50%,-50%)'; }
+  if (hc[key + 'A'] !== a) { hc[key + 'A'] = a; g.firstChild.style.setProperty('--a', a + 'rad'); }
 }
 // Timed effects on the player, each with its seconds left.
 function drawBuffs(H) {

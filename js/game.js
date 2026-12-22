@@ -458,14 +458,17 @@ function mkUnit(o) {
 // Difficulty applies to every CPU in the match: the enemy team and, since v57, your CPU teammates (who always played on
 // Normal before). Easy also hits softer and comes back slower.
 const DIFF = {
-  easy: { think: 22, err: 0.35, engage: 0.75, scoreAt: 30, ult: 0.4, dodge: 0, dmg: 0.85, resp: 1.25, item: false, counter: 0, simple: true, wave: 0.9, padSafe: 1, callSafe: 1, band: 2, reach: 1, recallSafe: 1, steer: 1 }, // Easy CPUs leave their battle items alone
-  normal: { think: 12, err: 0.15, engage: 1, scoreAt: 20, ult: 0.75, dodge: 0.15, dmg: 0.9, resp: 1, counter: 1, wave: 1.05, padSafe: 1, callSafe: 1, band: 2, reach: 1, recallSafe: 1, steer: 1 },
-  hard: { think: 5, err: 0.03, engage: 1.15, scoreAt: 14, ult: 1, dodge: 0.7, dmg: 1, resp: 1, counter: 2, wave: 1.25, last: 1.1, padSafe: 1, callSafe: 1, band: 2, reach: 1, recallSafe: 1, steer: 1 } // counter: CPU builds answer the other team (cpuBuild)
+  easy: { bank: 1.6, stop: 0, think: 22, err: 0.35, engage: 0.75, scoreAt: 30, ult: 0.4, dodge: 0, dmg: 0.85, resp: 1.25, item: false, counter: 0, simple: true, wave: 0.9, padSafe: 1, callSafe: 1, band: 2, reach: 1, recallSafe: 1, steer: 1 }, // Easy CPUs leave their battle items alone
+  normal: { bank: 1, stop: 1, think: 12, err: 0.15, engage: 1, scoreAt: 20, ult: 0.75, dodge: 0.15, dmg: 0.9, resp: 1, counter: 1, wave: 1.05, padSafe: 1, callSafe: 1, band: 2, reach: 1, recallSafe: 1, steer: 1 },
+  hard: { bank: 1, stop: 1, think: 5, err: 0.03, engage: 1.15, scoreAt: 14, ult: 1, dodge: 0.7, dmg: 1, resp: 1, counter: 2, wave: 1.25, last: 1.1, padSafe: 1, callSafe: 1, band: 2, reach: 1, recallSafe: 1, steer: 1 } // counter: CPU builds answer the other team (cpuBuild)
 };
 // simple: Easy's team play (no plan noise, no 2 v 1 rotations, bosses or power spikes); wave: Survival's waves against that
 // difficulty, and last its last boss where it differs (v117, MODES.survival). Two rules against lone knock-outs on the Rift (v67, on at every difficulty since v68), each a 0/1 switch so
 // it can be compared on one team (tools/ab.js, opts.tune): padSafe, a launch pad's landing spot; callSafe, a gank target
 // or a boss den ahead of the team. Both on the Rift only (team calls are the Rift's; Skirmish's pad is left as measured).
+// bank (v129, Skirmish): a carrier goes to score when its health is more than this many times what it stands to take on the
+// way and in the ring (bankCost); 0 is off. stop: it
+// hits an enemy scoring at its goal before any other, and goes back to meet one on its way there (raider).
 // band: the rubber band on the Rift (bandOf, v69). See DESIGN.md, "What was measured".
 // Normal's dodge (0.3) and dmg (1) were lowered in v115: a simple scripted player won 58% of duels against Easy, 28% against
 // Normal and 18% against Hard, so Normal was much nearer Hard than Easy; with these, 36% of 120 (25% before, same duels).
@@ -2379,6 +2382,22 @@ function burst(S, u, m) {
   for (let s = 0; s < 2; s++) { const mv = u.mv[s]; if (mv && mv.p > 0 && u.cds[s] <= 0) b += estDmg(S, u, m, hitOpts(u, mv)); }
   return b;
 }
+// What it stands to take to bank its energy at goal f (Skirmish, v129): on the way in and while it scores, to weigh against
+// its health. The tower: a shot every 66 ticks in its reach, none while it has minions to shoot. Each enemy that can be
+// there in time: its burst, more the longer it has, up to half as much again; teammates alongside draw some of it. A hit
+// from an enemy Pokémon starts the score over (hurt), and yet it isn't held off by that: counting a goal where one can
+// get a hit in as twice as dear, or turning to fight whoever does, made matches slower and more one-sided (DESIGN.md).
+function bankCost(S, u, f) {
+  const sp = Math.max(0.5, walkSpeed(S, u)), d = Math.max(0, dist(u, f) - MAP.zoneR + 20), walk = d / sp, stand = Math.max(0, scoreNeed(S, u) - (u.scoring ? u.scoring.t : 0)), R = towerRange(f);
+  const under = Math.min(d, Math.max(0, R - MAP.zoneR + 20)) / sp + stand; // ticks in the tower's reach
+  let c = hasMinionNear(S, f, R) && f.tgt !== u.id ? 0 : (1 + Math.floor(under / 66)) * (150 + 14 * minute(S)), foe = 0, by = 0;
+  for (let i = 0; i < S.mons.length; i++) { const m = S.mons[i]; if (m.dead || m === u) continue;
+    if (m.team === u.team) { if (dist(m, f) < 450 || dist(m, u) < 350) by++; continue; }
+    if (hidden(S, u.team, m)) continue;
+    const late = Math.max(0, Math.min(dist(m, f) - MAP.zoneR, dist(m, u)) - m.range - m.r) / Math.max(0.5, walkSpeed(S, m)), T = Math.min(walk, 90) + stand - Math.max(0, late - Math.max(0, walk - 90)); // how long it has to hit
+    if (T > 0) foe += burst(S, m, u) * Math.min(1.5, 0.35 + T / 100);  }
+  return c + foe / (1 + 0.4 * by);
+}
 // How much fight a Pokémon has in it now: its health (less what a burn or poison will take) and shield, by its level and
 // held items; more with its Ultimate ready, less with every move on cooldown.
 function fightPow(S, m) {
@@ -2470,6 +2489,17 @@ function aiInput0(S, u) {
     if (hpF < 0.28 + 0.14 * carry || (hpF < 0.45 + 0.1 * carry && foes.length > 1) || towerOnMe && hpF < 0.6 || (hpF < 0.5 && foes.some(function (m) { return m.lvl >= u.lvl + 2 && dist(m, u) < 450; }))) A.mode = 'back';
     if (hpF < 0.5 && theirAll > 1.4 * myAll && around.some(function (m) { return dist(m, u) < 450; })) A.mode = 'back'; // below half with a stronger side close: before it is too late
   }
+  // Bank it (v129, D.bank): with enough energy and a goal it would live to score at, it goes, whoever is in sight, and sees
+  // it through unless that turns clearly worse. Until then any enemy in view turned a carrier round: 3 trips in 100 scored.
+  const want = scoreWant(S, u, A, hpF, tower, buffed);
+  if (D.bank && tower && !S.mode && u.energy >= Math.max(4, want) && (dist(u, tower) < 1000 + 30 * u.energy || buffed) && !(A.mode === 'back' && (inBase(u, u.team) || dist(u, tower) > 700))) {
+    const on = S.t - (A.bankT || -999) < 60;
+    if (effHp(u) + u.shield > bankCost(S, u, tower) * (on ? D.bank * 0.75 : D.bank)) { A.bankT = S.t; A.jungle = 0;
+      const d = dist(u, tower), ch = towerAt(u.x, u.y, 0) ? null : foes.filter(function (m) { return dist(m, u) < u.range + m.r + 8; }).sort(function (x, y) { return x.hp - y.hp; })[0];
+      if (d < MAP.zoneR - 15) { inp.mx = inp.my = 0; } else go(tower.x - dir * (MAP.zoneR - 40), tower.y + A.side * 60, 10);
+      if (ch) { inp.basic = true; inp.target = ch.id; inp.only = 'mon'; } else lanePoke(S, u, inp);
+      if (d < MAP.zoneR + 10) inp.cast = -1; // a move would break the score off
+      return out('bank'); } }
   if (A.mode === 'back') {
     if (inBase(u, u.team)) return out('base');
     const near = foes.filter(function (m) { return dist(m, u) < 650; });
@@ -2504,7 +2534,7 @@ function aiInput0(S, u) {
   const eF = function (m) { return effHp(m) / m.mhp; };
   let foe = null, best = 1e9;
   foes.forEach(function (m) { const d = dist(m, u); if (d >= 520) return;
-    const sc = d + 260 * eF(m) - (effHp(m) + m.shield < burst(S, u, m) ? 200 : 0) + (TGT_CLS[m.cls] || 0) + (towerAt(m.x, m.y, 0) ? 220 : 0) - (m.id === A.foe ? 80 : 0)
+    const sc = d + 260 * eF(m) - (effHp(m) + m.shield < burst(S, u, m) ? 200 : 0) + (TGT_CLS[m.cls] || 0) + (towerAt(m.x, m.y, 0) ? 220 : 0) - (m.id === A.foe ? 80 : 0) - (D.stop && m.scoring ? 240 : 0) // one scoring at its goal before the rest (v129)
       - (H && Math.hypot(m.x - H.x, m.y - H.y) < H.r + m.r * 0.5 + 20 ? HILLCPU.first : 0); // King of the hill: one on the ring first
     if (sc < best) { best = sc; foe = m; } });
   A.foe = foe ? foe.id : 0;
@@ -2564,14 +2594,13 @@ function aiInput0(S, u) {
   // a berry close by when hurt
   if (hpF < 0.7) { const bb = ripeBerry(S, u, 380), bd = bb ? Math.hypot(bb.x - u.x, bb.y - u.y) : 0; // not one an enemy stands by or is nearer to, nor one under an enemy tower
     if (bb && !towerAt(bb.x, bb.y, 0) && !foes.some(function (m) { const e = Math.hypot(m.x - bb.x, m.y - bb.y); return e < 300 || e < bd; })) { go(bb.x, bb.y, 4); lanePoke(S, u, inp); return out('berry'); } }
+  // An enemy with energy to bank is coming at its goal and nobody stands there: the nearest free one goes back to meet it (v129, D.stop)
+  if (D.stop && myFront && !S.mode && !rift(S) && hpF > 0.5 && !u.scoring) { const c = raider(S, u.team, myFront);
+    if (c && c.by === u.id) { const q = c.m, d = dist(q, myFront) || 1; if (dist(u, myFront) > 160) go(myFront.x + (q.x - myFront.x) / d * 110, myFront.y + (q.y - myFront.y) / d * 110, 20); lanePoke(S, u, inp); if (dist(u, myFront) > 160) return out('guard'); } }
   // energy on the ground that it can reach first
   const orb = nearOrb(S, u, 340);
   if (orb && !foes.some(function (m) { return Math.hypot(m.x - orb.x, m.y - orb.y) < dist(u, orb) - 30 && m.hp / m.mhp > hpF * 0.8; })) { go(orb.x, orb.y, 4); lanePoke(S, u, inp); return out('orb'); }
-  // score: the riskier it is to keep carrying (low health, the final stretch, a buff to use), the less it waits for
-  let want = A.scoreAt * (0.45 + 0.55 * hpF) * (S.stretch ? 0.6 : 1);
-  if (buffed) want = Math.min(want, 6);
-  if (goalBounty(S, u.team) > 0) want *= 0.6; // a bounty on the enemy goal (the team is 20 points behind): score sooner (v60)
-  if (tower && dist(u, tower) < 520) want = Math.min(want, 10);
+  // score (scoreWant)
   // a guarded goal is still worth a try with enough teammates alongside
   const guards = tower ? foes.filter(function (m) { return dist(m, tower) < 380; }).length : 0, open = buffed || !guards || (hpF > 0.6 && allies + 1 > guards);
   if (tower && u.energy >= Math.max(4, want) && open && (dist(u, tower) < 1000 + 30 * u.energy || buffed)) {
@@ -2623,6 +2652,25 @@ function cpuNext(S, u) {
   if (u.items.length < ITEM_SLOTS) { for (let i = 0; i < B.length; i++) if (!itemB(u, B[i])) return itemCost(u, B[i]); return 0; }
   const lo = cpuUp(u, B);
   return lo ? itemCost(u, lo.k) : 0;
+}
+// The energy it waits for before it scores: the riskier it is to keep carrying (low health, the final stretch, a buff to
+// use), the less; less too with a bounty on the enemy goal (the team is 20 points behind: v60), and when it is near one.
+function scoreWant(S, u, A, hpF, tower, buffed) {
+  let want = A.scoreAt * (0.45 + 0.55 * hpF) * (S.stretch ? 0.6 : 1);
+  if (buffed) want = Math.min(want, 6);
+  if (goalBounty(S, u.team) > 0) want *= 0.6;
+  return tower && dist(u, tower) < 520 ? Math.min(want, 10) : want;
+}
+// The enemy most likely to score next at a team's goal f: in sight, carrying 12 or more, nearer the goal than 900 and headed
+// for it, with none of the team within 420 of the goal; and which CPU should meet it (the nearest that can be there first).
+function raider(S, team, f) {
+  let m = null; for (let i = 0; i < S.mons.length; i++) { const q = S.mons[i]; if (q.dead) continue; const d = dist(q, f);
+    if (q.team === team) { if (d < 420) return null; continue; }
+    if (q.energy < 12 || d > 900 || hidden(S, team, q) || (m && m.energy >= q.energy)) continue;
+    if (d < MAP.zoneR + 60 || q.moving && (f.x - q.x) * q.fx + (f.y - q.y) * q.fy > 0.6 * d) m = q; }
+  if (!m) return null;
+  let by = 0, bd = 1100; for (let i = 0; i < S.mons.length; i++) { const q = S.mons[i]; if (q.dead || q.team !== team || !q.ai || q.ai.mode === 'back' || q.hp < q.mhp * 0.5) continue; const d = dist(q, f); if (d < bd) { bd = d; by = q.id; } }
+  return by ? { m: m, by: by } : null;
 }
 function nearOrb(S, u, r) { let b = null, bd = r; if (u.energy >= EN_MAX) return null; for (let i = 0; i < S.orbs.length; i++) { const o = S.orbs[i], d = Math.hypot(o.x - u.x, o.y - u.y); if (d < bd && !inBase(o, 1 - u.team)) { bd = d; b = o; } } return b; }
 // Running home with enemies close: leap, dash or burrow towards home, or shield, speed up or heal.
