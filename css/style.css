@@ -139,7 +139,7 @@ body.brawl :is(.pk,#find,#sets,#chips,#count,#grid,#rand){display:none}body.braw
 /* the panels that can be taller than a phone's screen still scroll with a finger: the results, the pause menu, the scoreboard,
    the shop's list and the first-match tips */
 #over,#over *,#paused,#paused *,#board,#board *,#shop .list,#shop .list *,#coach,#coach *{touch-action:pan-y}#paused,#paused *{touch-action:pan-y pinch-zoom}
-#cv{position:absolute;inset:0;width:100%;height:100%;display:block}
+#cv,#cvt{position:absolute;left:0;top:0;display:block;transform-origin:0 0;will-change:transform;image-rendering:crisp-edges;image-rendering:pixelated}#cvt{pointer-events:none}#cvt.hid{display:none}
 /* Low-HP vignette: a soft dark-red edge glow pulses in when the human is under a fifth HP (toggled by updateHud in js/main.js).
    A plain blend of a deep red: multiply looked the same on the dark ground and cost a phone's compositor two thirds more. */
 #battle.lowhp::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:2;background:radial-gradient(ellipse at 50% 55%,transparent 52%,rgba(110,8,12,.42) 95%);animation:lowhp 1.1s ease-in-out infinite}
@@ -455,7 +455,7 @@ body.brawl :is(.pk,#find,#sets,#chips,#count,#grid,#rand){display:none}body.braw
 /* ---- motion: quick and eased out, so screens arrive at once and settle ---- */
 @keyframes fadein{from{opacity:0}}
 /* big moments: the HUD steps aside at the end, the clock in the final minute, the Ultimate cut-in, the podium */
-#battle.ending>:not(#cv):not(#banner):not(#score):not(#over){opacity:0;pointer-events:none;transition:opacity .5s}
+#battle.ending>:not(#cv):not(#cvt):not(#banner):not(#score):not(#over){opacity:0;pointer-events:none;transition:opacity .5s}
 #clock.fin{color:#ffd23f;animation:fin 1s ease-in-out infinite}@keyframes fin{50%{transform:scale(1.18)}}
 /* The Ultimate cut-in (v118): a slanted band with speed lines that slams in, the Pokémon's fierce portrait popping out
    of it at twice its size, and gone in under half a second. */

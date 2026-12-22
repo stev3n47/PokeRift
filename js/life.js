@@ -64,6 +64,7 @@ function rflCanvas(k, w, h) {
 }
 function rflWet(cx, cy) { return watMem(cx, cy) > 0; }
 function drawReflect(t) {
+  if (QL > 0) return; // js/steady.js
   if ((!MAP.river && !MAP.deep) || !WMEM || WMEM.id !== MAP.id) return;
   const cand = [];
   for (let i = 0; i < S.units.length; i++) { const u = S.units[i];
@@ -99,6 +100,7 @@ function rflOne(u, t) {
 // day, gold at the golden hour, rose and fewer at dusk.
 const GLN = [];
 function drawGlints(t) {
+  if (QL > 0) return;
   if (!WAT.any || !WAT.m) { GLN.length = 0; return; }
   const d = TODK, cap = Math.round(18 - 10 * Math.max(0, d - 0.5) * 2);
   if (!paused && GLN.length < cap && Math.random() < 0.7) for (let k = 0; k < 5; k++) {
@@ -128,6 +130,7 @@ function shaftSprite(warm) {
   g.putImageData(im, 0, 0); return (SHAFT[warm] = c);
 }
 function drawShafts(t) {
+  if (QL > 1) return;
   const d = TODK; if (!MAP.walls && !MAP.deep) return; const fade = d < 0.6 ? 1 : Math.max(0, 1 - (d - 0.6) / 0.3); if (fade <= 0) return;
   SH_N = 0; const S0 = shaftSprite(0), S1 = shaftSprite(1), wk = clamp((d - 0.25) / 0.3, 0, 1), hw = vw / 2 / zoom + 200, hh = vh / 2 / zoom + 200, a0 = Math.floor((camX - hw) / SH_G), a1 = Math.floor((camX + hw) / SH_G), b0 = Math.floor((camY - hh) / SH_G), b1 = Math.floor((camY + hh) / SH_G);
   ctx.globalCompositeOperation = 'lighter';
@@ -148,6 +151,7 @@ function drawShafts(t) {
 // and take off and away from a Pokémon that comes near. None start after the golden hour, or with Fewer effects on.
 const BFLY = [], BFC = [['#ffffff', '#c8cce0'], ['#ffe060', '#d8a020'], ['#ffa848', '#c86020'], ['#9ad8ff', '#4a90d0'], ['#ffb8e0', '#c870a8']];
 function bflyTick(t, lp) {
+  if (QL > 0) return;
   const hw = vw / 2 / zoom, hh = vh / 2 / zoom;
   if (TODK < 0.62 && !st.calm && BFLY.length < 6 && Math.random() < 0.025) { const x = camX + (Math.random() * 2 - 1) * hw, y = camY + (Math.random() * 2 - 1) * hh;
     if (x > 40 && y > 40 && x < MAP.W - 40 && y < MAP.H - 40 && groundAt(x, y) === 'grass' && !wallAt(MAP, x, y) && !fogged(x, y)) BFLY.push({ x: x, y: y, z: 0, tx: x, ty: y, land: 60 + Math.random() * 120, c: (Math.random() * BFC.length) | 0, ph: Math.random() * 6.28, fl: 0 }); }
@@ -162,6 +166,7 @@ function bflyTick(t, lp) {
     if (l < 4 && b.fl <= 0) { if (groundAt(b.x, b.y) === 'grass' && Math.random() < 0.6) b.land = 90 + Math.random() * 160; else { b.tx = b.x + (Math.random() - 0.5) * 240; b.ty = b.y + (Math.random() - 0.5) * 160; } } }
 }
 function drawBflies(t) {
+  if (QL > 0) return;
   for (let i = 0; i < BFLY.length; i++) { const b = BFLY[i]; if (!seen(b.x, b.y, 20) || fogged(b.x, b.y)) continue;
     const C = BFC[b.c], X = Math.round(b.x / 2), Y = Math.round((b.y - b.z) / 2), onG = b.land > 0 && b.z < 1;
     if (b.z > 2) { ctx.globalAlpha = 0.22; pxBox(ctx, X - 1, Math.round(b.y / 2), 2, 1, '#000'); ctx.globalAlpha = 1; }

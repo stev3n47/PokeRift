@@ -193,6 +193,7 @@ const STK = (function () {
   function crysSet(team, r, H) { const key = team + ':' + r + ':' + H; return crys[key] || (crys[key] = { f: [], team: team, r: r, H: H }); }
   function crysStep(q) { q.f.push(crystal(q.team, q.r, q.H, q.f.length / CFR * Math.PI / 3)); }
   function crystals(team, r, H) { const q = crysSet(team, r, H); while (q.f.length < CFR) crysStep(q); return q.f; }
+  function crysFrame(team, r, H, i) { const q = crysSet(team, r, H); while (q.f.length <= i) crysStep(q); return q.f[i]; } // one frame, building only up to it (v128)
   // ----- the cache of stacked renders -----
   // The models are built in a fixed order (so each has the same id on every device), one at a time: all at once when a
   // map is first painted (models), or a few in each idle moment on the menu before that (warm), as on a phone the set
@@ -208,6 +209,7 @@ const STK = (function () {
   }
   function step() { const j = jobs.shift(), m = j[1](); m.id = nid++; m.k = j[0]; (built[j[0]] = built[j[0]] || []).push(m); }
   function models() { plan(); while (jobs.length) step(); return built; }
+  function one() { plan(); if (!jobs.length) return false; step(); return true; } // build one model; false once all are (v128)
   // sets: crystals to build after the models, each [team, r, H]
   let cq = [], warming = false;
   function warm(sets) {
@@ -245,6 +247,6 @@ const STK = (function () {
   }
   function shadow(g, m, X, Y, k) { k = k || 1; g.drawImage(m.sh, (X - m.ax + m.sx0) * k, (Y - m.ay + m.sy0) * k, m.sh.width * k, m.sh.height * k); }
   function clampI(v, n) { v = Math.round(v); return v < -n ? -n : v > n ? n : v; }
-  return { models: models, warm: warm, crystals: crystals, CFR: CFR, draw: draw, shadow: shadow, render: render, cache: cache, RAMPS: RAMPS, MAXT: MAXT };
+  return { models: models, one: one, warm: warm, crystals: crystals, crysFrame: crysFrame, CFR: CFR, draw: draw, shadow: shadow, render: render, cache: cache, RAMPS: RAMPS, MAXT: MAXT };
 })();
 if (typeof module !== 'undefined') module.exports = STK;

@@ -4,7 +4,7 @@
 // current one. At most once a minute, so a tab that was sent back to an old page later still recovers, and nothing can loop.
 if (!window.PR_BUILD && location.protocol !== 'file:') { try { if (Date.now() - (+sessionStorage.getItem('pr-old') || 0) > 60000) { sessionStorage.setItem('pr-old', String(Date.now())); location.replace(location.pathname + '?b=' + Date.now().toString(36)); } } catch (e) { } }
 const SAVE = 'pokerift-v1';
-let st = { pick: null, map: 'skirmish', smode: '', size: 3, rsize: 5, role: 'mid', diff: 'normal', mins: 10, rmins: 15, snd: true, vib: true, quiet: false, cries: true, music: true, mquiet: false, shake: true, left: false, weak: false, big: false, thin: false, calm: false, abuy: true, stack: true, tod: true, seen: false, rec: { w: 0, l: 0, d: 0 }, tr: null };
+let st = { pick: null, map: 'skirmish', smode: '', size: 3, rsize: 5, role: 'mid', diff: 'normal', mins: 10, rmins: 15, snd: true, vib: true, agfx: true, quiet: false, cries: true, music: true, mquiet: false, shake: true, left: false, weak: false, big: false, thin: false, calm: false, abuy: true, stack: true, tod: true, seen: false, rec: { w: 0, l: 0, d: 0 }, tr: null };
 try { if (!localStorage.getItem(SAVE)) { st.diff = 'easy'; st.easyStart = true; } } catch (e) { } // a new player starts on Easy
 try { const raw = localStorage.getItem(SAVE); let o = null; try { o = JSON.parse(raw || 'null'); } catch (e) { try { localStorage.setItem(SAVE + '-bad', raw); } catch (e2) { } } if (o && typeof o === 'object') st = Object.assign(st, o); } catch (e) { } // a save that can't be read is kept aside, never just overwritten
 // Respect the OS-level reduced-motion preference: while it is set, calm mode is on (no shake, dimmer impact-reactions)
@@ -62,6 +62,7 @@ const MODE_NOTE = { survival: 'Hold your lane against ten waves of wild Pokémon
 // The day's Brawl twist: the same for everyone on the same day, from the local date.
 function todayMut() { const k = Object.keys(MUTATORS), n = Math.round(Date.parse(today() + 'T00:00:00Z') / 864e5) || 0; return k[((n % k.length) + k.length) % k.length]; }
 function matchRows() {
+  bakeSoon(); // paint the chosen map while the menu is up (js/steady.js)
   const rift = st.map === 'rift', brawl = st.map === 'brawl';
   segRow('maprow', [['skirmish', 'Skirmish'], ['rift', 'The Rift'], ['brawl', 'Brawl']], 'map', matchRows);
   const sm = st.map === 'skirmish' ? st.smode : ''; $('moderow').classList.toggle('hid', st.map !== 'skirmish');
@@ -233,11 +234,11 @@ window.addEventListener('keydown', function (e) { // the next key pressed after 
 const pills = [];
 function setPills(row) {
   [['snd', 'Sound'], ['quiet', 'Quieter sound', 'Half the volume'], ['cries', 'Pokémon cries'], ['music', 'Music', 'Original music by Marllon Silva (xDeviruchi)'], ['mquiet', 'Quieter music', 'Half the music\'s volume'], ['shake', 'Screen shake'], ['vib', 'Vibration', 'Big hits, KOs and your Ultimate, on an Android phone or a controller'], ['left', 'Left-handed controls', 'Stick on the right, buttons on the left'], ['weak', 'Attack the weakest Pokémon', 'Instead of the nearest one in reach'],
-    ['big', 'Bigger buttons', 'Larger battle buttons, for big thumbs or a tablet'], ['thin', 'See-through buttons', 'See more of the battle behind them'], ['stack', '3D trees, rocks and crystals', 'Trees, bushes and stones built in layers that lean as the camera moves and sway in the wind, and the towers\' crystals turning'], ['tod', 'Time of day', 'Matches on the Rift and Skirmish run from day into the evening: the light warms, then dims, and the lanterns and fireflies come out'], ['calm', 'Fewer effects', 'Fewer particles, and no slow motion, colour washes, Ultimate flashes, swaying trees or shaking ground'], ['auto', 'Auto-attack', 'Attack what is in reach without holding a button; the minion and tower buttons (Z, X) switch on and off'], ['abuy', 'Buy items for me', 'In a match, buy the next held item of your build whenever you can shop and have the coins']].forEach(function (d) {
+    ['big', 'Bigger buttons', 'Larger battle buttons, for big thumbs or a tablet'], ['thin', 'See-through buttons', 'See more of the battle behind them'], ['stack', '3D trees, rocks and crystals', 'Trees, bushes and stones built in layers that lean as the camera moves and sway in the wind, and the towers\' crystals turning'], ['agfx', 'Automatic graphics', 'If your device can\'t hold 60 frames a second, the finest decoration (reflections, light shafts, waves) is left out until it can'], ['tod', 'Time of day', 'Matches on the Rift and Skirmish run from day into the evening: the light warms, then dims, and the lanterns and fireflies come out'], ['calm', 'Fewer effects', 'Fewer particles, and no slow motion, colour washes, Ultimate flashes, swaying trees or shaking ground'], ['auto', 'Auto-attack', 'Attack what is in reach without holding a button; the minion and tower buttons (Z, X) switch on and off'], ['abuy', 'Buy items for me', 'In a match, buy the next held item of your build whenever you can shop and have the coins']].forEach(function (d) {
     const key = d[0], b = el('button', 'sw'); b.type = 'button'; b.setAttribute('role', 'switch');
     const tx = el('span', 'swt'); tx.appendChild(el('b', '', d[1])); if (d[2]) tx.appendChild(el('small', '', d[2])); b.appendChild(tx); b.appendChild(el('i', 'swk'));
     b.draw = function () { b.setAttribute('aria-checked', st[key] ? 'true' : 'false'); };
-    b.onclick = function () { st[key] = !st[key]; if (key === 'calm' || key === 'shake') st.mset = true; if (key === 'abuy' && S && !$('shop').classList.contains('hid')) { hc.shop = ''; drawShop(); } if (key === 'stack') { bg = null; if (S) bakeMap(); } if (key === 'auto' && !st.auto) { held.lh = held.tw = held.mon = false; latchShow(); } save(); pills.forEach(function (x) { x.draw(); }); if (key === 'snd') soundSet(); if (key === 'quiet' || key === 'cries') mixSet(); if (key === 'snd' || key === 'music' || key === 'mquiet') musicSet(); if (key === 'left' || key === 'big' || key === 'thin') { applyLook(); if (S) layoutZone(); } };
+    b.onclick = function () { st[key] = !st[key]; if (key === 'calm' || key === 'shake') st.mset = true; if (key === 'abuy' && S && !$('shop').classList.contains('hid')) { hc.shop = ''; drawShop(); } if (key === 'stack') { if (S) bakeAgain = true; else { bg = null; bakeSoon(); } } if (key === 'auto' && !st.auto) { held.lh = held.tw = held.mon = false; latchShow(); } save(); pills.forEach(function (x) { x.draw(); }); if (key === 'snd') soundSet(); if (key === 'quiet' || key === 'cries') mixSet(); if (key === 'snd' || key === 'music' || key === 'mquiet') musicSet(); if (key === 'left' || key === 'big' || key === 'thin') { applyLook(); if (S) layoutZone(); } };
     b.draw(); pills.push(b); row.appendChild(b);
   });
 }
@@ -497,11 +498,13 @@ function openDetail(L, pi, from) {
 }
 
 // ----- the match -----
-const cv = $('cv'), sctx = cv.getContext('2d'), mini = $('mini'), mg = mini.getContext('2d');
-// The world is drawn onto a small canvas with one pixel per art pixel (two world units), then blown up onto the screen by a
-// whole number PXN of device pixels, so the map, the Pokémon, the towers and the effects all share the same square pixels.
-// ctx is that small canvas while the world is drawn and the screen canvas after.
-const wv = document.createElement('canvas'), wg = wv.getContext('2d', { alpha: false }); let ctx = sctx, PXN = 3;
+const cv = $('cv'), mini = $('mini'), mg = mini.getContext('2d');
+// The world is drawn onto a small canvas with one pixel per art pixel (two world units), which the browser shows a whole
+// number PXN of device pixels to each, so the map, the Pokémon, the towers and the effects all share the same square pixels.
+// v128: that small canvas is the one on the page, scaled by its style (image-rendering: pixelated) and slid by its
+// transform, both the graphics chip's work. Before, each frame was copied onto a second canvas as big as the screen, three
+// million pixels on a phone, which was the most expensive thing in a frame.
+const wv = cv, wg = cv.getContext('2d', { alpha: false }); let ctx = wg, PXN = 3, scW = 0, scH = 0, cvAt = '';
 let overUp = false, coverN = 0, drawAcc = 0, S = null, vw = 0, vh = 0, dpr = 1, zoom = 1, camX = 0, camY = 0, bg = null, paused = false, raf = 0, last = 0, acc = 0, trauma = 0, mouseAim = null, useMouse = false, texts = [], lastTeams = null, wasDead = false;
 // Game feel: stopT ticks the match holds still after a big hit (hit-stop), slowT drawings left of slow motion after a KO,
 // the camera's lead ahead of where you walk, the enemy your attack would hit, and a move being aimed by dragging its button.
@@ -548,14 +551,14 @@ function beginMatch() {
   $('menu').classList.add('hid'); $('bar').classList.add('hid'); $('battle').classList.remove('hid'); $('over').classList.add('hid'); overUp = false; $('paused').classList.add('hid'); $('dead').classList.add('hid'); $('board').classList.add('hid'); $('battle').classList.remove('ko');
   if (!history.state || !history.state.match) history.pushState({ pr: 1, match: 1 }, '');
   applyLook();
-  resize(); placeDecor(); bakeMap(); buildHud(); layoutZone();
+  resize(); placeDecor(); bakeFrom = 0; bakeAgain = false; bakeMap(true); buildHud(); layoutZone();
   hintAt = hintChk = beatAt = 0;
   camX = S.human.x; camY = S.human.y; trauma = 0; parts = []; vfx = []; texts = []; dying = []; pfxs.length = 0; xClear(); clearScars(); wasDead = false; FLOCKS.length = 0; flockT = 200; GRS = null; WAT.map = ""; PADS = null; SHOCKS.length = 0; PRINTS.length = 0; FLASH.length = 0; CONF.length = 0; flashT = 0;
   recoilVX = recoilVY = 0; recoilT = 0; punchT = 0; punchK = 0; flashO = { life: 0, max: 1, c: '#fff' }; // the new v103 impact state must reset too, or a match-end mid-recoil bleeds into the next match
   endT = 0; endAt = null; crestNow = crestNext = null; multi = {}; cdLast = -1; $('battle').classList.remove('ending'); if ($('cutin')) $('cutin').className = '';
   Object.assign(held, { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, basicN: 0, casts: [], recT: 0, pick: null, lh: false, tw: false, mon: false, focus: 0, buy: '', sell: -1, ping: null, smite: 0, item: 0, ff: false }); aimUI = null; showShop(false); shopArm = -1;
   msaveAt = S.t; voteDone = -1;
-  paused = true; $('coach').classList.add('hid'); vsScreen();
+  paused = true; $('coach').classList.add('hid'); qStart(); if (bg) warmStart(); vsScreen();
   last = performance.now(); acc = 0; drawAcc = 1e3; cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
   window.PR_CRIT = 0;
 }
@@ -588,7 +591,8 @@ function vsScreen() {
     mid.insertBefore(pk, l); }
   // v117: the HUD behind the VS screen takes no focus, and the keyboard starts on Reroll (or on the screen itself)
   vsInert(true); if (rb && lastIn !== 'touch') rb.focus({ preventScroll: true }); else { v.tabIndex = -1; v.focus({ preventScroll: true }); }
-  const go = function () { clearTimeout(vsT); if (v.classList.contains('hid')) return; v.classList.add('hid'); vsInert(false); if (vsPick) { held.pickQ = Object.keys(vsPick).map(function (s) { return [+s, vsPick[s]]; }); vsPick = null; } if (v.contains(document.activeElement)) document.activeElement.blur(); const seenM = coachSeen(coachKind()); if (!seenM) coachFill(); $('coach').classList.toggle('hid', !!seenM); paused = !seenM; last = performance.now();
+  let skip = false; // tapped before the map was painted: it starts as soon as it is
+  const go = function () { if (!bg) { skip = true; return; } clearTimeout(vsT); if (v.classList.contains('hid')) return; v.classList.add('hid'); vsInert(false); if (vsPick) { held.pickQ = Object.keys(vsPick).map(function (s) { return [+s, vsPick[s]]; }); vsPick = null; } if (v.contains(document.activeElement)) document.activeElement.blur(); const seenM = coachSeen(coachKind()); if (!seenM) coachFill(); $('coach').classList.toggle('hid', !!seenM); paused = !seenM; last = performance.now();
     if (seenM && document.hidden) togglePause(); // the VS screen ran out while the page was away: it starts paused (v117)
     // the sideways hint once, on a phone held upright (not a tablet); Brawl's shop reminder once its card has been read
     if (seenM && vh > vw * 1.15 && !st.rotTip && Math.min(screen.width, screen.height) < 600) { st.rotTip = true; save(); toast('Turn your phone sideways for a wider view', 200); } else if (S.brawl && seenM) toast('You start with ₽' + BRAWL.coin + ': buy an item in the shop before you leave base', 300); };
@@ -597,9 +601,9 @@ function vsScreen() {
     if (!S || S.human !== H) return;
     if (rb && document.activeElement === rb && lastIn === 'key' && performance.now() - t0 < 20000) t0 += 120; // a keyboard player on Reroll gets time to decide
     const need = S.mons.map(function (m) { return m.M.dex; }).concat(look.style ? [scKey(H.M.dex, look.style)] : []), done = need.filter(function (d) { return SC[d] && SC[d].st !== 0; }).length, el2 = performance.now() - t0;
-    $('vsl').textContent = done < need.length ? 'Loading Pokémon ' + done + ' of ' + need.length + '…' : 'Ready';
-    const wait = S.brawl && rolls > 0 ? 5000 : vsPick ? 7000 : 1500; // time to decide on the reroll, or a duel's moves
-    if ((done === need.length && el2 > wait) || el2 > wait + 6500) go(); else vsT = setTimeout(tick, 120);
+    const wait = S.brawl && rolls > 0 ? 5000 : vsPick ? 7000 : 1500, warm = warmLeft() && el2 < wait + 2000; // wait: time to decide on the reroll, or a duel's moves. warm: up to two seconds more on a slow phone, to have the field and the moves painted before the first fight (v128)
+    $('vsl').textContent = done < need.length ? 'Loading Pokémon ' + done + ' of ' + need.length + '…' : warm || !bg ? 'Painting the field…' : skip ? 'Starting…' : 'Ready';
+    if (bg && (skip || (done === need.length && el2 > wait && !warm) || el2 > wait + 6500)) go(); else vsT = setTimeout(tick, 120);
   };
   tick();
 }
@@ -693,11 +697,14 @@ function answerVote(yes) { if (!voteOpen()) return; voteDone = S.vote.t; $('vote
 function swFill() { try { if (navigator.serviceWorker) navigator.serviceWorker.ready.then(function (r) { if (r.active) r.active.postMessage({ fill: 1 }); }).catch(function () { }); } catch (e) { } }
 // The menu needs none of a match's canvases: outlines, fx and light buffers, fog, half-size sheets and crossover tints (v117).
 function matchFree() { try { scSilClear(); xClear(); fxFree(); fogC.width = fogC.height = 0; fogKey = ''; for (const k in HALF) { HALF[k].width = HALF[k].height = 0; delete HALF[k]; } } catch (er) { } }
-function endMatch() { swFill(); liveMark(false); cancelAnimationFrame(raf); clearTimeout(vsT); vsInert(false); S = null; matchFree(); overUp = false; $('vs').classList.add('hid'); if (history.state && history.state.match) history.back(); $('battle').classList.add('hid'); $('menu').classList.remove('hid'); $('bar').classList.remove('hid'); drawPick(); drawResume(); }
+function endMatch() { qEnd(); swFill(); liveMark(false); cancelAnimationFrame(raf); clearTimeout(vsT); vsInert(false); S = null; matchFree(); overUp = false; $('vs').classList.add('hid'); if (history.state && history.state.match) history.back(); $('battle').classList.add('hid'); $('menu').classList.remove('hid'); $('bar').classList.remove('hid'); drawPick(); drawResume(); }
+// n art pixels or a few more, so that they come to a whole number of CSS pixels: a browser may round the canvas's size to
+// one, and a size a third of a pixel off leaves one column of art pixels thinner than the rest (v128).
+function evenPx(n) { let b = n, be = 1; for (let i = n; i < n + 24 && be > 0.004; i++) { const w = i * PXN / dpr, e = Math.abs(w - Math.round(w)); if (e < be - 0.001) { be = e; b = i; } } return b; }
 function resize() {
-  dpr = Math.min(3, window.devicePixelRatio || 1); vw = cv.clientWidth; vh = cv.clientHeight; cv.width = Math.round(vw * dpr); cv.height = Math.round(vh * dpr);
+  const bt = $('battle'); dpr = window.devicePixelRatio || 1; vw = bt.clientWidth; vh = bt.clientHeight; scW = Math.round(vw * dpr); scH = Math.round(vh * dpr); // the screen, in device pixels
   PXN = Math.max(1, Math.round(clamp(Math.min(vw / 780, vh / 470), 0.5, 1.6) * 2 * dpr)); zoom = PXN / 2 / dpr; // the nearest whole number of device pixels per art pixel
-  wv.width = Math.ceil(cv.width / PXN) + 2; wv.height = Math.ceil(cv.height / PXN) + 2; coverN = -1; // a resized canvas is blank: draw it at once, paused or not
+  wv.width = evenPx(Math.ceil(scW / PXN) + 2); wv.height = evenPx(Math.ceil(scH / PXN) + 2); wv.style.width = Math.round(wv.width * PXN / dpr * 64) / 64 + 'px'; wv.style.height = Math.round(wv.height * PXN / dpr * 64) / 64 + 'px'; cvAt = ''; coverN = -1; // a resized canvas is blank: draw it at once, paused or not
   mini.width = Math.round(mini.clientWidth * dpr); mini.height = Math.round(mini.clientHeight * dpr); miniN = 3; hudBox = null; goalObs = null;
 }
 
@@ -706,7 +713,7 @@ function resize() {
 const ART = {};
 ['sv:serene-village.png', 'wv:serene-waves.png', 'cp:cainos-props.png', 'cs:cainos-stone.png', 'tw:towers.webp', 'fx:fx.webp', 'orb:orbs.webp', 'tot:totems.png', 'ban:banners.png','amb:ambient.png','sl:slashes.webp','ars:arsenal.png','vfx:vfx.png','pfx:pixelfx.png'].forEach(function (s) {
   const k = s.split(':')[0], im = new Image(); im.ok = false; ART[k] = im;
-  im.onload = function () { im.ok = true; if (mapArt() && bg && bg.proc) { bg = null; if (S) bakeMap(); } };
+  im.onload = function () { im.ok = true; if (mapArt() && bg && bg.proc) { if (S) bakeAgain = true; else bg = null; } if (mapArt()) bakeSoon(); };
   im.f = s.split(':')[1];
 });
 // The battle's 14 pictures (1.3 MB) wait until the menu's own portraits have loaded, so they don't hold the menu up on a
@@ -721,7 +728,7 @@ window.addEventListener('load', function () { setTimeout(function () { if (windo
 // the towers' crystals (v124): [r, H] of a tower's, an inhibitor's and a core's; both teams', the first team's first
 const CRYS_SZ = [[5, 18], [6, 22], [7, 26]];
 function crysSets(tm) { const a = []; [tm, 1 - tm].forEach(function (k) { CRYS_SZ.forEach(function (q) { a.push([k, q[0], q[1]]); }); }); return a; }
-window.addEventListener('load', function () { setTimeout(function () { if (stackOn() && !S) STK.warm(crysSets(0)); }, 2500); });
+window.addEventListener('load', function () { setTimeout(function () { if (stackOn() && !S) STK.warm(crysSets(0)); bakeSoon(); }, 2500); });
 function mapArt() { return ART.sv.ok && ART.cp.ok && ART.cs.ok; }
 // Fire totems at each base's gate and team banners at its back, drawn live so they can flicker and wave.
 const DECOR = [];
@@ -731,12 +738,10 @@ const DECOR = [];
 function placeDecor() { DECOR.length = 0; MAP.decor.forEach(function (d) { if (d.dec === 'tot' || d.dec === 'ban') DECOR.push({ dec: d.dec, team: d.team, x: d.x, y: d.y }); }); }
 // The map, painted once at half size: one pixel there is two world units, the art's own pixel size.
 function pdisc(g, cx, cy, r) { g.beginPath(); for (let y = -r; y <= r; y++) { const h = Math.floor(Math.sqrt(r * r - y * y)); g.rect(cx - h, cy + y, h * 2 + 1, 1); } g.fill(); } // a disc with pixel edges
-function bakeMap() {
-  if (bg && bg.map !== MAP.id) bg = null; // painted for the other map
-  if (!bg) { bg = MAP.id === 'arena' ? bakeArena(mapArt()) : MAP.river ? bakeRift(mapArt()) : mapArt() ? bakeTiles() : bakeProc(); bg.map = MAP.id;
-    // the crystals by where the player starts, built now with the map (the first sight of a tower would stall a frame);
-    // the far side's after, in idle moments
-    if (stackOn() && S && S.human && S.units.some(isStruct)) { const tm = S.human.team; CRYS_SZ.forEach(function (q) { STK.crystals(tm, q[0], q[1]); }); STK.warm(crysSets(1 - tm)); } }
+// lazy (a match starting): only take it if it is painted already; frame() paints it behind the VS screen (js/steady.js).
+function bakeMap(lazy) {
+  if (bg && bg.map !== MAP.id) bg = null; if (bg) return; // painted for the other map
+  const B = bakeFor(MAP); if (lazy && !B.c) return; bakeStep(B, Infinity); bakeUse(B);
 }
 // Sprite rectangles [x, y, w, h] in the sheets
 const SVR = { flowers: [[33, 194, 14, 13], [49, 194, 14, 13], [65, 194, 14, 13], [81, 194, 14, 13], [97, 194, 14, 13]], tiny: [[37, 211, 6, 7], [32, 224, 6, 7], [42, 225, 6, 7], [33, 232, 6, 7], [41, 233, 6, 7]],
@@ -809,9 +814,10 @@ function stkProp(c, r, x, y, sp) {
 }
 // the models' shadows, all on one mask laid on the map at once, so where two overlap the ground is no darker; then the
 // models sorted in the order they are drawn in
-function stkShadows(c, g) {
+function stkShadows(c, g) { const it = stkShadowsG(c, g); while (!it.next().done); }
+function* stkShadowsG(c, g) {
   if (!c.stk) return; const M = document.createElement('canvas'); M.width = c.width; M.height = c.height; const q = M.getContext('2d');
-  c.stk.forEach(function (p) { STK.shadow(q, p.m, p.ax, p.ay, 1); });
+  for (let i = 0; i < c.stk.length; i++) { const p = c.stk[i]; STK.shadow(q, p.m, p.ax, p.ay, 1); if (i % 1500 === 1499) yield; }
   g.globalAlpha = 0.26; g.drawImage(M, 0, 0); g.globalAlpha = 1; c.stk.sort(function (a, b) { return a.y - b.y; }); delete c.stkG;
   // v124: a grid of 256-unit cells, so a frame looks only at the props in the cells it can see (the Rift has 6,000)
   const G = 256, cols = Math.ceil(c.width * 2 / G) + 1, rows = Math.ceil(c.height * 2 / G) + 1, cells = new Array(cols * rows);
@@ -968,7 +974,7 @@ function arenaSd(F, x, y) {
   const qy = dy > 0 ? dy / (y < cy ? 1.15 : 0.8) : dy, ox = Math.max(qx, 0), oy = Math.max(qy, 0), L = Math.hypot(ox, oy);
   return [L + Math.min(Math.max(qx, qy), 0) - r, y < cy ? (L > 0 ? oy / L : qy > qx ? 1 : 0) : 0];
 }
-function bakeArena(art) {
+function* bakeArena(art) {
   const BW = MAP.W / 2, BH = MAP.H / 2, F = MAP.field || ARENA, c = document.createElement('canvas'); c.width = BW; c.height = BH;
   const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
   const cx = (F.x0 + F.x1) / 4, cy = (F.y0 + F.y1) / 4, hw = (F.x1 - F.x0) / 4, hh = (F.y1 - F.y0) / 4, fx0 = F.x0 / 2;
@@ -979,7 +985,7 @@ function bakeArena(art) {
   const TURF = [rgb('#4c9638'), rgb('#56a442')], LINE = rgb('#eaf4e2'), WTOP = rgb('#c9ccd6'), WSIDE = rgb('#8d93a3'), RISER = rgb('#3a3f4e'), AISLE = rgb('#767b89'), ROOF = rgb('#1b1e28');
   const SEAT = [rgb('#2c4a86'), rgb('#86303c'), rgb('#5c5f6c')], PANEL = [[rgb('#2a4c9a'), rgb('#1e3a7a')], [rgb('#9a2a36'), rgb('#7a1e2a')]];
   const side = function (x) { return x < cx - 50 ? 0 : x > cx + 50 ? 1 : 2; }, WALL = 8, T = 9, LIGHT = [[cx - hw * 0.55, cy - hh * 0.45], [cx + hw * 0.55, cy - hh * 0.45], [cx - hw * 0.55, cy + hh * 0.45], [cx + hw * 0.55, cy + hh * 0.45]];
-  for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) {
+  for (let y = 0; y < BH; y++) { if (y % 100 === 99) yield; for (let x = 0; x < BW; x++) {
     const q = arenaSd(F, x + 0.5, y + 0.5), d = q[0], ny = q[1], k = y * BW + x; SDF[k] = d; NY[k] = ny;
     let col;
     if (d < 0) { // the field: mown stripes, lit by the floodlights, darker towards the edges and in the north wall's shadow.
@@ -1007,7 +1013,8 @@ function bakeArena(art) {
     }
     const i = k * 4; DA[i] = col[0]; DA[i + 1] = col[1]; DA[i + 2] = col[2]; DA[i + 3] = 255;
     if (d >= WALL) { DB[i] = col[0]; DB[i + 1] = col[1]; DB[i + 2] = col[2]; DB[i + 3] = 255; } // the cheering crowd's layer: the stands only
-  }
+  } }
+  yield;
   // the crowd: a fan on most seats, in their team's shirt on that team's end; on the far side we see their faces, on the
   // near side the backs of their heads. Frame B: on their feet with their arms up.
   const SKIN = ['#f1c8a0', '#d9a477', '#a86f48', '#6e4428', '#e8b890'].map(rgb), HAIR = ['#2a1c14', '#5a3a20', '#c89048', '#101010', '#8a4a2a', '#d8d0c0'].map(rgb);
@@ -1031,7 +1038,7 @@ function bakeArena(art) {
       if (!south) P(D, 1, -3 + up, mul(sk, 0.8));
       if (up) { P(D, -1, -4 + up, sk); P(D, 3, -4 + up, sk); P(D, -1, -3 + up, sr); P(D, 3, -3 + up, sr); } });
   }
-  g.putImageData(A, 0, 0);
+  yield; g.putImageData(A, 0, 0);
   const cb = document.createElement('canvas'); cb.width = BW; cb.height = BH; cb.getContext('2d').putImageData(B, 0, 0); c.seats = seats;
   // the teams' yards at the ends (js/maps.js bases): the turf tinted in their colour inside a white line, a spawn pad at the middle
   [0, 1].forEach(function (t) {
@@ -1112,24 +1119,51 @@ function drawConfetti() {
 // ordered dither, then filled with the sheet's own dirt, sand or water tile. Without the art sheets the same shapes are
 // filled with flat colours, and the map is painted again once the sheets arrive.
 const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-function bakeRift(art) {
+// A fill's pixels as one number each, [w, h] of them repeating from the map's corner: a pattern made by fillOf, or a
+// colour. Null where they can't be read back (a page opened from a file).
+const FILLS = new WeakMap(); // a pattern -> the little canvas it repeats
+function fillOf(g, t) { const p = g.createPattern(t, 'repeat'); FILLS.set(p, t); return p; }
+function fillPx(fill) {
+  let t = FILLS.get(fill); if (!t && typeof fill !== 'string') return null;
+  try { if (!t) { t = document.createElement('canvas'); t.width = t.height = 1; const q = t.getContext('2d'); q.fillStyle = fill; q.fillRect(0, 0, 1, 1); } return { w: t.width, h: t.height, d: new Uint32Array(t.getContext('2d').getImageData(0, 0, t.width, t.height).data.buffer) }; } catch (e) { return null; }
+}
+// Where canvas m has anything drawn: boxes [x, y, w, h] of 32-pixel cells, a row of cells at a time. Found by halving it
+// five times (each pixel of the last is the mean of a cell) and growing what is found by a cell each way.
+function inkRuns(m) {
+  let c = m, w = m.width, h = m.height; for (let k = 0; k < 5; k++) { const n = document.createElement('canvas'); n.width = Math.ceil(w / 2); n.height = Math.ceil(h / 2); const q = n.getContext('2d', { willReadFrequently: true }); q.imageSmoothingEnabled = true; q.drawImage(c, 0, 0, w, h, 0, 0, w / 2, h / 2); c = n; w = n.width; h = n.height; }
+  const d = c.getContext('2d').getImageData(0, 0, w, h).data, out = [], ink = function (x, y) { for (let j = Math.max(0, y - 1); j <= Math.min(h - 1, y + 1); j++) for (let i = Math.max(0, x - 1); i <= Math.min(w - 1, x + 1); i++) if (d[(j * w + i) * 4 + 3]) return true; return false; };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { if (!ink(x, y)) continue; let e = x + 1; while (e < w && (ink(e, y) || e + 1 < w && ink(e + 1, y))) e++; const X = x * 32, Y = y * 32; out.push([X, Y, Math.min(m.width, e * 32) - X, Math.min(m.height, Y + 32) - Y]); x = e; }
+  return out;
+}
+// v128: a generator: it stops at each yield, so the map can be painted a slice at a time (js/steady.js bakeStep).
+function* bakeRift(art) {
+  if (stackOn()) while (STK.one()) yield; // the 3D trees' models, one at a time
   const BW = MAP.W / 2, BH = MAP.H / 2, c = document.createElement('canvas'); c.width = BW; c.height = BH;
   const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
   let sd = 7; const R = function () { sd = (sd * 16807) % 2147483647; return sd / 2147483647; }, ri = function (n) { return (R() * n) | 0; };
   const SV = ART.sv, CP = ART.cp, CS = ART.cs, H2 = function (v) { return v / 2; };
   // a 16 x 16 tile of the village sheet as a fill, or a flat colour without the art
-  const tile = function (col, row, flat) { if (!art) return flat; const t = document.createElement('canvas'); t.width = t.height = 16; t.getContext('2d').drawImage(SV, col * 16, row * 16, 16, 16, 0, 0, 16, 16); return g.createPattern(t, 'repeat'); };
+  const tile = function (col, row, flat) { if (!art) return flat; const t = document.createElement('canvas'); t.width = t.height = 16; t.getContext('2d').drawImage(SV, col * 16, row * 16, 16, 16, 0, 0, 16, 16); return fillOf(g, t); };
   // A shape drawn by fn on a scratch canvas, its soft edge cut to whole pixels with the dither (or left soft where the
-  // canvas cannot be read back, on a page opened from a file), then filled with fill and laid on the map.
-  // box: [x0, y0, x1, y1], the part of the map the shape can touch (the whole map if left out): only that part is read
-  // back and dithered, which is most of the time the bake takes.
-  const m = document.createElement('canvas'); m.width = BW; m.height = BH; const mg = m.getContext('2d');
-  const layer = function (fn, fill, alpha, box) {
+  // canvas cannot be read back, on a page opened from a file), filled with fill and laid on the map.
+  // box: [x0, y0, x1, y1], the part of the map the shape can touch (the whole map if left out).
+  // v128: only the parts the shape covers are read back and dithered (inkRuns), and the fill's own colours are written in
+  // the same pass. Before, each layer read and filled the whole map, 2.4 million pixels, for a river or a road.
+  const m = document.createElement('canvas'); m.width = BW; m.height = BH; const mg = m.getContext('2d', { willReadFrequently: true });
+  const layer = function (fn, fill, alpha, box) { const it = layerG(fn, fill, alpha, box); while (!it.next().done); };
+  const layerG = function* (fn, fill, alpha, box) {
     const x0 = box ? Math.max(0, Math.floor(box[0])) : 0, y0 = box ? Math.max(0, Math.floor(box[1])) : 0, x1 = box ? Math.min(BW, Math.ceil(box[2])) : BW, y1 = box ? Math.min(BH, Math.ceil(box[3])) : BH, w = x1 - x0, h = y1 - y0; if (w <= 0 || h <= 0) return;
-    mg.setTransform(1, 0, 0, 1, 0, 0); mg.globalCompositeOperation = 'source-over'; mg.globalAlpha = 1; mg.clearRect(0, 0, BW, BH); mg.fillStyle = mg.strokeStyle = '#000'; mg.lineCap = mg.lineJoin = 'round'; fn(mg);
-    try { const d = mg.getImageData(x0, y0, w, h), px = d.data; for (let i = 3, n = 0; i < px.length; i += 4, n++) { const x = x0 + n % w, y = y0 + ((n / w) | 0); px[i] = px[i] > BAYER4[(x & 3) + (y & 3) * 4] * 16 + 8 ? 255 : 0; } mg.putImageData(d, x0, y0); } catch (e) { /* soft edges */ }
-    mg.globalCompositeOperation = 'source-in'; mg.fillStyle = fill; mg.fillRect(x0, y0, w, h);
-    g.globalAlpha = alpha || 1; g.drawImage(m, x0, y0, w, h, x0, y0, w, h); g.globalAlpha = 1;
+    // a small shape gets a canvas of its own size: drawing any of the big one onto the map copies all of it first
+    let M = m, q = mg, ox = 0, oy = 0; if (box) { M = document.createElement('canvas'); M.width = w; M.height = h; q = M.getContext('2d', { willReadFrequently: true }); ox = x0; oy = y0; } else { q.setTransform(1, 0, 0, 1, 0, 0); q.globalCompositeOperation = 'source-over'; q.globalAlpha = 1; q.clearRect(0, 0, BW, BH); }
+    q.translate(-ox, -oy); q.fillStyle = q.strokeStyle = '#000'; q.lineCap = q.lineJoin = 'round'; fn(q); q.setTransform(1, 0, 0, 1, 0, 0); q.globalCompositeOperation = 'source-over'; if (!box) yield;
+    const F = fillPx(fill); let runs = null;
+    if (F) try { runs = box ? [[x0, y0, w, h]] : inkRuns(m);
+      let area = 0; for (const r of runs) { const d = q.getImageData(r[0] - ox, r[1] - oy, r[2], r[3]), u = new Uint32Array(d.data.buffer), n = r[2]; let i = 0;
+        for (let y = r[1]; y < r[1] + r[3]; y++) { const by = (y & 3) * 4, fy = (y % F.h) * F.w; for (let x = r[0], e = x + n; x < e; x++, i++) { const v = u[i]; if (v) u[i] = v >>> 24 > BAYER4[(x & 3) + by] * 16 + 8 ? F.d[fy + x % F.w] : 0; } }
+        q.putImageData(d, r[0] - ox, r[1] - oy); if ((area += n * r[3]) > 700000) { area = 0; yield; } }
+    } catch (e) { runs = null; /* soft edges */ }
+    if (!runs) { q.translate(-ox, -oy); q.globalCompositeOperation = 'source-in'; q.fillStyle = fill; q.fillRect(x0, y0, w, h); q.setTransform(1, 0, 0, 1, 0, 0); runs = [[x0, y0, w, h]]; }
+    g.globalAlpha = alpha || 1; runs.forEach(function (r) { g.drawImage(M, r[0] - ox, r[1] - oy, r[2], r[3], r[0], r[1], r[2], r[3]); }); g.globalAlpha = 1;
   };
   // the lanes as strokes, w wide, with bites along their edges so the road is not ruler-straight
   const lanes = function (mg, w) {
@@ -1144,12 +1178,12 @@ function bakeRift(art) {
   const clearOf = function (x, y, d) { const wx = x * 2, wy = y * 2; return laneNear(MAP, wx, wy) > MAP.laneW / 2 + d && riverDist(MAP, wx, wy) > MAP.riverW / 2 + d && !near(MAP.bases, x, y, MAP.baseR / 2 + d / 2 + 20) && !near(camps, x, y, 44 + d / 3); };
   // grass, then the jungle a shade darker away from the lanes and the river
   const GRASS = [[3, 0], [4, 0], [5, 0], [4, 1], [4, 2], [4, 3]];
-  if (art) { for (let y = 0; y < BH; y += 16) for (let x = 0; x < BW; x += 16) { const q = GRASS[ri(GRASS.length)]; g.drawImage(SV, q[0] * 16, q[1] * 16, 16, 16, x, y, 16, 16); } }
+  if (art) { for (let y = 0; y < BH; y += 16) { if (y % 512 === 496) yield; for (let x = 0; x < BW; x += 16) { const q = GRASS[ri(GRASS.length)]; g.drawImage(SV, q[0] * 16, q[1] * 16, 16, 16, x, y, 16, 16); } } }
   else { g.fillStyle = '#5aa84a'; g.fillRect(0, 0, BW, BH); for (let i = 0; i < 20000; i++) { g.fillStyle = ['#66b455', '#519c43', '#6cbc5c', '#4e9440'][ri(4)]; g.fillRect(ri(BW), ri(BH), 2, 2); } }
-  layer(function (mg) { mg.fillRect(0, 0, BW, BH); mg.globalCompositeOperation = 'destination-out'; lanes(mg, MAP.laneW / 2 + 90); river(mg, MAP.riverW / 2 + 80); MAP.bases.forEach(function (b) { mg.beginPath(); mg.arc(H2(b.x), H2(b.y), MAP.baseR / 2 + 70, 0, 6.2832); mg.fill(); }); }, 'rgb(16,64,28)', 0.16);
-  // wild flowers by the lanes and the river
+  yield; yield* layerG(function (mg) { mg.fillRect(0, 0, BW, BH); mg.globalCompositeOperation = 'destination-out'; lanes(mg, MAP.laneW / 2 + 90); river(mg, MAP.riverW / 2 + 80); MAP.bases.forEach(function (b) { mg.beginPath(); mg.arc(H2(b.x), H2(b.y), MAP.baseR / 2 + 70, 0, 6.2832); mg.fill(); }); }, 'rgb(16,64,28)', 0.16);
+  yield; // wild flowers by the lanes and the river
   if (art) for (let i = 0; i < 900; i++) { const x = ri(BW), y = ri(BH), wx = x * 2, wy = y * 2, dl = laneNear(MAP, wx, wy); if (dl < MAP.laneW / 2 + 10 || dl > MAP.laneW / 2 + 160 || riverDist(MAP, wx, wy) < MAP.riverW / 2 + 20 || near(MAP.bases, x, y, MAP.baseR / 2 + 10)) continue; const r = R() < 0.3 ? SVR.flowers[ri(5)] : SVR.tiny[ri(5)]; g.drawImage(SV, r[0], r[1], r[2], r[3], x - (r[2] >> 1), y - r[3], r[2], r[3]); }
-  // camps: trampled dirt ringed with rocks
+  yield; // camps: trampled dirt ringed with rocks
   const SK = art && stackOn(); // the trees, bushes and stones as models (stkProp), the thickets' trees at least 15 pixels apart
   const props = [], push = function (im, r, x, y, flip) { if (SK && stkProp(c, r, x, y)) return; props.push([Math.round(y), im, r, Math.round(x), flip]); }, tprops = [], pushT = function (im, r, x, y, flip) { if (SK && stkProp(c, r, x, y, 15)) return; tprops.push([Math.round(y), im, r, Math.round(x), flip]); }; // tprops: the thickets, on a layer of their own that sways (drawTrees)
   const dirtFill = tile(10, 2, '#c9b083');
@@ -1157,23 +1191,23 @@ function bakeRift(art) {
     layer(function (mg) { mg.beginPath(); mg.ellipse(x, y, w, w * 0.7, 0, 0, 6.2832); mg.fill(); for (let i = 0; i < 9; i++) { const a = i * 0.7 + R(); mg.beginPath(); mg.arc(x + Math.cos(a) * w * 0.95, y + Math.sin(a) * w * 0.65, 4 + R() * 6, 0, 6.2832); mg.fill(); } }, dirtFill, 1, [x - w - 14, y - w - 14, x + w + 14, y + w + 14]);
     if (art) for (let i = 0; i < 4; i++) { const a = i * 1.57 + R(); push(SV, SVR.rocks[ri(4)], x + Math.cos(a) * (w + 8), y + Math.sin(a) * (w * 0.7 + 6) + 6); } });
   // the river: sandy banks, then water
-  layer(function (mg) { river(mg, MAP.riverW / 2 + 22); }, art ? '#d8c08a' : '#c9b083');
-  layer(function (mg) { river(mg, MAP.riverW / 2 + 12); }, '#b89c64', 0.5);
-  layer(function (mg) { river(mg, MAP.riverW / 2); }, tile(12, 1, '#3f8fd0'), art ? 0.62 : 0.8); // shallow: the sandy bed shows through, and anyone can wade across
+  yield; yield* layerG(function (mg) { river(mg, MAP.riverW / 2 + 22); }, art ? '#d8c08a' : '#c9b083');
+  yield; yield* layerG(function (mg) { river(mg, MAP.riverW / 2 + 12); }, '#b89c64', 0.5);
+  yield; yield* layerG(function (mg) { river(mg, MAP.riverW / 2); }, tile(12, 1, '#3f8fd0'), art ? 0.62 : 0.8); // shallow: the sandy bed shows through, and anyone can wade across
   if (art) for (let i = 0; i < 260; i++) { const k = 60 + R() * (BW * 1.414 - 120), o = (R() - 0.5) * (MAP.riverW / 2 - 8), x = Math.round(k * 0.7071 + o * 0.7071), y = Math.round(k * 0.7071 - o * 0.7071); // pebbles on the bed, reeds by the banks
     if (!waterAt(MAP, x * 2, y * 2)) continue; if (R() < 0.7) { const r = SVR.pebbles[ri(2)]; g.globalAlpha = 0.8; g.drawImage(SV, r[0], r[1], r[2], r[3], x - (r[2] >> 1), y - r[3], r[2], r[3]); g.globalAlpha = 1; }
     else { g.fillStyle = '#4c8a3a'; g.fillRect(x, y - 4, 1, 4); g.fillRect(x + 2, y - 5, 1, 5); g.fillStyle = '#7cc062'; g.fillRect(x + 2, y - 5, 1, 1); } }
   // the lanes: a dark rim, then the road, with pebbles
-  layer(function (mg) { lanes(mg, MAP.laneW / 2 + 8); }, '#7a5c38');
-  layer(function (mg) { lanes(mg, MAP.laneW / 2); }, dirtFill);
+  yield; yield* layerG(function (mg) { lanes(mg, MAP.laneW / 2 + 8); }, '#7a5c38');
+  yield; yield* layerG(function (mg) { lanes(mg, MAP.laneW / 2); }, dirtFill);
   if (art) for (let i = 0; i < 160; i++) { const L = MAP.lanes[ri(3)], p = lanePoint(L, R() * L.len, (R() - 0.5) * MAP.laneW * 0.8); const r = SVR.pebbles[ri(2)]; g.drawImage(SV, r[0], r[1], r[2], r[3], Math.round(H2(p.x)), Math.round(H2(p.y)), r[2], r[3]); }
   // tall grass: a ragged patch of dark blades, lighter tips catching the light
   if (MAP.brush) { const tg = document.createElement('canvas'); tg.width = 12; tg.height = 10; const q = tg.getContext('2d'); q.fillStyle = '#2c6e30'; q.fillRect(0, 0, 12, 10);
     [[1, 2, 6], [4, 0, 7], [7, 3, 5], [10, 1, 6]].forEach(function (b) { q.fillStyle = '#1f5524'; q.fillRect(b[0] + 1, b[1] + 2, 1, b[2]); q.fillStyle = '#4c9a44'; q.fillRect(b[0], b[1], 1, b[2]); q.fillStyle = '#7cc062'; q.fillRect(b[0], b[1], 1, 1); });
-    const fill = g.createPattern(tg, 'repeat');
+    const fill = fillOf(g, tg);
     const bb = MAP.brush.reduce(function (q, b) { return [Math.min(q[0], H2(b.x - b.rx)), Math.min(q[1], H2(b.y - b.ry)), Math.max(q[2], H2(b.x + b.rx)), Math.max(q[3], H2(b.y + b.ry))]; }, [BW, BH, 0, 0]);
-    layer(function (mg) { MAP.brush.forEach(function (b) { mg.beginPath(); mg.ellipse(H2(b.x), H2(b.y), H2(b.rx), H2(b.ry), 0, 0, 6.2832); mg.fill(); for (let a = 0; a < 6.28; a += 0.5) { mg.beginPath(); mg.arc(H2(b.x + Math.cos(a) * b.rx), H2(b.y + Math.sin(a) * b.ry), 3 + R() * 4, 0, 6.2832); mg.fill(); } }); }, fill, 1, [bb[0] - 12, bb[1] - 12, bb[2] + 12, bb[3] + 12]); }
-  // boardwalks where the lanes cross the river, painted a pixel at a time: boards across the road, their ends shadowed (no
+    yield; yield* layerG(function (mg) { MAP.brush.forEach(function (b) { mg.beginPath(); mg.ellipse(H2(b.x), H2(b.y), H2(b.rx), H2(b.ry), 0, 0, 6.2832); mg.fill(); for (let a = 0; a < 6.28; a += 0.5) { mg.beginPath(); mg.arc(H2(b.x + Math.cos(a) * b.rx), H2(b.y + Math.sin(a) * b.ry), 3 + R() * 4, 0, 6.2832); mg.fill(); } }); }, fill, 1, [bb[0] - 12, bb[1] - 12, bb[2] + 12, bb[3] + 12]); }
+  yield; // boardwalks where the lanes cross the river, painted a pixel at a time: boards across the road, their ends shadowed (no
   // rails: the river is shallow, and anyone may step off into it)
   MAP.lanes.forEach(function (L) {
     for (let i = 0; i < L.segs.length; i++) { const q = L.segs[i], den = q.ux - q.uy; if (Math.abs(den) < 1e-6) continue; const t = (q.ay - q.ax) / den; if (t < 0 || t > q.len) continue; // where x = y on this segment
@@ -1188,7 +1222,7 @@ function bakeRift(art) {
   // the buff camps: a ring of glowing stones, blue or red
   MAP.camps.forEach(function (c) { if (!c.buff) return; const x = Math.round(H2(c.x)), y = Math.round(H2(c.y)), col = c.buff === 'blue' ? ['#2a5a9a', '#7cc8ff'] : ['#8a2a1a', '#ff7a5a'];
     for (let i = 0; i < 12; i++) { const a = i * 0.5236, sx = Math.round(x + Math.cos(a) * 34), sy = Math.round(y + 6 + Math.sin(a) * 20); g.fillStyle = '#3a3a3a'; g.fillRect(sx - 3, sy - 2, 6, 5); g.fillStyle = col[0]; g.fillRect(sx - 2, sy - 2, 4, 3); g.fillStyle = col[1]; g.fillRect(sx - 1, sy - 2, 2, 1); } });
-  if (art) paintBases(g, CS, CP); else MAP.bases.forEach(function (b, t) { g.fillStyle = t ? '#5a1f2a' : '#1f3a6a'; pdisc(g, Math.round(H2(b.x)), Math.round(H2(b.y)), Math.round(MAP.baseR / 2)); g.fillStyle = TEAMC[t]; pdisc(g, Math.round(H2(b.x)), Math.round(H2(b.y)), 12); });
+  yield; if (art) paintBases(g, CS, CP); else MAP.bases.forEach(function (b, t) { g.fillStyle = t ? '#5a1f2a' : '#1f3a6a'; pdisc(g, Math.round(H2(b.x)), Math.round(H2(b.y)), Math.round(MAP.baseR / 2)); g.fillStyle = TEAMC[t]; pdisc(g, Math.round(H2(b.x)), Math.round(H2(b.y)), 12); });
   // forest: the thickets (js/maps.js buildWalls). Each blocked cell is first filled with deep shade, its edge darkened and
   // the open ground below it shadowed; then trees, each only where the whole of it stands on blocked cells (a few art
   // pixels of leaves may hang over), so where the forest is drawn is where nobody can walk. Where a tall tree would hang
@@ -1212,7 +1246,7 @@ function bakeRift(art) {
     mg.setTransform(1, 0, 0, 1, 0, 0); mg.globalAlpha = 1; mg.globalCompositeOperation = 'source-over'; mg.clearRect(0, 0, BW, BH); mg.fillStyle = '#0a1e0c';
     mg.translate(0, 6); shape(mg, -1); mg.setTransform(1, 0, 0, 1, 0, 0); mg.globalCompositeOperation = 'destination-out'; shape(mg, 0); mg.globalCompositeOperation = 'source-over';
     g.globalAlpha = 0.24; g.drawImage(m, 0, 0); g.globalAlpha = 1;
-    layer(function (mg) { shape(mg, 0); }, '#163a1c', 1, box);
+    yield; yield* layerG(function (mg) { shape(mg, 0); }, '#163a1c', 1, box);
     g.fillStyle = g.createPattern(lit, 'repeat'); shape(g, 2);
   } else
     for (let cy = 0; cy < W.rows; cy++) for (let cx = 0; cx < W.cols; cx++) { if (op(cx, cy)) continue; const x = cx * C, y = cy * C;
@@ -1225,7 +1259,7 @@ function bakeRift(art) {
   // colours grow in groves: a slow wave over the map picks the green pair or the teal pair, so a thicket has a few
   // patches rather than confetti.
   const grove = function (x, y) { return Math.sin(x / 47 + 1.3) * Math.cos(y / 39 - 0.4) + Math.sin((x - y) / 83) * 0.6 > 0.15; };
-  for (let y = 4; y < BH + 20; y += 11) for (let x = ri(13) - 13; x < BW + 12; x += 11 + ri(5)) {
+  for (let y = 4, n = 0; y < BH + 20; y += 11) { if (++n % 12 === 0) yield; for (let x = ri(13) - 13; x < BW + 12; x += 11 + ri(5)) {
     const jx = x + ri(9) - 4, jy = y + ri(7) - 3, wall = blockedAt(MAP, jx * 2, jy * 2), q = R(), tr = SVR.trees[(grove(jx, jy) ? 2 : 0) + ri(2)], fl = R() < 0.5;
     if (wall) { if (!art) { g.fillStyle = '#2b6230'; pdisc(g, jx, jy, 9); g.fillStyle = '#3d8a3f'; pdisc(g, jx - 2, jy - 3, 6); continue; }
       if (near(MAP.bases, jx, jy, MAP.baseR / 2 + 24)) continue; // nothing over the base's plaza
@@ -1234,7 +1268,7 @@ function bakeRift(art) {
       else if (q < 0.04 && solid(jx - 28, jy - 30, jx + 28, jy + 12)) pushT(CP, CPR.boulder, jx, jy + 12);
       else if (solid(jx - 7, jy - 10, jx + 7, jy + 4)) pushT(SV, SVR.bush, jx, jy + 4); }
     else if (art && q < 0.05 && clearOf(jx, jy, 40) && blockedAt(MAP, jx * 2 + 70, jy * 2) !== blockedAt(MAP, jx * 2 - 70, jy * 2)) push(SV, SVR.bush, jx, jy);
-  }
+  } }
   // v124: undergrowth along each thicket's open edges, its foot a few pixels inside, so the bushes hang over the edge and
   // hide its line; at the bottom (in front) closest, at the top (behind the crowns) sparsest
   if (SK) { let hs = 91; const rr = function () { hs = (hs * 16807) % 2147483647; return hs / 2147483647; };
@@ -1247,10 +1281,10 @@ function bakeRift(art) {
   // the lanterns by each nexus and the dens' standing stones, where the simulation keeps Pokémon out of them (js/maps.js buildProps)
   if (art) MAP.decor.forEach(function (d) { if (d.dec === 'lan') push(CP, CPR.lantern, H2(d.x), H2(d.y)); else if (d.dec === 'rune') push(CP, CPR.rune[d.team], H2(d.x), H2(d.y)); });
   const drawP = function (q, p) { const r = p[2], X = Math.round(p[3] - r[2] / 2); if (p[4]) q.setTransform(-1, 0, 0, 1, 2 * X + r[2], 0); q.drawImage(p[1], r[0], r[1], r[2], r[3], X, Math.round(p[0] - r[3]), r[2], r[3]); if (p[4]) q.setTransform(1, 0, 0, 1, 0, 0); };
-  if (SK) stkShadows(c, g);
+  yield; if (SK) yield* stkShadowsG(c, g); yield;
   props.sort(function (a, b) { return a[0] - b[0]; }).forEach(function (p) { drawP(g, p); });
-  if (art) treeLayer(c, tprops, drawP);
-  // open water the river animation may draw over (js/main.js drawRiver), in 32-unit cells
+  yield; if (art) treeLayer(c, tprops, drawP);
+  yield; // open water the river animation may draw over (js/main.js drawRiver), in 32-unit cells
   // The cells only need to cover the water: the waves are cut to the river's own wobbling outline (c.wclip, in map units),
   // so its banks run smooth along the diagonal instead of in 32-unit steps. Lanes and the dens still keep whole cells clear.
   c.water = []; const wh = (MAP.riverW / 2 - 6) / 2 * Math.SQRT1_2, dry = function (x, y) { return laneNear(MAP, x, y) < MAP.laneW / 2 + 24 || MAP.camps.some(function (q) { return q.sz === 'boss' && Math.hypot(q.x - x, q.y - y) < 150; }); };
@@ -1526,7 +1560,8 @@ function frame(now) {
   raf = requestAnimationFrame(frame); if (!S) return; if (padRun) { padPoll(now); if (!S) return; }
   if (now - liveT > 5000 && !S.over) { liveT = now; liveMark(true); }
   let dt = now - last; last = now; if (dt > 100) dt = 100;
-  if (!paused && !S.over) { acc += slowT > 0 && !st.calm ? dt * 0.35 : dt; let n = 0; while (acc >= 1000 / 60 && n < 4) { acc -= 1000 / 60; n++; snapPrev(); if (stopT > 0) { stopT--; if (!st.calm) continue; } step(S, { human: playerInput() }); if (S.over) { showOver(); break; } } if (n === 4) acc = 0; if (!S.over && S.t - msaveAt >= 30 * 60) saveMatch(); }
+  if (!bg && !bakeGo(36)) return; // the match's map, painted behind the VS screen (js/steady.js)
+  if (!paused && !S.over) { acc += slowT > 0 && !st.calm ? dt * 0.35 : dt; let n = 0; while (acc >= 1000 / 60 && n < 4) { acc -= 1000 / 60; n++; snapPrev(); if (stopT > 0) { stopT--; if (!st.calm) continue; } step(S, { human: playerInput() }); if (S.over) { showOver(); break; } } if (n === 4) acc = 0; if (!S.over && S.t - msaveAt >= 30 * 60 && (S.t - msaveAt >= 45 * 60 || calmNow())) saveMatch(); }
   if (!paused) { trauma = Math.max(0, trauma - dt / 1000 * 1.2);
     if (recoilT > 0) { recoilT--; recoilVX *= 0.72; recoilVY *= 0.72; if (recoilT === 0) { recoilVX = recoilVY = 0; } }
     if (punchT > 0) punchT--; if (flashO.life > 0) flashO.life--;
@@ -1534,12 +1569,15 @@ function frame(now) {
   // Units move 60 times a second and every effect advances once per drawing, so a 90 or 120 Hz screen draws at 60 too:
   // effects keep their speed and the phone saves battery.
   drawAcc += dt; if (drawAcc < 1000 / 60 - 3) return; drawAcc = clamp(drawAcc - 1000 / 60, -3, 1000 / 60);
+  if (bakeAgain) bakeSwap(paused ? 24 : 4);
+  if (warmLeft()) { if (paused) warmRun(12); else if (++coverN % 2) warmRun(0); } // js/steady.js: behind the VS screen, or a job every other frame
   if (slowT > 0 && !paused) slowT--;
   // Under the pause or results screen the battle is still, or nearly, and blurred: it is drawn 10 times a second, not 60,
   // since each drawing makes the browser blur the whole screen again (on the results screen that took a laptop to 25 fps),
   // and under the results not at all once what was still moving has had two and a half seconds to settle.
-  if ((paused || overUp) && (++coverN % 6 || overUp && coverN > 150)) return;
-  lerpIn(paused || S.over ? 1 : clamp(acc / (1000 / 60), 0, 1)); fogFrame(); drainEvents(); render(); lerpOut(); updateHud(); if (!paused && !S.over) buzzFrame(S.human);
+  if ((paused || overUp) && (++coverN % ($('vs').classList.contains('hid') ? 6 : 40) || // the VS screen covers it all
+     overUp && coverN > 150)) return;
+  lerpIn(paused || S.over ? 1 : clamp(acc / (1000 / 60), 0, 1)); fogFrame(); drainEvents(); render(); lerpOut(); updateHud(); if (!paused && !S.over) { buzzFrame(S.human); qFrame(now, performance.now() - now); } else qLast = 0;
 }
 // The simulation moves units 60 times a second, and a screen draws when it likes: between two ticks, units and shots are
 // drawn part of the way from where they were to where they are, so movement is smooth whatever the screen's rate.
@@ -2060,7 +2098,7 @@ function pfxFrame(k, t0, t) { const d = PFX[k], f = Math.floor((t - t0) * d.fps 
 // and drawn smoothed: it is glow. An effect from a grey picture is drawn from its copy painted in ramp pal (xTint), turned
 // by rot about its pivot (or its feet) and stretched sx along its length; g: where its colour goes (the map's, by default).
 function pfxDraw(k, L, f, X, Y, s, fl, a, pal, rot, sx, g0) {
-  const d = PFX[k], q = d[L]; if (!q || f < 0 || f >= d.n) return; const lt = L === 'l', g = lt ? gL : g0 || ctx, gr = PFX_GREY[d.s], c = xTint(k, L, gr ? pal : ''), src = c || (!gr && pfxSheet(d.s)); if (!src || (!c && !src.ok)) return;
+  const d = PFX[k], q = d[L]; if (!q || f < 0 || f >= d.n) return; const lt = L === 'l'; if (lt && QL > 1) return; const g = lt ? gL : g0 || ctx, gr = PFX_GREY[d.s], c = xTint(k, L, gr ? pal : ''), src = c || (!gr && pfxSheet(d.s)); if (!src || (!c && !src.ok)) return;
   const w = lt ? q[2] / 2 : q[2], h = lt ? q[3] / 2 : q[3], fx = (f % q[4]) * (lt ? w + 1 : w) + (c ? 0 : q[0]), fy = Math.floor(f / q[4]) * (lt ? h + 1 : h) + (c ? 0 : q[1]);
   g.save(); g.globalAlpha = a === undefined ? 1 : a; g.imageSmoothingEnabled = lt; if (lt) g.globalCompositeOperation = 'lighter';
   g.translate(Math.round(X / 2) * 2, Math.round(Y / 2) * 2); if (rot) g.rotate(rot); if (fl) g.scale(-1, 1); if (sx) g.scale(sx, 1); if (d.piv) g.translate(-d.piv[0] * 2 * s, -d.piv[1] * 2 * s);
@@ -2448,10 +2486,12 @@ function watSources(t) {
   for (let i = 0; i < S.proj.length; i++) { const p = S.proj[i]; if (seen(p.x, p.y, 40) && waterAt(MAP, p.x, p.y) && !fogged(p.x, p.y)) watPush(p.x, p.y, 3, -0.18); }
   if (S.event && S.event.on && S.event.k === 'rain' && WAT.any) for (let k = 0; k < 6; k++) { const x = (WAT.gx + WMG + Math.random() * (WAT.W - WMG * 2)) * 2, y = (WAT.gy + WMG + Math.random() * (WAT.H - WMG * 2)) * 2; if (waterAt(MAP, x, y)) watPush(x, y, 2, -0.9); }
 }
+let watHalf = 0;
 function drawWater(t, ix, iy) {
   watSync(ix, iy); if ((MAP.river || MAP.deep) && WMEM && WMEM.at < WMEM.a.length) watWarm(WARM_MS); // the rest of the map's water, a little a frame (v122)
   if (!WAT.any) return;
-  if (!paused) { watSources(t); watStep(); }
+  if (QL > 2) { if (WAT.x1 >= WAT.x0) { WAT.h.fill(0); WAT.v.fill(0); WAT.x1 = WAT.y1 = -1; } return; } // js/steady.js: still water
+  if (!paused && (QL < 1 || ++watHalf & 1)) { watSources(t); watStep(); }
   if (WAT.x1 < WAT.x0) return;
   const W = WAT.W, h = WAT.h, m = WAT.m, U = WAT.u, r0 = WAT.r0, r1 = WAT.r1, x0 = Math.max(1, WAT.x0), x1 = Math.min(W - 2, WAT.x1), y0 = Math.max(1, WAT.y0), y1 = Math.min(WAT.H - 2, WAT.y1), C = WCOL, ph = t >> 2;
   if (bg.wclip) { ctx.save(); ctx.clip(bg.wclip); }
@@ -2556,6 +2596,7 @@ const CLOUDIM = (function () {
   return out;
 })();
 function drawClouds() {
+  if (QL > 1) return;
   if (CLOUDS.id !== MAP.id) { CLOUDS.id = MAP.id; CLOUDS.L = []; const n = Math.round(MAP.W * MAP.H / 1100000) + 2; for (let i = 0; i < n; i++) CLOUDS.L.push({ x: Math.random() * (MAP.W + 800) - 400, y: Math.random() * MAP.H, k: i % CLOUDIM.length }); }
   const hw = vw / 2 / zoom, hh = vh / 2 / zoom; ctx.globalAlpha = 0.11;
   for (let i = 0; i < CLOUDS.L.length; i++) { const c = CLOUDS.L[i], im = CLOUDIM[c.k], w = im.width * 2, h = im.height * 2;
@@ -2628,6 +2669,7 @@ function spawnMote(k, x, y) {
     life: life, max: life, ph: Math.random() * 6.2832, hue: k === 'firefly' ? 0 : Math.random() < 0.6 ? 1 : Math.random() < 0.5 ? 2 : 0 });
 }
 function tickMotes(t) {
+  if (QL > 0) return;
   if (paused) return;
   // Pollen across the viewable area, denser when flying through grass / jungle; keeps spawn rate low so a stationary camera
   // isn't choked. The actual spawn point is biased to the camera box but can land just off-screen for a drift-in feel.
@@ -2663,6 +2705,7 @@ function tickMotes(t) {
 }
 const POL_C = ['#fffbd0', '#e8f4ff', '#fff0b0'];
 function drawMotes(t) {
+  if (QL > 0) return;
   if (!gA || !gL) return;
   for (let i = 0; i < MOTES.length; i++) { const m = MOTES[i], k = m.life / m.max, X = Math.round(m.x / 2) * 2, Y = Math.round((m.y - m.z) / 2) * 2;
     if (m.k === 'firefly') { const on = Math.sin(t * 0.14 + m.ph) > -0.2; if (!on) continue;
@@ -2698,7 +2741,7 @@ function drawGrass(t, pushers) {
   for (let p = 0; p < GRS.P.length; p++) { const P = GRS.P[p];
     P.vis = !(P.x1 < camX - hw || P.x0 > camX + hw || P.y1 < camY - hh || P.y0 > camY + hh); if (!P.vis) continue;
     if (!paused) { const near = pushers.filter(function (u) { return u.x > P.x0 - 36 && u.x < P.x1 + 36 && u.y > P.y0 - 20 && u.y < P.y1 + 20; }), sk = SHOCKS.filter(function (s) { return s.x + s.r + 20 > P.x0 && s.x - s.r - 20 < P.x1 && s.y + s.r + 20 > P.y0 && s.y - s.r - 20 < P.y1; });
-      for (let i = 0; i < P.n; i++) { const bx = P.bx[i], by = P.by[i];
+      for (let i = 0; i < P.n; i += QL > 1 ? 2 : 1) { const bx = P.bx[i], by = P.by[i];
         let tg = !st.calm && Math.sin(t * 0.035 - (bx + by * 0.5) * 0.011) > 0.6 ? 1 : 0; // a gust passing, east
         for (let j = 0; j < near.length; j++) { const u = near[j], dx = bx - u.x, dy = by - u.y, q = (dx / 30) * (dx / 30) + (dy / 18) * (dy / 18);
           if (q < 1) { tg = (dx > 1 ? 1 : dx < -1 ? -1 : (i & 1 ? 1 : -1)) * (q < 0.35 ? 2.4 : 1.4); break; } }
@@ -2712,7 +2755,7 @@ function drawGrass(t, pushers) {
 function grassDraw(P, xa, xb, ya, yb) {
   const g = ctx; // each colour is one path of rects, filled once: far fewer draw calls than a fillRect a run
   for (let c = 0; c < 3; c++) { g.beginPath();
-    for (let i = 0; i < P.n; i++) { const bx = P.bx[i], by = P.by[i]; if (bx < xa || bx > xb || by < ya || by > yb) continue;
+    for (let i = 0; i < P.n; i += QL > 1 ? 2 : 1) { const bx = P.bx[i], by = P.by[i]; if (bx < xa || bx > xb || by < ya || by > yb) continue;
       const L = Math.max(-2, Math.min(2, Math.round(P.pos[i]))), a = L < 0 ? -L : L, sg = L < 0 ? -2 : 2, h = P.h[i] - (a > 1 ? 1 : 0);
       if (c === 2) { g.rect(bx + sg * a, by - h * 2, 2, 2); continue; }
       if (a === 0) { const lo = (h + 1) >> 1; if (c === 0) g.rect(bx, by - lo * 2, 2, lo * 2); else if (h - 1 > lo) g.rect(bx, by - (h - 1) * 2, 2, (h - 1 - lo) * 2); continue; }
@@ -2740,6 +2783,7 @@ function flockNew(hw, hh) {
   FLOCKS.push({ x: p[0], y: p[1], B: B, out: false, t: 0 });
 }
 function tickFlocks(t, pushers) {
+  if (QL > 1) return;
   if (paused) return;
   const hw = vw / 2 / zoom, hh = vh / 2 / zoom;
   if (!S.over && ++flockT > 300 && FLOCKS.length < 2) { flockT = (Math.random() * 120) | 0; flockNew(hw, hh); }
@@ -2763,6 +2807,7 @@ function tickFlocks(t, pushers) {
 }
 // Ground birds (pass 0) go under the Pokémon, flying ones (pass 1) over them. Art pixels, mirrored to face either way.
 function drawFlocks(t, pass) {
+  if (QL > 1) return;
   const g = ctx;
   for (let k = 0; k < FLOCKS.length; k++) { const F = FLOCKS[k];
     for (let i = 0; i < F.B.length; i++) { const b = F.B[i], air = b.st !== 1 && b.z > 0.5; if (air !== (pass === 1)) continue;
@@ -3144,10 +3189,18 @@ function crest(s, c, life, pri, delay, h, y, k) {
   if (!same) crestNext = null; crestNow = C;
 }
 function drawCrest() {
-  const C = crestNow; if (!C) return; if (!paused) C.f++; if (C.f > C.life) { crestNow = crestNext; crestNext = null; return; } if (C.f <= 0) return;
-  const c = ptCanvas(C.s, C.c, 7, '#16203a'), k0 = Math.max(2, Math.round(C.h * dpr / c.height)), p = Math.min(1, C.f / 9);
-  const k = Math.max(1, Math.round(k0 * (p < 1 ? 0.5 + 0.62 * p : 1))), out = clamp((C.f - C.life + 14) / 14, 0, 1); // pops in a little past its size, fades out
-  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1 - out; ctx.drawImage(c, Math.round(cv.width / 2 - c.width * k / 2), Math.round(cv.height * C.y - c.height * k / 2), c.width * k, c.height * k); ctx.globalAlpha = 1; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (S.intro > 0 && !paused) { bigText(S.intro > 50 ? 'READY' : 'GO!', '#ffd23f', 44, 0.36, 1, 1); return; }
+  const C = crestNow; if (!C) { bigText(''); return; } if (!paused) C.f++; if (C.f > C.life) { crestNow = crestNext; crestNext = null; return; } if (C.f <= 0) { bigText(''); return; }
+  const p = Math.min(1, C.f / 9); bigText(C.s, C.c, C.h, C.y, p < 1 ? 0.5 + 0.62 * p : 1, 1 - clamp((C.f - C.life + 14) / 14, 0, 1)); // pops in a little past its size, fades out
+}
+// Big pixel lettering h high in the middle of the screen, y down it, at k of its size and a strong. Its own little canvas
+// over the world's (#cvt), so it stands still while the view slides under it; the browser scales and fades it (v128).
+let btKey = '', btAt = '';
+function bigText(s, c, h, y, k, a) {
+  const g = $('cvt'); if (!s) { if (btKey) { btKey = btAt = ''; g.className = 'hid'; } return; }
+  const t = ptCanvas(s, c, 7, '#16203a'), key = s + c; if (key !== btKey) { btKey = key; btAt = ''; g.width = t.width; g.height = t.height; g.getContext('2d').drawImage(t, 0, 0); g.className = ''; }
+  const n = Math.max(1, Math.round(Math.max(2, Math.round(h * dpr / t.height)) * k)), at = n + ',' + a + ',' + scW + ',' + scH; if (at === btAt) return; btAt = at;
+  g.style.width = t.width * n / dpr + 'px'; g.style.height = t.height * n / dpr + 'px'; g.style.transform = 'translate(' + Math.round(scW / 2 - t.width * n / 2) / dpr + 'px,' + Math.round(scH * y - t.height * n / 2) / dpr + 'px)'; g.style.opacity = a;
 }
 // The Ultimate cut-in: a band with the Pokémon's fierce face and its move, from the left for your team, the right for the
 // other (v118: under half a second, as fighting games do; css/style.css #cutin).
@@ -3175,7 +3228,7 @@ function render() {
   const sh = st.shake && !paused ? trauma * trauma * 14 : 0, rk = recoilT > 0 && st.shake ? recoilT / 7 : 0, rx = -recoilVX * rk * 2.4, ry = -recoilVY * rk * 2.4;
   const ox = (Math.random() - 0.5) * sh + rx, oy = (Math.random() - 0.5) * sh + ry; // shake is random, recoil aims opposite the strike
   // the view's top-left corner in art pixels: its whole part places the world on the small canvas, the rest places that canvas on screen
-  const ax = (camX + ox) / 2 - cv.width / PXN / 2, ay = (camY + oy) / 2 - cv.height / PXN / 2, ix = Math.floor(ax), iy = Math.floor(ay);
+  const ax = (camX + ox) / 2 - scW / PXN / 2, ay = (camY + oy) / 2 - scH / PXN / 2, ix = Math.floor(ax), iy = Math.floor(ay);
   ctx = wg; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = '#21451f'; ctx.fillRect(0, 0, wv.width, wv.height);
   ctx.setTransform(0.5, 0, 0, 0.5, -ix, -iy);
   if (ix < 0 || iy < 0 || (ix + wv.width) * 2 > MAP.W || (iy + wv.height) * 2 > MAP.H) { ctx.fillStyle = edgeFill(); ctx.fillRect(ix * 2, iy * 2, wv.width * 2, wv.height * 2); } // past the edge
@@ -3212,21 +3265,20 @@ function render() {
   fxBlit(fxA); fxBlit(fxL, 'lighter', 0.45 + 0.55 * BRT);
   drawFog(ix, iy); drawWeather(t, ix, iy); if (CONF.length) { ctx.setTransform(1, 0, 0, 1, 0, 0); drawConfetti(); ctx.setTransform(0.5, 0, 0, 0.5, -ix, -iy); }
   drawBars(list); drawCampTimers(); drawPing(); drawTexts(ax, ay); drawMyBar();
-  // onto the screen, each art pixel PXN device pixels across
-  ctx = sctx; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false;
-  // Final blit. A big hit jolts the view by one art pixel for a few frames and back: a whole art pixel, so the grid stays
-  // crisp (v115: before, a 2-3% zoom here resampled every pixel for 5-8 frames). Upward, into the canvas's spare row.
-  const thump = punchT > 2 && !paused && !st.calm && st.shake ? -PXN : 0;
-  ctx.drawImage(wv, Math.round((ix - ax) * PXN), Math.round((iy - ay) * PXN) + thump, wv.width * PXN, wv.height * PXN);
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  if (H.cast && H.cast.mv.ult) { ctx.fillStyle = 'rgba(6,6,24,' + 0.35 * (1 - H.cast.t / H.cast.t0) + ')'; ctx.fillRect(0, 0, vw, vh); }
-  if (flashO.life > 0 && !st.calm) { // the stadium bathed in the move's color for a few frames
-    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.2 * (flashO.life / flashO.max); ctx.fillStyle = flashO.c; ctx.fillRect(0, 0, vw, vh);
+  // over all of it: an Ultimate's hush while it winds up, and a big hit's colour for a few frames
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (H.cast && H.cast.mv.ult) { ctx.fillStyle = 'rgba(6,6,24,' + 0.35 * (1 - H.cast.t / H.cast.t0) + ')'; ctx.fillRect(0, 0, wv.width, wv.height); }
+  if (flashO.life > 0 && !st.calm) {
+    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.2 * (flashO.life / flashO.max); ctx.fillStyle = flashO.c; ctx.fillRect(0, 0, wv.width, wv.height);
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   }
-  if (S.intro > 0 && !paused) { const c = ptCanvas(S.intro > 50 ? 'READY' : 'GO!', '#ffd23f', 7, '#16203a'), k = Math.max(2, Math.round(44 * dpr / c.height)); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(c, Math.round(cv.width / 2 - c.width * k / 2), Math.round(cv.height * 0.36 - c.height * k / 2), c.width * k, c.height * k); }
+  // Onto the screen: the canvas slid by the part of an art pixel the camera is into, in whole device pixels. A big hit jolts
+  // the view by one art pixel for a few frames and back: a whole art pixel, so the grid stays crisp (v115: before, a 2-3%
+  // zoom here resampled every pixel for 5-8 frames). Upward, into the canvas's spare row.
+  const thump = punchT > 2 && !paused && !st.calm && st.shake ? -PXN : 0, at = 'translate(' + Math.round((ix - ax) * PXN) / dpr + 'px,' + (Math.round((iy - ay) * PXN) + thump) / dpr + 'px)';
+  if (at !== cvAt) cv.style.transform = cvAt = at;
   drawCrest();
-  if (++miniN >= 4) { miniN = 0; drawMini(); } // 15 times a second is plenty for a map that small (a resize draws it at once)
+  if (++miniN >= (QL > 0 ? 8 : 4)) { miniN = 0; drawMini(); } // 15 times a second is plenty for a map that small (a resize draws it at once)
 }
 let miniBg = null, miniFog = null, lastSeen = {}, miniN = 0;
 // Pokémon on the minimap (since v52): each one's portrait in a ring of its team's colour, yours larger, in gold and on top,
@@ -3654,7 +3706,7 @@ function goalPtr(H) {
   if (hc.goalN !== H.energy) { hc.goalN = H.energy; g.lastChild.textContent = '◆' + H.energy; }
   // from the middle of the screen toward the ring, stopped at a rectangle clear of the score bar above and the buttons below
   // v117: clear of the notch, and pushed off any button, the panel or the minimap it would land on
-  if (!goalObs) { const cr = cv.getBoundingClientRect(), sl = parseFloat(getComputedStyle($('me')).left) - 8, sr = parseFloat(getComputedStyle($('mini')).right) - 8; goalObs = { l: sl > 0 ? sl : 0, r: sr > 0 ? sr : 0, o: [] }; // the notch, from where the panel and minimap sit
+  if (!goalObs) { const cr = $('battle').getBoundingClientRect(), sl = parseFloat(getComputedStyle($('me')).left) - 8, sr = parseFloat(getComputedStyle($('mini')).right) - 8; goalObs = { l: sl > 0 ? sl : 0, r: sr > 0 ? sr : 0, o: [] }; // the notch, from where the panel and minimap sit
     ['me', 'score', 'mini', 'boss', 'basic', 'm0', 'm1', 'm2', 'smb', 'itb', 'rec', 'lh', 'tw', 'shopb', 'stick'].forEach(function (id) { const e = $(id); if (!e || e.classList.contains('hid')) return; const q = e.getBoundingClientRect(); if (q.width && q.height) goalObs.o.push([q.left - cr.left - 22, q.top - cr.top - 16, q.right - cr.left + 22, q.bottom - cr.top + 16]); }); }
   const dx = (f.x - camX) * zoom, dy = (f.y - camY) * zoom, L = 40 + goalObs.l, R = vw - 40 - goalObs.r, T = 110, B = Math.max(T + 40, vh - (vw > vh ? 120 : 210)), cx = vw / 2, cy = clamp(vh / 2, T, B);
   let k = 1e9; if (dx > 0) k = Math.min(k, (R - cx) / dx); if (dx < 0) k = Math.min(k, (L - cx) / dx); if (dy > 0) k = Math.min(k, (B - cy) / dy); if (dy < 0) k = Math.min(k, (T - cy) / dy);

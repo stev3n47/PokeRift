@@ -1,0 +1,83 @@
+'use strict';
+// Keeps a match smooth (v128): warms up behind the VS screen what a match would otherwise make in the frame it is first
+// needed, and, on a device that can't hold 60 drawings a second, leaves out the finest decoration until it can.
+// ----- the warm-up -----
+// WQ: small jobs, a millisecond or two each on a slow phone: every bend of the 3D trees and stones standing on this map,
+// the towers' crystals at each turn, and the save's table of the game's own data. The moves' paint has its own queue
+// (main.js mLookQ). frame() runs them for as long as warmMs() allows; the VS screen waits for them a moment (vsScreen).
+let WQ = [], WQi = 0;
+function warmStart() {
+  WQ = []; WQi = 0; WQ.push(function () { snapReg(); }); if (!stackOn() || !bg) return;
+  const ms = new Set(), half = scW / PXN / 2; (bg.stk || []).forEach(function (p) { ms.add(p.m); });
+  if (S.units.some(isStruct)) for (let i = 0; i < STK.CFR; i++) crysSets(S.human.team).forEach(function (q) { WQ.push(function () { STK.render(STK.crysFrame(q[0], q[1], q[2], i), 0); }); });
+  // the smallest leans first: they are the ones in the middle of the screen
+  for (let k = 0; k <= STK.MAXT; k++) ms.forEach(function (m) { if (k > Math.ceil(half * m.h * STK_LEAN) + (m.sway ? 3 : 0)) return; WQ.push(function () { STK.render(m, k); }); if (k) WQ.push(function () { STK.render(m, -k); }); });
+}
+function warmLeft() { return WQ.length - WQi + (typeof mLookQ === 'undefined' ? 0 : mLookQ.length); }
+function warmRun(ms) {
+  const t0 = performance.now();
+  do { const n = mLookQ.length; if (n) mLookWarm(); if (mLookQ.length < n) continue; // a layer painted; none, if their pictures aren't in yet
+    if (WQi >= WQ.length) { if (WQ.length) { WQ = []; WQi = 0; } return; } WQ[WQi++](); } while (performance.now() - t0 < ms);
+}
+// ----- the map, painted ahead -----
+// Painting the Rift takes a computer half a second and a slow phone some seconds, and until v128 the page stood still for
+// it between Play and the VS screen. Now it is painted in slices: on the menu, in idle moments, for the map chosen there;
+// and whatever is left of it behind the VS screen, which comes up at once.
+let BAKE = null, bakeFrom = 0, bakeT = 0, bakeAgain = false; // bakeAgain: the art arrived after the match started without it
+function* bakeGen(map, art) { return map.id === 'arena' ? yield* bakeArena(art) : map.river ? yield* bakeRift(art) : art ? bakeTiles() : bakeProc(); }
+function bakeFor(map) { const art = mapArt(), sk = stackOn(); if (!BAKE || BAKE.map !== map || BAKE.art !== art || BAKE.sk !== sk) BAKE = { map: map, art: art, sk: sk, it: bakeGen(map, art), c: null }; return BAKE; }
+// Paint for ms (at least one slice). The painters read the map from MAP, which on the menu may be the last match's.
+function bakeStep(B, ms) {
+  const was = MAP, t0 = performance.now(); MAP = B.map;
+  try { while (!B.c) { const r = B.it.next(); if (r.done) { B.c = r.value; B.c.map = B.map.id; } else if (performance.now() - t0 >= ms) break; } } finally { MAP = was; }
+  return !!B.c;
+}
+function bakeUse(B) { bg = B.c; BAKE = null; }
+function bakeGo(ms) { // the match's map; its art, if still downloading, is waited for up to five seconds
+  if (!bakeFrom) bakeFrom = performance.now(); if (!mapArt() && performance.now() - bakeFrom < 5000) return false;
+  const B = bakeFor(MAP); if (!bakeStep(B, ms)) return false; bakeUse(B); warmStart(); coverN = -1; return true;
+}
+function bakeSwap(ms) { const B = bakeFor(MAP); if (bakeStep(B, ms)) { bakeAgain = false; bakeUse(B); if (paused) warmStart(); } }
+function bakeSoon() { clearTimeout(bakeT); bakeT = setTimeout(bakeAhead, 500); } // the map chosen on the menu, once the choice has settled
+function bakeAhead() {
+  if (S || !mapArt() || typeof mode !== 'function') return; const M = mode(), map = MAPS[hasOwn(MODE_MAP, M.mode || '') && M.map !== 'rift' ? MODE_MAP[M.mode] : M.map]; if (!map || bg && bg.map === map.id && !bg.proc) return;
+  const B = bakeFor(map), idle = function (d) { if (S || BAKE !== B) return; if (bakeStep(B, d && d.timeRemaining ? Math.min(12, d.timeRemaining()) : 8)) bakeUse(B); else later(); };
+  const later = function () { if (typeof requestIdleCallback === 'function') requestIdleCallback(idle, { timeout: 1200 }); else setTimeout(idle, 40); }; later();
+}
+// ----- automatic quality -----
+// QL: 0 everything. 1: no reflections, glints, butterflies or drifting motes; slower waves and minimap. 2: also no cloud
+// shadows, light shafts or birds, half the particles and grass blades, no glow on the moves. 3: also no waves.
+// What tells you something (outlines, bars, aims, zones, the moves themselves) is never touched.
+const QMAX = 3, QWIN = 90; let QL = 0, QS = null, qIv = [], qWk = 0, qLast = 0;
+function qNew(lv) { return { lv: lv || 0, n: 0, bad: 0, up: false, fail: 0, probe: 0, from: 0, cap: false }; }
+// Judge one stretch of QWIN drawings: iv the mean time between them, wk the page's own share of it, jit how uneven they
+// were (the 90th hundredth less the 10th), all in ms. Two slow stretches in a row take a step down; a long good one, with
+// time to spare, a step back up, and each time that turns out too much the next try waits twice as long. Slow yet even,
+// with little work: a battery saver holding the screen to 30, or a graphics chip at its limit. Leaving everything out
+// once tells which: if it was no faster, all of it comes back and stays.
+function qJudge(Q, iv, wk, jit) {
+  Q.n++; const slow = iv > 19.6;
+  if (Q.probe) { if (iv > Q.probe * 0.87) { Q.lv = Q.from; Q.cap = true; } Q.probe = 0; Q.n = 0; return Q.lv; }
+  if (!slow) { Q.bad = 0; if (Q.lv > 0 && iv < 17.6 && wk < 7.5 && Q.n >= 12 << Q.fail) { Q.lv--; Q.up = true; Q.n = 0; } return Q.lv; }
+  if (wk < 9 && jit < 5) { if (!Q.cap && Q.lv < QMAX) { Q.probe = iv; Q.from = Q.lv; Q.lv = QMAX; Q.n = 0; } return Q.lv; }
+  if (++Q.bad >= 2 && Q.lv < QMAX) { Q.bad = 0; if (Q.up && Q.n <= 6) Q.fail = Math.min(4, Q.fail + 1); Q.up = false; Q.lv++; Q.n = 0; }
+  return Q.lv;
+}
+function qStart() { QS = qNew(st.agfx === false ? 0 : Math.min(QMAX, st.ql || 0)); QL = QS.lv; qReset(); } // a device starts where its last match ended
+function qEnd() { if (QS && st.agfx !== false && !QS.probe && st.ql !== QS.lv) { st.ql = QS.lv; save(); } }
+function qReset() { qIv.length = 0; qWk = 0; qLast = 0; }
+// After each drawing of a match being played: when it began, and the ms it took. A gap (the page was away, a pause) starts
+// the stretch again, and the match's first seconds don't count.
+function qFrame(now, work) {
+  if (st.agfx === false) { QL = 0; return; } if (!QS) qStart();
+  if (S.t < 180 || !qLast || now - qLast > 400) { qReset(); qLast = now; return; }
+  qIv.push(now - qLast); qWk += work; qLast = now; if (qIv.length < QWIN) return;
+  let sum = 0; for (let i = 0; i < QWIN; i++) sum += qIv[i]; qIv.sort(function (a, b) { return a - b; });
+  QL = qJudge(QS, sum / QWIN, qWk / QWIN, qIv[Math.floor(QWIN * 0.9)] - qIv[Math.floor(QWIN * 0.1)]); qIv.length = 0; qWk = 0;
+}
+// Is this a quiet moment, when a frame a few milliseconds longer goes unseen? You are down, or no enemy is near.
+function calmNow() {
+  const H = S.human; if (H.dead) return true; if (H.cast || H.dash || H.air) return false;
+  for (let i = 0; i < S.mons.length; i++) { const u = S.mons[i]; if (u.team !== H.team && !u.dead && Math.abs(u.x - H.x) < 520 && Math.abs(u.y - H.y) < 420) return false; } return true;
+}
+if (typeof module !== 'undefined') module.exports = { qNew: qNew, qJudge: qJudge, QMAX: QMAX };

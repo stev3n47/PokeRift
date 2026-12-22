@@ -238,10 +238,17 @@ function scSil(a, sx, sy, col) {
   if (c) { SCS.delete(k); SCS.set(k, c); return c; }
   const w = a.fw, h = a.fh; c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
   g.drawImage(a.img, sx, sy, w, h, 0, 0, w, h); g.globalCompositeOperation = 'source-atop'; g.fillStyle = col; g.fillRect(0, 0, w, h);
-  SCS.set(k, c); scSilPx += w * h;
-  while (scSilPx > 3e6 && SCS.size > 1) { const o = SCS.keys().next().value, oc = SCS.get(o); SCS.delete(o); scSilPx -= oc.width * oc.height; }
-  return c;
+  scKeep1(k, c); return c;
 }
+// The same frame's silhouette moved a pixel each way: a sprite's rim, when the sprite is drawn over it.
+function scRim(a, sx, sy, col) {
+  if (!a.sid) a.sid = ++scSilN; const k = a.sid + ':' + sx + ':' + sy + col + 'r'; let c = SCS.get(k);
+  if (c) { SCS.delete(k); SCS.set(k, c); return c; }
+  const w = a.fw, h = a.fh; c = document.createElement('canvas'); c.width = w + 2; c.height = h + 2; const g = c.getContext('2d');
+  [[0, 1], [2, 1], [1, 0], [1, 2]].forEach(function (o) { g.drawImage(a.img, sx, sy, w, h, o[0], o[1], w, h); }); g.globalCompositeOperation = 'source-in'; g.fillStyle = col; g.fillRect(0, 0, w + 2, h + 2);
+  scKeep1(k, c); return c;
+}
+function scKeep1(k, c) { SCS.set(k, c); scSilPx += c.width * c.height; while (scSilPx > 3e6 && SCS.size > 1) { const o = SCS.keys().next().value, oc = SCS.get(o); SCS.delete(o); scSilPx -= oc.width * oc.height; } }
 function scSilClear() { SCS.clear(); scSilPx = 0; } // a match's end frees them (v117)
 // A wash with alpha ('rgba(255,255,255,.72)') is the sprite with its opaque colour's silhouette drawn over it at that alpha,
 // so the three steps of a hit flash share one white silhouette instead of making three.
@@ -256,8 +263,11 @@ function scDraw(g, set, name, time, row, x, y, sc, wash, sq) {
 }
 // A rim of colour one art pixel wide round the frame: its silhouette in that colour, drawn four times a pixel out. Draw the
 // sprite over it afterwards. One recolour and four copies, so it costs about what a hit flash does.
+// v128: at its own size, as nearly always, the rim is one picture made once (scRim); squashed or stretched, the four copies.
 function scOutline(g, set, name, time, row, x, y, sc, col, sq) {
-  const P = scPick(set, name, time, row), a = P.a, G = scGeo(a, set, x, y, sc, sq), c = scSil(a, P.sx, P.sy, col);
+  const P = scPick(set, name, time, row), a = P.a, G = scGeo(a, set, x, y, sc, sq);
+  if (G.w === a.fw * 2 && G.h === a.fh * 2) { g.drawImage(scRim(a, P.sx, P.sy, col), G.x - 2, G.y - 2, G.w + 4, G.h + 4); return; }
+  const c = scSil(a, P.sx, P.sy, col);
   g.drawImage(c, 0, 0, a.fw, a.fh, G.x - 2, G.y, G.w, G.h); g.drawImage(c, 0, 0, a.fw, a.fh, G.x + 2, G.y, G.w, G.h);
   g.drawImage(c, 0, 0, a.fw, a.fh, G.x, G.y - 2, G.w, G.h); g.drawImage(c, 0, 0, a.fw, a.fh, G.x, G.y + 2, G.w, G.h);
 }
