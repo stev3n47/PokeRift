@@ -305,7 +305,9 @@ body.brawl :is(.pk,#find,#sets,#chips,#count,#grid,#rand){display:none}body.braw
 .stats .h{overflow:visible;font-size:10px;color:var(--dim);text-transform:uppercase;white-space:normal;line-height:1.15;align-self:end}@media (max-width:420px),(max-height:430px){.stats{gap:4px 7px;padding:10px;font-size:12px}}.stats .b{color:#8fd0ff}.stats .r{color:#ff9a9a}.stats .me{color:var(--acc);font-weight:800}
 .key{position:absolute;right:4px;top:2px;font-style:normal;font-size:8px;font-family:var(--font-num);letter-spacing:.02em;color:#fff;text-shadow:0 1px 0 #000,0 0 3px #000}
 @media (pointer:coarse){.key{display:none}}
-#coach .kb,#coach .ph{display:none}@media (pointer:fine){#coach .kb{display:block}}@media (pointer:coarse){#coach .ph{display:block}}
+#coach .kb,#coach .ph,#coach .pd{display:none}@media (pointer:fine){#coach .kb{display:block}}@media (pointer:coarse){#coach .ph{display:block}}.pad #coach :is(.kb,.ph){display:none}.pad #coach .pd{display:block}
+/* a controller in use (js/pad.js): its buttons' names on the buttons, no on-screen stick, and a ring on what it is on */
+.pad .key,.pad .kh{display:inline-block!important}.pad #stick{display:none}.pad :focus{outline:3px solid #ffd23f!important;outline-offset:2px}.pad .sheet :focus{outline-color:#1f47c8!important}.pad :is(#vs,#menu,.sheet>div,.sheet):focus{outline:none!important}
 @media (max-height:430px){#me{width:min(220px,36vw)}#me img{width:34px;height:34px}}
 /* small phones (v115): a tighter panel, name, score box and minimap, so none of them overlap and the name isn't cut */
 @media (max-width:440px),(max-height:430px){.mn{font-size:11px;letter-spacing:0;gap:4px}.mn span{font-size:9px;letter-spacing:0}.mrow{font-size:9px;letter-spacing:0}

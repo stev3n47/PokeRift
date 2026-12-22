@@ -4,7 +4,7 @@
 // current one. At most once a minute, so a tab that was sent back to an old page later still recovers, and nothing can loop.
 if (!window.PR_BUILD && location.protocol !== 'file:') { try { if (Date.now() - (+sessionStorage.getItem('pr-old') || 0) > 60000) { sessionStorage.setItem('pr-old', String(Date.now())); location.replace(location.pathname + '?b=' + Date.now().toString(36)); } } catch (e) { } }
 const SAVE = 'pokerift-v1';
-let st = { pick: null, map: 'skirmish', smode: '', size: 3, rsize: 5, role: 'mid', diff: 'normal', mins: 10, rmins: 15, snd: true, quiet: false, cries: true, music: true, mquiet: false, shake: true, left: false, weak: false, big: false, thin: false, calm: false, abuy: true, stack: true, tod: true, seen: false, rec: { w: 0, l: 0, d: 0 }, tr: null };
+let st = { pick: null, map: 'skirmish', smode: '', size: 3, rsize: 5, role: 'mid', diff: 'normal', mins: 10, rmins: 15, snd: true, vib: true, quiet: false, cries: true, music: true, mquiet: false, shake: true, left: false, weak: false, big: false, thin: false, calm: false, abuy: true, stack: true, tod: true, seen: false, rec: { w: 0, l: 0, d: 0 }, tr: null };
 try { if (!localStorage.getItem(SAVE)) { st.diff = 'easy'; st.easyStart = true; } } catch (e) { } // a new player starts on Easy
 try { const raw = localStorage.getItem(SAVE); let o = null; try { o = JSON.parse(raw || 'null'); } catch (e) { try { localStorage.setItem(SAVE + '-bad', raw); } catch (e2) { } } if (o && typeof o === 'object') st = Object.assign(st, o); } catch (e) { } // a save that can't be read is kept aside, never just overwritten
 // Respect the OS-level reduced-motion preference: while it is set, calm mode is on (no shake, dimmer impact-reactions)
@@ -194,7 +194,7 @@ const KEYRES = 'hjklyn'; // (v122) the move picker's H J K L and a vote's Y N: b
 const KEYOK = /^[a-z;,.\/'\[\]\-=`]$/; // letters and punctuation: 1 2 3 stay Move 1, Move 2 and the Ultimate (v117)
 function curKey(a) { const u = st.keys && st.keys[a]; return typeof u === 'string' && KEYOK.test(u) && KEYRES.indexOf(u) < 0 ? u : a; } // (an older save's J or K: the action's own key again)
 function keyMap() { KEYIN = {}; KEYACT.forEach(function (a) { KEYIN[curKey(a[0])] = a[0]; }); keyHints(); }
-function K(a) { return keyName(curKey(a)); } // the key for an action, as the player set it
+function K(a) { return padKey(a) || keyName(curKey(a)); } // the key for an action, as the player set it
 // The letters on the buttons follow the player's keys (v117: only the move buttons did).
 function keyHints() { [['lh', 'z'], ['tw', 'x'], ['rec', 'b'], ['smb', 'v']].forEach(function (p) { const b = $(p[0]), k = b && b.querySelector('.key'); if (k) { k.textContent = K(p[1]); b.setAttribute('aria-keyshortcuts', K(p[1])); } }); }
 function keyOf(k) { return k in KEYIN ? KEYIN[k] : KEYDEF[k] ? '' : k; } // a default letter whose action moved does nothing
@@ -232,7 +232,7 @@ window.addEventListener('keydown', function (e) { // the next key pressed after 
 // Sound, music, shake, handedness and targeting: switches in Settings and in the pause menu, which redraw each other.
 const pills = [];
 function setPills(row) {
-  [['snd', 'Sound'], ['quiet', 'Quieter sound', 'Half the volume'], ['cries', 'Pokémon cries'], ['music', 'Music', 'Original music by Marllon Silva (xDeviruchi)'], ['mquiet', 'Quieter music', 'Half the music\'s volume'], ['shake', 'Screen shake'], ['left', 'Left-handed controls', 'Stick on the right, buttons on the left'], ['weak', 'Attack the weakest Pokémon', 'Instead of the nearest one in reach'],
+  [['snd', 'Sound'], ['quiet', 'Quieter sound', 'Half the volume'], ['cries', 'Pokémon cries'], ['music', 'Music', 'Original music by Marllon Silva (xDeviruchi)'], ['mquiet', 'Quieter music', 'Half the music\'s volume'], ['shake', 'Screen shake'], ['vib', 'Vibration', 'Big hits, KOs and your Ultimate, on an Android phone or a controller'], ['left', 'Left-handed controls', 'Stick on the right, buttons on the left'], ['weak', 'Attack the weakest Pokémon', 'Instead of the nearest one in reach'],
     ['big', 'Bigger buttons', 'Larger battle buttons, for big thumbs or a tablet'], ['thin', 'See-through buttons', 'See more of the battle behind them'], ['stack', '3D trees, rocks and crystals', 'Trees, bushes and stones built in layers that lean as the camera moves and sway in the wind, and the towers\' crystals turning'], ['tod', 'Time of day', 'Matches on the Rift and Skirmish run from day into the evening: the light warms, then dims, and the lanterns and fireflies come out'], ['calm', 'Fewer effects', 'Fewer particles, and no slow motion, colour washes, Ultimate flashes, swaying trees or shaking ground'], ['auto', 'Auto-attack', 'Attack what is in reach without holding a button; the minion and tower buttons (Z, X) switch on and off'], ['abuy', 'Buy items for me', 'In a match, buy the next held item of your build whenever you can shop and have the coins']].forEach(function (d) {
     const key = d[0], b = el('button', 'sw'); b.type = 'button'; b.setAttribute('role', 'switch');
     const tx = el('span', 'swt'); tx.appendChild(el('b', '', d[1])); if (d[2]) tx.appendChild(el('small', '', d[2])); b.appendChild(tx); b.appendChild(el('i', 'swk'));
@@ -1477,7 +1477,7 @@ function tabIn(p, back) {
 }
 function blurIn(id) { const a = document.activeElement; if (a && a !== document.body && $(id).contains(a)) a.blur(); } // a hidden panel keeps no focus, so Space is an attack again
 // Tips name keys for whoever last used a keyboard or mouse, and buttons for a thumb (v117: chosen by the mouse alone).
-function kbTips() { return lastIn === 'key' || (lastIn !== 'touch' && useMouse); }
+function kbTips() { return padOn || lastIn === 'key' || (lastIn !== 'touch' && useMouse); }
 function canvasMove(e) { if (e.pointerType === 'mouse') { useMouse = true; mouseAim = { x: e.clientX, y: e.clientY }; } }
 function canvasDown(e) { if (e.pointerType !== 'mouse' || !S) return; e.preventDefault(); audio(); useMouse = true; mouseAim = { x: e.clientX, y: e.clientY }; if (e.button === 2) press(0); else { tapAttack(); held.focus = unitAt(e.clientX, e.clientY); } }
 function keysUp() { held.up = held.dn = held.lf = held.rt = 0; held.mon = false; if (useMouse) held.basic = false; }
@@ -1514,7 +1514,8 @@ function coachFill() {
   C.s.forEach(function (x, i) { const p = el('p'); p.appendChild(el('i', '', String(i + 1))); p.appendChild(document.createTextNode(x)); d.appendChild(p); });
   const ph = el('p', 'ph'); ph.appendChild(el('i', '', '☝')); ph.appendChild(document.createTextNode('Left thumb moves; hold ATTACK. Tap a move to fire at the nearest enemy, or drag it to aim.' + (rf ? ' Tap the minimap to ping.' : ''))); /* v115: shorter; it clipped on small phones */ d.appendChild(ph);
   const kb = el('p', 'kb'); kb.appendChild(el('i', '', '⌨')); kb.appendChild(document.createTextNode(K('w') + K('a') + K('s') + K('d') + ' or arrows move, the mouse aims. Hold left click or Space to attack, ' + K('z') + ' for minions, ' + K('x') + ' for the tower. ' + K('q') + ', ' + K('e') + ' and ' + K('r') + ' use moves, ' + K('b') + ' recalls' + (rf ? ', ' + K('v') + ' Smites, ' + K('g') + ' pings' : '') + ', Tab shows the scoreboard, Esc pauses.')); d.appendChild(kb);
-  d.appendChild(el('em', '', matchMedia('(pointer:fine)').matches ? 'Click or press any key to start' : 'Tap anywhere to start'));
+  const pd = el('p', 'pd'), N = padName; pd.appendChild(el('i', '', '🎮')); pd.appendChild(document.createTextNode('Left stick moves. Hold ' + N(PADB.RT) + ' or ' + N(PADB.A) + ' to attack. ' + N(PADB.LB) + ', ' + N(PADB.RB) + ' and ' + N(PADB.LT) + ' use moves: hold one and push the right stick to aim. D-pad: ↑ shop, ← item, ↓ recall' + (rf ? ', → Smite' : '') + '. ' + N(PADB.START) + ' pauses.')); d.appendChild(pd);
+  d.appendChild(el('em', '', padOn ? 'Press ' + padName(PADB.A) + ' to start' : matchMedia('(pointer:fine)').matches ? 'Click or press any key to start' : 'Tap anywhere to start'));
 }
 function dismissCoach() { audio(); $('coach').classList.add('hid'); const k = coachKind(); if (k === 'rift') st.seenRift = true; else if (k === 'skirmish') st.seen = true; else { st.seenM = st.seenM || {}; st.seenM[k] = 1; } save(); paused = false; last = performance.now(); }
 // Forfeit asks first and counts as a loss, so a losing match can't be dodged by quitting.
@@ -1522,7 +1523,7 @@ function ffAsk(on) { const had = $('paused').contains(document.activeElement); $
 function forfeit() { if (!S || S.over) return; ffAsk(false); paused = false; $('paused').classList.add('hid'); blurIn('paused'); S.over = { win: 1 - S.human.team, why: 'ff' }; showOver(); }
 function togglePause() { if (!S || S.over || !$('coach').classList.contains('hid') || !$('vs').classList.contains('hid')) return; keysUp(); held.casts.length = 0; held.basicT = 0; paused = !paused; ffAsk(false); if (paused) showShop(false); /* (v122) it stayed open under the menu, and Escape closed it first */ $('paused').classList.toggle('hid', !paused); last = performance.now(); if (paused) { pausedAt = last; saveMatch(); $('resume').focus({ preventScroll: true }); say('Paused'); } else blurIn('paused'); }
 function frame(now) {
-  raf = requestAnimationFrame(frame); if (!S) return;
+  raf = requestAnimationFrame(frame); if (!S) return; if (padRun) { padPoll(now); if (!S) return; }
   if (now - liveT > 5000 && !S.over) { liveT = now; liveMark(true); }
   let dt = now - last; last = now; if (dt > 100) dt = 100;
   if (!paused && !S.over) { acc += slowT > 0 && !st.calm ? dt * 0.35 : dt; let n = 0; while (acc >= 1000 / 60 && n < 4) { acc -= 1000 / 60; n++; snapPrev(); if (stopT > 0) { stopT--; if (!st.calm) continue; } step(S, { human: playerInput() }); if (S.over) { showOver(); break; } } if (n === 4) acc = 0; if (!S.over && S.t - msaveAt >= 30 * 60) saveMatch(); }
@@ -1538,7 +1539,7 @@ function frame(now) {
   // since each drawing makes the browser blur the whole screen again (on the results screen that took a laptop to 25 fps),
   // and under the results not at all once what was still moving has had two and a half seconds to settle.
   if ((paused || overUp) && (++coverN % 6 || overUp && coverN > 150)) return;
-  lerpIn(paused || S.over ? 1 : clamp(acc / (1000 / 60), 0, 1)); fogFrame(); drainEvents(); render(); lerpOut(); updateHud();
+  lerpIn(paused || S.over ? 1 : clamp(acc / (1000 / 60), 0, 1)); fogFrame(); drainEvents(); render(); lerpOut(); updateHud(); if (!paused && !S.over) buzzFrame(S.human);
 }
 // The simulation moves units 60 times a second, and a screen draws when it likes: between two ticks, units and shots are
 // drawn part of the way from where they were to where they are, so movement is smooth whatever the screen's rate.
@@ -3316,7 +3317,7 @@ function focusBack(box, m) { if (!m || box.contains(document.activeElement)) ret
   const e = f.find(function (x) { return x.textContent === m.t && x.getAttribute('aria-label') === m.l; }) || f[Math.max(0, Math.min(m.i, f.length - 1))]; if (e) e.focus({ preventScroll: true }); }
 function setTxt(id, v) { if (hc[id] !== v) { hc[id] = v; $(id).textContent = v; } }
 function buildHud() {
-  for (let s = 0; s < 3; s++) { const b = $('m' + s); b.textContent = ''; b.style.removeProperty('--cd'); b.style.removeProperty('--f'); b.classList.remove('ic'); b.appendChild(el('canvas', 'mico')); b.appendChild(el('div', 'cdw')); b.appendChild(el('b')); b.appendChild(el('span')); b.appendChild(el('i', 'cdn')); b.appendChild(el('i', 'key', keyName(curKey(['q', 'e', 'r'][s])))); }
+  for (let s = 0; s < 3; s++) { const b = $('m' + s); b.textContent = ''; b.style.removeProperty('--cd'); b.style.removeProperty('--f'); b.classList.remove('ic'); b.appendChild(el('canvas', 'mico')); b.appendChild(el('div', 'cdw')); b.appendChild(el('b')); b.appendChild(el('span')); b.appendChild(el('i', 'cdn')); b.appendChild(el('i', 'key', K(['q', 'e', 'r'][s]))); }
   $('battle').classList.remove('upgon');
   Object.keys(hc).forEach(function (k) { delete hc[k]; }); $('upg').classList.add('hid'); $('feed').textContent = ''; BANQ.clear(); TOASTQ.clear(); $('buffs').textContent = ''; $('boss').classList.add('hid');
 }
@@ -3453,8 +3454,8 @@ function upgPanel(u, H, ps) {
   u.appendChild(el('b', '', 'Level ' + lv + ': ' + (again ? 'learn a new move ' + (ps + 1) + ' after all?' : 'a new move ' + (ps + 1) + '?')));
   const pick = function (b, o) { b.type = 'button'; b.addEventListener('pointerdown', function (e) { e.preventDefault(); e.stopPropagation(); });
     b.addEventListener('click', function () { if (performance.now() - t0 > 400) held.pick = [ps, o]; }); u.appendChild(b); }; // on release, and not a tap already on its way when the panel appeared
-  H.kit.opts[ps].forEach(function (i, o) { const m = MOVES[i], b = el('button'), nb = el('b', '', m.n + (plus ? '+' : '')); b.style.setProperty('--c', TCOL[m.t]); upgIco(b, m); nb.appendChild(el('i', 'kh', UPG_KEYS[o])); b.setAttribute('aria-keyshortcuts', UPG_KEYS[o]); b.appendChild(nb); b.appendChild(el('span', '', moveInfo(m))); pick(b, o); });
-  if (cur) { const b = el('button', 'keep'), nb = el('b', '', 'Keep ' + cur.n + '+'); b.style.setProperty('--c', TCOL[cur.t]); upgIco(b, cur); nb.appendChild(el('i', 'kh', 'H')); b.setAttribute('aria-keyshortcuts', 'H'); b.appendChild(nb);
+  H.kit.opts[ps].forEach(function (i, o) { const m = MOVES[i], b = el('button'), nb = el('b', '', m.n + (plus ? '+' : '')); b.style.setProperty('--c', TCOL[m.t]); upgIco(b, m); nb.appendChild(el('i', 'kh', padOn ? '←↑→'.charAt(o) : UPG_KEYS[o])); b.setAttribute('aria-keyshortcuts', UPG_KEYS[o]); b.appendChild(nb); b.appendChild(el('span', '', moveInfo(m))); pick(b, o); });
+  if (cur) { const b = el('button', 'keep'), nb = el('b', '', 'Keep ' + cur.n + '+'); b.style.setProperty('--c', TCOL[cur.t]); upgIco(b, cur); nb.appendChild(el('i', 'kh', padOn ? '↓' : 'H')); b.setAttribute('aria-keyshortcuts', 'H'); b.appendChild(nb);
     b.appendChild(el('span', '', cur.plus ? 'it has its + already' : 'its + now: more power, shorter cooldown')); pick(b, -1); }
   $('battle').style.setProperty('--upgh', u.offsetHeight + 'px');
   say('Level ' + lv + ': a new move ' + (ps + 1) + '? ' + H.kit.opts[ps].map(function (i, o) { return UPG_KEYS[o] + ': ' + MOVES[i].n; }).join('. ') + (cur ? '. H: keep ' + cur.n : ''));

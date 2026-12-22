@@ -46,6 +46,15 @@ test('the art keeps its licence and the names its credits use', function () {
 
 function pngSize(f) { const b = fs.readFileSync(f); assert.strictEqual(b.toString('latin1', 1, 4), 'PNG', f); return [b.readUInt32BE(16), b.readUInt32BE(20)]; }
 
+test('move icons: the picture holds the effects js/icons.js names, and every move look names one of them', function () {
+  const src = fs.readFileSync(path.join(ROOT, 'js/icons.js'), 'utf8'), keys = /const ICO_K = '([^']+)'/.exec(src)[1].split(' '), cols = +/ICO_COLS = (\d+)/.exec(src)[1], px = +/ICO_PX = (\d+)/.exec(src)[1];
+  const [W, H] = pngSize(path.join(ROOT, 'img/moveicons.png')); assert.strictEqual(W, cols * px); assert.strictEqual(H, Math.ceil(keys.length / cols) * px); assert.strictEqual(new Set(keys).size, keys.length);
+  const c = {}; vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'js/pixelfx.js'), 'utf8') + ';this.PFX = PFX;', c); keys.forEach(function (k) { assert.ok(c.PFX[k], k + ' is an effect'); });
+  const fx = fs.readFileSync(path.join(ROOT, 'js/movefx.js'), 'utf8'), cr = fs.readFileSync(path.join(ROOT, 'js/crossmoves.js'), 'utf8'), miss = new Set();
+  fx.replace(/\b(?:shot|hit|hex|blow|cone|beam|area|land|zone|self|dash|wall)=(\w+)/g, function (m, k) { if (keys.indexOf(k) < 0) miss.add(k); return m; }); cr.replace(/, '(\w+):\w+'/g, function (m, k) { if (keys.indexOf(k) < 0) miss.add(k); return m; });
+  assert.deepStrictEqual(Array.from(miss), [], 'run node tools/build-moveicons.cjs');
+});
+
 test('pixelfx: js/pixelfx.js matches its pictures, every effect main.js plays is in it, and the credits carry its licence', function () {
   const c = {}; vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'js/pixelfx.js'), 'utf8') + ';this.PFX = PFX; this.PFX_TOP = PFX_TOP; this.PFX_IMG = PFX_IMG; this.PFX_GREY0 = PFX_GREY0; this.PFX_GREY = PFX_GREY;', c);
   const main = fs.readFileSync(path.join(ROOT, 'js/main.js'), 'utf8');
