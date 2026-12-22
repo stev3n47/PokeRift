@@ -1464,7 +1464,7 @@ function bindInput() {
   mini.addEventListener('pointerdown', function (e) { if (!S || paused || !MAP.river) return; e.preventDefault(); e.stopPropagation(); const r = mini.getBoundingClientRect(); held.ping = { x: (e.clientX - r.left) / r.width * MAP.W, y: (e.clientY - r.top) / r.height * MAP.H }; });
   window.addEventListener('pointerup', function (e) { if (e.pointerType === 'mouse' && e.button === 0) held.basic = false; });
   cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
-  window.addEventListener('resize', function () { if (S) { resize(); layoutZone(); } });
+  window.addEventListener('resize', function () { if (S) { resize(); layoutZone(); if (!$('upg').classList.contains('hid')) upgPlace(); } });
   $('shopb').addEventListener('click', function () { showShop($('shop').classList.contains('hid')); });
   $('pz').addEventListener('click', togglePause); // on release, so a thumb brushing it on the way past does not pause
   window.addEventListener('blur', function () { keysUp(); releaseAll(false); }); // keys and fingers let go while the window is away may never say so
@@ -2839,6 +2839,8 @@ function towerPal(row) {
     const out = []; Array.from(n.entries()).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 32).forEach(function (e) { out.push((e[0] >> 10 & 31) * 8 + 4, (e[0] >> 5 & 31) * 8 + 4, (e[0] & 31) * 8 + 4); });
     return out; } catch (er) { return []; }
 }
+// Which of the six a tower or core is drawn with: its row of the art, its level and its size.
+function towerLook(s) { const core = s.k === 'core', lv = core ? 2 : s.o === 0 ? 0 : 1; return { row: s.team * 3 + lv, lv: lv, k: core ? 1.06 : 0.9 }; }
 function towerPx(row, k) {
   let P = TWP[row]; if (P) return P;
   const s = k / 2, w = Math.round(TWF.w * s), h = Math.round(TWF.h * s), W = w + 2, HH = h + 2, hw = Math.ceil(TWF.w / 2), hh = Math.ceil(TWF.h / 2);
@@ -2851,13 +2853,14 @@ function towerPx(row, k) {
   // sharpen (each pixel pushed away from the average of its solid neighbours), then fewer shades: shrinking left it soft
   const src = d.slice();
   for (let i = 0; i < N; i++) { if (!solid[i]) continue; const x = i % CW;
-    for (let ch = 0; ch < 3; ch++) { let sum = 0, n = 0; const q = function (j) { if (solid[j]) { sum += src[j * 4 + ch]; n++; } };
-      if (x > 0) q(i - 1); if (x < CW - 1) q(i + 1); if (i >= CW) q(i - CW); if (i + CW < N) q(i + CW);
+    const l = x > 0 && solid[i - 1], r = x < CW - 1 && solid[i + 1], u = i >= CW && solid[i - CW], b = i + CW < N && solid[i + CW], n = (l ? 1 : 0) + (r ? 1 : 0) + (u ? 1 : 0) + (b ? 1 : 0);
+    for (let ch = 0; ch < 3; ch++) { const j = i * 4 + ch, sum = (l ? src[j - 4] : 0) + (r ? src[j + 4] : 0) + (u ? src[j - CW * 4] : 0) + (b ? src[j + CW * 4] : 0);
       const v = src[i * 4 + ch], sh = n ? v + (v - sum / n) * 0.7 : v; d[i * 4 + ch] = Math.max(0, Math.min(255, Math.round(sh / 12) * 12)); } }
   // then the art's own colours: each pixel snaps to the nearest of the 32 colours the full-size art uses most, so the
   // shrunk tower is flat-shaded pixel art rather than a smooth ramp (v115; steps of 12 per channel still left ~20 shades)
-  const pal = towerPal(row); if (pal.length) for (let i = 0; i < N; i++) { if (!solid[i]) continue; const o = i * 4; let best = 0, bd = 1e9;
-    for (let j = 0; j < pal.length; j += 3) { const dr = d[o] - pal[j], dg = d[o + 1] - pal[j + 1], db = d[o + 2] - pal[j + 2], e = dr * dr * 3 + dg * dg * 4 + db * db * 2; if (e < bd) { bd = e; best = j; } }
+  const pal = towerPal(row), near = new Map(); // near: a colour's nearest, looked up once (v131)
+  if (pal.length) for (let i = 0; i < N; i++) { if (!solid[i]) continue; const o = i * 4, ck = d[o] << 16 | d[o + 1] << 8 | d[o + 2]; let best = near.get(ck), bd = 1e9;
+    if (best === undefined) { best = 0; for (let j = 0; j < pal.length; j += 3) { const dr = d[o] - pal[j], dg = d[o + 1] - pal[j + 1], db = d[o + 2] - pal[j + 2], e = dr * dr * 3 + dg * dg * 4 + db * db * 2; if (e < bd) { bd = e; best = j; } } near.set(ck, best); }
     d[o] = pal[best]; d[o + 1] = pal[best + 1]; d[o + 2] = pal[best + 2]; }
   for (let i = 0; i < N; i++) {
     const o = i * 4; if (solid[i]) { d[o + 3] = 255; continue; }
@@ -2905,7 +2908,7 @@ function drawStruct(s, t) {
   if (s.team !== H.team && !H.dead && dist(H, s) < towerRange(s) + 160) ring(x, y, towerRange(s), s.tgt === H.id ? '#ff3030' : 'rgba(255,90,90,.7)', s.tgt === H.id ? 3 : 2, [4, 8]);
   const f = s.flash > 0;
   if (ART.tw.ok) {
-    const lv = core ? 2 : s.o === 0 ? 0 : 1, k = core ? 1.06 : 0.9, fr = Math.floor(t / 8 + s.id) % 6, P = towerPx(s.team * 3 + lv, k), dx = (Math.round(x / 2) - P.ax) * 2, dy = (Math.round(y / 2) - P.ay) * 2;
+    const L = towerLook(s), lv = L.lv, k = L.k, fr = Math.floor(t / 8 + s.id) % 6, P = towerPx(L.row, k), dx = (Math.round(x / 2) - P.ax) * 2, dy = (Math.round(y / 2) - P.ay) * 2;
     const C = towerWear(s, P, s.team * 3 + lv, lv, k, t); // cracked, smoking and burning as it loses health (js/scars.js)
     ctx.drawImage(C, fr * P.w, 0, P.w, P.h, dx, dy, P.w * 2, P.h * 2);
     if (f) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.45; ctx.drawImage(C, fr * P.w, 0, P.w, P.h, dx, dy, P.w * 2, P.h * 2); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; }
@@ -3191,6 +3194,7 @@ let endT = 0, endAt = null, crestNow = null, crestNext = null, multi = {}, cdLas
 // Penta that is also an Ace shows both), and is dropped when it matters less. One of the same kind (k) takes over:
 // a Quadra becomes a Penta.
 function crest(s, c, life, pri, delay, h, y, k) {
+  if (k && S.human.dead) { banner(s.charAt(0) + s.slice(1).toLowerCase().replace(/ ko\b/, ' KO'), c, { d: k !== 'ace' ? '' : s === 'ACE!' ? 'The whole red team is down' : 'Your whole team is down', i: 'ko', big: 1 }); return; } // v131: behind the knocked-out card it couldn't be read
   const C = { s: s, c: c, life: life, pri: pri, f: -(delay || 0), h: h || 44, y: y || 0.36, k: k || '' }, up = crestNow && crestNow.f <= crestNow.life;
   if (up && crestNow.pri > pri) return; if (up && crestNow.pri === pri && pri >= 2 && crestNow.k !== C.k) { if (!crestNext || crestNext.k === C.k || crestNext.pri <= pri) crestNext = C; return; }
   const same = up && crestNow.k === C.k; if (same) C.f = Math.max(C.f, 5); // the same kind takes over in place, with a smaller pop
@@ -3379,7 +3383,7 @@ function focusBack(box, m) { if (!m || box.contains(document.activeElement)) ret
 function setTxt(id, v) { if (hc[id] !== v) { hc[id] = v; $(id).textContent = v; } }
 function buildHud() {
   for (let s = 0; s < 3; s++) { const b = $('m' + s); b.textContent = ''; b.style.removeProperty('--cd'); b.style.removeProperty('--f'); b.classList.remove('ic'); b.appendChild(el('canvas', 'mico')); b.appendChild(el('div', 'cdw')); b.appendChild(el('b')); b.appendChild(el('span')); b.appendChild(el('i', 'cdn')); b.appendChild(el('i', 'key', K(['q', 'e', 'r'][s]))); }
-  $('battle').classList.remove('upgon');
+  $('battle').classList.remove('upgon', 'upgm');
   Object.keys(hc).forEach(function (k) { delete hc[k]; }); $('upg').classList.add('hid'); $('feed').textContent = ''; BANQ.clear(); TOASTQ.clear(); $('buffs').textContent = ''; $('boss').classList.add('hid');
 }
 // A move button: its name and kind, a sweep that winds back as the cooldown runs out (or, on the ultimate, a gold ring that
@@ -3497,7 +3501,7 @@ function updateHud() {
   // the upgrade picker
   const ps = H.pend.length && !H.dead && !(held.pickQ && held.pickQ.length) ? H.pend[0] : -1;
   if (hc.pend !== ps) { hc.pend = ps; const u = $('upg'); u.textContent = ''; u.classList.toggle('hid', ps < 0);
-    $('battle').classList.toggle('upgon', ps >= 0);
+    $('battle').classList.toggle('upgon', ps >= 0); if (ps < 0) $('battle').classList.remove('upgm');
     if (ps >= 0) upgPanel(u, H, ps); }
   // knocked out: the world goes grey and a recap says what did it
   const dd = H.dead && !S.over;
@@ -3508,17 +3512,37 @@ function updateHud() {
 // The upgrade picker (v122): up to three moves to learn (J, K, L), or keep the one you have (H), which gets its + at once.
 // A move kept at level 5 or 7 is offered again at 11 or 13, the new moves then coming with their +. It waits for you, as
 // LoL holds a skill point: the move you have works meanwhile.
+// On a phone it is small and goes in the clear space under your Pokémon (v131): until then it covered the middle of the
+// screen, your Pokémon and the fight with it, until you answered. The space is found from where the stick and the buttons
+// are, so it follows the left-handed layout, bigger buttons and the phone being turned.
 const UPG_KEYS = ['J', 'K', 'L'];
+// The place itself: left, right and bottom of the largest clear space under your feet. O: what to keep clear of (left, top, right, bottom); sl, sr: the notch.
+function upgSpot(O, W, Hh, sl, sr) {
+  const top = Hh / 2 + 24, Ls = [8 + sl], Rs = [W - 8 - sr], Bs = [Hh - 8]; O.forEach(function (o) { Ls.push(o[2]); Rs.push(o[0]); Bs.push(o[1]); });
+  let best = null, bs = -1; Bs.forEach(function (b) { if (b < top + 40 || b > Hh - 8) return; Ls.forEach(function (l) { if (l < 8 + sl) return; Rs.forEach(function (r) { const w = Math.min(r - l, 400), h = Math.min(b - top, 124); if (w < 150 || r > W - 8 - sr || O.some(function (o) { return o[0] < r && o[2] > l && o[1] < b && o[3] > top; })) return;
+    const v = Math.min(w, 230) * h * 10 + w; if (v > bs) { bs = v; best = [l, r, b]; } }); }); }); // tall enough first, then wide
+  return best || [8 + sl, W - 8 - sr, Hh - 8];
+}
+function upgPlace() {
+  const u = $('upg'), bt = $('battle'), B = bt.getBoundingClientRect(), W = B.width, Hh = B.height, on = !u.classList.contains('hid') && Math.min(W, Hh) <= 520;
+  bt.classList.toggle('upgm', on); u.style.cssText = ''; if (!on) { bt.style.setProperty('--upgh', u.offsetHeight + 'px'); return; }
+  const O = []; ['basic', 'm0', 'm1', 'm2', 'smb', 'itb', 'rec', 'lh', 'tw', 'pz', 'shopb', 'stick'].forEach(function (id) { const e = $(id), r = e && e.getBoundingClientRect(); if (r && r.width) O.push([r.left - B.left - 7, r.top - B.top - 7, r.right - B.left + 7, r.bottom - B.top + 7]); });
+  const cs = getComputedStyle(u), best = upgSpot(O, W, Hh, parseFloat(cs.getPropertyValue('--sal')) || 0, parseFloat(cs.getPropertyValue('--sar')) || 0);
+  const w = Math.min(400, best[1] - best[0]), x = Math.max(best[0], Math.min(best[1] - w, W / 2 - w / 2)); u.classList.toggle('thin', w < 300); u.style.cssText = 'left:' + Math.round(x) + 'px;right:auto;width:' + Math.round(w) + 'px;bottom:' + Math.round(Hh - best[2]) + 'px'; bt.style.setProperty('--upgh', u.offsetHeight + 'px');
+}
+// The same facts in a few words, the ones that decide first.
+function moveShort(mv) { const q = mv.q || {}, p = []; if (SUP_TXT[mv.k]) p.push(SUP_TXT[mv.k]); else if (mv.p > 0) p.push('Power ' + Math.round(mv.p)); if (!mv.ult && q.cd) p.push(+(q.cd / 60).toFixed(1) + 's'); p.push(TY[mv.t] + ' ' + KLABEL[mv.k]); return shEl(p[0], ' · ' + p.slice(1).join(' · ')); }
+function shEl(a, more) { const s = el('span', 'sh', a); if (more) s.appendChild(el('i', '', more)); return s; } // more: left out where the buttons are narrow
 function upgIco(b, m) { const c = typeof icoEl === 'function' && icoEl(m); if (c) { b.classList.add('wi'); b.appendChild(c); } }
 function upgPanel(u, H, ps) {
   const t0 = performance.now(), cur = H.mv[ps], again = !!(H.kept && H.kept[ps] === 1), lv = again ? (ps ? 13 : 11) : (ps ? 7 : 5), plus = !!(cur && cur.plus);
   u.appendChild(el('b', '', 'Level ' + lv + ': ' + (again ? 'learn a new move ' + (ps + 1) + ' after all?' : 'a new move ' + (ps + 1) + '?')));
   const pick = function (b, o) { b.type = 'button'; b.addEventListener('pointerdown', function (e) { e.preventDefault(); e.stopPropagation(); });
     b.addEventListener('click', function () { if (performance.now() - t0 > 400) held.pick = [ps, o]; }); u.appendChild(b); }; // on release, and not a tap already on its way when the panel appeared
-  H.kit.opts[ps].forEach(function (i, o) { const m = MOVES[i], b = el('button'), nb = el('b', '', m.n + (plus ? '+' : '')); b.style.setProperty('--c', TCOL[m.t]); upgIco(b, m); nb.appendChild(el('i', 'kh', padOn ? '←↑→'.charAt(o) : UPG_KEYS[o])); b.setAttribute('aria-keyshortcuts', UPG_KEYS[o]); b.appendChild(nb); b.appendChild(el('span', '', moveInfo(m))); pick(b, o); });
+  H.kit.opts[ps].forEach(function (i, o) { const m = MOVES[i], b = el('button'), nb = el('b', '', m.n + (plus ? '+' : '')); b.style.setProperty('--c', TCOL[m.t]); upgIco(b, m); nb.appendChild(el('i', 'kh', padOn ? '←↑→'.charAt(o) : UPG_KEYS[o])); b.setAttribute('aria-keyshortcuts', UPG_KEYS[o]); b.appendChild(nb); b.appendChild(el('span', 'fl', moveInfo(m))); b.appendChild(moveShort(m)); b.setAttribute('aria-label', m.n + (plus ? '+' : '') + ': ' + moveInfo(m)); pick(b, o); });
   if (cur) { const b = el('button', 'keep'), nb = el('b', '', 'Keep ' + cur.n + '+'); b.style.setProperty('--c', TCOL[cur.t]); upgIco(b, cur); nb.appendChild(el('i', 'kh', padOn ? '↓' : 'H')); b.setAttribute('aria-keyshortcuts', 'H'); b.appendChild(nb);
-    b.appendChild(el('span', '', cur.plus ? 'it has its + already' : 'its + now: more power, shorter cooldown')); pick(b, -1); }
-  $('battle').style.setProperty('--upgh', u.offsetHeight + 'px');
+    const kt = cur.plus ? 'it has its + already' : 'its + now: more power, shorter cooldown'; b.appendChild(el('span', 'fl', kt)); b.appendChild(cur.plus ? shEl('Has its +') : shEl('Stronger', ', shorter cooldown')); b.setAttribute('aria-label', 'Keep ' + cur.n + ': ' + kt); pick(b, -1); }
+  upgPlace();
   say('Level ' + lv + ': a new move ' + (ps + 1) + '? ' + H.kit.opts[ps].map(function (i, o) { return UPG_KEYS[o] + ': ' + MOVES[i].n; }).join('. ') + (cur ? '. H: keep ' + cur.n : ''));
 }
 // The shop: what you hold, with a sell button each, and every item with what its next tier gives and costs.

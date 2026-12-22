@@ -133,6 +133,15 @@ function scSheet(meta, name) { // the sheet an animation is drawn from (CopyOf f
   for (let hop = 0; m && m.copy && hop < 4; hop++) { file = m.copy; m = meta[file]; }
   return m && m.fw && m.fh && m.dur.length ? { file: file, m: m } : null;
 }
+// A downloaded sheet as a picture to draw. An evolution brings about a dozen of them in the middle of a match, and until
+// v131 each cost 9 to 14 ms of a frame (asking the browser for an address for it), and more when first drawn (decoding).
+// Chrome and Firefox decode it away from the page instead. Safari keeps such pictures in memory another way, so there, and
+// on every iPhone and iPad, it is loaded as before.
+const SC_BMP = typeof createImageBitmap === 'function' && /Chrome\/|Firefox\//.test(navigator.userAgent);
+function scPic(b) {
+  const old = function () { return new Promise(function (res, no) { const im = new Image(), u = URL.createObjectURL(b); im.onload = function () { URL.revokeObjectURL(u); res(im); }; im.onerror = function () { URL.revokeObjectURL(u); no(new Error('bad picture')); }; im.src = u; }); };
+  return SC_BMP ? createImageBitmap(b).catch(old) : old();
+}
 function scLoad(set, dex, dir, tint) {
   const v = spV(dex);
   return scAsset(dir + 'AnimData.xml' + v).then(function (r) { return r.text(); }).then(function (xml) {
@@ -141,13 +150,8 @@ function scLoad(set, dex, dir, tint) {
       const sh = scSheet(meta, name); if (!sh) return null;
       const file = sh.file, m = sh.m; if (from[file]) { set.an[name] = set.an[from[file]]; return null; } from[file] = name;
       return scAsset(dir + file + '-Anim.png' + v).then(function (r) { return r.blob(); }).then(function (b) {
-        return new Promise(function (res) {
-          const im = new Image(), u = URL.createObjectURL(b);
-          im.onload = function () { URL.revokeObjectURL(u); let tot = 0; for (let j = 0; j < m.dur.length; j++) tot += m.dur[j]; const sp = SPRITE[dex], z = sp && sp[2] !== 1 ? scScale(im, m.fw, m.fh, sp[2]) : null, img = z ? z.c : im; set.an[name] = { img: tint ? scTint(img, tint) : img, fw: z ? z.fw : m.fw, fh: z ? z.fh : m.fh, dur: m.dur, tot: tot }; res(); };
-          im.onerror = function () { URL.revokeObjectURL(u); res(); };
-          im.src = u;
-        });
-      }, function () { });
+        return scPic(b).then(function (im) { let tot = 0; for (let j = 0; j < m.dur.length; j++) tot += m.dur[j]; const sp = SPRITE[dex], z = sp && sp[2] !== 1 ? scScale(im, m.fw, m.fh, sp[2]) : null, img = z ? z.c : im; set.an[name] = { img: tint ? scTint(img, tint) : img, fw: z ? z.fw : m.fw, fh: z ? z.fh : m.fh, dur: m.dur, tot: tot }; });
+      }).catch(function () { });
     };
     return Promise.all(SC_ANIMS.map(one)).then(function () {
       const more = SC_EXTRA.filter(function (n) { return scSheet(meta, n); });

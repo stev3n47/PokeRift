@@ -440,8 +440,15 @@ body.brawl :is(.pk,#find,#sets,#chips,#count,#grid,#rand){display:none}body.braw
 #upg button:active{transform:scale(.97);background:rgba(255,255,255,.2)}
 #upg button b{font-size:15px}#upg button span{font-size:10px;color:rgba(255,255,255,.75);text-transform:uppercase;letter-spacing:.03em}
 #upg button.keep{min-height:40px;padding:5px 12px;background:rgba(255,255,255,.04);box-shadow:inset 4px 0 0 var(--c,#888),inset 0 0 0 1px rgba(255,255,255,.16)}#upg button.keep b{font-size:13px}
-@media (orientation:landscape) and (max-height:520px),(orientation:portrait) and (max-width:520px){#upg{display:grid;grid-template-columns:1fr 1fr;gap:5px;padding:8px}#upg>b{grid-column:1/-1}#upg button{min-height:44px;padding:5px 10px}#upg button b{font-size:14px}#upg button span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}#upg button.keep{min-height:44px}} /* v122: up to four buttons, two a row on a phone */
-@media (orientation:landscape) and (max-height:520px){#upg{width:min(400px,calc(100vw - var(--cx) - 200px))}}@media (orientation:portrait) and (max-width:520px){#upg{width:min(400px,calc(100vw - 28px))}}
+#upg{--sal:env(safe-area-inset-left);--sar:env(safe-area-inset-right)}#upg .sh{display:none}
+/* v131: on a phone, small and under your Pokémon (main.js upgPlace says where), two buttons a row; tips and banners go above your Pokémon meanwhile */
+#battle.upgm #upg{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:6px;border-radius:12px;background:rgba(13,17,32,.9);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:0 0 0 2px var(--ui-outline),0 3px 0 0 rgba(6,8,16,.55);transform-origin:bottom center}
+#battle.upgm #upg>b{grid-column:1/-1;font-size:11px;line-height:1.1}#battle.upgm #upg button,#battle.upgm #upg button.keep{min-height:44px;padding:3px 3px 3px 8px;border-radius:9px}#battle.upgm #upg button.wi{grid-template-columns:26px minmax(0,1fr);column-gap:4px}#battle.upgm #upg button.wi .mico{width:26px;height:26px;border-radius:6px}
+#battle.upgm #upg button b{font-size:12.5px;line-height:1.1;overflow-wrap:anywhere}#battle.upgm #upg .fl{display:none}#battle.upgm #upg .sh{display:block;max-width:100%;font-size:10px;line-height:1.2;letter-spacing:-.03em;text-transform:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#battle.upgm #upg .sh i{font-style:normal}
+#battle.upgm #upg.thin{padding:5px 6px 6px;gap:4px}#battle.upgm #upg.thin button.wi{grid-template-columns:20px minmax(0,1fr);row-gap:1px;padding:3px 4px 3px 8px}#battle.upgm #upg.thin button.wi .mico{width:20px;height:20px;border-radius:5px;grid-row:1}
+#battle.upgm #upg.thin button b{grid-row:2;grid-column:1/-1;font-size:11.5px;letter-spacing:-.01em;overflow-wrap:normal}#battle.upgm #upg.thin .sh{grid-row:1;grid-column:2;align-self:center}#battle.upgm #upg.thin .sh i{display:none}
+#battle.upgm #toast,#battle.upgm #banner{top:76px;bottom:auto}#battle.upgm:has(#banner:not(.hid)) #toast{visibility:hidden}@media (orientation:portrait){#battle.upgm #toast,#battle.upgm #banner{top:max(24%,calc(184px + env(safe-area-inset-top)))}#battle.rift.upgm #toast,#battle.rift.upgm #banner{top:calc(84px + min(132px,34vw) + env(safe-area-inset-top))}}
 #vs .vpr .btn.keep{border-style:dashed}
 /* ---- lists and switches (Settings, the pause menu) ---- */
 .group{display:flex;flex-direction:column;border-radius:14px;background:#eef1f8;overflow:hidden;flex:none}
@@ -462,10 +469,10 @@ body.brawl :is(.pk,#find,#sets,#chips,#count,#grid,#rand){display:none}body.braw
 @keyframes fadein{from{opacity:0}}
 /* big moments: the HUD steps aside at the end, the clock in the final minute, the Ultimate cut-in, the podium */
 #battle.ending>:not(#cv):not(#cvt):not(#banner):not(#score):not(#over){opacity:0;pointer-events:none;transition:opacity .5s}
-#clock.fin{color:#ffd23f;animation:fin 1s ease-in-out infinite}@keyframes fin{50%{transform:scale(1.18)}}
+#clock.fin{margin:0 5px;color:#ffd23f;animation:fin 1s ease-in-out infinite}@keyframes fin{50%{transform:scale(1.18)}}
 /* The Ultimate cut-in (v118): a slanted band with speed lines that slams in, the Pokémon's fierce portrait popping out
    of it at twice its size, and gone in under half a second. */
-#cutin{position:absolute;left:0;top:38%;z-index:6;display:flex;align-items:center;gap:12px;padding:4px 44px 4px 14px;color:#fff;pointer-events:none;opacity:0;isolation:isolate}
+#cutin{position:absolute;left:0;top:38%;z-index:8;display:flex;align-items:center;gap:12px;padding:4px 44px 4px 14px;color:#fff;pointer-events:none;opacity:0;isolation:isolate}
 #cutin::before{content:'';position:absolute;inset:0 -10px 0 -40px;z-index:-1;transform:skewX(-14deg);border-block:2px solid rgba(255,255,255,.9);background:repeating-linear-gradient(104deg,rgba(255,255,255,.1) 0 5px,transparent 5px 19px),linear-gradient(90deg,rgba(24,52,120,.97),rgba(36,80,176,.9) 72%,rgba(36,80,176,0))}
 #cutin.r{left:auto;right:0;flex-direction:row-reverse;text-align:right;padding:4px 14px 4px 44px}
 #cutin.r::before{inset:0 -40px 0 -10px;transform:skewX(14deg);background:repeating-linear-gradient(76deg,rgba(255,255,255,.1) 0 5px,transparent 5px 19px),linear-gradient(270deg,rgba(130,28,40,.97),rgba(168,40,52,.9) 72%,rgba(168,40,52,0))}
@@ -536,6 +543,9 @@ button:focus-visible,#q:focus-visible,#pick:focus-visible,label.btn:focus-visibl
 @media (orientation:landscape) and (max-height:500px){#battle.rift #feed{top:calc(8px + env(safe-area-inset-top));right:calc(18px + min(132px,23vw) + env(safe-area-inset-right));max-width:calc(50vw - 90px - min(132px,23vw))}#battle.rift #feed>:nth-last-child(n+3){display:none}#battle.rift #feed div{overflow:hidden;text-overflow:clip;max-width:100%}
   #dead{top:calc(76px + env(safe-area-inset-top));transform:translateX(-50%);max-height:calc(100% - 86px - env(safe-area-inset-top));overflow:hidden}}
 @media (orientation:portrait){#dead{top:calc(24% + 100px);transform:translateX(-50%)}}
+/* v131: while you are knocked out, banners and tips keep clear of the card; on a phone held sideways it is shorter and they take turns below it */
+#battle.ko #banner{z-index:8}@media (orientation:portrait){#battle.ko #toast{bottom:calc(20px + env(safe-area-inset-bottom));z-index:6}}
+@media (orientation:landscape) and (max-height:500px){#battle.ko #banner{top:auto;bottom:calc(10px + env(safe-area-inset-bottom))}#battle.ko:has(#banner:not(.hid)) #toast{visibility:hidden}#dead:not(.hid){display:grid;grid-template-columns:auto auto;justify-content:center;align-items:baseline;gap:2px 7px;padding:8px 16px;max-height:calc(100% - 122px - env(safe-area-inset-top))}#dead>b{font-size:17px;justify-self:end}#dead #deadl{justify-self:end}#dead #recap{grid-column:1/-1;width:100%;min-width:268px}#dead #deadl:empty+#deadt{grid-column:1/-1;text-align:center}}
 @media (orientation:landscape) and (max-height:320px){#shopb{top:calc(80px + env(safe-area-inset-top));left:calc(60px + env(safe-area-inset-left))}#battle.rift #mini{width:min(100px,20vw);height:min(100px,20vw)}#battle.rift #feed{right:calc(18px + min(100px,20vw) + env(safe-area-inset-right))}}
 /* v117: touch targets of at least 44 px, and a fade on the class row's edge to say it scrolls */
 @media (pointer:coarse){#score::after{content:'';position:absolute;inset:-6px -2px}#shopb{height:44px}.chip,#sets .chip{height:44px}#tolist{min-height:44px}.looks button{height:44px}
