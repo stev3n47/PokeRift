@@ -295,15 +295,14 @@ function scCredit(dex) {
     return out;
   });
 }
-// Portraits: downloaded once, kept as object URLs, and only fetched when a card scrolls into view.
+// Portraits: downloaded once and kept as object URLs. The menu's list fetches them a few rows ahead (main.js listMore).
 const pURL = {}, pP = {};
 function purl(dex) {
   if (!pP[dex]) pP[dex] = scAsset(portrait(dex)).then(function (r) { return r.blob(); }).then(function (b) { return (pURL[dex] = URL.createObjectURL(b)); }, function (e) { delete pP[dex]; throw e; });
   return pP[dex];
 }
 function pset(im, dex) { if (pURL[dex]) { im.src = pURL[dex]; im.style.visibility = ''; return; } purl(dex).then(function (u) { if (+im.dataset.dex === dex) im.src = u; }, function () { im.style.visibility = 'hidden'; }); }
-const pObs = window.IntersectionObserver ? new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { pObs.unobserve(e.target); pset(e.target, +e.target.dataset.dex); } }); }, { rootMargin: '300px' }) : null;
-function pimg(dex, eager) { const im = document.createElement('img'); im.alt = ''; im.dataset.dex = dex; if (eager || !pObs || pURL[dex]) pset(im, dex); else pObs.observe(im); return im; }
+function pimg(dex) { const im = document.createElement('img'); im.alt = ''; im.dataset.dex = dex; pset(im, dex); return im; }
 // The fiercer face the Ultimate cut-in shows (v118): sc/portrait/<dex>/Ult.png, the Sprite Collab's Determined portrait,
 // else its Shouting or Angry one (tools/build-sc.js). Fetched for a match's Pokémon as it starts (uWant), from the game's
 // own copy only (a Pokémon without one would otherwise be asked of the Sprite Collab under a name it doesn't have).
@@ -311,4 +310,4 @@ function pimg(dex, eager) { const im = document.createElement('img'); im.alt = '
 const uURL = {}, uP = {};
 function ultFace(dex) { const sp = spSrc(dex); return SC_BASE + 'portrait/' + pad4(sp && sp[3] ? sp[0] : dex) + '/Ult.png'; }
 function uWant(dex) { if (XO[dex] || uP[dex]) return; uP[dex] = getAsset(ultFace(dex)).then(function (r) { return r.blob(); }).then(function (b) { uURL[dex] = URL.createObjectURL(b); }, function () { uURL[dex] = ''; }); }
-function uimg(dex) { if (!uURL[dex]) return pimg(dex, true); const im = document.createElement('img'); im.alt = ''; im.dataset.dex = dex; im.src = uURL[dex]; return im; }
+function uimg(dex) { if (!uURL[dex]) return pimg(dex); const im = document.createElement('img'); im.alt = ''; im.dataset.dex = dex; im.src = uURL[dex]; return im; }

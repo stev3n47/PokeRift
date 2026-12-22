@@ -76,6 +76,7 @@ Left-handed controls, and attacking the weakest Pokémon in reach instead of the
 | `js/stack.js` | 3D trees, bushes, stones and tower crystals (sprite stacking): voxel models built and lit in code, cut into slices, and the cache of their stacked images |
 | `js/pad.js` | Controllers, in a match and in the menus, and vibration |
 | `js/steady.js` | Smoothness: paints the map ahead of a match, warms up behind the VS screen, and automatic graphics quality |
+| `js/stage.js` | The menu's stage: your Pokémon walking through the map you chose, and evolving |
 | `js/icons.js` | A picture for each move, on its button, its card and the upgrade picker: its own effect, painted in its colours. The key list is written by `tools/build-moveicons.cjs` |
 | `js/life.js` | The hour of the day and its light, reflections and sun glints on the water, light shafts through the canopy, butterflies, and tower crystals that flare and shatter |
 | `js/moveanims.js` | Pokémon Showdown's move animations (generated, see below) |
@@ -91,6 +92,7 @@ Left-handed controls, and attacking the weakest Pokémon in reach instead of the
 | `tools/build-abilities.js` | Builds `js/abilities.js` |
 | `tools/build-learn.js` | Builds `js/learn.js` |
 | `tools/build-art.py` | Builds the images in `img/` from the downloaded packs |
+| `tools/build-stage.cjs` | Takes the menu's map pictures (`img/stage-*.webp`, `img/maps.webp`) from the running game |
 | `tools/music.js` | Builds `music/` from the downloaded music pack |
 | `tools/build-moveanims.js` | Builds `js/moveanims.js` and `img/fx/` from the Pokémon Showdown client |
 | `tools/cross/` | Builds `cross/` and `js/cross.js` from the sheets in `assets/roster/`: `python3 tools/cross/build.py --js js/cross.js` (Python 3 with numpy and Pillow). `cross.json` holds each fighter's types, stats, moves, Ultimate and the sheet frames of each animation; `python3 tools/cross/contact.py <sheet> <out.png>` draws a sheet's frames numbered, for picking them |

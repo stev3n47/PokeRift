@@ -414,6 +414,14 @@ Not changed, and worth knowing: in Survival the whole horde counts as minions, s
 
 ## Screens and HUD
 
+- **The menu** (since v132; `js/stage.js`, main.js `drawPick`, `heroPlate`):
+  - *The stage.* Edge to edge at the top is the map you chose, with your Pokémon walking through it. It stops to look at you, strikes a pose when you pick it, and every few seconds evolves into the next Pokémon of its line in a white flash, while its name plate marks which one is shown. Survival's and Skirmish's stage is the lane, Duel's and Hill's the Stadium, the Rift's its middle, and Brawl shows four random Pokémon. The pictures are taken from the running game by `tools/build-stage.cjs` (run it again when the maps change), and each walk is a loop kept clear of trees and towers. "Calmer effects" or the system's reduced motion makes it one still picture.
+  - *The choices.* The three maps are cards with a picture of each; the other rows are the match HUD's dark panels with the choice in gold. All pop-up pages are dark like the panels in a match.
+  - *Shapes.* Held upright: stage, choices, list, with Play always at the bottom. Held sideways (up to 520 px tall): the stage fills the left at full height, with the title, choices and Play on the right; until v132 none of the choices were on the screen. From 1000 px wide: stage and choices on the left, the list on the right, each scrolling by itself.
+  - *The list* (`listMore`): only the rows near the screen are on the page; more are added about 900 px before they are scrolled to, and they go again back at the top.
+  - *Cost* (iPhone 13 profile, CPU slowed 4x, no graphics chip): the page is busy 38 to 44% of the time with the stage walking and about 15% with it still, against 19 to 25% for v131's page without one. It was 98% as first built: one canvas at the screen's full resolution, and all 561 cards on the page, each of which the browser looked at again for every frame. Now there are two canvases at the art's own size, scaled up by the screen: the ground, slid by fractions of an art pixel, and your Pokémon. While scrolling the list, the slowest frames in twenty went from 83 to 117 ms down to 33 to 50 ms.
+- **The VS screen** (since v132; main.js `vsScreen`): the screen is split between the teams, each half the match's map in its colour. The halves slide in, the Pokémon follow one after another, and VS lands with a thud (and a buzz). A bar fills as sprites load and the field is painted. Sideways the teams stand left and right, upright above and below; five a side, a duel's move choices and small phones have layouts of their own, so everything is on the screen in every mode. Reduced motion shows it at once.
+
 *(phase 1)*
 
 - **Before the match:** both teams' portraits, names and classes while their sprites download. The match starts once every Pokémon on the field has loaded (at least 1.5 s, at most 8 s), or when you tap.

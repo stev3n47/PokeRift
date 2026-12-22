@@ -65,6 +65,8 @@ function matchRows() {
   bakeSoon(); // paint the chosen map while the menu is up (js/steady.js)
   const rift = st.map === 'rift', brawl = st.map === 'brawl';
   segRow('maprow', [['skirmish', 'Skirmish'], ['rift', 'The Rift'], ['brawl', 'Brawl']], 'map', matchRows);
+  $('maprow').style.setProperty('--pic', 'url(' + new URL('img/maps.webp' + (window.PR_REV && PR_REV['maps.webp'] ? '?v=' + PR_REV['maps.webp'] : ''), location.href).href + ')'); // v132: a picture of each map
+  Array.prototype.forEach.call($('maprow').children, function (b, i) { b.appendChild(el('small', '', ['One lane', 'Three lanes', 'Random'][i])); });
   const sm = st.map === 'skirmish' ? st.smode : ''; $('moderow').classList.toggle('hid', st.map !== 'skirmish');
   if (st.map === 'skirmish') segRow('moderow', [['', 'Standard'], ['survival', 'Survival'], ['duel', 'Duel'], ['hill', 'Hill']], 'smode', matchRows);
   document.body.classList.toggle('brawl', brawl); $('sizerow').classList.toggle('hid', brawl || sm === 'duel'); $('lenrow').classList.toggle('hid', brawl || sm === 'survival' || sm === 'duel');
@@ -83,15 +85,7 @@ function buildMenu() {
   const setLbl = function (c) { const f = []; Object.keys(XO).forEach(function (d) { if (XO[d].set === c && f.indexOf(XO[d].from) < 0) f.push(XO[d].from); }); return f; }; // v117: 'Capcom' read as nothing to a player looking for Street Fighter
   ['', 'Pokémon'].concat(XSETS).forEach(function (c) { const fr = c && c !== 'Pokémon' ? setLbl(c) : [], b = el('button', 'chip' + (c === fSet ? ' on' : ''), c ? fr.length && fr.length <= 2 ? fr.join(' · ') : c : 'All series'); b.type = 'button'; if (fr.length) { b.title = c + ': ' + fr.join(', '); b.setAttribute('aria-label', b.title); } pressed(b, c === fSet); b.onclick = function () { fSet = c; sets.querySelectorAll('.chip').forEach(function (x) { pressed(x, x === b); }); filter(); }; sets.appendChild(b); });
   [''].concat(CLASSES).forEach(function (c) { const b = el('button', 'chip' + (c === fCls ? ' on' : ''), c || 'All classes'); b.type = 'button'; if (c && CLS[c]) b.style.setProperty('--c', CLS[c].c); pressed(b, c === fCls); b.onclick = function () { fCls = c; chips.querySelectorAll('.chip').forEach(function (x) { pressed(x, x === b); }); filter(); }; chips.appendChild(b); });
-  const grid = $('grid');
-  LINES.forEach(function (L) {
-    const c = el('button', 'card'), m = L.m; c.type = 'button'; c.style.setProperty('--c', TCOL[m.ty[0]]); // a button, so Tab and a screen reader reach it
-    c.appendChild(el('em', '', XO[m.dex] ? XO[m.dex].tag : '#' + m.dex)); c.appendChild(pimg(m.dex)); c.appendChild(el('span', '', m.name));
-    const tg = el('i', 'ctag', L.cls); tg.style.setProperty('--c', CLS[L.cls].c); c.appendChild(tg); c.setAttribute('aria-label', m.name + ', ' + L.cls + (XO[m.dex] ? ', from ' + XO[m.dex].tag : '')); // a name for every card (v117)
-    c.onclick = function () { openDetail(L, st.pick.base === m.dex ? st.pick.path : 0); };
-    if (XO[m.dex] && !$('xsep')) { const d = el('div', 'gsep', 'Crossover fighters, from other games'); d.id = 'xsep'; grid.appendChild(d); } // they come after every Pokémon: say where they start
-    cards[m.dex] = c; grid.appendChild(c);
-  });
+  document.addEventListener('scroll', listMore, { capture: true, passive: true }); window.addEventListener('resize', listMore); // the page scrolls, or in a wide window the list by itself
   const q = $('q'); // while typing on a phone the Play bar and the sticky header step aside, so results show above the keyboard (v117)
   q.addEventListener('focus', function () { if (matchMedia('(pointer:coarse)').matches) document.body.classList.add('srch'); }); q.addEventListener('blur', function () { document.body.classList.remove('srch'); });
   q.addEventListener('input', function () { fQ = q.value.trim().toLowerCase(); $('qx').classList.toggle('hid', !fQ); filter(); });
@@ -101,7 +95,7 @@ function buildMenu() {
   $('skip').onclick = function (e) { e.preventDefault(); $('go').focus(); };
   $('pick').tabIndex = 0; $('pick').setAttribute('role', 'button'); $('pick').addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('pick').click(); } });
   $('trn').onclick = openTrainer;
-  $('rand').onclick = function () { const pool = LINES.filter(function (L) { return !cards[L.m.dex].classList.contains('hid'); }), from = pool.length ? pool : LINES, L = from[(Math.random() * from.length) | 0], ok = L.paths.map(function (p, i) { return i; }).filter(function (i) { return !fCls || classOf(L.paths[i]) === fCls; }); st.pick = { base: L.m.dex, path: ok.length ? ok[(Math.random() * ok.length) | 0] : (Math.random() * L.paths.length) | 0 }; save(); drawPick(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  $('rand').onclick = function () { const from = listOn.length ? listOn : LINES, L = from[(Math.random() * from.length) | 0], ok = L.paths.map(function (p, i) { return i; }).filter(function (i) { return !fCls || classOf(L.paths[i]) === fCls; }); st.pick = { base: L.m.dex, path: ok.length ? ok[(Math.random() * ok.length) | 0] : (Math.random() * L.paths.length) | 0 }; save(); drawPick(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   // With a match in progress, Play asks first: a second tap counts that match as a forfeit (as its own Forfeit would), so a
   // losing match can't be dodged by starting another.
   let goArm = 0, goWas = '';
@@ -244,31 +238,55 @@ function setPills(row) {
 }
 // The settings that change the battle screen's buttons.
 function applyLook() { const b = $('battle'); b.classList.toggle('lefty', !!st.left); b.classList.toggle('big', !!st.big); b.classList.toggle('thin', !!st.thin); }
-function filter() {
-  let n = 0;
-  LINES.forEach(function (L) {
-    let ok = !fCls || L.paths.some(function (p) { return classOf(p) === fCls; });
-    if (ok && fSet) ok = fSet === 'Pokémon' ? !XO[L.m.dex] : !!XO[L.m.dex] && XO[L.m.dex].set === fSet;
-    if (ok && fQ) ok = L.paths.some(function (p) { return p.some(function (e) { const m = BYDEX[e[0]]; return m.name.toLowerCase().indexOf(fQ) >= 0 || m.ty.some(function (t) { return TY[t] === fQ; }); }); }) || String(L.m.dex) === fQ || (!!XO[L.m.dex] && ('crossover ' + XO[L.m.dex].from).toLowerCase().indexOf(fQ) >= 0);
-    cards[L.m.dex].classList.toggle('hid', !ok); if (ok) n++;
-  });
-  let xo = 0; LINES.forEach(function (L) { if (XO[L.m.dex] && !cards[L.m.dex].classList.contains('hid')) xo++; }); if ($('xsep')) $('xsep').classList.toggle('hid', !xo || xo === n);
-  $('count').textContent = n + ' of ' + LINES.length + (fSet === 'Pokémon' ? ' Pokémon lines' : ' fighters');
+// The list of Pokémon (v132): only the rows near the screen are on the page, more are added just before they are scrolled
+// to, and they go again back at the top. With all 561 there, every frame drawn above them had the browser look at each one.
+let listOn = [], listN = 0, listT = 0;
+function lineOk(L) {
+  let ok = !fCls || L.paths.some(function (p) { return classOf(p) === fCls; });
+  if (ok && fSet) ok = fSet === 'Pokémon' ? !XO[L.m.dex] : !!XO[L.m.dex] && XO[L.m.dex].set === fSet;
+  if (ok && fQ) ok = L.paths.some(function (p) { return p.some(function (e) { const m = BYDEX[e[0]]; return m.name.toLowerCase().indexOf(fQ) >= 0 || m.ty.some(function (t) { return TY[t] === fQ; }); }); }) || String(L.m.dex) === fQ || (!!XO[L.m.dex] && ('crossover ' + XO[L.m.dex].from).toLowerCase().indexOf(fQ) >= 0);
+  return ok;
 }
+function cardIn(c, d) { const on = +d === st.pick.base; c.classList.toggle('in', on); c.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+function cardOf(L) {
+  const m = L.m; let c = cards[m.dex]; if (c) return c;
+  c = cards[m.dex] = el('button', 'card'); c.type = 'button'; c.style.setProperty('--c', TCOL[m.ty[0]]); // a button, so Tab and a screen reader reach it
+  c.appendChild(el('em', '', XO[m.dex] ? XO[m.dex].tag : '#' + m.dex)); c.appendChild(pimg(m.dex)); c.appendChild(el('span', '', m.name));
+  const tg = el('i', 'ctag', L.cls); tg.style.setProperty('--c', CLS[L.cls].c); c.appendChild(tg); c.setAttribute('aria-label', m.name + ', ' + L.cls + (XO[m.dex] ? ', from ' + XO[m.dex].tag : '')); // a name for every card (v117)
+  c.onclick = function () { openDetail(L, st.pick.base === m.dex ? st.pick.path : 0); }; cardIn(c, m.dex); return c;
+}
+function listMore() {
+  const g = $('grid'); if (!g.offsetParent) return; // in a match, or Brawl
+  while (listN < listOn.length && g.getBoundingClientRect().bottom < innerHeight + 900) for (let k = 0; k < 24 && listN < listOn.length; k++) {
+    const L = listOn[listN]; if (XO[L.m.dex] && listN && !XO[listOn[listN - 1].m.dex]) g.appendChild(el('div', 'gsep', 'Crossover fighters, from other games')); // they come after every Pokémon: say where they start
+    g.appendChild(cardOf(L)); listN++; }
+  clearTimeout(listT); if (listN > 96) listT = setTimeout(function () { if (g.offsetParent && g.getBoundingClientRect().top > 0 && !g.contains(document.activeElement)) { listClear(); listMore(); } }, 700);
+}
+function listClear() { $('grid').textContent = ''; listN = 0; }
+function filter() {
+  listOn = LINES.filter(lineOk); listClear(); listMore();
+  $('count').textContent = listOn.length + ' of ' + LINES.length + (fSet === 'Pokémon' ? ' Pokémon lines' : ' fighters');
+}
+// The top of the menu (v132, js/stage.js): your Pokémon out on the map you chose, over it a name plate like the one in a match.
+const heroCv = document.createElement('canvas'); heroCv.className = 'stg'; heroCv.setAttribute('aria-hidden', 'true');
+function stageOf() { const M = mode(); return M.rift ? 'rift' : M.mode === 'duel' || M.mode === 'hill' ? 'arena' : 'skirmish'; }
+function heroPlate(c, name, tag) {
+  const box = $('pick'), t = el('div', 'pt glass'), r = el('div', 'nm'), tg = el('span', 'ctag', tag); box.textContent = ''; box.style.setProperty('--c', c); tg.style.setProperty('--c', c);
+  r.appendChild(el('b', '', name)); r.appendChild(tg); t.appendChild(r); box.appendChild(heroCv); box.appendChild(t); return t;
+}
+let brawlers = null; // the few random Pokémon that show Brawl on the stage
 function drawPick() {
   if (mode().brawl) { drawBrawl(); return; }
   const L = LBYDEX[st.pick.base], path = L.paths[clamp(st.pick.path, 0, L.paths.length - 1)], cls = classOf(path), box = $('pick');
-  box.textContent = ''; box.style.setProperty('--c', CLS[cls].c);
-  box.appendChild(pimg(L.m.dex, true));
-  const t = el('div', 'pt'); t.appendChild(el('b', '', L.m.name));
-  const tg = el('span', 'ctag', cls); tg.style.setProperty('--c', CLS[cls].c); t.appendChild(tg);
-  t.appendChild(el('small', '', path.length > 1 ? path.map(function (e, i) { return (i ? 'Lv ' + e[1] + ' ' : '') + BYDEX[e[0]].name; }).join(' → ') : 'Does not evolve; grows stronger to level 9'));
-  t.appendChild(el('em', '', 'Tap for moves and evolution'));
-  box.appendChild(t);
-  Object.keys(cards).forEach(function (d) { cards[d].classList.toggle('in', +d === st.pick.base); cards[d].setAttribute('aria-pressed', +d === st.pick.base ? 'true' : 'false'); });
+  const t = heroPlate(CLS[cls].c, L.m.name, cls);
+  if (path.length > 1) { const ev = el('div', 'evs'); path.forEach(function (e, i) { const d = el('i', i ? '' : 'on'); d.appendChild(pimg(e[0])); if (i) d.appendChild(el('u', '', 'Lv ' + e[1])); ev.appendChild(d); }); ev.appendChild(el('em', '', 'Moves')); t.appendChild(ev); }
+  else { t.appendChild(el('small', '', 'Does not evolve; grows stronger to level 9')); t.appendChild(el('em', '', 'Moves')); }
+  box.setAttribute('aria-label', L.m.name + ', ' + cls + '. ' + (path.length > 1 ? 'Evolves: ' + path.slice(1).map(function (e) { return BYDEX[e[0]].name + ' at level ' + e[1]; }).join(', ') : 'Does not evolve') + '. Open its moves and evolution');
+  stgSet(heroCv, stageOf(), path.map(function (e) { return e[0]; }));
+  Object.keys(cards).forEach(function (d) { cardIn(cards[d], d); }); listMore();
   const M = mode(); $('gosub').textContent = finalOf(path).name + ' line · ' + (M.mode === 'survival' ? 'Survival' + (M.size > 1 ? ', team of ' + M.size : ', alone') + ' · ' + st.diff : M.mode === 'duel' ? 'Duel · ' + st.diff : (M.mode === 'hill' ? 'Hill ' : M.rift ? 'Rift ' : '') + M.size + ' v ' + M.size + (M.rift ? ' ' + ROLE_NAME[M.role].toLowerCase() : '') + ' · ' + st.diff + ' · ' + M.mins + ' min');
   drawTrainer();
-  const r = st.rec || {}; $('recs').textContent = (r.w || r.l || r.d) ? 'Record: ' + (r.w || 0) + ' won, ' + (r.l || 0) + ' lost' + (r.d ? ', ' + r.d + ' drawn' : '') : 'Pokémon battles: one-lane Skirmish or the 5 v 5 Rift';
+  const r = st.rec || {}; $('recs').textContent = (r.w || r.l || r.d) ? 'Record: ' + (r.w || 0) + ' won, ' + (r.l || 0) + ' lost' + (r.d ? ', ' + r.d + ' drawn' : '') : 'Real-time Pokémon battles';
 }
 // The trainer chip: level and the way to the next. Tapping it opens your Pokémon's details, where styles are chosen.
 function drawTrainer() {
@@ -281,15 +299,12 @@ function drawTrainer() {
 function today() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 // Brawl's card, where the pick would be: what it is and today's twist.
 function drawBrawl() {
-  const box = $('pick'), MU = MUTATORS[todayMut()]; box.textContent = ''; box.style.setProperty('--c', '#c8a040');
-  box.appendChild(el('div', 'qm', '?'));
-  const t = el('div', 'pt'); t.appendChild(el('b', '', 'Brawl'));
-  const tg = el('span', 'ctag', 'Today: ' + MU.n); tg.style.setProperty('--c', '#ffd23f'); t.appendChild(tg);
+  const MU = MUTATORS[todayMut()], t = heroPlate('#ffd23f', 'Brawl', 'Today: ' + MU.n); $('pick').removeAttribute('aria-label');
+  if (!brawlers) brawlers = cpuPicks(4, new Set()).map(function (p) { return finalOf(LBYDEX[p.base].paths[p.path] || LBYDEX[p.base].paths[0]).dex; }); stgSet(heroCv, 'skirmish', brawlers, true);
   t.appendChild(el('small', '', MU.d + '. 3 v 3 on the one lane for 6 minutes, with a random Pokémon (one reroll). Everyone starts at level ' + BRAWL.lvl + ' with ₽' + BRAWL.coin + ', and comes back sooner.'));
-  box.appendChild(t);
   $('gosub').textContent = 'Random Pokémon · Brawl 3 v 3 · ' + st.diff + ' · ' + BRAWL.mins + ' min';
   drawTrainer();
-  const r = st.rec || {}; $('recs').textContent = (r.w || r.l || r.d) ? 'Record: ' + (r.w || 0) + ' won, ' + (r.l || 0) + ' lost' + (r.d ? ', ' + r.d + ' drawn' : '') : 'Pokémon battles: one-lane Skirmish or the 5 v 5 Rift';
+  const r = st.rec || {}; $('recs').textContent = (r.w || r.l || r.d) ? 'Record: ' + (r.w || 0) + ' won, ' + (r.l || 0) + ' lost' + (r.d ? ', ' + r.d + ' drawn' : '') : 'Real-time Pokémon battles';
 }
 // The trainer page: level, title and what the next level brings, the first win of the day, bonds and the last matches.
 function openTrainer() {
@@ -301,11 +316,11 @@ function openTrainer() {
   const done = tr.day === today(); box.appendChild(el('p', 'daily' + (done ? ' done' : ''), 'First win of the day: +' + TRAINER.daily + ' XP' + (done ? ', earned. Another tomorrow.' : ', ready.')));
   const lines = Object.keys(tr.lines).filter(function (k) { const ln = tr.lines[k]; return ln && ln.g > 0 && LBYDEX[k]; }).sort(function (a, b) { return tr.lines[b].g - tr.lines[a].g; }).slice(0, 6);
   if (lines.length) { box.appendChild(el('h3', '', 'Bond'));
-    lines.forEach(function (k) { const ln = tr.lines[k], r = el('div', 'brow'), t = el('div'); r.appendChild(pimg(LBYDEX[k].m.dex, true)); t.appendChild(el('b', '', LBYDEX[k].m.name)); t.appendChild(el('span', '', ln.g + ' played · ' + (ln.w | 0) + ' won' + (ln.bk ? ' · best ' + ln.bk + ' KOs' : '') + (ln.bg ? ' · best grade ' + ln.bg : ''))); r.appendChild(t); r.appendChild(el('em', 'bond', 'Bond ' + bondOf(ln.g))); box.appendChild(r); }); }
+    lines.forEach(function (k) { const ln = tr.lines[k], r = el('div', 'brow'), t = el('div'); r.appendChild(pimg(LBYDEX[k].m.dex)); t.appendChild(el('b', '', LBYDEX[k].m.name)); t.appendChild(el('span', '', ln.g + ' played · ' + (ln.w | 0) + ' won' + (ln.bk ? ' · best ' + ln.bk + ' KOs' : '') + (ln.bg ? ' · best grade ' + ln.bg : ''))); r.appendChild(t); r.appendChild(el('em', 'bond', 'Bond ' + bondOf(ln.g))); box.appendChild(r); }); }
   box.appendChild(el('h3', '', 'Recent matches'));
   const hist = tr.hist || []; if (!hist.length) box.appendChild(el('p', '', 'Your last 20 matches show here.'));
   hist.forEach(function (h) { const r = el('div', 'hrow'), L2 = LBYDEX[h.b], t = el('div'), res = h.ff ? ['l', 'Forfeit'] : h.r === 1 ? ['w', 'Win'] : h.r === -1 ? ['d', 'Draw'] : ['l', 'Loss'];
-    r.appendChild(L2 ? pimg(L2.m.dex, true) : el('i')); t.appendChild(el('b', res[0], res[1] + (h.m === 'rift' ? ' · Rift' : h.m === 'skirmish' ? ' · Skirmish' : h.m === 'brawl' ? ' · Brawl' : h.m === 'survival' ? ' · Survival' : h.m === 'duel' ? ' · Duel' : h.m === 'hill' ? ' · Hill' : '')));
+    r.appendChild(L2 ? pimg(L2.m.dex) : el('i')); t.appendChild(el('b', res[0], res[1] + (h.m === 'rift' ? ' · Rift' : h.m === 'skirmish' ? ' · Skirmish' : h.m === 'brawl' ? ' · Brawl' : h.m === 'survival' ? ' · Survival' : h.m === 'duel' ? ' · Duel' : h.m === 'hill' ? ' · Hill' : '')));
     t.appendChild(el('span', '', (L2 ? L2.m.name : '') + ' · ' + (h.k | 0) + ' / ' + (h.o | 0) + ' / ' + (h.a | 0) + ' · +' + (h.x | 0) + ' XP')); r.appendChild(t); r.appendChild(el('em', 'grd' + (h.g ? ' g' + h.g : ''), h.g || '–')); box.appendChild(r); });
   const acts = el('div', 'acts'), sb = el('button', 'btn', 'Styles and trails'), cx = el('button', 'btn primary', 'Close'); sb.type = cx.type = 'button';
   sb.onclick = function () { openDetail(LBYDEX[st.pick.base], st.pick.path, 'trainer'); }; cx.onclick = function () { closeSheet('trainer'); };
@@ -457,18 +472,18 @@ function openDetail(L, pi, from) {
   const path = L.paths[pi], cls = classOf(path), kit = makeKit(path), fin = finalOf(path), box = $('dbox'), wasOpen = !$('detail').classList.contains('hid');
   const fm = wasOpen ? focusMark(box) : null; box.textContent = ''; box.appendChild(el('div', 'grab'));
   { const x = el('button', 'shx', '✕'); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.onclick = function () { closeSheet('detail'); }; box.appendChild(x); } // v115: there was no way to close it but a swipe or the backdrop
-  const top = el('div', 'dtop'); top.appendChild(pimg(L.m.dex, true));
+  const top = el('div', 'dtop'); top.appendChild(pimg(L.m.dex));
   const tt = el('div'); tt.appendChild(el('h2', '', L.m.name)); const tg = el('span', 'ctag', cls); tg.style.setProperty('--c', CLS[cls].c); tt.appendChild(tg); tt.appendChild(el('p', '', CLS[cls].d)); const rec = st.tr.lines[String(L.m.dex)]; if (rec && rec.g) tt.appendChild(el('p', 'lrec', 'Bond ' + bondOf(rec.g) + ' · played ' + rec.g + ' · won ' + (rec.w | 0) + (rec.bk ? ' · best ' + rec.bk + ' KOs' : '') + (rec.bg ? ' · best grade ' + rec.bg : ''))); top.appendChild(tt); box.appendChild(top);
   // what it does first (its moves and ability), then how you dress and equip it: before v115 the moves began about 900 px down
   if (L.paths.length > 1) {
     box.appendChild(el('div', 'sub', 'Evolves into'));
     const pr = el('div', 'paths');
-    L.paths.forEach(function (p, i) { const b = el('button', i === pi ? 'on' : ''); b.type = 'button'; b.appendChild(pimg(finalOf(p).dex, true)); b.appendChild(document.createTextNode(finalOf(p).name)); pressed(b, i === pi); b.onclick = function () { openDetail(L, i); }; pr.appendChild(b); });
+    L.paths.forEach(function (p, i) { const b = el('button', i === pi ? 'on' : ''); b.type = 'button'; b.appendChild(pimg(finalOf(p).dex)); b.appendChild(document.createTextNode(finalOf(p).name)); pressed(b, i === pi); b.onclick = function () { openDetail(L, i); }; pr.appendChild(b); });
     box.appendChild(pr);
   }
   box.appendChild(el('div', 'sub', path.length > 1 ? 'Evolution' : 'Single stage'));
   const ev = el('div', 'evol');
-  path.forEach(function (e, i) { if (i) ev.appendChild(el('i', '', '→')); const d = el('div'); d.appendChild(pimg(e[0], true)); d.appendChild(el('b', '', BYDEX[e[0]].name)); d.appendChild(el('span', '', i ? 'level ' + e[1] : 'start')); ev.appendChild(d); });
+  path.forEach(function (e, i) { if (i) ev.appendChild(el('i', '', '→')); const d = el('div'); d.appendChild(pimg(e[0])); d.appendChild(el('b', '', BYDEX[e[0]].name)); d.appendChild(el('span', '', i ? 'level ' + e[1] : 'start')); ev.appendChild(d); });
   if (path.length === 1) ev.appendChild(el('span', '', 'Starts a little weaker and catches up by level 9.'));
   box.appendChild(ev);
   const A = AB_OF[fin.dex], ab2 = el('div', 'mvl abl');
@@ -492,7 +507,7 @@ function openDetail(L, pi, from) {
   if (XO[L.m.dex]) cr.textContent = XO[L.m.dex].from + ' crossover fighter. ' + XO[L.m.dex].credit + '.';
   else scCredit(L.m.dex).then(function (n) { cr.textContent = n.length ? 'Sprites by ' + n.join(', ') + ' (PMD Sprite Collab)' : ''; });
   const acts = el('div', 'acts'), go = el('button', 'btn primary', 'Choose ' + L.m.name + (L.paths.length > 1 ? ' → ' + fin.name : '')); go.type = 'button';
-  go.onclick = function () { st.pick = { base: L.m.dex, path: pi }; save(); drawPick(); closeSheet('detail'); };
+  go.onclick = function () { st.pick = { base: L.m.dex, path: pi }; save(); drawPick(); closeSheet('detail'); if ($('pick').getBoundingClientRect().bottom < 120) setTimeout(function () { window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); stgPose(); }, 160); }; // v132: back up to the stage, where it strikes its pose (once the closed page's own scroll position is back)
   acts.appendChild(go); box.appendChild(acts);
   if (from) swapSheet(from, 'detail'); else if (!wasOpen) openSheet('detail'); else focusBack(box, fm);
 }
@@ -566,20 +581,22 @@ function beginMatch() {
 let vsT = 0, vsPick = null; // vsPick: a duel's two new moves, chosen on the VS screen (v117)
 function vsScreen() {
   const v = $('vs'), H = S.human; let t0 = performance.now(), rb = null; v.textContent = ''; clearTimeout(vsT);
-  const side = function (team) { const d = el('div', 'side'); S.mons.filter(function (m) { return m.team === team; }).forEach(function (m) { const c = el('div', m === H ? 'me' : ''); c.style.setProperty('--c', TEAMC[team]); c.appendChild(pimg(m.M.dex, true)); const tx = el('div'); tx.appendChild(el('b', '', m.M.name)); tx.appendChild(el('span', '', (m === H ? 'You' + (S.brawl ? ' · ' + classOf(m.path) : '') : CLS[classOf(m.path)] ? classOf(m.path) : '') + (XO[m.M.dex] ? (m === H || CLS[classOf(m.path)] ? ' · ' : '') + XO[m.M.dex].from : ''))); c.appendChild(tx); /* a crossover fighter says where it is from (v117) */ d.appendChild(c); }); return d; };
+  const side = function (team) { const d = el('div', 'side'); S.mons.filter(function (m) { return m.team === team; }).forEach(function (m) { const c = el('div', m === H ? 'me' : ''); c.style.setProperty('--c', TEAMC[team]); c.appendChild(pimg(m.M.dex)); const tx = el('div'); tx.appendChild(el('b', '', m.M.name)); tx.appendChild(el('span', '', (m === H ? 'You' + (S.brawl ? ' · ' + classOf(m.path) : '') : CLS[classOf(m.path)] ? classOf(m.path) : '') + (XO[m.M.dex] ? (m === H || CLS[classOf(m.path)] ? ' · ' : '') + XO[m.M.dex].from : ''))); c.appendChild(tx); /* a crossover fighter says where it is from (v117) */ d.appendChild(c); }); return d; };
+  { const f = STAGES[rift(S) ? 'rift' : MAP.id === 'arena' ? 'arena' : 'skirmish'].f; v.style.setProperty('--vp', 'url(' + new URL('img/' + f + (window.PR_REV && PR_REV[f] ? '?v=' + PR_REV[f] : ''), location.href).href + ')'); } // v132: each team's half of the screen is the map in its colour
   const mid = el('div', 'mid'); mid.appendChild(el('h3', '', 'VS')); mid.appendChild(el('span', '', matchKind(S)));
   if (S.pers) [1, 0].forEach(function (t) { const T = PERS[S.pers[t]]; if (T && T.n) { const p = el('span', 'pers'); p.appendChild(el('b', t ? 'r' : 'b', (t ? 'Red team' : 'Your team') + ': ' + T.n + '.')); p.appendChild(document.createTextNode(' It ' + T.d + '.')); mid.appendChild(p); } }); // how each team plays (v54)
   if (S.mut) { const MU = MUTATORS[S.mut]; mid.appendChild(el('span', 'mut', 'Today: ' + MU.n + '. ' + MU.d)); }
-  const l = el('span'); l.id = 'vsl'; mid.appendChild(l);
-  const hordeSide = function () { const d = el('div', 'side'); [HORDE.boss[5], HORDE.boss[10]].forEach(function (dex, i) { const c = el('div'); c.style.setProperty('--c', TEAMC[1]); c.appendChild(pimg(dex, true)); const tx = el('div'); tx.appendChild(el('b', '', BYDEX[dex].name)); tx.appendChild(el('span', '', 'Wave ' + (i ? 10 : 5) + ' boss')); c.appendChild(tx); d.appendChild(c); }); return d; };
+  const bar = el('i', 'vbar'), fill = el('u'); bar.appendChild(fill); mid.appendChild(bar); const l = el('span'); l.id = 'vsl'; mid.appendChild(l); let shown = 0, warm0 = 0;
+  const hordeSide = function () { const d = el('div', 'side'); [HORDE.boss[5], HORDE.boss[10]].forEach(function (dex, i) { const c = el('div'); c.style.setProperty('--c', TEAMC[1]); c.appendChild(pimg(dex)); const tx = el('div'); tx.appendChild(el('b', '', BYDEX[dex].name)); tx.appendChild(el('span', '', 'Wave ' + (i ? 10 : 5) + ' boss')); c.appendChild(tx); d.appendChild(c); }); return d; };
   v.appendChild(side(0)); v.appendChild(mid); v.appendChild(S.mode === 'survival' ? hordeSide() : side(1)); v.classList.remove('hid');
   if (S.brawl && rolls > 0) { // a different random Pokémon, once
     rb = el('button', 'btn rr', 'Reroll ' + H.M.name); rb.type = 'button'; rb.setAttribute('aria-label', 'Reroll: swap ' + H.M.name + ' for another random Pokémon (once a match)');
     rb.onpointerdown = function (e) { e.stopPropagation(); };
     rb.onclick = function (e) { e.stopPropagation(); if (rolls <= 0 || v.classList.contains('hid')) return; rolls--; const taken = new Set(lastTeams.blue.concat(lastTeams.red).map(function (p) { return p.base; })); const old = lastTeams.blue[0], ops = linePaths(old.base), av = {}; av[classOf(ops[old.path] || ops[0])] = 1; // another Pokémon of another class (v62: it could be the same class again)
       lastTeams.blue[0] = cpuPicks(1, taken, null, av)[0]; sfx('swap'); startMatch(true, true); };
-    mid.insertBefore(rb, l); }
-  vsPick = null;
+    mid.insertBefore(rb, bar); }
+  setTimeout(function () { if (S && S.human === H && !v.classList.contains('hid')) { sfx('heavy'); buzz(0.5, 60); } }, 560); // VS lands
+  vsPick = null; v.classList.toggle('duel', S.mode === 'duel' && H.pend.length > 0); v.classList.toggle('five', S.mons.length > 8);
   if (S.mode === 'duel' && H.pend.length) { // v117: a duel starts at level 9: both new moves are chosen here, not over the first fight
     const pk = el('div', 'vpk'); vsPick = {};
     H.pend.slice().sort().forEach(function (s) { const r = el('div', 'vpr'), bs = []; r.setAttribute('role', 'group'); r.setAttribute('aria-label', 'Level ' + (s ? 7 : 5) + ' move'); r.appendChild(el('b', '', 'Lv ' + (s ? 7 : 5)));
@@ -587,8 +604,8 @@ function vsScreen() {
       ch.forEach(function (c) { const m = c[0], o = c[1], b = el('button', o < 0 ? 'btn keep' : 'btn', o < 0 ? 'Keep ' + m.n + '+' : m.n); b.type = 'button'; b.style.setProperty('--c', TCOL[m.t]); b.title = o < 0 ? 'Keep ' + m.n + ': its + now, 20% more power and a 15% shorter cooldown' : moveInfo(m); b.dataset.o = o; pressed(b, o === 0); bs.push(b);
         b.onpointerdown = function (e) { e.stopPropagation(); }; b.onclick = function (e) { e.stopPropagation(); vsPick[s] = o; t0 = Math.max(t0, performance.now() - 3000); bs.forEach(function (x) { pressed(x, +x.dataset.o === o); }); }; r.appendChild(b); });
       vsPick[s] = 0; pk.appendChild(r); });
-    pk.appendChild(el('small', '', 'You start with ₽' + H.coin + (st.abuy ? '. A second into each round\'s countdown, Buy for me spends it on your build; to choose yourself, open the shop (the bag) before then. The countdown waits while the shop is open.' : ': open the shop (the bag) during each round\'s countdown to spend it. The countdown waits while the shop is open.')));
-    mid.insertBefore(pk, l); }
+    pk.appendChild(el('small', '', 'You start with ₽' + H.coin + '. ' + (st.abuy ? 'Buy for me spends it in each round\'s countdown; to choose yourself, open the shop (the bag) first. The countdown waits.' : 'Spend it in the shop (the bag) in each round\'s countdown, which waits while the shop is open.')));
+    mid.insertBefore(pk, bar); }
   // v117: the HUD behind the VS screen takes no focus, and the keyboard starts on Reroll (or on the screen itself)
   vsInert(true); if (rb && lastIn !== 'touch') rb.focus({ preventScroll: true }); else { v.tabIndex = -1; v.focus({ preventScroll: true }); }
   let skip = false; // tapped before the map was painted: it starts as soon as it is
@@ -602,6 +619,7 @@ function vsScreen() {
     if (rb && document.activeElement === rb && lastIn === 'key' && performance.now() - t0 < 20000) t0 += 120; // a keyboard player on Reroll gets time to decide
     const need = S.mons.map(function (m) { return m.M.dex; }).concat(look.style ? [scKey(H.M.dex, look.style)] : []), done = need.filter(function (d) { return SC[d] && SC[d].st !== 0; }).length, el2 = performance.now() - t0;
     const wait = S.brawl && rolls > 0 ? 5000 : vsPick ? 7000 : 1500, warm = warmLeft() && el2 < wait + 2000; // wait: time to decide on the reroll, or a duel's moves. warm: up to two seconds more on a slow phone, to have the field and the moves painted before the first fight (v128)
+    if (!warm0 || warmLeft() > warm0) warm0 = warmLeft(); shown = Math.max(shown, (done / need.length * 0.6 + (bg ? 0.2 : 0) + (bg ? 0.2 * (warm && warm0 ? 1 - warmLeft() / warm0 : 1) : 0)) * Math.min(1, (el2 + 250) / 900)); fill.style.width = Math.round(shown * 100) + '%'; // the bar fills with what is ready
     $('vsl').textContent = done < need.length ? 'Loading Pokémon ' + done + ' of ' + need.length + '…' : warm || !bg ? 'Painting the field…' : skip ? 'Starting…' : 'Ready';
     if (bg && (skip || (done === need.length && el2 > wait && !warm) || el2 > wait + 6500)) go(); else vsT = setTimeout(tick, 120);
   };
@@ -661,7 +679,7 @@ function drawResume() {
   const r = $('resm'), J = savedMatch(); r.textContent = ''; r.classList.toggle('hid', !J); clearTimeout(drawResume.t);
   if (!J) { try { if (localStorage.getItem(MSAVE) && liveElse()) drawResume.t = setTimeout(function () { if (!S) drawResume(); }, 5000); } catch (e) { } return; } // (v122) offered once the other tab's mark runs out
   const d = J.desc, tx = el('div', 'pt'), bs = el('div', 'bs');
-  r.appendChild(pimg(d.dex, true));
+  r.appendChild(pimg(d.dex));
   tx.appendChild(el('b', '', 'Match in progress')); tx.appendChild(el('span', '', d.name + ' · ' + d.kind)); tx.appendChild(el('small', '', d.where)); r.appendChild(tx);
   const go = el('button', 'btn primary', 'Resume'), ff = el('button', 'btn', 'Forfeit'); go.type = ff.type = 'button';
   ff.setAttribute('aria-label', 'Forfeit the match in progress. It counts as a loss.');
@@ -3841,7 +3859,7 @@ function drawBoard() {
     cell(row(), el('div', 't ' + (t ? 'r' : 'b'), (t ? 'Red' : 'Blue') + ' team' + pn + ' · ' + S.score[t] + (rf || S.mode === 'duel' ? ' KOs' : ' points') + (all.length ? ' · ' + up + ' of ' + all.length + ' standing' : ''))); // (v122: a duel, with no structures, read "0 of 0 standing")
     const hr = row(); ['', 'Pokémon', 'KO / out / ast', rf ? 'Role' : '◆', rf ? 'Coins' : 'Scored', 'Damage'].forEach(function (h, i) { cell(hr, el('span', i < 2 ? 'h hl' : 'h', h), 'columnheader'); });
     S.mons.filter(function (m) { return m.team === t; }).forEach(function (m) {
-      const c = (m === S.human ? 'me' : t ? 'r' : 'b') + (m.dead ? ' dd' : ''), im = pimg(m.M.dex, true), r = row(), pc = cell(r, el('i', 'pi')); if (m.dead) im.className = 'dd'; pc.appendChild(im);
+      const c = (m === S.human ? 'me' : t ? 'r' : 'b') + (m.dead ? ' dd' : ''), im = pimg(m.M.dex), r = row(), pc = cell(r, el('i', 'pi')); if (m.dead) im.className = 'dd'; pc.appendChild(im);
       const nm = el('b', c, m.M.name); nm.appendChild(el('small', '', 'Lv ' + m.lvl));
       if (m.items.length) { const its = el('span', 'its'); m.items.forEach(function (h) { const it = IBY[h.k], q = el('i', '', it.a + h.l); q.style.setProperty('--c', it.c); q.title = it.n + ', tier ' + h.l; its.appendChild(q); }); nm.appendChild(its); } // held items, for counter-building (v56)
       cell(r, nm).setAttribute('aria-label', m.M.name + (m === S.human ? ' (you)' : '') + ', level ' + m.lvl + (m.dead ? ', knocked out' : '')); cell(r, el('span', c, m.kos + ' / ' + m.deaths + ' / ' + m.assists));
@@ -3866,7 +3884,7 @@ let nameDex = null;
 function feedSide(n, tm, tower) {
   if (!nameDex) { nameDex = {}; Object.keys(BYDEX).forEach(function (d) { const m = BYDEX[d]; if (m && !(m.name in nameDex)) nameDex[m.name] = +d; }); }
   const s = el('span', tm === 0 ? 'b' : tm === 1 ? 'r' : 'n'), u = S.mons.find(function (m) { return m.M.name === n; }), dex = tower ? 0 : u ? u.M.dex : nameDex[n];
-  if (dex) s.appendChild(pimg(dex, true)); else { const g = $(tower || n === 'Tower' ? 'tw' : n === 'Enemy base' ? 'rec' : 'lh').querySelector('svg'); if (g) s.appendChild(g.cloneNode(true)); }
+  if (dex) s.appendChild(pimg(dex)); else { const g = $(tower || n === 'Tower' ? 'tw' : n === 'Enemy base' ? 'rec' : 'lh').querySelector('svg'); if (g) s.appendChild(g.cloneNode(true)); }
   s.appendChild(el('b', '', n)); return s;
 }
 function showOver() {
@@ -3891,7 +3909,7 @@ function showOver() {
   const oi = $('oi'); oi.textContent = '';
   oi.appendChild(el('div', '', S.over.why === 'ff' ? 'You forfeited. It counts as a loss.' : S.over.why === 'surrender' ? 'Your team surrendered.' : S.over.why === 'mercy' ? 'The red team surrendered.' : S.mode ? modeOverTxt(win) : S.over.why === 'core' ? (win ? 'You destroyed the red ' + (MAP.river ? 'nexus.' : 'core.') : 'Your ' + (MAP.river ? 'nexus' : 'core') + ' was destroyed.') : MAP.river ? riftOverTxt() : 'Time up. Points: blue ' + S.score[0] + ', red ' + S.score[1] + '.'));
   const g = el('div', 'stats'), rf = !!MAP.river; ['Pokémon', '', 'KO / out / ast', rf ? 'Coins' : 'Scored', 'Damage'].forEach(function (h) { g.appendChild(el('span', 'h', h)); });
-  S.mons.slice().sort(function (a, b) { return a.team - b.team; }).forEach(function (m) { const c = m === H ? 'me' : m.team ? 'r' : 'b'; const nm = el('span', c + ' nm'); nm.appendChild(pimg(m.M.dex, true)); nm.appendChild(el('b', '', m.M.name)); g.appendChild(nm); g.appendChild(el('span', '', 'Lv ' + m.lvl)); g.appendChild(el('span', '', m.kos + ' / ' + m.deaths + ' / ' + m.assists)); g.appendChild(el('span', '', rf ? '₽' + m.earned : String(m.scored))); g.appendChild(el('span', '', (m.dealt / 1000).toFixed(1) + 'k')); });
+  S.mons.slice().sort(function (a, b) { return a.team - b.team; }).forEach(function (m) { const c = m === H ? 'me' : m.team ? 'r' : 'b'; const nm = el('span', c + ' nm'); nm.appendChild(pimg(m.M.dex)); nm.appendChild(el('b', '', m.M.name)); g.appendChild(nm); g.appendChild(el('span', '', 'Lv ' + m.lvl)); g.appendChild(el('span', '', m.kos + ' / ' + m.deaths + ' / ' + m.assists)); g.appendChild(el('span', '', rf ? '₽' + m.earned : String(m.scored))); g.appendChild(el('span', '', (m.dealt / 1000).toFixed(1) + 'k')); });
   let pod = null; try { pod = podium(H, w); } catch (e) { } if (pod) oi.appendChild(pod); // (v122) the podium is a nicety: a fault in it must not keep the results from showing
   oi.appendChild(g);
   // trainer XP: the bar fills from where it was once the screen is up; a level up names what it unlocked
@@ -3951,7 +3969,7 @@ function podium(H, w) {
   // (v122: Survival has no red Pokémon, so one side can have nobody: it threw, and the results never showed)
   const cards = [A && [A, w === -1 ? 'Best on ' + side(A.team) : 'MVP', w !== -1], B && [B, 'Best on ' + side(B.team)]].filter(Boolean); if (H !== A && H !== B) cards.push([H, 'You']);
   const d = el('div', 'podium');
-  cards.forEach(function (q) { const m = q[0], k = el('div', 'pc ' + (m.team === H.team ? 'b' : 'r') + (q[2] ? ' mvp' : '') + (m === H ? ' me' : '')); k.appendChild(pimg(m.M.dex, true)); k.appendChild(el('small', '', q[1])); k.appendChild(el('b', '', m.M.name)); k.appendChild(el('span', '', m.kos + ' / ' + m.deaths + ' / ' + m.assists)); d.appendChild(k); });
+  cards.forEach(function (q) { const m = q[0], k = el('div', 'pc ' + (m.team === H.team ? 'b' : 'r') + (q[2] ? ' mvp' : '') + (m === H ? ' me' : '')); k.appendChild(pimg(m.M.dex)); k.appendChild(el('small', '', q[1])); k.appendChild(el('b', '', m.M.name)); k.appendChild(el('span', '', m.kos + ' / ' + m.deaths + ' / ' + m.assists)); d.appendChild(k); });
   return d;
 }
 

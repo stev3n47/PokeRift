@@ -1843,7 +1843,7 @@ function mercy(S) {
   [0, 1].forEach(function (team) {
     if (S.over || !hopeless(S, team)) return;
     const you = S.human && S.human.team === team;
-    if (!you) { S.over = { win: 1 - team, why: 'mercy' }; ev(S, { t: 'banner', s: (team === 1 ? 'The red team' : 'The blue team') + ' surrendered', c: '#ffd23f', i: 'flag', big: 1 }); return; }
+    if (!you) { S.over = { win: 1 - team, why: 'mercy' }; ev(S, { t: 'banner', s: (team === 1 ? 'Red' : 'Blue') + ' surrendered', c: '#ffd23f', i: 'flag', big: 1 }); return; }
     if (!S.vote || S.t - S.vote.t >= MERCY.again) { S.vote = { team: team, t: S.t }; ev(S, { t: 'vote', team: team }); }
   });
 }
