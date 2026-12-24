@@ -44,6 +44,7 @@ test('the art keeps its licence and the names its credits use', function () {
   assert.ok(fs.readFileSync(path.join(SC, 'credit_names.txt'), 'utf8').split('\n').length > 100);
 });
 
+function webpSize(f) { const b = fs.readFileSync(f); assert.strictEqual(b.toString('latin1', 8, 12), 'WEBP', f); const v = b.readUInt32LE(21); return [(v & 0x3fff) + 1, ((v >> 14) & 0x3fff) + 1]; } // lossless ones
 function pngSize(f) { const b = fs.readFileSync(f); assert.strictEqual(b.toString('latin1', 1, 4), 'PNG', f); return [b.readUInt32BE(16), b.readUInt32BE(20)]; }
 
 test('move icons: the picture holds the effects js/icons.js names, and every move look names one of them', function () {
@@ -58,11 +59,13 @@ test('move icons: the picture holds the effects js/icons.js names, and every mov
 test('pixelfx: js/pixelfx.js matches its pictures, every effect main.js plays is in it, and the credits carry its licence', function () {
   const c = {}; vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'js/pixelfx.js'), 'utf8') + ';this.PFX = PFX; this.PFX_TOP = PFX_TOP; this.PFX_IMG = PFX_IMG; this.PFX_GREY0 = PFX_GREY0; this.PFX_GREY = PFX_GREY;', c);
   const main = fs.readFileSync(path.join(ROOT, 'js/main.js'), 'utf8');
-  assert.deepStrictEqual(Array.from(c.PFX_IMG), ['pixelfx.png', 'pixelfx-atk.png', 'pixelfx-mona.png', 'pixelfx-monb.png', 'pixelfx-mong.png']);
-  assert.deepStrictEqual(Array.from(c.PFX_GREY), [0, 1, 0, 0, 1]);
-  const size = c.PFX_IMG.map(function (f) { const [W, H] = pngSize(path.join(ROOT, 'img', f)); assert.ok(W <= 2048 && H <= 4096, 'small enough for any phone: ' + f + ' ' + W + 'x' + H); return [W, H]; });
-  // the grey pictures are in greys (PNG colour type 4: grey and alpha), their ramps running from PFX_GREY0 to white; the rest in colour
-  c.PFX_IMG.forEach(function (f, i) { const t = fs.readFileSync(path.join(ROOT, 'img', f))[25]; assert.ok(c.PFX_GREY[i] ? t === 4 : t === 6, f + (c.PFX_GREY[i] ? ' is in greys' : ' is in colour')); });
+  // a picture an effect (v135), and none in the folder that no effect uses
+  const keys = Object.keys(c.PFX); assert.deepStrictEqual(Array.from(c.PFX_IMG), keys.map(function (k) { return 'pfx/' + k + '.webp'; })); keys.forEach(function (k, i) { assert.strictEqual(c.PFX[k].s, i, k); });
+  assert.deepStrictEqual(fs.readdirSync(path.join(ROOT, 'img/pfx')).sort(), keys.map(function (k) { return k + '.webp'; }).sort()); assert.strictEqual(c.PFX_GREY.length, keys.length);
+  const size = c.PFX_IMG.map(function (f) { const [W, H] = webpSize(path.join(ROOT, 'img', f)); assert.ok(W <= 2048 && H <= 4096, 'small enough for any phone: ' + f + ' ' + W + 'x' + H); return [W, H]; });
+  // lossless, or a grey picture's ramps would not find their steps
+  c.PFX_IMG.forEach(function (f) { assert.strictEqual(fs.readFileSync(path.join(ROOT, 'img', f)).toString('latin1', 12, 16), 'VP8L', f + ' is lossless'); });
+  const rev = JSON.parse(/PR_REV = (\{[^}]*\})/.exec(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'))[1]); c.PFX_IMG.forEach(function (f) { assert.ok(rev[f], f + ' is stamped, so the service worker keeps it'); });
   assert.ok(c.PFX_TOP > 0 && c.PFX_GREY0 > 0 && c.PFX_GREY0 < 128);
   Object.keys(c.PFX).forEach(function (k) {
     const d = c.PFX[k], [W, H] = size[d.s]; assert.ok(d.n > 0 && d.fps > 0 && (d.f || d.b) && size[d.s], k);
@@ -73,12 +76,12 @@ test('pixelfx: js/pixelfx.js matches its pictures, every effect main.js plays is
   });
   const used = new Set(), grey = new Set(); main.replace(/pfxAdd\('(\w+)'/g, function (m, k) { used.add(k); return m; }); ['sleep', 'beam0', 'beam1'].forEach(function (k) { used.add(k); });
   main.replace(/xAt\(L, '(\w+)'|PFX\.(\w+)\b|pfxDraw\('(\w+)'/g, function (m, a, b, d) { grey.add(a || b || d); return m; });
-  used.forEach(function (k) { assert.ok(c.PFX[k] && c.PFX[k].s === 0, 'main.js plays ' + k); });
-  grey.forEach(function (k) { assert.ok(c.PFX[k] && c.PFX[k].s === 1, 'main.js paints ' + k + ' off the grey picture'); });
+  used.forEach(function (k) { assert.ok(c.PFX[k] && !c.PFX_GREY[c.PFX[k].s], 'main.js plays ' + k); });
+  grey.forEach(function (k) { assert.ok(c.PFX[k] && c.PFX_GREY[c.PFX[k].s], 'main.js paints ' + k + ' off a grey picture'); });
   assert.ok(grey.has('breath') && grey.has('pop') && grey.has('warpin'));
   assert.ok(/<script defer src="js\/pixelfx\.js\?v=[^"]+"><\/script>\s*<script defer src="js\/main\.js/.test(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')), 'loaded just before main.js');
   const cr = fs.readFileSync(path.join(ROOT, 'img/CREDITS.md'), 'utf8');
-  assert.ok(/## pixelfx\.png, pixelfx-atk\.png and the Pokémon moves' pictures/.test(cr) && c.PFX_IMG.every(function (f) { return cr.includes('`' + f + '`'); }) && /Copyright \(c\) 2026 Patch/.test(cr) && /Copyright \(c\) 2026 Hugo Duprez/.test(cr) && /Permission is hereby granted, free of charge/.test(cr), 'the MIT notice');
+  assert.ok(/## pfx\/: the attacks' and effects' pictures/.test(cr) && /Copyright \(c\) 2026 Patch/.test(cr) && /Copyright \(c\) 2026 Hugo Duprez/.test(cr) && /Permission is hereby granted, free of charge/.test(cr), 'the MIT notice');
 });
 // js/movefx.js: every Pokémon move gets a look, each part an effect main.js can draw, in a ramp it can paint
 test('pixelfx: every Pokémon move has a look: each effect in js/pixelfx.js, each ramp 8 steps, each move it names real', function () {

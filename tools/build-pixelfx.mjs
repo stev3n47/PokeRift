@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Bakes the pixelfx effects the game plays (pixelfx by Patch, https://github.com/patch-gg/pixelfx, MIT: img/CREDITS.md)
-// into img/pixelfx.png and writes where each frame is to js/pixelfx.js. In pixelfx an effect is code that paints two
+// into img/pfx/, a picture an effect, and writes where each frame is to js/pixelfx.js. In pixelfx an effect is code that paints two
 // buffers each frame, its colour and its light (added on top: what makes hot things look hot); here each is rendered
 // once, at one pixel per art pixel of the map, and both are kept: the colour frames as they are, the light at half size
 // (it is soft glow, and a quarter of the pixels), to be drawn on js/main.js's light layer.
@@ -14,8 +14,12 @@
 //   git clone https://github.com/patch-gg/pixelfx ../pixelfx
 //   node tools/build-pixelfx.mjs ../pixelfx [--sheet DIR]   # --sheet: also a contact sheet of every effect, to look at
 //
-// Then squeeze the pictures losslessly as the rest were: oxipng -o 2 --strip safe img/pixelfx*.png
-import { writeFileSync, mkdirSync } from 'node:fs';
+// The pictures are lossless WebP, written by Pillow (python3 with the Pillow package). Until v134 the effects were on five
+// sheets 2048 wide: a match with one frost move fetched the whole sheet it was on (0.9 MB) and kept all of it unpacked
+// (25 MB); now it fetches its own moves' effects, about 40 KB each.
+import { writeFileSync, mkdirSync, mkdtempSync, rmSync, readdirSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 
@@ -148,9 +152,8 @@ const greyOpts = function (o) {
   return out;
 };
 
-const W = 2048, out = {}, sheets = [{ file: 'pixelfx.png', fx: FX, items: [] }, { file: 'pixelfx-atk.png', fx: ATK, items: [], grey: true },
-  { file: 'pixelfx-mona.png', fx: MONA, items: [], px: true }, { file: 'pixelfx-monb.png', fx: MONB, items: [], px: true },
-  { file: 'pixelfx-mong.png', fx: MONG, items: [], grey: true, px: true }];
+// A picture for each effect: grey: painted in greys, for the game to colour; px: see above.
+const MAXW = 2048, out = {}, sheets = [[FX, {}], [ATK, { grey: true }], [MONA, { px: true }], [MONB, { px: true }], [MONG, { grey: true, px: true }]].flatMap(function (g) { return g[0].map(function (F) { return { file: 'pfx/' + F.k + '.webp', fx: [F], items: [], ...g[1] }; }); });
 const add = function (a, b) { // light from the two layers, summed
   const o = new Uint32Array(a.length);
   for (let i = 0; i < a.length; i++) { const p = a[i], q = b[i]; if (!((p | q) & 0xffffff)) continue; let v = 0xff000000; for (let s = 0; s < 24; s += 8) v |= Math.min(255, ((p >>> s) & 255) + ((q >>> s) & 255)) << s; o[i] = v >>> 0; }
@@ -190,22 +193,24 @@ for (let si = 0; si < sheets.length; si++) for (const F of sheets[si].fx) {
     let w = x1 - x0 + 1, h = y1 - y0 + 1; if (L === 'l') { w += w & 1; h += h & 1; }
     const get = function (fr, x, y) { x += x0; y += y0; return x < w0 && y < h0 ? fr[L][y * w0 + x] : 0; };
     // light: (w/2 + 1) x (h/2 + 1), the extra row and column left dark, so a frame drawn smoothed never takes its neighbour's edge
-    const cw = L === 'l' ? w / 2 + 1 : w, ch = L === 'l' ? h / 2 + 1 : h, rows = Math.ceil(n * cw / W), cols = Math.ceil(n / rows);
+    const cw = L === 'l' ? w / 2 + 1 : w, ch = L === 'l' ? h / 2 + 1 : h, rows = Math.ceil(n * cw / MAXW), cols = Math.ceil(n / rows);
     const it = { k: F.k, L, w, h, cw, ch, cols, bw: cols * cw, bh: rows * ch, frames, get, ax: OX - x0, ay: OY - y0 };
     items.push(it); out[F.k][L] = it;
   }
 }
+const PNG = mkdtempSync(join(tmpdir(), 'pfx-'));
+mkdirSync(join(ROOT, 'img', 'pfx'), { recursive: true });
 for (const sh of sheets) {
   // shelves: the tallest blocks first, side by side while they fit
   const items = sh.items;
   items.sort(function (a, b) { return b.bh - a.bh || b.bw - a.bw; });
   let H = 0; const shelves = [];
   for (const b of items) {
-    let s = shelves.find(function (s) { return s.x + b.bw <= W && b.bh <= s.h; });
+    let s = shelves.find(function (s) { return s.x + b.bw <= MAXW && b.bh <= s.h; });
     if (!s) { s = { y: H, h: b.bh, x: 0 }; shelves.push(s); H += b.bh; }
     b.x = s.x; b.y = s.y; s.x += b.bw;
   }
-  const img = new Uint8ClampedArray(W * H * 4);
+  const W = Math.max(...shelves.map(function (s) { return s.x; })), img = new Uint8ClampedArray(W * H * 4);
   for (const b of items) b.frames.forEach(function (fr, i) {
     const X = b.x + (i % b.cols) * b.cw, Y = b.y + Math.floor(i / b.cols) * b.ch;
     if (b.L !== 'l') for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) {
@@ -220,13 +225,15 @@ for (const sh of sheets) {
   });
   // a grey sheet keeps only brightness: the few colours an effect paints for itself (smoke, a shadow) go grey too
   if (sh.grey) for (let d = 0; d < img.length; d += 4) { const v = Math.round(0.299 * img[d] + 0.587 * img[d + 1] + 0.114 * img[d + 2]); img[d] = img[d + 1] = img[d + 2] = v; }
-  writeFileSync(join(ROOT, 'img', sh.file), encodePNG(W, H, img));
+  writeFileSync(join(PNG, sh.fx[0].k + '.png'), encodePNG(W, H, img));
   sh.W = W; sh.H = H; sh.img = img;
-  console.log('img/' + sh.file + ' ' + W + 'x' + H + ', ' + sh.fx.length + ' effects');
 }
+execFileSync('python3', ['-I', '-c', "import sys, os\nfrom PIL import Image\nsrc, dst = sys.argv[1:3]\nfor f in sorted(os.listdir(src)):\n    Image.open(os.path.join(src, f)).convert('RGBA').save(os.path.join(dst, f[:-4] + '.webp'), 'WEBP', lossless=True, method=6, quality=100)", PNG, join(ROOT, 'img', 'pfx')]);
+rmSync(PNG, { recursive: true });
+for (const f of readdirSync(join(ROOT, 'img', 'pfx'))) if (!sheets.some(function (s) { return s.file === 'pfx/' + f; })) console.warn('img/pfx/' + f + ' is no effect any more');
 const lay = function (o) { return o ? '[' + [o.x, o.y, o.w, o.h, o.cols, o.ax, o.ay].join(', ') + ']' : 0; };
 const js = '// Generated by tools/build-pixelfx.mjs from pixelfx (https://github.com/patch-gg/pixelfx, MIT; img/CREDITS.md): do not edit.\n' +
-  '// PFX_IMG: the pictures. Each effect: n frames, baked at fps, loop if it plays round, s: which picture; then its layers,\n' +
+  '// PFX_IMG: the pictures. Each effect: n frames, baked at fps, loop if it plays round, s: which picture (one an effect); then its layers,\n' +
   '// each [x, y, w, h, cols, ax, ay]: its frames from x, y, cols to a row, w x h art pixels, with the feet of whoever it is\n' +
   '// on at ax, ay in a frame. b: colour behind the Pokemon; f: colour in front; l: light, kept at half size (frames w/2 + 1\n' +
   '// x h/2 + 1, the extra row and column dark), added on top. 0: none. PFX_TOP: how far above the feet the head is.\n' +
@@ -239,9 +246,8 @@ for (const k in out) console.log('  ' + k.padEnd(7) + String(out[k].n).padStart(
 
 if (SHEET) { // every frame as the game draws it (behind, in front, the light put back at full size), over a lane-green checkerboard
   mkdirSync(SHEET, { recursive: true });
-  const P = function (x, y) { return (y * W + x) * 4; };
-  for (const k in out) {
-    const img = sheets[out[k].s].img;
+    for (const k in out) {
+    const img = sheets[out[k].s].img, W = sheets[out[k].s].W, P = function (x, y) { return (y * W + x) * 4; };
     const o = out[k], ls = ['b', 'f', 'l'].filter(function (L) { return o[L]; });
     // a cell big enough for every layer, the feet at the same spot
     let L0 = 0, T0 = 0, R0 = 0, B0 = 0;

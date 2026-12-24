@@ -3,8 +3,8 @@
 // js/main.js draws Pokémon moves with effects from pixelfx (js/pixelfx.js; tools/build-pixelfx.mjs bakes them, MIT,
 // img/CREDITS.md), frame by frame at one of their pixels per art pixel, as the crossover fighters' attacks are drawn.
 // A move's look names an effect for each part of it. 'effect' or 'effect:ramp': an effect from a grey picture
-// (pixelfx-atk.png, pixelfx-mong.png) is painted in a ramp from XPAL (js/crossmoves.js) or MFX_PAL below, its type's own
-// if none is named; one from a picture in colour (pixelfx-mona.png, pixelfx-monb.png) is drawn as it is.
+// (js/pixelfx.js PFX_GREY) is painted in a ramp from XPAL (js/crossmoves.js) or MFX_PAL below, its type's own
+// if none is named; one from a picture in colour is drawn as it is.
 //   shot   flies as the projectile, turned the way it goes      hit    where a shot lands, or on whoever a dash hits
 //   hex    where a status move's shot lands                      blow   a melee move: a swing carried with whoever swings,
 //   beam   a beam, from the mouth along its reach                       or a blow on whoever it hits (main.js's M_CARRY)

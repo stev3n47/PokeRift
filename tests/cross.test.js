@@ -106,10 +106,10 @@ test('cross: with js/crossmoves.js every fighter fights with its own moves and U
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), at = function (f) { return html.search(new RegExp('<script[^>]* src="' + f.replace(/\./g, '\\.') + '[?"]')); };
   assert.ok(at('js/cross.js') < at('js/crossmoves.js') && at('js/crossmoves.js') < at('js/game.js'), 'the page loads it after cross.js and before game.js');
 });
-test('cross: each signature move has a look main.js can draw: an effect from the grey picture and an 8-step ramp', function () {
-  const vm = require('vm'), c = {}; vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'js/pixelfx.js'), 'utf8') + ';' + fs.readFileSync(path.join(ROOT, 'js/crossmoves.js'), 'utf8') + ';this.PFX = PFX; this.XMOVES = XMOVES; this.XPAL = XPAL;', c);
+test('cross: each signature move has a look main.js can draw: a grey effect and an 8-step ramp', function () {
+  const vm = require('vm'), c = {}; vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'js/pixelfx.js'), 'utf8') + ';' + fs.readFileSync(path.join(ROOT, 'js/crossmoves.js'), 'utf8') + ';this.PFX = PFX; this.GREY = PFX_GREY; this.XMOVES = XMOVES; this.XPAL = XPAL;', c);
   Object.keys(c.XPAL).forEach(function (p) { assert.ok(c.XPAL[p].length === 8 && c.XPAL[p].every(function (h) { return /^#[0-9a-f]{6}$/.test(h); }), p); });
-  Object.keys(c.XMOVES).forEach(function (n) { const l = c.XMOVES[n][4].split(':'); assert.ok(c.PFX[l[0]] && c.PFX[l[0]].s === 1, n + ': ' + l[0] + ' is on the grey picture'); assert.ok(c.XPAL[l[1]], n + ': ramp ' + l[1]); });
+  Object.keys(c.XMOVES).forEach(function (n) { const l = c.XMOVES[n][4].split(':'); assert.ok(c.PFX[l[0]] && c.GREY[c.PFX[l[0]].s], n + ': ' + l[0] + ' is drawn in greys'); assert.ok(c.XPAL[l[1]], n + ': ramp ' + l[1]); });
 });
 test('cross: with their own moves, crossover fighters play whole CPU matches and use every kind of move they have', function () {
   const G = load(WITHX), ids = MAN.fighters.map(function (f) { return f.row[0]; }), XMOVES = G.get('XMOVES'), seen = {};

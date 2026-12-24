@@ -44,6 +44,7 @@ const GRD = (function () {
     river: rp(['#16397c', '#1d4c9a', '#2561b4', '#2f79cf', '#4d98e4', '#8ecaf6']),
     plank: rp(['#44291c', '#643f27', '#835632', '#a27041', '#be8d57', '#d9ad74'])
   };
+  const CHALK = rp(['#64866f', '#8fab87', '#b9cba9', '#dce6c9', '#f1f5e2', '#fdfdf6']);
   const K = {}; [['w', '#f7f4ec'], ['y', '#f3c544'], ['p', '#ee8db0'], ['q', '#fff1a6'], ['b', '#88b0ec'], ['r', '#e0574f'], ['l', '#5f5230'], ['o', '#857538'], ['m', '#4d6330'], ['s', '#f3e7d2'], ['t', '#d9a789'], ['f', '#eef8ff'], ['n', '#f2944e'], ['v', '#b48ce4']].forEach(function (e) { K[e[0]] = pk(hx(e[1])); });
   const RP = [R.river, R.river, R.sand, R.grass, R.tall, R.wood, R.rock, R.dirt, R.blue, R.plank, R.leaf, R.river, R.blue];
   const CL = Uint8Array.of(0, 0, 1, 2, 2, 2, 1, 1, 1, 3, 2, 0, 1); // 0 water, 1 bare ground, 2 what grows, 3 a boardwalk
@@ -87,12 +88,14 @@ const GRD = (function () {
   function ring(dx, dy) { const r = Math.hypot(dx, dy), k = Math.floor(r / 7), n = Math.max(1, Math.round(6.2832 * (k + 0.5) * 7 / 10)); return k * 512 + Math.floor((Math.atan2(dy, dx) / 6.2832 + 0.5 + (k & 1) * 0.5 / n) * n) % n; }
   // ----- the painter -----
   // o: W, H, T (the ground, one byte a pixel), E (how far in from its own edge a pixel lies, for the water and the roads),
-  // yards [{x, y, r, t}], side(x, y) (whose half: 0 or 1), g (the canvas to paint on). Paints 48 rows at a time.
+  // yards [{x, y, r, t}], side(x, y) (whose half: 0 or 1), g (the canvas to paint on). Paints 48 rows at a time. P, if given
+  // (the Stadium's pitch, js/arena.js): a byte a pixel, 3 and the half tones to move it, up or down; 8: a line of chalk; 16
+  // and 32: painted blue's or red's colour. Mown grass is smoother than a meadow's: less of the slow noise shows in it.
   function* paint(o) {
-    const W = o.W, HH = o.H, T = o.T, E = o.E, g = o.g, B = 48, im = g.createImageData(W, B), d = new Uint32Array(im.data.buffer), M = new Float32Array(W), Z = new Float64Array(W + 2), HW = (W >> 1) + 1; let h7 = new Float64Array(W), g7 = new Float64Array(W);
+    const W = o.W, HH = o.H, T = o.T, E = o.E, P = o.P, g = o.g, B = 48, im = g.createImageData(W, B), d = new Uint32Array(im.data.buffer), M = new Float32Array(W), Z = new Float64Array(W + 2), HW = (W >> 1) + 1; let h7 = new Float64Array(W), g7 = new Float64Array(W);
     const m1 = gField(W, HH, 26, function (x, y, i, j) { return H(i, j, 61); }), m2 = gField(W, HH, 9, function (x, y, i, j) { return H(i, j, 62); }), A = new Float32Array(W), C = new Float32Array(W), at = function (x, y) { return x < 0 || y < 0 || x >= W || y >= HH ? TE.LEAF : T[y * W + x]; };
     for (let y0 = 0; y0 < HH; y0 += B) { const ye = Math.min(HH, y0 + B);
-      for (let y = y0; y < ye; y++) { m1.row(y, A); m2.row(y, C); for (let x = 0; x < W; x++) M[x] = A[x] * 0.72 + C[x] * 0.28;
+      for (let y = y0; y < ye; y++) { m1.row(y, A); m2.row(y, C); for (let x = 0; x < W; x++) M[x] = A[x] * 0.72 + C[x] * 0.28; if (P) for (let x = 0; x < W; x++) M[x] = 0.47 + (M[x] - 0.47) * 0.5;
         if (!(y & 1) || y === y0) for (let i = 0; i < HW; i++) Z[i] = H(i, y >> 1, 17); // two hashes most pixels share with their neighbours
         if (!y) for (let x = 0; x < W; x++) h7[x] = H(x, 0, 7); else { const q = h7; h7 = g7; g7 = q; } for (let x = 0; x < W; x++) g7[x] = H(x, y + 1, 7);
         const r = y * W, ru = y > 0 ? r - W : r, rd = y < HH - 1 ? r + W : r, ru2 = y > 1 ? r - 2 * W : ru, rd2 = y < HH - 2 ? r + 2 * W : rd, od = (y - y0) * W;
@@ -142,6 +145,7 @@ const GRD = (function () {
             if (f === (pw >> 1) && (E[r + x] === 4 || E[r + x] === 5)) n = 1;
             if (CL[dn] !== 3 || CL[up] !== 3 || CL[lf] !== 3 || CL[rt] !== 3) n = f === 0 ? 0 : 1; else if (CL[up2] !== 3 || CL[T[r + xl2]] !== 3) n = Math.min(5, n + 1);
           }
+          if (P) { const q = P[r + x]; n += ((q & 7) - 3) / 2; if (q > 7 && h7[x] < 0.9) { ramp = q & 8 ? CHALK : R.ink[q >> 5]; n += 0.5; } }
           d[od + x] = col || ramp[n < 0 ? 0 : n > 5 ? 10 : Math.round(n * 2)];
         } }
       // the stamps, on a jittered grid of 9-pixel squares, where all of one lies on its own ground
@@ -220,7 +224,7 @@ function* mapTer(M) {
   M.bases.forEach(function (b) { const r = M.baseR / 2, cx = b.x / 2, cy = b.y / 2; for (let y = Math.max(0, Math.floor(cy - r)); y <= Math.min(H - 1, cy + r); y++) for (let x = Math.max(0, Math.floor(cx - r)); x <= Math.min(W - 1, cx + r); x++) if (Math.hypot(x - cx, y - cy) < r) { T[y * W + x] = L.YARD; E[y * W + x] = 0; } });
   return { W: W, H: H, T: T, E: E };
 }
-// The ground at map point (x, y): one of TE, or -1 off the map or where the map has none (the Stadium).
+// The ground at map point (x, y): one of TE, or -1 off the map.
 function terAt(x, y) { const b = bg; if (!b || !b.ter) return -1; const i = Math.floor(x / 2), j = Math.floor(y / 2); return i < 0 || j < 0 || i >= b.width || j >= b.height ? -1 : b.ter[j * b.width + i] & 15; }
 
 // ----- the whole map -----

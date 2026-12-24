@@ -3,7 +3,7 @@
 // Without this file a fighter in js/cross.js plays with four Pokémon moves that stand in for its own; with it, js/game.js
 // gives each fighter the moves below instead: Goku's Kamehameha, Ryu's Hadouken, Sonic's Homing Attack, Mega Man's
 // Mega Buster. They play by the same rules as Pokémon moves (a kind from game.js's mp(), a type, a power), so the fighters
-// keep the balance their stand-in moves gave them, and js/main.js draws them with effects from pixelfx (img/pixelfx-atk.png),
+// keep the balance their stand-in moves gave them, and js/main.js draws them with effects from pixelfx (img/pfx/),
 // coloured each move's own way.
 // The tests and tools/sim.js load neither this file nor js/cross.js.
 

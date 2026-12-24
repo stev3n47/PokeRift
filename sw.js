@@ -15,7 +15,7 @@
 // Written by tools/stamp.js. Each release changes this line, so browsers install the worker again and it keeps the
 // release's files; its cache is named by the build, so a worker the browser stopped and started again (it does that to an
 // idle worker after about 30 s) knows its cache at once.
-const BUILD = '409d893e', FX = ["alpha.png","angry.png","blackwisp.png","bluefireball.png","bottombite.png","caltrop.png","electroball.png","energyball.png","feather.png","fireball.png","fist.png","fist1.png","flareball.png","foot.png","gear.png","greenmetal1.png","greenmetal2.png","heart.png","hitmarker.png","iceball.png","impact.png","leaf1.png","leaf2.png","leftchop.png","leftclaw.png","leftslash.png","mistball.png","moon.png","mudwisp.png","omega.png","petal.png","pointer.png","poisoncaltrop.png","pokeball.png","purplewisp.png","rainbow.png","rightchop.png","rightclaw.png","rightslash.png","rock3.png","shadowball.png","shell.png","shine.png","stare.png","sword.png","topbite.png","ultra.png","waterwisp.png","web.png","wisp.png","z-symbol.png"];
+const BUILD = '740f7a60', FX = ["alpha.png","angry.png","blackwisp.png","bluefireball.png","bottombite.png","caltrop.png","electroball.png","energyball.png","feather.png","fireball.png","fist.png","fist1.png","flareball.png","foot.png","gear.png","greenmetal1.png","greenmetal2.png","heart.png","hitmarker.png","iceball.png","impact.png","leaf1.png","leaf2.png","leftchop.png","leftclaw.png","leftslash.png","mistball.png","moon.png","mudwisp.png","omega.png","petal.png","pointer.png","poisoncaltrop.png","pokeball.png","purplewisp.png","rainbow.png","rightchop.png","rightclaw.png","rightslash.png","rock3.png","shadowball.png","shell.png","shine.png","stare.png","sword.png","topbite.png","ultra.png","waterwisp.png","web.png","wisp.png","z-symbol.png"];
 const APP_PREFIX = 'pokerift-app-', CURRENT_APP = APP_PREFIX + BUILD, ROOT = new URL('./', self.location.href).href, NET_WAIT = 4000;
 function named(html) {
   const out = [];
@@ -63,7 +63,7 @@ function fill() {
   filling = caches.open(CURRENT_APP).then(function (c) {
     return c.match(ROOT).then(function (p) { return p ? p.text() : ''; }).then(function (html) {
       const pics = named(html).filter(function (u) { return /\/img\//.test(u); }).concat(FX.map(function (f) { return ROOT + 'img/fx/' + f; }));
-      pics.sort(function (a, b) { return /pixelfx/.test(a) - /pixelfx/.test(b); }); // the crossover fighters' effects last
+      pics.sort(function (a, b) { return /\/pfx\//.test(a) - /\/pfx\//.test(b); }); // the moves' effects last: a match asks for its own itself
       let i = 0;
       const next = function () {
         if (i >= pics.length) return null; const url = pics[i++];

@@ -150,7 +150,7 @@ function scLoad(set, dex, dir, tint) {
       const sh = scSheet(meta, name); if (!sh) return null;
       const file = sh.file, m = sh.m; if (from[file]) { set.an[name] = set.an[from[file]]; return null; } from[file] = name;
       return scAsset(dir + file + '-Anim.png' + v).then(function (r) { return r.blob(); }).then(function (b) {
-        return scPic(b).then(function (im) { let tot = 0, hit = 0; for (let j = 0; j < m.dur.length; j++) { if (j < m.hit) hit += m.dur[j]; tot += m.dur[j]; } if (!hit || hit >= tot) hit = Math.round(tot * 0.4); /* hit: when the blow lands (v133) */ const sp = SPRITE[dex], zf = (sp ? sp[2] : 1) * (big ? 2 : 1); if (big) { set.an[name] = { src: im, fw0: m.fw, fh0: m.fh, zf: zf, rows: Math.max(1, Math.round(im.height / m.fh)), fw: Math.round(m.fw * zf), fh: Math.round(m.fh * zf), dur: m.dur, tot: tot, hit: hit }; return; } const z = zf !== 1 ? scScale(im, m.fw, m.fh, zf) : null, img = z ? z.c : im; set.an[name] = { img: tint ? scTint(img, tint) : img, fw: z ? z.fw : m.fw, fh: z ? z.fh : m.fh, dur: m.dur, tot: tot, hit: hit }; });
+        return scPic(b).then(function (im) { let tot = 0, hit = 0; for (let j = 0; j < m.dur.length; j++) { if (j < m.hit) hit += m.dur[j]; tot += m.dur[j]; } if (!hit || hit >= tot) hit = Math.round(tot * 0.4); /* hit: when the blow lands (v133) */ const sp = SPRITE[dex], zf = (sp ? sp[2] : 1) * (big ? 2 : 1); if (zf !== 1) { set.an[name] = { src: tint ? scTint(im, tint) : im, thin: big, fw0: m.fw, fh0: m.fh, zf: zf, rows: Math.max(1, Math.round(im.height / m.fh)), fw: Math.round(m.fw * zf), fh: Math.round(m.fh * zf), dur: m.dur, tot: tot, hit: hit }; return; } set.an[name] = { img: tint ? scTint(im, tint) : im, fw: m.fw, fh: m.fh, dur: m.dur, tot: tot, hit: hit }; });
       }).catch(function () { });
     };
     return Promise.all(SC_ANIMS.map(one)).then(function () {
@@ -161,8 +161,8 @@ function scLoad(set, dex, dir, tint) {
 }
 function scKeyOf(set) { for (const k in SC) if (SC[k] === set) return k; return ''; }
 // An evolution drawn with its previous stage's sprites is drawn bigger (SPRITE's size factor, 1.2 or 1.44). Pixel art scaled
-// by that straight off gets uneven pixels, so each sheet is doubled once with Scale2x (which rounds off stair-steps the way an
-// artist would) and each frame sampled down from that to the new size. Then it is drawn one pixel to one art pixel like any other.
+// by that straight off gets uneven pixels, so each frame is doubled with Scale2x (which rounds off stair-steps the way an
+// artist would) and sampled down from that to the new size. Then it is drawn one pixel to one art pixel like any other.
 // A boss is twice the size (style 'big', v133: it was drawn with pixels twice as big as everyone else's); thin: doubling
 // also doubles its outline, so the inner half of it takes the colour inside, darkened, as an artist shading that size would.
 function scScale(im, fw, fh, f, thin) {
@@ -184,13 +184,14 @@ function scScale(im, fw, fh, f, thin) {
   for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) g.drawImage(c2, k * fw * 2, r * fh * 2, fw * 2, fh * 2, k * FW, r * FH, FW, FH);
   return { c: c, fw: FW, fh: FH };
 }
-// A big one's frames are made as each is first drawn, and the last 4 million pixels of them kept (16 MB): Rayquaza's whole
-// sheets at twice the size were 88 MB, and half a second's work on a phone in the middle of a match.
-const SCB = new Map(); let scBigPx = 0, scBigN = 0;
+// An enlarged one's frames are made as each is first drawn, and the last 4 million pixels of them kept (16 MB): Rayquaza's
+// whole sheets at twice the size were 88 MB, and half a second's work on a phone in the middle of a match. (v135: the
+// evolutions' too. Each of their sheets, about a dozen, was enlarged whole as it arrived, a tenth of a second a sheet.)
+const SCB = new Map(); let scBigPx = 0, scBigN = 0; const scB0 = document.createElement('canvas');
 function scBig(a, col, row) {
   if (!a.bid) a.bid = ++scBigN; const k = a.bid + ':' + row + ':' + col; let F = SCB.get(k); if (F) { SCB.delete(k); SCB.set(k, F); return F; }
-  const c = document.createElement('canvas'); c.width = a.fw0; c.height = a.fh0; c.getContext('2d', { willReadFrequently: true }).drawImage(a.src, col * a.fw0, row * a.fh0, a.fw0, a.fh0, 0, 0, a.fw0, a.fh0);
-  F = { img: scScale(c, a.fw0, a.fh0, a.zf, true).c, fw: a.fw, fh: a.fh }; SCB.set(k, F); scBigPx += a.fw * a.fh;
+  scB0.width = a.fw0; scB0.height = a.fh0; scB0.getContext('2d', { willReadFrequently: true }).drawImage(a.src, col * a.fw0, row * a.fh0, a.fw0, a.fh0, 0, 0, a.fw0, a.fh0);
+  F = { img: scScale(scB0, a.fw0, a.fh0, a.zf, a.thin).c, fw: a.fw, fh: a.fh }; SCB.set(k, F); scBigPx += a.fw * a.fh;
   while (scBigPx > 4e6 && SCB.size > 1) { const o = SCB.keys().next().value, f = SCB.get(o); SCB.delete(o); scBigPx -= f.fw * f.fh; }
   return F;
 }

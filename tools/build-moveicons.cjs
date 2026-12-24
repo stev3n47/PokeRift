@@ -1,7 +1,7 @@
 // Bakes img/moveicons.png, the move buttons' icons, and the list of them in js/icons.js.
 //   node tools/build-moveicons.cjs [url of the game, served locally]
 // One icon for each effect a move's look can name (js/movefx.js, js/crossmoves.js), cut from the effect's own picture
-// (img/pixelfx*.png): its brightest frame, or the one in PICK, its light added, what flies or fires turned to point up
+// (img/pfx/): its brightest frame, or the one in PICK, its light added, what flies or fires turned to point up
 // and to the right, cropped to the part worth seeing and brought down to ICO pixels. An effect from a grey picture stays
 // grey here (js/icons.js paints it in the move's colours); one in colour is kept as it is.
 // Needs Playwright (any Chromium it can launch); the game itself does the reading and the cutting.

@@ -47,6 +47,14 @@ function pxCircle(g, x, y, r, th, dash, a0, a1) {
   g.fill();
 }
 // A straight line in pixels (Bresenham), th pixels thick, dashed like pxCircle.
+// Part of a circle, strongest at angle am and gone half an angle either side of it, in four steps of alpha.
+function pxArcFade(g, x, y, r, am, half, th, al) {
+  const X = Math.round(x / 2), Y = Math.round(y / 2), R0 = Math.round(r / 2);
+  for (let q = 0; q < 4; q++) { g.globalAlpha = al * (1 - q * 0.25); g.beginPath();
+    for (let k = 0; k < (th || 1); k++) { const c = circPts(R0 - k); for (let i = 0; i < c.length; i += 3) { let d = c[i + 2] - am; d = Math.abs(d - Math.round(d / 6.2832) * 6.2832) / half; if (d < 1 && ((d * 4) | 0) === q) g.rect((X + c[i]) * 2, (Y + c[i + 1]) * 2, 2, 2); } }
+    g.fill(); }
+  g.globalAlpha = 1;
+}
 function pxLine(g, x0, y0, x1, y1, th, dash) {
   let X = Math.round(x0 / 2), Y = Math.round(y0 / 2); const X1 = Math.round(x1 / 2), Y1 = Math.round(y1 / 2), dx = Math.abs(X1 - X), dy = -Math.abs(Y1 - Y), sx = X < X1 ? 1 : -1, sy = Y < Y1 ? 1 : -1, t = th || 1, per = dash ? dash[0] + dash[1] : 0;
   g.beginPath();

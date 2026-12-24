@@ -7,7 +7,7 @@
 // (main.js mLookQ). frame() runs them for as long as warmMs() allows; the VS screen waits for them a moment (vsScreen).
 let WQ = [], WQi = 0;
 function warmStart() {
-  WQ = []; WQi = 0; WQ.push(function () { snapReg(); }); ['#ffd23f', '#8fd0ff', '#ff8a8a'].forEach(function (c) { Object.keys(BICO).forEach(function (k) { WQ.push(function () { bico(k, c); }); }); }); // the banners' icons (v130)
+  WQ = []; WQi = 0; WQ.push(function () { snapReg(); }); WQ.push(padsStart); fxWarm(function (j) { WQ.push(j); }); ['#ffd23f', '#8fd0ff', '#ff8a8a'].forEach(function (c) { Object.keys(BICO).forEach(function (k) { WQ.push(function () { bico(k, c); }); }); }); // the banners' icons (v130)
   // every tower's picture, whole and with each stage of cracks (v131): each kind was made as it first came into view, a
   // freeze of 20 to 130 ms on a computer, and the longest single one in a match
   const tw = {}; S.units.forEach(function (s) { if (!isStruct(s) || s.k === 'inhib') return; const L = towerLook(s); if (tw[L.row]) return; tw[L.row] = 1;

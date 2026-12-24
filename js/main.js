@@ -561,8 +561,6 @@ function beginMatch() {
   look = lookOf(st.tr, S.human.path[0][0]);
   const keep = {}; S.mons.forEach(function (m) { m.path.forEach(function (e) { keep[e[0]] = 1; if (m === S.human && look.style) keep[scKey(e[0], look.style)] = 1; }); }); MINION.forEach(function (p) { p.forEach(function (d) { keep[d] = 1; }); }); wildSets().forEach(function (w) { keep[scKey(w[0], w[1])] = 1; }); scPrune(keep);
   preload(); maReset(); maPreload(S); mPreload(S);
-  if (S.mons.some(function (m) { return m.ultMv && XLOOK[m.ultMv.n]; }) && xArt()) xWarm(); // a crossover fighter is in it: fetch its attacks' picture now, or have it ready
-  if (ART.fx.ok) fxWarm();
   $('menu').classList.add('hid'); $('bar').classList.add('hid'); $('battle').classList.remove('hid'); $('over').classList.add('hid'); overUp = false; $('paused').classList.add('hid'); $('dead').classList.add('hid'); $('board').classList.add('hid'); $('battle').classList.remove('ko');
   if (!history.state || !history.state.match) history.pushState({ pr: 1, match: 1 }, '');
   applyLook();
@@ -734,12 +732,12 @@ function resize() {
 // ----- art: sources and licences are listed in img/CREDITS.md; tools/build-art.py cuts these files from the packs -----
 // The maps need none of them: their ground, trees and stones are painted in the page (js/ground.js, js/stack.js).
 const ART = {};
-['tw:towers.webp', 'fx:fx.webp', 'tot:totems.png', 'ban:banners.png','amb:ambient.png','ars:arsenal.png','vfx:vfx.png','pfx:pixelfx.png'].forEach(function (s) {
+['tw:towers.webp', 'tot:totems.png', 'ban:banners.png','amb:ambient.png','ars:arsenal.png','vfx:vfx.png'].forEach(function (s) {
   const k = s.split(':')[0], im = new Image(); im.ok = false; ART[k] = im;
   im.onload = function () { im.ok = true; };
   im.f = s.split(':')[1];
 });
-// The battle's 8 pictures (1 MB) wait until the menu's own portraits have loaded, so they don't hold the menu up on a
+// The battle's 6 pictures (0.3 MB) wait until the menu's own portraits have loaded, so they don't hold the menu up on a
 // slow connection (v115: they started at boot, and the menu's portraits came 1.6 s later on Fast 3G); a match started
 // before then asks for them at once.
 let artGo = false;
@@ -836,108 +834,7 @@ function stkBrush(p, lp) {
   if (tg && !p.ps && !p.wob) { p.wob = tg * 1.3; p.wv = 0; p.wd = 0; }
   p.ps = (p.ps || 0) + (tg - (p.ps || 0)) * 0.2; if (Math.abs(p.ps) < 0.05) p.ps = 0;
 }
-// ===== The stadium (v118) =====
-// Duel and Hill are fought in a stadium of their own (js/maps.js MAPS.arena): a turf field walled in by stands. It is
-// painted once at half size like the other maps, a pixel at a time. The stands are tiers that follow the field's rounded
-// edge outward, drawn as a camera looking down from the south sees them: on the far (north) side each step's front shows
-// and the tiers stand taller, on the near side they are squashed and we see the backs of the crowd. Each end's seats and
-// most of its fans are in that team's colour. The crowd is painted twice, seated (on the map) and on its feet (bg.cheer,
-// drawn over the stands while it cheers: big hits, KOs, Ultimates). Floodlights at the corners light four pools on the
-// turf, in dithered steps so the pixels stay hard; the north wall throws a short shadow.
-const ARENA = { x0: 260, y0: 300, x1: 1740, y1: 940, r: 140 }; // the field, as js/maps.js walls it in (map units)
 let cheer = 0, cheerX = 1000; // how loud the crowd is, 0 to 1: on its feet while it is above 0.25; where the cause was (map x)
-// Signed distance (half-size pixels) from the field's edge, outward; the stands' depth stretched on the far side and
-// squashed on the near one. Returns [distance, how much the edge there faces the camera (the north side: 1)].
-function arenaSd(F, x, y) {
-  const cx = (F.x0 + F.x1) / 4, cy = (F.y0 + F.y1) / 4, r = F.r / 2, qx = Math.abs(x - cx) - ((F.x1 - F.x0) / 4 - r), dy = Math.abs(y - cy) - ((F.y1 - F.y0) / 4 - r);
-  const qy = dy > 0 ? dy / (y < cy ? 1.15 : 0.8) : dy, ox = Math.max(qx, 0), oy = Math.max(qy, 0), L = Math.hypot(ox, oy);
-  return [L + Math.min(Math.max(qx, qy), 0) - r, y < cy ? (L > 0 ? oy / L : qy > qx ? 1 : 0) : 0];
-}
-function* bakeArena() {
-  const BW = MAP.W / 2, BH = MAP.H / 2, F = MAP.field || ARENA, c = document.createElement('canvas'); c.width = BW; c.height = BH;
-  const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
-  const cx = (F.x0 + F.x1) / 4, cy = (F.y0 + F.y1) / 4, hw = (F.x1 - F.x0) / 4, hh = (F.y1 - F.y0) / 4, fx0 = F.x0 / 2;
-  let sd = 9; const R = function () { sd = (sd * 16807) % 2147483647; return sd / 2147483647; }, ri = function (n) { return (R() * n) | 0; };
-  const rgb = function (h) { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }, mul = function (q, k) { return [q[0] * k, q[1] * k, q[2] * k]; };
-  const A = g.createImageData(BW, BH), B = g.createImageData(BW, BH), DA = A.data, DB = B.data, SDF = new Float32Array(BW * BH), NY = new Float32Array(BW * BH);
-  const put = function (D, x, y, q, a) { if (x < 0 || y < 0 || x >= BW || y >= BH) return; const i = (y * BW + x) * 4; D[i] = q[0]; D[i + 1] = q[1]; D[i + 2] = q[2]; D[i + 3] = a === undefined ? 255 : a; };
-  const TURF = [rgb('#4c9638'), rgb('#56a442')], LINE = rgb('#eaf4e2'), WTOP = rgb('#c9ccd6'), WSIDE = rgb('#8d93a3'), RISER = rgb('#3a3f4e'), AISLE = rgb('#767b89'), ROOF = rgb('#1b1e28');
-  const SEAT = [rgb('#2c4a86'), rgb('#86303c'), rgb('#5c5f6c')], PANEL = [[rgb('#2a4c9a'), rgb('#1e3a7a')], [rgb('#9a2a36'), rgb('#7a1e2a')]];
-  const side = function (x) { return x < cx - 50 ? 0 : x > cx + 50 ? 1 : 2; }, WALL = 8, T = 9, LIGHT = [[cx - hw * 0.55, cy - hh * 0.45], [cx + hw * 0.55, cy - hh * 0.45], [cx - hw * 0.55, cy + hh * 0.45], [cx + hw * 0.55, cy + hh * 0.45]];
-  for (let y = 0; y < BH; y++) { if (y % 100 === 99) yield; for (let x = 0; x < BW; x++) {
-    const q = arenaSd(F, x + 0.5, y + 0.5), d = q[0], ny = q[1], k = y * BW + x; SDF[k] = d; NY[k] = ny;
-    let col;
-    if (d < 0) { // the field: mown stripes, lit by the floodlights, darker towards the edges and in the north wall's shadow.
-      // The light comes in whole steps whose edges a slow wobble bends, not in dither: a dithered pool is a field of lone
-      // pixels that reads as stipple (v118, after pixelcore's style rules). Tufts are two pixels wide for the same reason.
-      col = TURF[Math.floor((x - fx0) / 32) & 1]; let L = 0;
-      for (let j = 0; j < 4; j++) { const e = 1 - Math.hypot(x - LIGHT[j][0], (y - LIGHT[j][1]) * 1.4) / 150; if (e > 0) L += e; }
-      const wob = 0.18 * Math.sin(x * 0.09 + 2 * Math.sin(y * 0.05)) * Math.cos(y * 0.11 - x * 0.03), v = Math.hypot((x - cx) / hw, (y - cy) / hh);
-      let lum = 1 + 0.05 * Math.min(3, Math.floor(L * 2.2 + 0.25 + wob)) - 0.05 * Math.max(0, Math.min(2, Math.floor((v - 0.8) * 7 + wob)));
-      if (y < cy && d > -12) lum -= d > -11 ? 0.12 : 0.06; // the wall's shadow, a half step on its edge
-      if ((((x >> 1) * 73 + y * 151) % 41) === 0) lum -= 0.08;
-      col = mul(col, lum);
-      const rc = Math.hypot(x - cx, y - cy);
-      if ((d >= -12 && d < -10) || (Math.abs(x - cx) < 1 && d < -10) || Math.abs(rc - 46) < 1 || rc < 2.5) col = mul(LINE, lum); // the lines: the edge, the halfway line, the centre circle and spot
-    } else if (d < WALL) { // the wall round the field: its top, and on the far side its padded face, in each team's colour
-      if (ny > 0.5 && d < 5) { const P = PANEL[x < cx ? 0 : 1], pn = Math.floor(x / 22); col = (d < 1 || pn % 2) ? P[1] : P[0]; if (d >= 3 && d < 4 && (x % 22) > 4 && (x % 22) < 17) col = mul(P[0], 1.35); }
-      else col = d < 4 ? WTOP : WSIDE;
-    } else { // the stands: a step's front (on the far side), then the seats; the upper tiers in the roof's shade
-      const s = d - WALL, t = Math.floor(s / T), f = (s % T) / T, sh = 1 - Math.min(0.4, t * 0.035);
-      const aisle = ny > 0.5 && Math.abs(((x - cx) % 120 + 120) % 120 - 60) < 3;
-      if (x < 3 || y < 3 || x >= BW - 3 || y >= BH - 3) col = ROOF;
-      else if (aisle) col = mul(AISLE, (f < 0.3 ? 0.75 : 1) * sh);
-      else if (ny > 0.3 ? f < 0.3 : f < 0.18) col = mul(RISER, sh);
-      else col = mul(SEAT[side(x)], sh * (f > 0.85 ? 0.85 : 1));
-    }
-    const i = k * 4; DA[i] = col[0]; DA[i + 1] = col[1]; DA[i + 2] = col[2]; DA[i + 3] = 255;
-    if (d >= WALL) { DB[i] = col[0]; DB[i + 1] = col[1]; DB[i + 2] = col[2]; DB[i + 3] = 255; } // the cheering crowd's layer: the stands only
-  } }
-  yield;
-  // the crowd: a fan on most seats, in their team's shirt on that team's end; on the far side we see their faces, on the
-  // near side the backs of their heads. Frame B: on their feet with their arms up.
-  const SKIN = ['#f1c8a0', '#d9a477', '#a86f48', '#6e4428', '#e8b890'].map(rgb), HAIR = ['#2a1c14', '#5a3a20', '#c89048', '#101010', '#8a4a2a', '#d8d0c0'].map(rgb);
-  const SHIRT = [['#3a6ad8', '#5a8af0', '#2a4ab0', '#e8e8e8'], ['#d83a4a', '#f05a5a', '#b02a3a', '#e8e8e8'], ['#e8e8e8', '#f0c040', '#3a3a3a', '#60a060', '#a060c0']].map(function (a) { return a.map(rgb); });
-  // One fan per seat: a seat is a tier and a step along it (4 pixels on the straights, 5 down the ends, an arc's length
-  // round the corners), placed at the first pixel of the seat's back half that we meet.
-  const seen = {}, ihw = hw - F.r / 2, ihh = hh - F.r / 2, seats = []; // seats: each fan's head and tier, in map units (the flashes and the flags, v119)
-  for (let y = 4; y < BH - 4; y++) for (let x = 3; x < BW - 5; x++) {
-    const k = y * BW + x, d = SDF[k]; if (d < WALL + 2) continue;
-    const s = d - WALL, t = Math.floor(s / T), f = (s % T) / T, ny = NY[k], far = ny > 0.3, south = y > cy, f0 = far ? 0.62 : 0.5;
-    if (f < f0 || f >= f0 + 0.16) continue; // feet on the seat's back half
-    const qx = Math.abs(x - cx) - ihw, qy = Math.abs(y - cy) - ihh;
-    const at = qx <= 0 ? 'h' + (x >> 2) : qy <= 0 ? 'v' + Math.floor(y / 5) : 'c' + Math.floor(Math.atan2(qy, qx) * (F.r / 2 + d) / 4);
-    const key = t + (x < cx ? 'w' : 'e') + (south ? 's' : 'n') + at; if (seen[key]) continue; seen[key] = 1;
-    if (Math.abs(((x - cx) % 120 + 120) % 120 - 60) < 5 && ny > 0.5) continue; // the aisles stay clear
-    if (R() < 0.2) continue; // an empty seat
-    const sk = SKIN[ri(5)], hr = HAIR[ri(6)], sp = SHIRT[side(x)], sr = sp[ri(R() < 0.7 ? Math.min(3, sp.length) : sp.length)], sr2 = mul(sr, 0.75), sh = 1 - Math.min(0.4, t * 0.035);
-    const px = x + ri(2), py = y, P = function (D, dx, dy, q) { put(D, px + dx, py + dy, mul(q, sh)); }; seats.push((px + 1) * 2, (py - 4) * 2, t, south ? 1 : 0);
-    [[DA, 0], [DB, -1]].forEach(function (fr) { const D = fr[0], up = fr[1];
-      for (let i = 0; i < 3; i++) { P(D, i, -4 + up, hr); P(D, i, -3 + up, south ? hr : sk); P(D, i, -2 + up, sr); P(D, i, -1 + up, sr2); }
-      if (!south) P(D, 1, -3 + up, mul(sk, 0.8));
-      if (up) { P(D, -1, -4 + up, sk); P(D, 3, -4 + up, sk); P(D, -1, -3 + up, sr); P(D, 3, -3 + up, sr); } });
-  }
-  yield; g.putImageData(A, 0, 0);
-  const cb = document.createElement('canvas'); cb.width = BW; cb.height = BH; cb.getContext('2d').putImageData(B, 0, 0); c.seats = seats;
-  // the teams' yards at the ends (js/maps.js bases): the turf tinted in their colour inside a white line, a spawn pad at the middle
-  [0, 1].forEach(function (t) {
-    const b = MAP.bases[t]; if (!b) return; const x = Math.round(b.x / 2), y = Math.round(b.y / 2), r = Math.round(MAP.baseR / 2);
-    g.globalAlpha = 0.1; g.fillStyle = TEAMC[t]; pdisc(g, x, y, r);
-    [[r, '#eaf4e2', 0.9], [r - 2, TEAMC[t], 0.75], [r - 3, TEAMC[t], 0.75]].forEach(function (L) { // the white line, a band of team colour inside it
-      g.globalAlpha = L[2]; g.fillStyle = L[1];
-      for (let a = 0; a < 6.283; a += 0.5 / L[0]) { const px = Math.round(x + Math.cos(a) * L[0]), py = Math.round(y + Math.sin(a) * L[0]); if (arenaSd(F, px, py)[0] < -12) g.fillRect(px, py, 1, 1); }
-    });
-    g.globalAlpha = 1; g.fillStyle = '#101624'; pdisc(g, x, y, 15); g.fillStyle = '#eaf4e2'; pdisc(g, x, y, 14); g.fillStyle = TEAMC[t]; pdisc(g, x, y, 12); g.fillStyle = lit(TEAMC[t]); pdisc(g, x - 3, y - 3, 4);
-  });
-  // floodlight masts at the corners of the stands, their lamps lit
-  [[cx - hw - 34, cy - hh - 40], [cx + hw + 34, cy - hh - 40], [cx - hw - 30, cy + hh + 34], [cx + hw + 30, cy + hh + 34]].forEach(function (L) {
-    const x = Math.round(L[0]), y = Math.round(L[1]);
-    g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(x - 1, y + 2, 4, 26); g.fillStyle = '#5a5f6c'; g.fillRect(x, y, 2, 26); g.fillStyle = '#8d93a3'; g.fillRect(x, y, 1, 26);
-    g.fillStyle = '#101624'; g.fillRect(x - 9, y - 9, 20, 10); g.fillStyle = '#3a3f4e'; g.fillRect(x - 8, y - 8, 18, 8);
-    for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) { g.fillStyle = '#fff7d0'; g.fillRect(x - 7 + i * 4, y - 7 + j * 4, 3, 3); g.fillStyle = '#ffffff'; g.fillRect(x - 7 + i * 4, y - 7 + j * 4, 1, 1); }
-  });
-  c.cheer = cb; return c;
-}
 // The crowd on its feet: the second crowd frame over the stands while it is loud. It jumps in columns, each a little after
 // the one nearer the cause, so the cheer runs out from the hit or the KO round the stadium (v118: the whole crowd
 // jumping at once read as a switch, not as people; motion from a shared cause, after pixelcore). In calm mode it just stands.
@@ -1376,7 +1273,7 @@ function drainEvents() {
       case 'wave': crest('WAVE ' + e.n, e.boss ? '#ff8a8a' : '#ffd23f', 90, 1, 0, 44); sfx(e.boss ? 'bad' : 'tick'); break;
       case 'hill': sfx(e.own === H.team ? 'good' : e.own === 2 ? 'tick' : 'bad'); break;
       case 'berry': { const eu = unitById(e.id); if (eu) eu.eatAt = S.t; if (vis && !(eu && seen(eu.x, eu.y) && pfxAdd('heal', eu.x, eu.y, { id: eu.id, s: unitPx(eu) / 2 }))) { spr('v_heal', e.x, e.y - 24, 1.6); emit('magic', e.x, e.y, 16, 10, { spd: 1.4, up: 1, life: 20, s: 4, jx: 20, ty: T_GRASS, c: '#ffd86a' }); } } if (e.id === H.id) sfx('heal'); break;
-      case 'pad': if (vis) { emit('wind', e.x, e.y, 2, 10, { spd: 2.4, up: 1.6, life: 16, jx: 20 }); spr('dust', e.x, e.y + 8, 0.8); } if (e.id === H.id) sfx('dash'); break;
+      case 'pad': padThrow(e.x, e.y); if (vis) { emit('wind', e.x, e.y, 2, 10, { spd: 2.4, up: 1.6, life: 16, jx: 20 }); spr('dust', e.x, e.y + 8, 0.8); } if (e.id === H.id) sfx('dash'); break;
       case 'land': if (vis) { const lu = unitById(e.id); if (!pfxAdd('land', e.x, e.y, { s: lu ? unitPx(lu) / 2 : 1 })) emit('dust', e.x, e.y + 2, 2, 8, { spd: 1.6, up: 0.4, life: 20, s: 5 }); } break; // off a launch pad
       case 'ram': if (seen(e.x, e.y)) { spr('boom', e.x, e.y + 14, 1.7); spr('v_rocks', e.x, e.y - 30, 3); for (let i = 0; i < 2; i++) emit('debris', e.x, e.y + 4, 30, 9, { spd: 3.2, up: 4.5, life: 36, s: 4.5, jx: 50, c: OBC[i] }); novaFx({ x: e.x, y: e.y, r: 170, ty: 5, ult: true }); trauma = Math.min(1, trauma + 0.6); } sfx(e.team === H.team ? 'good' : 'bad'); break;
       case 'aid': { const a = unitById(e.to); if (a && !a.dead && seen(a.x, a.y)) { spr('v_heal', a.x + (Math.random() - 0.5) * 12, a.y - 34, 1.6); } break; }
@@ -1388,12 +1285,12 @@ function drainEvents() {
           const crc = e.c === '#ff6050' ? '#ffb0a0' : '#fff4b0'; flashO = { life: 4, max: 4, c: crc };
         } } break; // stacked above any number just shown there; hs freezes the sim for impact weight
       case 'die': dieFx(e); if (vis) { emit('dust', e.x, e.y, 2, e.big ? 14 : 6, { spd: 1.6, up: 0.4, life: 20, s: 5 }); emit('spark', e.x, e.y, 14, 5, { spd: 3, up: 2, life: 12 }); } break;
-      case 'lvl': { const u = unitById(e.id); if (u && u.k === 'mon' && seen(u.x, u.y) && !hidden(S, H.team, u) && !(u === H && pfxAdd('lvlup', u.x, u.y, { id: u.id, s: unitPx(u) / 2 }))) { spr('sparkle', u.x, u.y + 8, 0.9); spr('v_lvlup', u.x, u.y - 6, 2); } } // yours: a pillar of light (the toast says the level)
+      case 'lvl': { const u = unitById(e.id); if (u && u.k === 'mon' && pfxOk()) mPreMoves(u); if (u && u.k === 'mon' && seen(u.x, u.y) && !hidden(S, H.team, u) && !(u === H && pfxAdd('lvlup', u.x, u.y, { id: u.id, s: unitPx(u) / 2 }))) { spr('sparkle', u.x, u.y + 8, 0.9); spr('v_lvlup', u.x, u.y - 6, 2); } } // yours: a pillar of light (the toast says the level)
         if (e.id === H.id) { sfx('lvl'); toast('Level ' + e.lvl + (UNLOCK[e.lvl] === 'b' ? ': move 2 learned' : UNLOCK[e.lvl] === 'ult' ? ': ultimate unlocked' : '')); } break;
       case 'unlock': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { spr('v_crit', u.x, u.y - 22, 1.6); spr('sparkle', u.x, u.y - 10, 1.2); emit('magic', u.x, u.y, 14, 18, { spd: 2, up: 2.4, life: 24, s: 4, jx: 24, ty: 17 }); } if (e.id === H.id) sfx('evo'); break; } // ult unlocked: a silent moment before; now a sparkle and a cry
       case 'rebuilt': { const s = unitById(e.id); if (s && seen(s.x, s.y)) { spr('v_tele', s.x, s.y + 4, 1.8); emit('spark', s.x, s.y, 20, 14, { spd: 3, up: 3, life: 22 }); } sfx(e.team === H.team ? 'good' : 'tick'); break; } // an inhibitor rebuilds: a little sparkle and a note
       case 'evo': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { evoFx(u.x, u.y); spr('sparkle', u.x, u.y + 10, 1.4); if (e.heal > 0 && texts.length < 70) texts.push({ x: u.x, y: u.y - 40, s: '+' + e.heal, c: '#8ff0a8', big: true, life: 50 }); /* evolving heals 30% (v118) */ cry(e.to, 1, 0.45); } scGet(e.to, true); if (e.id === H.id) { if (look.style) scGet(e.to, true, look.style); sfx('evo'); banner(BYDEX[e.to].name + '!', '#ffffff', { d: BYDEX[e.from].name + ' evolved', i: 'evo', big: 1 }); pset($('mep'), e.to); $('mep').dataset.dex = e.to; } break; }
-      case 'upg': if (e.id === H.id) toast((e.keep ? 'Kept: ' : 'New move: ') + e.n); break;
+      case 'upg': { const u = unitById(e.id); if (u && pfxOk()) mPreMoves(u); } if (e.id === H.id) toast((e.keep ? 'Kept: ' : 'New move: ') + e.n); break;
       case 'buy': if (e.id === H.id) { sfx('buy'); const au = shopAuto === e.k; shopAuto = '';
         // what Buy for me buys in a row is told in one toast, once it stops (the HUD, hc.abL)
         if (au) { hc.abL = (hc.abL || []).filter(function (x) { return x.k !== e.k; }); hc.abL.push({ k: e.k, t: IBY[e.k].n + (e.l > 1 ? ' (tier ' + e.l + ')' : '') }); hc.abT = S.t + 40; } /* (v122) an item raised twice is told once, at its last tier */ else toast(IBY[e.k].n + (e.l > 1 ? ' raised to tier ' + e.l : ' bought')); shopGot = { k: e.k, t: performance.now() }; const u = unitById(e.id); if (u && !u.dead) { spr('v_lvlup', u.x, u.y, 2); itemPop(u, e.k, e.l); } } break; // v121: the item itself rises over you
@@ -1781,12 +1678,10 @@ function drawUnit(u, t) {
 // The towers and core: pre-rendered mage towers, one row per team and level (outer, inner, core), six frames of a turning crystal.
 // TWF: frame size, the ground point under the tower, and the top of each level's crystal (in frame pixels).
 const TWF = { w: 196, h: 214, ax: 76, ay: 152.7, top: [57.5, 10.5, 3], crys: [74, 44, 39] };
-// Effects: one strip per row of fx.webp (frame size, frames, frames per second and the anchor point).
-const FXS = { boom: { y: 0, w: 186, h: 163, n: 10, fps: 16, ax: 93.1, ay: 129.5 }, burst0: { y: 163, w: 163, h: 163, n: 9, fps: 16, ax: 81.5, ay: 126.5 }, burst1: { y: 326, w: 163, h: 163, n: 9, fps: 16, ax: 81.5, ay: 126.5 },
-  sparkle: { y: 489, w: 140, h: 140, n: 10, fps: 14, ax: 69.8, ay: 117.8 }, coins: { y: 629, w: 64, h: 96, n: 12, fps: 16, ax: 32, ay: 84 }, dust: { y: 725, w: 186, h: 128, n: 8, fps: 14, ax: 93.1, ay: 98.9 }, smoke: { y: 853, w: 116, h: 186, n: 12, fps: 10, ax: 50.9, ay: 180.4 },
-  // fire and water spells (arsenal.png, pixel art)
+// Effects cut from pictures: strips (frame size, frames, frames per second, the anchor point). The rest of FXS is drawn in code (js/blast.js).
+Object.assign(FXS, { // fire and water spells (arsenal.png, pixel art)
   fburst: { im: 'ars', y: 0, w: 100, h: 100, n: 11, fps: 20, ax: 50.5, ay: 50.5 }, pillar: { im: 'ars', y: 100, w: 100, h: 100, n: 13, fps: 16, ax: 50, ay: 86 },
-  geyser: { im: 'ars', y: 200, w: 100, h: 100, n: 13, fps: 16, ax: 50, ay: 82 }, wburst: { im: 'ars', y: 300, w: 100, h: 100, n: 5, fps: 16, ax: 66, ay: 50 } };
+  geyser: { im: 'ars', y: 200, w: 100, h: 100, n: 13, fps: 16, ax: 50, ay: 82 }, wburst: { im: 'ars', y: 300, w: 100, h: 100, n: 5, fps: 16, ax: 66, ay: 50 } });
 // Pixel VFX Essentials (vfx.png, 32×32 pixel art, one strip per row as tools/build-vfx.py prints them): [row, frames, frames per second, anchor x, anchor y].
 // Drawn at scale 2 (or 4), so each of their pixels is one art pixel of the map.
 [['hit', 0, 5, 18], ['punch', 1, 5, 18], ['pierce', 2, 6, 18], ['poison', 3, 10, 16], ['thud', 4, 9, 16], ['heavy', 5, 6, 18], ['slash', 6, 6, 18], ['parry', 7, 6, 18],
@@ -1802,47 +1697,31 @@ const sprites = [];
 // The pixel ones are always drawn at 2, one of their pixels to one art pixel (v133: at 1.6 or 3 their pixels came out
 // uneven): a bigger one is more of them, going off one after another round the first.
 function spr(k, x, y, s) {
-  const d = FXS[k]; if (!ART[d.im || 'fx'].ok || sprites.length >= 80) return;
+  const d = FXS[k]; if ((d.im && !ART[d.im].ok) || sprites.length >= 80) return;
   if (d.im === 'vfx') { if (s >= 3) for (let i = 0; i < (s >= 4 ? 4 : 2); i++) { const l = i & 1 ? 1 : -1; sprites.push({ k: k, x: x + l * (i < 2 ? 24 : 12), y: y + (i < 2 ? 8 : -20), s: 2, a: -4 * (i + 1) }); } s = 2; }
   sprites.push({ k: k, x: x, y: y, s: s || 1, a: 0 });
-}
-// The painted effects (fx.webp: blasts, smoke, dust, sparkles) are cut once for each size they are drawn at, from the full
-// picture: shrunk smoothly, then given a few alpha steps and fewer shades, so one of their pixels is one art pixel and they
-// share the world's grain. (Before v133 one half-size copy served every size, and at 1.7 or 0.62 its pixels came out uneven.)
-const FXAT = {}, FXSZ = [0.6, 0.7, 0.9, 1.3, 1.7, 2.2];
-function fxSz(s) { let b = FXSZ[0]; for (let i = 1; i < FXSZ.length; i++) if (Math.abs(FXSZ[i] - s) < Math.abs(b - s)) b = FXSZ[i]; return b; }
-function fxAt(k, s0) {
-  const s = fxSz(s0), key = k + s; let c = FXAT[key]; if (c) return c; const d = FXS[k], w = Math.round(d.w * s / 2), h = Math.round(d.h * s / 2);
-  c = FXAT[key] = document.createElement('canvas'); c.width = w * d.n; c.height = h; c.fw = w; c.ox = Math.round(d.ax * s / 2); c.oy = Math.round(d.ay * s / 2);
-  const g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; for (let f = 0; f < d.n; f++) g.drawImage(ART.fx, f * d.w, d.y, d.w, d.h, f * w, 0, w, h);
-  try { const D = g.getImageData(0, 0, c.width, h), q = D.data; for (let i = 0; i < q.length; i += 4) { const a = q[i + 3]; if (!a) continue; q[i + 3] = a >= 170 ? 255 : a >= 95 ? 170 : a >= 40 ? 85 : 0; for (let j = 0; j < 3; j++) q[i + j] = Math.min(255, Math.round(q[i + j] / 28) * 28); } g.putImageData(D, 0, 0); } catch (er) { }
-  return c;
-}
-// Made while a match loads, a size at a time between frames, not on the first puff.
-function fxWarm() {
-  const L = [['dust', 0.7], ['dust', 0.9], ['sparkle', 0.9], ['sparkle', 1.3], ['burst0', 0.6], ['burst1', 0.6], ['coins', 1.3], ['smoke', 0.7], ['smoke', 0.9], ['boom', 1.7], ['boom', 2.2]];
-  const go = function () { const e = L.shift(); if (!e || !ART.fx.ok) return; pixWarm(fxAt(e[0], e[1])); setTimeout(go, 30); }; go();
 }
 function fxFrame2(k, f, x, y, s) {
   const d = FXS[k];
   if (d.im) ctx.drawImage(ART[d.im], f * d.w, d.y, d.w, d.h, Math.round((x - d.ax * s) / 2) * 2, Math.round((y - d.ay * s) / 2) * 2, d.w * s, d.h * s); // pixel art: on the grid
-  else { const c = fxAt(k, s); ctx.drawImage(c, f * c.fw, 0, c.fw, c.height, (Math.round(x / 2) - c.ox) * 2, (Math.round(y / 2) - c.oy) * 2, c.fw * 2, c.height * 2); }
+  else { const c = fxAt(k, s, f); ctx.drawImage(c, (Math.round(x / 2) - c.ox) * 2, (Math.round(y / 2) - c.oy) * 2, c.width * 2, c.height * 2); }
 }
 function drawSprites() {
   ctx.imageSmoothingEnabled = false;
   for (let i = sprites.length - 1; i >= 0; i--) { const p = sprites[i], d = FXS[p.k], f = Math.floor(p.a * d.fps / 60); if (f >= d.n) { sprites.splice(i, 1); continue; } if (f >= 0) fxFrame2(p.k, f, p.x, p.y, p.s); if (!paused) p.a++; }
 }
-// pixelfx (img/pixelfx.png, laid out by js/pixelfx.js; tools/build-pixelfx.mjs bakes them from pixelfx, MIT, img/CREDITS.md):
+// pixelfx (img/pfx/, a picture an effect, laid out by js/pixelfx.js; tools/build-pixelfx.mjs bakes them from pixelfx, MIT, img/CREDITS.md):
 // effects drawn frame by frame at one of their pixels per art pixel. Each has colour behind whoever it is on, colour in
 // front, and light added on the light layer. They run on the fight's clock, so a pause or a hit-stop holds them too.
 // pfxs: those playing where something happened (a crit, a landing, a respawn), sorted into the map with the units, the back
 // just behind and the front just in front of whoever stands on that spot. A Pokémon's own (asleep) is drawn with it.
 const pfxs = [];
-function pfxOk() { return typeof PFX !== 'undefined' && ART.pfx.ok; }
+function pfxOk() { return typeof PFX !== 'undefined'; }
+function pfxHas(k) { return pfxSheet(PFX[k].s).ok; } // is its picture in? (asked for if not)
 // k at x, y (the feet of what it is on). o: id (follow that unit), fl (mirrored), s (scale: 2 on the big ones); for the
 // attacks also pal (its ramp in XPAL), rot (turned, radians), h (raised that far off the ground), T (how long a loop
 // plays, in ticks, fading out over the last ten), la (its light dimmed to that) and sx (stretched along its length).
-function pfxAdd(k, x, y, o) { if (!pfxOk() || pfxs.length >= 32 || !PFX[k]) return false; o = o || {}; pfxs.push({ k: k, x: x, y: y, t0: S.t, f: 0, id: o.id, fl: !!o.fl, s: o.s || 1, pal: o.pal, rot: o.rot || 0, h: o.h || 0, T: o.T || 0, a: 1, la: o.la || 1, sx: o.sx || 0 }); return true; }
+function pfxAdd(k, x, y, o) { if (!pfxOk() || pfxs.length >= 32 || !PFX[k] || !pfxHas(k)) return false; o = o || {}; pfxs.push({ k: k, x: x, y: y, t0: S.t, f: 0, id: o.id, fl: !!o.fl, s: o.s || 1, pal: o.pal, rot: o.rot || 0, h: o.h || 0, T: o.T || 0, a: 1, la: o.la || 1, sx: o.sx || 0 }); return true; }
 function pfxFrame(k, t0, t) { const d = PFX[k], f = Math.floor((t - t0) * d.fps / 60); return d.loop ? f % d.n : f; }
 // Frame f of effect k's layer L (b: behind, f: in front, l: light) with the feet at X, Y. The light is kept at half size
 // and drawn smoothed: it is glow. An effect from a grey picture is drawn from its copy painted in ramp pal (xTint), turned
@@ -1864,8 +1743,8 @@ function pfxList(list, t) {
 }
 function pfxItem(o) { const p = o.pb || o.pf, Y = p.y + 2 - p.h; if (o.pb) pfxDraw(p.k, 'b', p.f, p.x, Y, p.s, p.fl, p.a, p.pal, p.rot, p.sx); else { pfxDraw(p.k, 'f', p.f, p.x, Y, p.s, p.fl, p.a, p.pal, p.rot, p.sx); pfxDraw(p.k, 'l', p.f, p.x, Y, p.s, p.fl, p.a * p.la, p.pal, p.rot, p.sx); } }
 // ----- The crossover fighters' own attacks (js/crossmoves.js) -----
-// Each of their moves has a look, 'effect:ramp': an effect from the grey picture (img/pixelfx-atk.png, fetched once a
-// match has a fighter in it) painted in one of XPAL's ramps. The paint is done the first time a look plays: each layer's
+// Each of their moves has a look, 'effect:ramp': an effect from a grey picture (js/pixelfx.js PFX_GREY,
+// fetched once a match has a fighter in it) painted in one of XPAL's ramps. The paint is done the first time a look plays: each layer's
 // frames are copied off the picture and every grey turned to the colour at its place along the ramp (the light to the
 // colour at its brightness, as bright as it was). What the effect stands in for (the type's particles, slashes and
 // rings) is then drawn faint or not at all, as for a Pokémon move with its own animation.
@@ -1874,20 +1753,20 @@ if (typeof XMOVES !== 'undefined' && typeof XPAL !== 'undefined') Object.keys(XM
 const X_SHOT = { orb: 1, fire: 1, disc: 1, bolt: 1, lance: 1 }; // flown as a shot, turned the way it goes
 const X_AREA = { pop: 1, slam: 1, burst: 1, dark: 1, pillar: 1, strike: 1, twist: 1 }; // sized to the blast
 const X_BLOW = { punch: 1, hit: 1 }; // a blow that lands on whoever is hit
-// The effects' pictures past the first (PFX_IMG): each fetched the first time a match needs it, and decoded as it arrives.
+// The effects' pictures (PFX_IMG), one an effect, about 40 KB each: fetched the first time a match needs it, and decoded
+// as it arrives. (Until v135 they were five sheets: any match took 3 MB, and 119 MB of memory unpacked.)
+const pfxIm = [];
 function pfxSheet(i) {
-  if (!i) return ART.pfx; const key = i === 1 ? 'pfxa' : 'pfx' + i; let im = ART[key];
-  if (!im) { const f = PFX_IMG[i]; im = ART[key] = new Image(); im.ok = false; im.onload = function () { im.ok = true; pixWarm(im); }; im.src = 'img/' + f + (window.PR_REV && PR_REV[f] ? '?v=' + PR_REV[f] : ''); }
+  let im = pfxIm[i];
+  if (!im) { const f = PFX_IMG[i]; im = pfxIm[i] = new Image(); im.ok = false; im.onload = function () { im.ok = true; pixWarm(im); }; im.src = 'img/' + f + (window.PR_REV && PR_REV[f] ? '?v=' + PR_REV[f] : ''); }
   return im;
 }
-function xArt() { if (typeof PFX_IMG === 'undefined' || !PFX_IMG[1]) return false; return pfxSheet(1).ok && pfxOk(); }
 // Reading one pixel of the picture back makes the browser decode all of it, about 30 ms: done when it arrives and as a
 // match starts, rather than as the match's first crossover attack is painted.
 // A one-pixel read makes the browser decode and paint a picture now (during the VS screen) rather than at its first use.
 function pixWarm(src) { try { const c = document.createElement('canvas'); c.width = c.height = 1; const g = c.getContext('2d'); g.drawImage(src, 0, 0, 1, 1, 0, 0, 1, 1); g.getImageData(0, 0, 1, 1); } catch (er) { } }
-function xWarm() { if (ART.pfxa && ART.pfxa.ok) pixWarm(ART.pfxa); }
 // The look of move mn, once it can be drawn (its picture is in and painting it worked).
-function xLook(mn) { const L = mn && XLOOK[mn]; if (!L || !xArt()) return null; if (L.ok === undefined) L.ok = !!(PFX[L.k] && PFX[L.k].s && xTint(L.k, 'f', L.pal)); return L.ok ? L : null; }
+function xLook(mn) { const L = mn && XLOOK[mn]; if (!L || !pfxOk() || !PFX[L.k] || !pfxHas(L.k)) return null; if (L.ok === undefined) L.ok = !!xTint(L.k, 'f', L.pal); return L.ok ? L : null; }
 function xCol(mv, i) { const L = mv && XLOOK[mv.n]; return L && XPAL[L.pal] ? XPAL[L.pal][i === undefined ? 4 : i] : TCOL[mv ? mv.t : 0]; }
 // Painted effects are kept while they are in use, up to about 44 MB, enough for ten crossover fighters at once (a match
 // of them painted 52 MB in all, and once each match's were never let go): past that the longest unused go and are
@@ -1994,19 +1873,26 @@ function mReady(R) { const d = PFX[R.k]; if (!pfxOk() || !pfxSheet(d.s).ok) retu
 function mRole(mn, r) { const L = mLook(mn), R = L && L[r]; return R && mReady(R) ? R : null; }
 // Whether all of move mn's look can be drawn, so its Showdown animation can leave its own pictures out.
 function mLite(mn, k) { const L = mLook(mn), m = mMove(mn), use = M_ROLES[k || (m && m.k)]; if (!L || mTintBad || !pfxOk()) return false; for (const r in L) if (r !== 'pal' && (!use || use.indexOf(r) >= 0) && !pfxSheet(PFX[L[r].k].s).ok) return false; return true; } // k: the kind it was cast as
-// The pictures a match's moves need, asked for as it starts (0.4 to 0.9 MB each, kept by the service worker).
+// The pictures a match's moves need, asked for as it starts and kept by the service worker.
 // The parts of a look each kind of move can play (mEvent): a match fetches and paints only those. A kind not here: all.
 const M_ROLES = { shot: ['shot', 'hit', 'drain'], multi: ['shot', 'hit', 'drain'], hex: ['shot', 'hex'], hook: ['shot', 'hit'], melee: ['blow', 'hit', 'drain'], flurry: ['blow', 'hit', 'drain'],
   dash: ['dash', 'hit'], beam: ['beam'], cone: ['cone'], nova: ['area'], rally: ['area', 'self'], air: ['land'], leap: ['land'], burrow: ['land'], rain: ['zone'], erupt: ['zone'],
   heal: ['self'], power: ['self'], guard: ['self'], haste: ['self'], blink: ['hit'], wall: ['wall'] };
 function mPreload(S) {
-  for (const k in mShooter) delete mShooter[k]; mHits.length = 0; mLookQ.length = 0; if (typeof PFX_IMG === 'undefined') return;
-  S.mons.forEach(function (u) { (u.mv || []).concat(u.ultMv ? [u.ultMv] : []).forEach(function (m) { const L = m && mLook(m.n), use = m && M_ROLES[m.k]; if (L) for (const r in L) if (r !== 'pal' && (!use || use.indexOf(r) >= 0)) {
-    pfxSheet(PFX[L[r].k].s); [L[r]].concat(L[r].and ? [L[r].and] : []).forEach(mQueue); }
-    if (L) (m.k === 'blink' ? ['warpout', 'warpin'] : m.k === 'beam' || m.ult ? ['charge'] : []).forEach(function (k) { pfxSheet(PFX[k].s); mQueue({ k: k, pal: L.pal }); }); }); }); // a beam's or an Ultimate's gathering, a blink's
-  ['crit', 'heal', 'land', 'sleep', 'poof', 'lvlup'].forEach(function (k) { if (PFX[k]) mQueue({ k: k }); }); // every match's own, from the first picture
+  for (const k in mShooter) delete mShooter[k]; mHits.length = 0; mLookQ.length = 0; if (!pfxOk()) return;
+  S.mons.forEach(mPreMoves);
+  ['crit', 'heal', 'land', 'sleep', 'poof', 'lvlup', 'beam0', 'beam1'].forEach(function (k) { if (PFX[k]) mQueue({ k: k }); }); // every match's own
 }
-function mQueue(E) { ['b', 'f', 'l'].forEach(function (y) { if (PFX[E.k][y]) mLookQ.push([E.k, y, PFX_GREY[PFX[E.k].s] ? E.pal : '']); }); }
+// The effects one Pokémon's moves play: as the match starts, and again when it evolves or learns a move.
+function mPreMoves(u) {
+  (u.mv || []).concat(u.ultMv ? [u.ultMv] : []).forEach(function (m) { if (!m) return; const L = mLook(m.n), use = M_ROLES[m.k], X = XLOOK[m.n];
+    if (X && PFX[X.k]) xPlays(X.k, m).forEach(function (k) { mQueue({ k: k, pal: X.pal }); });
+    if (!L) return; for (const r in L) if (r !== 'pal' && (!use || use.indexOf(r) >= 0)) [L[r]].concat(L[r].and ? [L[r].and] : []).forEach(mQueue);
+    (m.k === 'blink' ? ['warpout', 'warpin'] : m.k === 'beam' || m.ult ? ['charge'] : []).forEach(function (k) { mQueue({ k: k, pal: L.pal }); }); }); // a beam's or an Ultimate's gathering, a blink's
+}
+// What xEvent plays for a crossover fighter's move whose own effect is k: that, and what stands in for it on a hit, a blast, a spray.
+function xPlays(k, m) { const o = [k]; if (k === 'orb' || k === 'fire') o.push('pop'); else if (!X_BLOW[k]) o.push('hit'); if (m.k === 'nova' || m.k === 'rally' || m.k === 'air' || m.k === 'leap' || m.k === 'rain' || m.k === 'erupt') { if (!X_AREA[k]) o.push('burst'); } if (m.k === 'cone') o.push('breath'); if (m.k === 'blink') o.push('warpout', 'warpin'); if (m.ult || m.k === 'beam' || k === 'charge' || ['power', 'haste', 'guard', 'heal', 'rally'].indexOf(m.k) >= 0) o.push('charge'); return o; }
+function mQueue(E) { pfxSheet(PFX[E.k].s); ['b', 'f', 'l'].forEach(function (y) { if (PFX[E.k][y]) mLookQ.push([E.k, y, PFX_GREY[PFX[E.k].s] ? E.pal : '']); }); }
 // The match's move looks, painted (or cut from their colour picture) one layer a frame as it starts, rather than in the
 // frame an effect first plays: a layer is up to 15 ms on a slow phone, and the first from a picture decodes all of it.
 // Only the parts the moves' kinds play (M_ROLES): about 22 MB for a Skirmish, 35 to 41 MB for the Rift. Stops once the
@@ -2219,13 +2105,14 @@ const FLT = (function () {
   const F = [-1, 0, 1].map(function (tl) { return mk(7, 6, function (x, y) { const yy = y - 1 - Math.round((x - 3) * tl * 0.34); return yy >= 0 && yy < 3 && FB[yy][x] !== '.' ? FC[FB[yy][x]] : null; }); });
   return { P: P, L: L, F: F };
 })();
+function padsStart() { if (!PADS || PADS.id !== MAP.id) { padsInit(); LEAVES.length = 0; FISH.length = 0; } } // behind the VS screen (steady.js warmStart), or as first needed
 function padsInit() {
   PADS = { id: MAP.id, L: [] }; if (!MAP.river && !MAP.deep) return;
   const n = MAP.river ? 60 : 22;
   for (let k = 0; k < 3000 && PADS.L.length < n; k++) {
     let x, y; if (MAP.river) { const u = 300 + Math.random() * (MAP.W * 2 - 600), s = Math.random() < 0.5 ? -1 : 1, d = 24 * Math.sin(u / 280) + s * (34 + Math.random() * 10) * Math.SQRT2; x = (u + d) / 2; y = (u - d) / 2; }
     else { x = MAP.RX + (Math.random() < 0.5 ? -1 : 1) * (36 + Math.random() * 14); y = Math.random() < 0.3 ? 20 + Math.random() * 70 : MAP.deep.s + 20 + Math.random() * (MAP.H - MAP.deep.s - 40); }
-    if (!watWet(x, y) || !watWet(x + 10, y + 10) || !watWet(x - 10, y - 10) || (MAP.laneW && laneNear(MAP, x, y) < MAP.laneW / 2 + 70) || MAP.camps.some(function (c) { return Math.hypot(c.x - x, c.y - y) < 190; })) continue;
+    if (!watWet(x, y) || !watWet(x + 10, y + 10) || !watWet(x - 10, y - 10) || MAP.camps.some(function (c) { return Math.hypot(c.x - x, c.y - y) < 190; }) || (MAP.laneW && laneNear(MAP, x, y) < MAP.laneW / 2 + 70)) continue;
     const m = 1 + ((Math.random() * 3) | 0); // a few together
     for (let j = 0; j < m; j++) { const px = x + (Math.random() - 0.5) * 30, py = y + (Math.random() - 0.5) * 18; if (watWet(px, py)) PADS.L.push({ ax: px, ay: py, x: px, y: py, vx: 0, vy: 0, s: (Math.random() * FLT.P.length) | 0 }); }
   }
@@ -2235,7 +2122,7 @@ function padsInit() {
 // (js/meadow.js mdRing), and it throws up dust and bits of whatever it landed on, dirt, sand or turf. Pokémon walking on the sandy
 // banks leave footprints that fade, darker while their feet are still wet from the river.
 const PRINTS = [];
-function groundAt(x, y) { return MAP.id === 'arena' ? 'turf' : GKIND[terAt(x, y)] || 'grass'; }
+function groundAt(x, y) { const k = GKIND[terAt(x, y)] || 'grass'; return k === 'grass' && MAP.id === 'arena' ? 'turf' : k; }
 const GKIND = ['water', 'water', 'sand', 'grass', 'grass', 'grass', 'stone', 'dirt', 'stone', 'wood', 'grass', 'water', 'stone']; // by TE (js/ground.js)
 const GBITS = { dirt: ['#c9a26d', '#79553b'], sand: ['#f1dfb0', '#bea06a'], turf: ['#6aa84a', '#3e7a34'], grass: ['#76bb5f', '#2f6c47'], stone: ['#c4c6c2', '#6f7580'], wood: ['#d9ad74', '#835632'] };
 function quake(x, y, r, big) {
@@ -2288,7 +2175,7 @@ function drawClouds() {
 // The waves' push at (x, y): down the slope of the surface.
 function watSlope(x, y) { return [watAt(x - 4, y) - watAt(x + 4, y), watAt(x, y - 4) - watAt(x, y + 4)]; }
 function drawFloat(t, pushers) {
-  if (!MAP.river && !MAP.deep) return; if (!PADS || PADS.id !== MAP.id) { padsInit(); LEAVES.length = 0; FISH.length = 0; }
+  if (!MAP.river && !MAP.deep) return; padsStart();
   const live = !paused, cur = MAP.river ? [0.16, 0.16] : [0, 0.2]; // the current: down the Rift's river to the south-east, down Skirmish's to the south
   for (let i = 0; i < PADS.L.length; i++) { const p = PADS.L[i]; if (!seen(p.x, p.y, 30)) continue;
     if (live) { const g = watSlope(p.x, p.y); p.vx += g[0] * 0.7 + (p.ax - p.x) * 0.012; p.vy += g[1] * 0.7 + (p.ay - p.y) * 0.012;
@@ -2532,7 +2419,10 @@ function drawStruct(s, t) {
   if (!MAP.river) { const mine = s.team !== H.team && !prot, ZR = Math.round(MAP.zoneR / 2); ctx.globalAlpha = mine ? 0.13 + (H.energy > 0 ? 0.08 * (1 + Math.sin(t * 0.12)) : 0) : 0.06; ctx.fillStyle = col; pxOval(ctx, x, y, ZR, ZR); ctx.globalAlpha = 1;
   if (!prot) ring(x, y, MAP.zoneR, col, 3, [12, 8, mine ? t * 0.6 : 0], 0.75);
   const gb = prot ? 0 : goalBounty(S, 1 - s.team); s.bounty = gb ? (s.team === H.team ? 'RED BOUNTY +' : 'BOUNTY +') + gb : ''; } // a team that is behind gets bonus points for its next score here
-  if (s.team !== H.team && !H.dead && dist(H, s) < towerRange(s) + 160) ring(x, y, towerRange(s), s.tgt === H.id ? '#ff3030' : 'rgba(255,90,90,.7)', s.tgt === H.id ? 3 : 2, [4, 8]);
+  // how far it reaches: as you come near, the part of the circle in front of you comes up out of the ground; once it aims at
+  // you, all of it, red and beating
+  if (s.team !== H.team && !H.dead) { const R = towerRange(s), d = dist(H, s) - R; if (s.tgt === H.id) { ring(x, y, R + 2, '#101624', 1, null, 0.4); ring(x, y, R, '#ff3030', 3, null, 0.75 + 0.25 * Math.sin(t * 0.25)); ring(x, y, R - 8, '#ff3030', 1, [8, 12, st.calm ? 0 : -t], 0.6); }
+    else if (d < 160) { const k = d > 0 ? 1 - d / 160 : 1, am = Math.atan2(H.y - y, H.x - x), hf = 0.35 + 0.5 * k; ctx.fillStyle = '#101624'; pxArcFade(ctx, x, y, R + 2, am, hf, 1, 0.4 * k); ctx.fillStyle = '#ff6a5a'; pxArcFade(ctx, x, y, R, am, hf, 2, 0.9 * k); pxArcFade(ctx, x, y, R - 8, am, hf * 0.7, 1, 0.45 * k); } }
   const f = s.flash > 0;
   if (ART.tw.ok) {
     const L = towerLook(s), lv = L.lv, k = L.k, fr = Math.floor(t / 8 + s.id) % 6, P = towerPx(L.row, k), dx = (Math.round(x / 2) - P.ax) * 2, dy = (Math.round(y / 2) - P.ay) * 2;
@@ -2568,7 +2458,7 @@ function drawRuin(s, t) {
   const x = Math.round(s.x / 2) * 2, y = Math.round(s.y / 2) * 2, core = s.k === 'core';
   if (core) stone('dais', 1, x, y + 2);
   [['rock', 3, -30, -10], ['block', 1, 26, -12], ['boulder', s.id & 1, -4, -2], ['rock', 1, 34, 6], ['block', 2, -30, 12], ['rock', 0, 8, 16]].forEach(function (q) { stone(q[0], q[1], x + q[2], y + q[3]); });
-  if (ART.fx.ok) { ctx.globalAlpha = 0.55; fxFrame2('smoke', Math.floor(t / 6 + s.id * 5) % 12, x + 4, y - 4, core ? 0.9 : 0.7); ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = false; }
+  ctx.globalAlpha = 0.8; fxFrame2('smoke', Math.floor(t / 6 + s.id * 5) % FXS.smoke.n, x + 4, y - 4, core ? 0.9 : 0.7); ctx.globalAlpha = 1;
 }
 // Health bars in whole art pixels: a dark frame, a lighter top row, and a pale chunk for damage just taken that then drains away.
 // Yours draws last, on top of any crowd and of the numbers (v117: a big hit on you hid it), with a gold marker over it.
@@ -2650,20 +2540,42 @@ function drawBerries(t) {
     if (ripe) { const bob = Math.round(Math.sin(t * 0.08 + i) * 1.5); [[-8, -14], [6, -18], [0, -6]].forEach(function (o) { ctx.fillStyle = '#16203a'; pxOval(ctx, x + o[0], y + o[1] + bob, 3, 3); ctx.fillStyle = '#ffc83a'; pxOval(ctx, x + o[0], y + o[1] + bob, 2, 2); ctx.fillStyle = '#fff6c0'; pxBox(ctx, Math.round((x + o[0]) / 2) - 1, Math.round((y + o[1] + bob) / 2) - 1, 1, 1, '#fff6c0'); });
       if (!paused) light(x, y - 12, 50, '255,210,90', 0.12 + 0.05 * Math.sin(t * 0.1)); } }
 }
+// Launch pads (v135): a plate of dressed stone with a band of its team's colour let into it and three arrows cut in the
+// middle, which light one after another the way it throws. It sinks a pixel as it throws and a ring of light runs off it.
+// The other team's lies dark: it is no use to you.
+const PADW = 19, PADH = 12, padPics = [], padHit = {};
+function padPic(team) {
+  if (padPics[team]) return padPics[team]; const R = GRD.R, W = PADW * 2 + 1, H = PADH * 2 + 4, c = document.createElement('canvas'), st0 = team ? R.red : R.blue, ink = R.ink[team]; c.width = W; c.height = H; const g = c.getContext('2d'), im = g.createImageData(W, H), d = new Uint32Array(im.data.buffer);
+  const e = function (x, y) { return Math.hypot((x - PADW) / (PADW + 0.4), (y - PADH) / (PADH + 0.4)); };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = e(x, y); let r = st0, n;
+    if (v > 1) { let k = 0; while (k < 3 && e(x, y - k - 1) > 1) k++; if (k > 2 || y - k < 1) continue; n = k ? 0.5 : 1.5; } // its thickness, below the near edge
+    else { const s = Math.floor((Math.atan2((y - PADH) * 1.6, x - PADW) / 6.2832 + 0.5) * 16), up = y < PADH; // sixteen stones round
+      const s2 = Math.floor((Math.atan2((y - PADH) * 1.6, x + 1 - PADW) / 6.2832 + 0.5) * 16), jt = s2 !== s && v > 0.5;
+      if (v > 0.84) n = jt ? 1.5 : v > 0.94 ? (up ? 4.5 : 3.5) : 3; else if (v > 0.79) n = 1; else if (v > 0.62) { r = ink; n = jt ? 2 : up ? 3.5 : 3; } else if (v > 0.56) n = 0.5; else n = gHash(x >> 1, y >> 1, 7) < 0.2 ? 0.5 : 1; }
+    d[y * W + x] = r[Math.round(n * 2)]; }
+  g.putImageData(im, 0, 0); return (padPics[team] = c);
+}
 function drawPads(t) {
   const P = MAP.pads; if (!P) return;
-  for (let i = 0; i < P.length; i++) { const p = P[i]; if (!seen(p.x, p.y, 60)) continue; const mine = p.team === S.human.team, dx = p.tx - p.x, dy = p.ty - p.y, l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l;
-    ctx.fillStyle = TEAMC[p.team]; ctx.globalAlpha = mine ? 0.28 : 0.12; pxOval(ctx, p.x, p.y, Math.round(PAD.r / 2), Math.round(PAD.r / 2 * 0.55)); ctx.globalAlpha = mine ? 0.9 : 0.35; pxRing(ctx, p.x, p.y, Math.round(PAD.r / 2), Math.round(PAD.r / 2 * 0.55));
-    for (let j = 0; j < 3; j++) { const f = ((t * 0.04 + j / 3) % 1), cx = p.x + ux * (f * 40 - 18), cy = p.y + uy * (f * 22 - 10); ctx.globalAlpha = (mine ? 0.9 : 0.35) * Math.sin(f * 3.14);
-      [1, -1].forEach(function (sg) { pxLine(ctx, cx, cy, cx - ux * 10 + uy * 9 * sg, cy - uy * 6 - ux * 9 * sg * 0.55, 2); }); }
-    ctx.globalAlpha = 1; if (mine && !paused) light(p.x, p.y, 60, TEAMRGB[p.team], 0.18); }
+  for (let i = 0; i < P.length; i++) { const p = P[i]; if (!seen(p.x, p.y, 90)) continue; const mine = p.team === S.human.team, dx = p.tx - p.x, dy = p.ty - p.y, l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l;
+    const hit = padHit[i] !== undefined ? t - padHit[i] : 99, X = Math.round(p.x / 2), Y = Math.round(p.y / 2) + (hit >= 0 && hit < 9 ? 1 : 0), I = GRD.R.ink[p.team], css = function (n) { const v = I[n]; return 'rgb(' + (v & 255) + ',' + (v >> 8 & 255) + ',' + (v >> 16 & 255) + ')'; };
+    ctx.drawImage(padPic(p.team), (X - PADW) * 2, (Y - PADH) * 2, (PADW * 2 + 1) * 2, (PADH * 2 + 4) * 2);
+    const on = !mine ? -1 : hit >= 0 && hit < 26 ? 9 : (t >> 3) % 5; // which arrow is lit: one, two, three and a rest
+    for (let j = 0; j < 3; j++) { const f = (j - 1) * 4.8 + 1.5, cx = X + ux * f * 1.25, cy = Y + uy * f * 0.8; ctx.fillStyle = on === 9 || on === j ? '#f4fbff' : css(on === j + 1 ? 9 : mine ? 7 : 4);
+      [1, -1].forEach(function (sg) { pxLine(ctx, cx * 2, cy * 2, (cx - ux * 3.6 - uy * 4.4 * sg) * 2, (cy - uy * 2.6 + ux * 3 * sg) * 2, 1); if (Math.abs(uy) < 0.6) pxLine(ctx, (cx - ux) * 2, (cy - uy) * 2, (cx - ux * 4.6 - uy * 4.4 * sg) * 2, (cy - uy * 3.6 + ux * 3 * sg) * 2, 1); }); }
+    if (hit >= 0 && hit < 20) { const k = hit / 20; ctx.fillStyle = css(10); ctx.globalAlpha = 1 - k; pxRing(ctx, p.x, p.y, Math.round(PADW + 3 + k * 16), Math.round(PADH + 2 + k * 10)); if (k < 0.5) pxRing(ctx, p.x, p.y, Math.round(PADW + 1 + k * 10), Math.round(PADH + 1 + k * 6)); ctx.globalAlpha = 1; }
+    if (mine && !paused) light(p.x, p.y, hit < 20 ? 110 : 60, TEAMRGB[p.team], hit < 20 ? 0.5 - hit * 0.018 : on === 2 ? 0.2 : 0.12); }
 }
+function padThrow(x, y) { const P = MAP.pads || []; for (let i = 0; i < P.length; i++) if (Math.hypot(P[i].x - x, P[i].y - y) < 80) padHit[i] = S.t; }
+// King of the hill's ring: exactly the circle that counts. A band round it with a dark edge so it reads on any grass, notches
+// turning inside it, the ground in it washed with its holder's colour (gold and pulsing while both teams are in it).
 function drawHill(t) {
   const h = S.hill; if (!h || !seen(h.x, h.y, h.r)) return;
-  const c = h.own === 0 || h.own === 1 ? TEAMC[h.own] : h.own === 2 ? '#ffd23f' : '#ffffff', a = h.own === 2 ? 0.2 + 0.12 * Math.sin(t * 0.3) : h.own >= 0 ? 0.2 : 0.1;
-  ctx.fillStyle = c; ctx.globalAlpha = a; pxOval(ctx, h.x, h.y, Math.round(h.r / 2), Math.round(h.r / 2 * 0.62));
-  ctx.globalAlpha = h.own >= 0 ? 0.85 : 0.5; pxCircle(ctx, h.x, h.y, h.r, 2, [10, 8, t * 0.4]);
-  ctx.globalAlpha = 0.6; pxRing(ctx, h.x, h.y, 16, 9); ctx.globalAlpha = 1;
+  const c = h.own === 0 || h.own === 1 ? TEAMC[h.own] : h.own === 2 ? '#ffd23f' : '#f7f4ec', held = h.own >= 0, a = h.own === 2 ? 0.14 + 0.07 * Math.sin(t * 0.2) : held ? 0.16 : 0.06, R = Math.round(h.r / 2);
+  ctx.fillStyle = c; ctx.globalAlpha = a; pxOval(ctx, h.x, h.y, R, R);
+  ctx.fillStyle = '#101624'; ctx.globalAlpha = 0.45; pxCircle(ctx, h.x, h.y, h.r + 2, 1); pxCircle(ctx, h.x, h.y, h.r - 4, 1);
+  ctx.fillStyle = c; ctx.globalAlpha = held ? 0.95 : 0.6; pxCircle(ctx, h.x, h.y, h.r, 2);
+  ctx.globalAlpha = held ? 0.8 : 0.4; pxCircle(ctx, h.x, h.y, h.r - 10, 2, [10, h.r * 6.2832 / 24 - 10, held && !st.calm ? t * 0.5 : 0]); ctx.globalAlpha = 1;
   if (h.own === 0 || h.own === 1) { if (!paused) light(h.x, h.y, h.r, TEAMRGB[h.own], 0.16); }
 }
 function drawShrines(t) {
@@ -2953,8 +2865,8 @@ function drawMini() {
     }
     g.drawImage(miniBg, 0, 0);
   } else if (MAP.id === 'arena') { // the stadium: its stands round the field
-    const F = MAP.field || ARENA, ky = h / MAP.H; g.fillStyle = '#3a3f4e'; g.fillRect(0, 0, w, h); g.fillStyle = '#4c9638';
-    g.beginPath(); if (g.roundRect) g.roundRect(F.x0 * k, F.y0 * ky, (F.x1 - F.x0) * k, (F.y1 - F.y0) * ky, F.r * k); else g.rect(F.x0 * k, F.y0 * ky, (F.x1 - F.x0) * k, (F.y1 - F.y0) * ky); g.fill();
+    const F = MAP.field || ARENA, ky = h / MAP.H; g.fillStyle = '#3a3f4e'; g.fillRect(0, 0, w, h); g.fillStyle = '#5ca553'; g.strokeStyle = '#b0895a'; g.lineWidth = Math.max(1, 14 * k);
+    g.beginPath(); if (g.roundRect) g.roundRect(F.x0 * k, F.y0 * ky, (F.x1 - F.x0) * k, (F.y1 - F.y0) * ky, F.r * k); else g.rect(F.x0 * k, F.y0 * ky, (F.x1 - F.x0) * k, (F.y1 - F.y0) * ky); g.fill(); g.stroke();
     g.fillStyle = 'rgba(234,244,226,.6)'; g.fillRect(MAP.W / 2 * k - dpr / 2, F.y0 * ky, dpr, (F.y1 - F.y0) * ky);
   } else {
     g.fillStyle = '#3f7d38'; g.fillRect(0, 0, w, h); g.fillStyle = '#1c4220'; g.fillRect(0, 0, w, MAP.edgeN * k); g.fillRect(0, MAP.edgeS * k, w, h - MAP.edgeS * k); // the forest along the edges
