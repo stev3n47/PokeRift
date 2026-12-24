@@ -34,7 +34,9 @@ const SWB = /^const BUILD = '[0-9a-f]*', FX = \[[^\]\n]*\];$/m;
 if (!SWB.test(swBefore)) throw new Error('sw.js needs a line: const BUILD = \'\', FX = [];');
 let html = before.replace(/(<(?:script|link)\b[^>]*?\b(?:src|href)=")((?:js|css)\/[^"?]+)(?:\?v=[0-9a-f]*)?"/g, function (m, a, f) { return a + f + '?v=' + hash(f) + '"'; });
 const rev = {};
-fs.readdirSync(path.join(ROOT, 'img')).filter(function (f) { return /\.(png|webp)$/.test(f); }).sort().forEach(function (f) { rev[f] = hash('img/' + f); });
+// (only the pictures something in the page names: the service worker keeps every one listed for offline play)
+const src = before.replace(/<script id="build">[^<]*<\/script>/, '') + fs.readdirSync(path.join(ROOT, 'js')).concat(['../css/style.css']).filter(function (f) { return /\.(js|css)$/.test(f); }).map(function (f) { return fs.readFileSync(path.join(ROOT, 'js', f), 'utf8'); }).join('\n');
+fs.readdirSync(path.join(ROOT, 'img')).filter(function (f) { return /\.(png|webp)$/.test(f) && src.includes(f); }).sort().forEach(function (f) { rev[f] = hash('img/' + f); });
 const STAMP = /<script id="build">[^<]*<\/script>/;
 if (!STAMP.test(html)) throw new Error('index.html needs a <script id="build"></script> in its head');
 const fx = fs.readdirSync(path.join(ROOT, 'img', 'fx')).filter(function (f) { return /\.(png|webp|gif)$/.test(f); }).sort();

@@ -1,0 +1,27 @@
+{
+ "subject": "A clear shallow river seen from straight above, for a top-down game: one seamless repeating water tile (its left edge continues into its right edge and its top into its bottom). The whole tile is water, filled with the middle blue #2b72cb. On it lie a few short wave crests running left to right, staggered like bricks so no straight line runs across the tile: each crest is a gently arched 1 px line of a lighter blue, 3 to 8 px long, with a 1 px line of the darker blue just under it (the trough), and the ends of each crest taper to a single lighter pixel. Leave plenty of plain water between crests (about two thirds of the tile plain). Two crests carry a single near-white sparkle pixel on top. No foam, no shore, no fish, no outline, no border.",
+ "frames": [
+  {
+   "name": "f1",
+   "pose": "the crests at rest: short (3-4 px), dim (the lighter blue only)"
+  },
+  {
+   "name": "f2",
+   "pose": "the same crests, each one pixel to the right of f1 and a pixel or two longer; the brightest blue on the middle of three of them"
+  },
+  {
+   "name": "f3",
+   "pose": "the same crests, one more pixel to the right; at their longest (6-8 px); the sparkle pixels lit"
+  },
+  {
+   "name": "f4",
+   "pose": "the same crests, one more pixel to the right; breaking up into two short pieces each and dimming back towards f1"
+  }
+ ],
+ "size": 32,
+ "kind": "tile",
+ "palette": "#1a4693,#225bb0,#2b72cb,#4690e2,#86c3f4,#eef8ff",
+ "style": "clean pixel art water seen from above: flat colour, no gradients, no dithering noise, no anti-aliasing, no stray single pixels except the sparkles",
+ "motion": "a gentle ripple rolling slowly to the right, one loop: f4 leads back into f1",
+ "duration_ms": 200
+}

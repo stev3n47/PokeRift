@@ -6,10 +6,10 @@ They are not open for reuse. To use any of this art in something else, download 
 
 | File | Pack | Author | What it is in the game |
 |---|---|---|---|
-| `serene-village.png` | [Serene Village (revamped)](https://limezu.itch.io/serenevillagerevamped) | LimeZu | Grass, the lane, river, bridge, camps, the boss's den, trees, bushes, rocks and flowers (the 16×16 sheet without the houses) |
-| `serene-waves.png` | [Serene Village (revamped)](https://limezu.itch.io/serenevillagerevamped) | LimeZu | The river's moving water |
-| `cainos-props.png` | [Pixel Art Top Down - Basic](https://cainos.itch.io/pixel-art-top-down-basic) | Cainos | The spawn altars, lanterns, standing stones, boulders and tower rubble |
-| `cainos-stone.png` | [Pixel Art Top Down - Basic](https://cainos.itch.io/pixel-art-top-down-basic) | Cainos | The stone floor of each base |
+| `serene-village.png` | [Serene Village (revamped)](https://limezu.itch.io/serenevillagerevamped) | LimeZu | Grass, the lane, river, bridge, camps, the boss's den, trees, bushes, rocks and flowers (the 16×16 sheet without the houses). Not used since v134 |
+| `serene-waves.png` | [Serene Village (revamped)](https://limezu.itch.io/serenevillagerevamped) | LimeZu | The river's moving water. Not used since v134 |
+| `cainos-props.png` | [Pixel Art Top Down - Basic](https://cainos.itch.io/pixel-art-top-down-basic) | Cainos | The spawn altars, lanterns, standing stones, boulders and tower rubble. Not used since v134 |
+| `cainos-stone.png` | [Pixel Art Top Down - Basic](https://cainos.itch.io/pixel-art-top-down-basic) | Cainos | The stone floor of each base. Not used since v134 |
 | `towers.webp` | [Stylized 2D Pre-Rendered Tower Defense Pack](https://darlingames.itch.io/stylized-2d-pre-rendered-tower-defense-pack-3d-quality-sprite-sheets-json) | Darlingames | The towers and cores: the three mage towers, recoloured blue and red, half size |
 | `fx.webp` | [Bastion Road (HD isometric tower defense tileset)](https://dotplays.itch.io/bastion-road-hd-isometric-tower-defense-tileset) | dotPLAYS | Effects: a tower falling, tower-shot hits (recoloured per team), level-up sparkle, coins when scoring, dust on respawn and recall, smoke over ruins |
 | `totems.png` | [Fire Totem (free)](https://creativekind.itch.io/fire-totem-free) | CreativeKind | The fire totems at each base's gate (blue flames for blue, the normal ones for red) |
@@ -17,6 +17,10 @@ They are not open for reuse. To use any of this art in something else, download 
 | `ambient.png` | [Spire - Tileset 1](https://foozlecc.itch.io/spire-tileset-1) | Foozle (CC0) | Gusts of wind and falling leaves drifting across the map |
 | `arsenal.png` | [Blazing Arsenal](https://tiny-world-king-master.itch.io/blazing-arsenal-fire-vfx-icon-pack) and [Tidal Arsenal](https://tiny-world-king-master.itch.io/tidal-arsenal-water-vfx-icon-pack) (free samples) | King Master | Fire and Water moves: the pillar of fire and the water geyser where an area move lands, and the bursts when a big shot hits |
 | `vfx.png` | [Pixel VFX Essentials](https://icemaan.itch.io/pixel-vfx-essentials) | IceMaan | Pixel-art hit sparks for each type (some recoloured), flames and smoke on burning towers, burning ground after big fire blasts, falling rocks, level-up arrows, heal crosses, KO stars, the recall flash and the orb pickup ring. Cut by `tools/build-vfx.py` |
+
+## The maps (not pictures)
+
+Since v134 Skirmish and the Rift are painted in code (`js/ground.js`, after IsleMon's), and their trees and stones are built in code (`js/stack.js`). The small props and the river's crests (`js/props.js`) were drawn for this game with [sprite-gen](https://github.com/aldegad/sprite-gen) by Alex Kim (Apache License 2.0), from the specs in `tools/props/` and `tools/crests/`. `stage-*.webp` and `maps.webp` are pictures of the maps taken from the game (`tools/build-stage.cjs`).
 
 ## fx/
 

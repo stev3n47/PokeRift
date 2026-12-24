@@ -52,7 +52,8 @@ test('fx: a slash stays in its picture, faces the swing and is gone by the end',
 });
 
 test('fx: only so many slashes at once, and a swing with no type is a plain one', function () {
-  const c = vm.createContext({ Math: Math, console: console, S: { t: 5 } }), run = function (s) { return vm.runInContext(s, c); };
+  let cut = 0; const c = vm.createContext({ Math: Math, console: console, S: { t: 5 }, mdMow: function () { cut++; } }), run = function (s) { return vm.runInContext(s, c); };
   run(fs.readFileSync(path.join(__dirname, '..', 'js', 'fx.js'), 'utf8')); run('for (let i = 0; i < 60; i++) slashFx(0, 0, 0, 10, undefined, i & 1)');
+  assert.strictEqual(cut, 60, 'every swing cuts the grass it passes (js/meadow.js)');
   assert.strictEqual(run('slashes.length'), 24); assert.strictEqual(run('slashes[0].ty'), 0); assert.ok(run('slashes[0].r') >= 28);
 });

@@ -1,0 +1,25 @@
+{
+ "subject": "Small riverside props for the map of a top-down arena game. Each frame is a different object standing on the bottom of the safe area, centred left to right, on a transparent background. All share one scale: a person would be about 26 px tall. They stand at the edge of a bright blue river.",
+ "frames": [
+  {
+   "name": "cattails",
+   "pose": "a clump of cattails: six thin upright blades of different heights, slightly bent, three of them stems carrying a brown sausage-shaped seed head; about 14 px wide and 24 px tall"
+  },
+  {
+   "name": "reeds",
+   "pose": "a lower clump of river grass: a fan of nine pointed blades, the outer ones bending over; about 20 px wide and 14 px tall"
+  },
+  {
+   "name": "lotus",
+   "pose": "a water lily seen from a little above: two round flat green pads, each with a notch, overlapping, and one open pink flower with a yellow heart on the front pad; about 22 px wide and 11 px tall"
+  },
+  {
+   "name": "rocks",
+   "pose": "three smooth wet river stones of different sizes set close together, dark at the waterline with a thin bright line of water round their feet, a little moss on the largest; about 24 px wide and 13 px tall"
+  }
+ ],
+ "size": 32,
+ "kind": "icon",
+ "palette": "#173d33,#24533f,#2f7a48,#57a257,#8cc65f,#c6e27a,#4a2f1c,#875a34,#bd8a55,#b8406e,#ee7aa8,#ffd3e2,#f3c544,#3d4a62,#738397,#b4c6cf",
+ "style": "pixel art for a boutique 2D game seen from above at a three-quarter angle (each object shows its front and a thin strip of its top): no black outline; each edge is a darker shade of its own colour, and that edge drops away on the lit side; shadows lean blue, highlights lean yellow; light from the top-left; 3 to 4 tones a material in clean clusters; no gradients, no anti-aliasing, no stray single pixels"
+}

@@ -1,0 +1,25 @@
+{
+ "subject": "Old mossy ruins of a forgotten temple for the map of a top-down arena game. Each frame is a different object standing on the bottom of the safe area, centred left to right, on a transparent background. All share one scale: a person would be about 26 px tall. The stone is cool blue-grey, worn at the corners, with green moss in the cracks and on the tops.",
+ "frames": [
+  {
+   "name": "pillar",
+   "pose": "a broken column: a square plinth, a fluted round shaft snapped off at a slant about two thirds up, moss on the broken top and a trailing vine down its right side; about 13 px wide and 25 px tall"
+  },
+  {
+   "name": "block",
+   "pose": "two fallen stone blocks, one leaning on the other, with a carved spiral on the front one and moss along their top edges, a tuft of grass at the foot; about 24 px wide and 15 px tall"
+  },
+  {
+   "name": "rune",
+   "pose": "an upright standing stone with a rounded top, a glowing cyan rune of three strokes cut into its face (the brightest pixels on the sheet), moss at its foot; about 13 px wide and 21 px tall"
+  },
+  {
+   "name": "lantern",
+   "pose": "a low stone garden lantern: a square foot, a short post, a square lamp box with a warm glowing yellow window, and a wide sloped roof with moss on it; about 15 px wide and 21 px tall"
+  }
+ ],
+ "size": 32,
+ "kind": "icon",
+ "palette": "#26304a,#3d4a62,#56657c,#738397,#95a5b4,#bccad2,#e3ecec,#24533f,#40874f,#76bb5f,#b9dc6a,#1f7fa6,#5fe0ee,#f6fff2,#e59a2e,#ffe27a",
+ "style": "pixel art for a boutique 2D game seen from above at a three-quarter angle (each object shows its front and a thin strip of its top): no black outline; each edge is a darker shade of its own colour, and that edge drops away on the lit side; shadows lean blue, highlights lean yellow; light from the top-left; 3 to 4 tones a material in clean clusters; no gradients, no anti-aliasing, no stray single pixels"
+}

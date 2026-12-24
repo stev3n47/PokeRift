@@ -1,0 +1,25 @@
+{
+ "subject": "Small forest-floor props for the map of a top-down arena game. Each frame is a different object standing on the bottom of the safe area, centred left to right, on a transparent background. All share one scale: a person would be about 26 px tall. They stand on bright green grass (#57a257), so each needs a dark enough foot to sit on it.",
+ "frames": [
+  {
+   "name": "fern",
+   "pose": "a lush fern: seven arching fronds fanning out from one point at the bottom centre, the outer ones drooping almost to the ground, each frond with small paired leaflets; about 24 px wide and 15 px tall"
+  },
+  {
+   "name": "mushrooms",
+   "pose": "a little family of three toadstools of different heights leaning apart, red caps with cream spots, cream stems, a tuft of grass at the foot; about 18 px wide and 15 px tall"
+  },
+  {
+   "name": "stump",
+   "pose": "an old tree stump: a short wide trunk with spreading roots, its cut top a pale oval with two growth rings, moss on its left shoulder and one tiny mushroom on its side; about 22 px wide and 15 px tall"
+  },
+  {
+   "name": "log",
+   "pose": "a fallen log lying left to right: rough bark, the cut end facing the viewer at the right showing pale rings, a patch of moss along its top and two small leaves sprouting; about 26 px wide and 12 px tall"
+  }
+ ],
+ "size": 32,
+ "kind": "icon",
+ "palette": "#24383f,#24533f,#2f6c47,#40874f,#57a257,#8cc65f,#c6e27a,#4a2f1c,#6a4428,#96704a,#c9a26d,#efe1c2,#7a2434,#c23a3e,#ee6a55,#fff4dc",
+ "style": "pixel art for a boutique 2D game seen from above at a three-quarter angle (each object shows its front and a thin strip of its top): no black outline; each edge is a darker shade of its own colour, and that edge drops away on the lit side; shadows lean blue, highlights lean yellow; light from the top-left; 3 to 4 tones a material in clean clusters; no gradients, no anti-aliasing, no stray single pixels"
+}

@@ -62,7 +62,7 @@ The most general option, but it touches everything with no gain for players. Rej
 2. [x] `js/maps.js` with `MAPS.skirmish`, and the refactor, until the golden master matches.
 3. [x] `package.json` (no dependencies), `tests/`, and `.github/workflows/test.yml`.
 4. [x] `MAPS.rift` (ADR-0001) and its rules (ADR-0002).
-5. [x] The renderer reads the map: the Rift is painted from its lane and river polylines (`bakeRift` in `js/main.js`), and `waterAt` and `inJungle` in `js/maps.js` tell the art where water and jungle are.
+5. [x] The renderer reads the map: the Rift is painted from its lane and river polylines (`mapTer` and `landRift` in `js/ground.js` since v134; `bakeRift` before), and `waterAt` and `inJungle` in `js/maps.js` tell the art where water and jungle are.
 
 ## Performance
 

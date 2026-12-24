@@ -566,9 +566,9 @@ function beginMatch() {
   $('menu').classList.add('hid'); $('bar').classList.add('hid'); $('battle').classList.remove('hid'); $('over').classList.add('hid'); overUp = false; $('paused').classList.add('hid'); $('dead').classList.add('hid'); $('board').classList.add('hid'); $('battle').classList.remove('ko');
   if (!history.state || !history.state.match) history.pushState({ pr: 1, match: 1 }, '');
   applyLook();
-  resize(); placeDecor(); bakeFrom = 0; bakeAgain = false; bakeMap(true); buildHud(); layoutZone();
+  resize(); placeDecor(); bakeAgain = false; bakeMap(true); buildHud(); layoutZone();
   hintAt = hintChk = beatAt = 0;
-  camX = S.human.x; camY = S.human.y; trauma = 0; parts = []; vfx = []; texts = []; dying = []; pfxs.length = 0; xClear(); clearScars(); wasDead = false; FLOCKS.length = 0; flockT = 200; GRS = null; WAT.map = ""; PADS = null; SHOCKS.length = 0; PRINTS.length = 0; FLASH.length = 0; CONF.length = 0; flashT = 0;
+  camX = S.human.x; camY = S.human.y; trauma = 0; parts = []; vfx = []; texts = []; dying = []; pfxs.length = 0; xClear(); clearScars(); wasDead = false; FLOCKS.length = 0; flockT = 200; WAT.map = ""; PADS = null; PRINTS.length = 0; FLASH.length = 0; CONF.length = 0; flashT = 0;
   recoilVX = recoilVY = 0; recoilT = 0; punchT = 0; punchK = 0; flashO = { life: 0, max: 1, c: '#fff' }; // the new v103 impact state must reset too, or a match-end mid-recoil bleeds into the next match
   endT = 0; endAt = null; crestNow = crestNext = null; multi = {}; cdLast = -1; $('battle').classList.remove('ending'); if ($('cutin')) $('cutin').className = '';
   Object.assign(held, { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, basicN: 0, casts: [], recT: 0, pick: null, lh: false, tw: false, mon: false, focus: 0, buy: '', sell: -1, ping: null, smite: 0, item: 0, ff: false }); aimUI = null; showShop(false); shopArm = -1;
@@ -732,14 +732,14 @@ function resize() {
 }
 
 // ----- art: sources and licences are listed in img/CREDITS.md; tools/build-art.py cuts these files from the packs -----
-// If the map sheets have not loaded, the map is painted by hand instead and swapped for the art once it arrives.
+// The maps need none of them: their ground, trees and stones are painted in the page (js/ground.js, js/stack.js).
 const ART = {};
-['sv:serene-village.png', 'wv:serene-waves.png', 'cp:cainos-props.png', 'cs:cainos-stone.png', 'tw:towers.webp', 'fx:fx.webp', 'tot:totems.png', 'ban:banners.png','amb:ambient.png','ars:arsenal.png','vfx:vfx.png','pfx:pixelfx.png'].forEach(function (s) {
+['tw:towers.webp', 'fx:fx.webp', 'tot:totems.png', 'ban:banners.png','amb:ambient.png','ars:arsenal.png','vfx:vfx.png','pfx:pixelfx.png'].forEach(function (s) {
   const k = s.split(':')[0], im = new Image(); im.ok = false; ART[k] = im;
-  im.onload = function () { im.ok = true; if (mapArt() && bg && bg.proc) { if (S) bakeAgain = true; else bg = null; } if (mapArt()) bakeSoon(); };
+  im.onload = function () { im.ok = true; };
   im.f = s.split(':')[1];
 });
-// The battle's 12 pictures (1.1 MB) wait until the menu's own portraits have loaded, so they don't hold the menu up on a
+// The battle's 8 pictures (1 MB) wait until the menu's own portraits have loaded, so they don't hold the menu up on a
 // slow connection (v115: they started at boot, and the menu's portraits came 1.6 s later on Fast 3G); a match started
 // before then asks for them at once.
 let artGo = false;
@@ -751,8 +751,7 @@ window.addEventListener('load', function () { setTimeout(function () { if (windo
 // the towers' crystals (v124): [r, H] of a tower's, an inhibitor's and a core's; both teams', the first team's first
 const CRYS_SZ = [[5, 18], [6, 22], [7, 26]];
 function crysSets(tm) { const a = []; [tm, 1 - tm].forEach(function (k) { CRYS_SZ.forEach(function (q) { a.push([k, q[0], q[1]]); }); }); return a; }
-window.addEventListener('load', function () { setTimeout(function () { if (stackOn() && !S) STK.warm(crysSets(0)); bakeSoon(); }, 2500); });
-function mapArt() { return ART.sv.ok && ART.cp.ok && ART.cs.ok; }
+window.addEventListener('load', function () { setTimeout(function () { if (!S) STK.warm(stackOn() ? crysSets(0) : null); bakeSoon(); }, 2500); });
 // Fire totems at each base's gate and team banners at its back, drawn live so they can flicker and wave.
 const DECOR = [];
 // Fire totems either side of each base's way out and team banners behind it. On Skirmish the way out is along the lane;
@@ -765,25 +764,6 @@ function pdisc(g, cx, cy, r) { g.beginPath(); for (let y = -r; y <= r; y++) { co
 function bakeMap(lazy) {
   if (bg && bg.map !== MAP.id) bg = null; if (bg) return; // painted for the other map
   const B = bakeFor(MAP); if (lazy && !B.c) return; bakeStep(B, Infinity); bakeUse(B);
-}
-// Sprite rectangles [x, y, w, h] in the sheets
-const SVR = { flowers: [[33, 194, 14, 13], [49, 194, 14, 13], [65, 194, 14, 13], [81, 194, 14, 13], [97, 194, 14, 13]], tiny: [[37, 211, 6, 7], [32, 224, 6, 7], [42, 225, 6, 7], [33, 232, 6, 7], [41, 233, 6, 7]],
-  trees: [[144, 200, 32, 40], [176, 200, 32, 40], [208, 200, 32, 40], [240, 200, 32, 40]], small: [274, 212, 26, 28], bush: [113, 194, 14, 14],
-  rocks: [[2, 242, 13, 12], [18, 242, 13, 12], [35, 269, 24, 19], [6, 270, 21, 18]], big: [[32, 296, 28, 23], [3, 298, 24, 22]], pebbles: [[5, 331, 8, 5], [20, 331, 10, 5]] };
-const CPR = { altar: [353, 269, 94, 72], lantern: [453, 118, 22, 38], ring: [420, 359, 55, 49],
-  rune: [[387, 2, 27, 61], [387, 98, 27, 61]], boulder: [3, 430, 57, 42], stones: [[68, 487, 24, 19], [100, 487, 24, 19], [130, 484, 27, 22]], rubble: [[289, 486, 31, 19], [231, 489, 18, 16], [263, 488, 19, 16]] };
-// The bases (at half size): a stone plaza tinted in the team's colour with a ring round it, and an old altar where Pokémon appear.
-function paintBases(g, CS, CP) {
-  [0, 1].forEach(function (t) {
-    const cx = Math.round(MAP.bases[t].x / 2), cy = Math.round(MAP.bases[t].y / 2), r = Math.round(MAP.baseR / 2), dk = t ? '#6a2030' : '#1e3c74', p = document.createElement('canvas'), pg = p.getContext('2d');
-    p.width = p.height = r * 2 + 1;
-    for (let y = 0; y < p.height; y += 32) for (let x = 0; x < p.width; x += 32) pg.drawImage(CS, 32, 32, 32, 32, x, y, 32, 32);
-    pg.fillStyle = t ? 'rgba(255,90,90,.18)' : 'rgba(74,168,255,.18)'; pg.fillRect(0, 0, p.width, p.height);
-    pg.globalCompositeOperation = 'destination-in'; pg.fillStyle = '#000'; pdisc(pg, r, r, r - 4);
-    g.fillStyle = dk; pdisc(g, cx, cy, r + 1); g.fillStyle = TEAMC[t]; pdisc(g, cx, cy, r - 2); g.drawImage(p, cx - r, cy - r);
-    const A = CPR.altar; g.drawImage(CP, A[0], A[1], A[2], A[3], cx - 47, cy - 34, A[2], A[3]);
-    g.globalAlpha = 0.4; g.fillStyle = TEAMC[t]; pdisc(g, cx, cy - 1, 13); g.globalAlpha = 1;
-  });
 }
 // ----- the forest sways (v119) -----
 // The trees are painted on a layer of their own (c.trees, the size of the map, transparent where there is no forest), and
@@ -811,37 +791,21 @@ function drawTrees(t, x0, y0, x1, y1) {
       if (has && ra < 0) { ra = tx; ro = off; } } }
 }
 // ----- sprite stacking (v123, js/stack.js) -----
-// With 3D trees and rocks on (st.stack, the default), the painters below hand the trees, bushes and stones they would
-// paint to stkProp, which places them as voxel models (c.stk) instead: drawn each frame among the Pokémon, in the order
-// of their feet, so whoever walks behind a tree is hidden by it and whoever walks in front stands over it. Their shadows
-// are painted into the map (stkShadows). The painters' random draws are the same either way, so the maps keep their
-// layout. Drawn (drawStk), a model leans away from the middle of the view by its height, as things seen from a camera
+// With 3D trees and rocks on (st.stack, the default), the trees, bushes and stones the map's painter places (js/ground.js
+// bakeLand) are voxel models (c.stk), drawn each frame among the Pokémon, in the order of their feet, so whoever walks
+// behind a tree is hidden by it and whoever walks in front stands over it. Their shadows are painted into the map
+// (stkShadowsG). The drawn props (js/props.js) are always models. Drawn (drawStk), a model leans away from the middle of the view by its height, as things seen from a camera
 // above that middle would, so the forest moves in depth as the camera pans; it bends with the gusts that run through
 // the tall grass; and it shakes when a big hit lands by it.
 function stackOn() { return st.stack !== false && typeof STK !== 'undefined'; }
 const STK_LEAN = 1 / 1500; // the lean at a model's top, in art pixels, per art pixel from the view's middle and per art pixel of its height
-// r: the sprite rectangle the painter chose, standing at art pixel (x, y). True if it became a model (or was dropped).
-// sp: the room between trees, checked on a grid that size (the Rift's thickets are planted closer than the models are
-// wide); there one tree in seven is a pine.
-function stkProp(c, r, x, y, sp) {
-  let k = '', i = 0; const h = (Math.round(x) * 73856093 ^ Math.round(y) * 19349663) >>> 0;
-  if (SVR.trees.indexOf(r) >= 0) { k = 'oak'; i = SVR.trees.indexOf(r) * 2 + (h & 1); }
-  else if (r === SVR.small) { k = 'oakS'; i = h % 4; }
-  else if (r === SVR.bush) { k = 'bush'; i = h % 5; }
-  else if (SVR.rocks.indexOf(r) >= 0) { k = 'rock'; i = SVR.rocks.indexOf(r); }
-  else if (SVR.big.indexOf(r) >= 0 || r === CPR.boulder) { k = 'boulder'; i = h & 1; }
-  else return false;
-  if (sp && (k === 'oak' || k === 'oakS')) { const g = c.stkG = c.stkG || {}, key = Math.round(x / sp) + ',' + Math.round(y / sp * 1.4); if (g[key]) return true; g[key] = 1; if (h % 7 === 0) { k = 'pine'; i = h % 3; } }
-  const L = STK.models()[k]; (c.stk = c.stk || []).push({ vox: 1, m: L[i % L.length], x: Math.round(x) * 2, y: Math.round(y) * 2, ax: Math.round(x), ay: Math.round(y), ph: h % 628 / 100, wob: 0, wv: 0 });
-  return true;
-}
 // the models' shadows, all on one mask laid on the map at once, so where two overlap the ground is no darker; then the
 // models sorted in the order they are drawn in
-function stkShadows(c, g) { const it = stkShadowsG(c, g); while (!it.next().done); }
-function* stkShadowsG(c, g) {
-  if (!c.stk) return; const M = document.createElement('canvas'); M.width = c.width; M.height = c.height; const q = M.getContext('2d');
+function* stkShadowsG(c, g, more) { // more: props painted into the map, [y, model, x]
+  const M = document.createElement('canvas'); M.width = c.width; M.height = c.height; const q = M.getContext('2d');
   for (let i = 0; i < c.stk.length; i++) { const p = c.stk[i]; STK.shadow(q, p.m, p.ax, p.ay, 1); if (i % 1500 === 1499) yield; }
-  g.globalAlpha = 0.26; g.drawImage(M, 0, 0); g.globalAlpha = 1; c.stk.sort(function (a, b) { return a.y - b.y; }); delete c.stkG;
+  more.forEach(function (p) { STK.shadow(q, p[1], p[2], p[0], 1); });
+  g.globalAlpha = 0.26; g.drawImage(M, 0, 0); g.globalAlpha = 1; c.stk.sort(function (a, b) { return a.y - b.y; });
   // v124: a grid of 256-unit cells, so a frame looks only at the props in the cells it can see (the Rift has 6,000)
   const G = 256, cols = Math.ceil(c.width * 2 / G) + 1, rows = Math.ceil(c.height * 2 / G) + 1, cells = new Array(cols * rows);
   c.stk.forEach(function (p) { const i = clamp(Math.floor(p.y / G), 0, rows - 1) * cols + clamp(Math.floor(p.x / G), 0, cols - 1); (cells[i] = cells[i] || []).push(p); });
@@ -855,6 +819,7 @@ function drawStk(p, t) {
     if (p.wob) { if (p.wd > 0) { if (!paused) p.wd--; } else { tx += p.wob * Math.sin(p.wv); if (!paused) { p.wv += 0.42; p.wob *= 0.94; if (Math.abs(p.wob) < 0.25) p.wob = 0; } } }
   }
   STK.draw(ctx, m, p.ax, p.ay, tx, 2);
+  if (m.glow && !paused) light(p.x, p.y - m.h, 46, m.glow, 0.2 + 0.08 * Math.sin(t * 0.05 + p.ph)); // a rune, a lantern
 }
 // A big hit's shock (quake) running out through the trees and bushes: each, as the front reaches it, sways away from
 // the hit and back, harder the nearer it stands, and a few of the trees shed leaves.
@@ -865,120 +830,11 @@ function stkShake(x, y, r, big) {
     p.wob = (dx < 0 ? -a : a); p.wv = 0; p.wd = Math.round(d / (big ? 6 : 5));
     if (leaves > 0 && p.m.leaf && Math.random() < 0.7 && seen(p.x, p.y, 0)) { leaves--; emit('leaf', p.x, p.y, p.m.h * 1.5, big ? 3 : 2, { spd: 0.6, up: 0.1, life: 80, s: 3, jx: p.m.wide * 1.2, jz: p.m.h * 0.5, delay: p.wd, c: p.m.leaf }); } }
 }
-// A bush someone walks into: it gives a shake, then leans away from them while they stand in it.
+// A bush, a fern or reeds someone walks into: it gives a shake, then leans away from them while they stand in it.
 function stkBrush(p, lp) {
   let tg = 0; for (let j = 0; j < lp.length; j++) { const u = lp[j], dx = p.x - u.x, dy = p.y - u.y; if (dx * dx / 900 + dy * dy / 324 < 1) { tg = dx >= 0 ? 1.6 : -1.6; break; } }
   if (tg && !p.ps && !p.wob) { p.wob = tg * 1.3; p.wv = 0; p.wd = 0; }
   p.ps = (p.ps || 0) + (tg - (p.ps || 0)) * 0.2; if (Math.abs(p.ps) < 0.05) p.ps = 0;
-}
-function bakeTiles() {
-  const BW = MAP.W / 2, BH = MAP.H / 2, LY = MAP.LY / 2, RX = MAP.RX / 2, c = document.createElement('canvas'); c.width = BW; c.height = BH;
-  const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
-  let sd = 5; const R = function () { sd = (sd * 16807) % 2147483647; return sd / 2147483647; }, ri = function (n) { return (R() * n) | 0; };
-  const SV = ART.sv, CP = ART.cp, CS = ART.cs;
-  const T = function (col, row, x, y) { g.drawImage(SV, col * 16, row * 16, 16, 16, Math.round(x), Math.round(y), 16, 16); };
-  const P = function (im, r, x, y) { g.drawImage(im, r[0], r[1], r[2], r[3], Math.round(x - r[2] / 2), Math.round(y - r[3]), r[2], r[3]); }; // a sprite standing at (x, y)
-  // a w×h patch of trodden dirt with grassy edges
-  const DIRT = [[[5, 2], [7, 3], [3, 2]], [[5, 3], [10, 2], [3, 3]], [[5, 1], [7, 1], [3, 1]]];
-  const dirt = function (x, y, w, h) { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const q = DIRT[j === 0 ? 0 : j === h - 1 ? 2 : 1][i === 0 ? 0 : i === w - 1 ? 2 : 1]; T(q[0] + (q[0] === 7 && i % 2 ? 1 : 0), q[1], x + i * 16, y + j * 16); } };
-  const nearCamp = function (x, y, d) { return MAP.camps.some(function (cp) { return Math.abs(cp.x / 2 - x) < d && Math.abs(cp.y / 2 - y) < d * 0.8; }); };
-  const nearBase = function (x, y, d) { return MAP.bases.some(function (p) { return Math.hypot(p.x / 2 - x, p.y / 2 - y) < MAP.baseR / 2 + d; }); };
-  const boss = MAP.camps.filter(function (cp) { return cp.sz === 'boss'; })[0], bx = boss.x / 2, by = boss.y / 2;
-  const nearBoss = function (x, y, d) { return Math.abs(x - bx) < 60 + d && y < by + 40 + d; };
-  // grass; camps (below); then the jungle above and below the lane a shade darker with a dithered edge, and wild flowers
-  const GRASS = [[3, 0], [4, 0], [5, 0], [4, 1], [4, 2], [4, 3]];
-  for (let y = 0; y < BH; y += 16) for (let x = 0; x < BW; x += 16) { const q = GRASS[ri(GRASS.length)]; T(q[0], q[1], x, y); }
-  // camps: trampled dirt ringed with rocks; the boss rests in a rocky den at the top of the river, between two old standing stones
-  const SK = stackOn(); // the trees, bushes and stones as models (stkProp)
-  const props = [], push = function (im, r, x, y) { if (SK && stkProp(c, r, x, y)) return; props.push([Math.round(y), im, r, x]); }, tprops = [], pushT = function (im, r, x, y) { if (SK && stkProp(c, r, x, y)) return; tprops.push([Math.round(y), im, r, x]); }; // tprops: the forest, on a layer of its own that sways (drawTrees)
-  MAP.camps.forEach(function (cp) { const x = cp.x / 2, y = cp.y / 2;
-    if (cp.sz === 'boss') return; // its den is drawn over the river, below, and its standing stones with the other props
-    const w = cp.sz === 'big' ? 6 : 5, h = 4; dirt(Math.round(x - w * 8), Math.round(y - h * 8), w, h);
-    for (let i = 0; i < 4; i++) { const a = i * 1.57 + R(); push(SV, SVR.rocks[ri(4)], x + Math.cos(a) * (w * 8 + 10), y + Math.sin(a) * (h * 8 + 6) + 6); } });
-  g.fillStyle = 'rgba(16,64,28,.16)';
-  for (let x = 0; x < BW; x++) { const w = Math.round(Math.sin(x / 23) * 3 + Math.sin(x / 7.3) * 1.5), a = LY - 94 + w, b = LY + 94 - w; g.fillRect(x, 0, 1, a); g.fillRect(x, b, 1, BH - b); g.fillRect(x, a + (x % 2 ? 1 : 3), 1, 1); g.fillRect(x, b - (x % 2 ? 2 : 4), 1, 1); }
-  for (let i = 0; i < 300; i++) { const x = ri(BW), y = ri(BH); if (Math.abs(y - LY) < 88 || Math.abs(x - RX) < 52 || nearCamp(x, y, 46) || nearBase(x, y, 4) || nearBoss(x, y, 8)) continue; P(SV, R() < 0.3 ? SVR.flowers[ri(5)] : SVR.tiny[ri(5)], x, y); }
-  // the lane: a dirt road ten tiles wide that runs off both ends of the map, with a few pebbles
-  const ly0 = LY - 80;
-  for (let i = -1, n = Math.ceil(BW / 16) + 1; i < n; i++) { const x = i * 16, k = i & 1; T(7 + k, 3, x, ly0); for (let j = 1; j < 9; j++) T(10, 2, x, ly0 + j * 16); T(7 + k, 1, x, ly0 + 144); }
-  for (let i = 0; i < 40; i++) { const x = ri(BW), y = ly0 + 20 + ri(124); if (Math.abs(x - RX) > 60 && !nearBase(x, y, 10)) P(SV, SVR.pebbles[ri(2)], x, y); }
-  // the river: five tiles of water between sandy banks, deep (nobody can walk in it) but for a ford below the boss's den,
-  // and a plank bridge where the lane crosses
-  const rx0 = RX - 40, D = MAP.deep;
-  for (let y = 0; y < BH; y += 16) { T(11, 1, rx0, y); T(12, 1, rx0 + 16, y); T(12, 1, rx0 + 32, y); T(12, 1, rx0 + 48, y); T(13, 1, rx0 + 64, y); }
-  g.fillStyle = 'rgba(16,40,96,.18)'; g.fillRect(rx0 + 8, 0, 64, D.n / 2); g.fillRect(rx0 + 8, D.s / 2, 64, BH - D.s / 2); // the deep water a shade darker
-  { const fy = Math.round(D.fn / 2) - 4, fh = Math.round((D.fs - D.fn) / 2) + 8; // the ford: a sandy bed under a hand's depth of water, stepping stones across
-    g.fillStyle = '#d8c08a'; g.fillRect(rx0 + 6, fy, 68, fh); g.fillStyle = '#c4a86e'; for (let i = 0; i < 40; i++) g.fillRect(rx0 + 8 + ri(64), fy + ri(fh), 2, 1);
-    g.globalAlpha = 0.5; for (let y = fy; y < fy + fh; y += 16) for (let x = rx0 + 16; x < rx0 + 64; x += 16) T(12, 1, x, y); g.globalAlpha = 1;
-    for (let i = 0; i < 6; i++) P(SV, SVR.pebbles[ri(2)], rx0 + 14 + ri(52), fy + 6 + ri(fh - 8));
-    for (let y = fy + 8; y < fy + fh - 4; y += 14) { const sx = RX + ri(9) - 4; g.fillStyle = '#7a7268'; g.fillRect(sx - 6, y, 12, 6); g.fillStyle = '#a49c8c'; g.fillRect(sx - 5, y, 10, 4); g.fillStyle = '#c8c0b0'; g.fillRect(sx - 4, y, 5, 1); } }
-  for (let x = rx0 - 8, i = 0; x < rx0 + 88; x += 16, i++) { const col = 13 + i % 2; T(col, 3, x, ly0 - 8); for (let j = 0; j < 9; j++) T(col, 4, x, ly0 + 8 + j * 16); T(col, 5, x, ly0 + 152); }
-  try { // the tiles show water between the planks; over the lane's width they become the shadowed boards of a wide deck
-    const d = g.getImageData(rx0 - 8, ly0 - 8, 96, 176), px = d.data;
-    for (let i = 0; i < px.length; i += 4) if (px[i + 2] > px[i] + 40 && px[i + 2] > px[i + 1]) { const k = px[i + 2] / 255; px[i] = 70 * k + 18; px[i + 1] = 44 * k + 12; px[i + 2] = 30 * k + 8; }
-    g.putImageData(d, rx0 - 8, ly0 - 8);
-  } catch (e) { /* a page opened from a file cannot read its own canvas back; the planks keep their gaps */ }
-  g.drawImage(SV, 0, 112, 96, 64, Math.round(bx - 47), Math.round(by - 38), 96, 64);
-  paintBases(g, CS, CP);
-  // trees, bushes and stones, drawn back to front: forest along the top and bottom edges, thickets and boulders in the jungle
-  const clear = function (x, y) { return Math.abs(x - RX) < 50 || nearBoss(x, y, 10); };
-  const tree = function (x, y) { if (clear(x, y)) return; pushT(SV, R() < 0.1 ? SVR.small : SVR.trees[ri(4)], x, y); };
-  // the forest stands on the walls along the top and bottom edges (js/maps.js edgeN, edgeS): its front trunks at their line
-  const eN = MAP.edgeN / 2, eS = MAP.edgeS / 2;
-  for (let x = -8; x < BW + 16; x += 13 + ri(8)) { tree(x, eN - 30 + ri(6)); tree(x + 7, eN - 16 + ri(6)); if (R() < 0.6) tree(x + 3, eN - 2 + ri(3)); tree(x, BH + 8 - ri(4)); tree(x + 7, eS + 40 + ri(6)); if (R() < 0.6) tree(x + 3, eS + 26 + ri(4)); }
-  // the jungle: thickets of bushes and flowers, low enough to walk through, and a few small stones
-  for (let k = 0; k < 28; k++) { const top = k % 2 === 0, x = 130 + ri(BW - 260), y = top ? 92 + ri(60) : BH - 50 - ri(60); if (Math.abs(x - RX) < 76 || nearCamp(x, y, 74) || nearBase(x, y, 30)) continue; const n = 3 + ri(4); for (let i = 0; i < n; i++) push(SV, R() < 0.75 ? SVR.bush : SVR.flowers[ri(5)], x + ri(40) - 20, y + ri(22) - 11); }
-  for (let i = 0; i < 80; i++) { const top = R() < 0.5, x = 40 + ri(BW - 80), y = top ? LY - 96 - ri(100) : LY + 98 + ri(100); if (Math.abs(x - RX) < 52 || nearCamp(x, y, 56) || nearBase(x, y, 40) || nearBoss(x, y, 6)) continue; const q = R(); push(SV, q < 0.6 ? SVR.bush : q < 0.85 ? SVR.rocks[ri(2)] : SVR.flowers[ri(5)], x, y); }
-  // lanterns by each core and the boss's standing stones, where the simulation keeps Pokémon out of them (js/maps.js buildProps)
-  MAP.decor.forEach(function (d) { if (d.dec === 'lan') push(CP, CPR.lantern, d.x / 2, d.y / 2); else if (d.dec === 'rune') push(CP, CPR.rune[d.team], d.x / 2, d.y / 2); });
-  if (SK) stkShadows(c, g);
-  props.sort(function (a, b) { return a[0] - b[0]; }).forEach(function (p) { P(p[1], p[2], p[3], p[0]); });
-  treeLayer(c, tprops, function (q, p) { const r = p[2]; q.drawImage(p[1], r[0], r[1], r[2], r[3], Math.round(p[3] - r[2] / 2), Math.round(p[0] - r[3]), r[2], r[3]); });
-  c.water = []; // the deep water the river animation draws over, in 32-unit cells
-  for (let y = 0; y < MAP.H; y += 32) if (deepAt(MAP, MAP.RX, y + 16)) for (let i = 0; i < 3; i++) c.water.push(MAP.RX - 48 + i * 32, y);
-  return c;
-}
-function bakeProc() {
-  const K = 0.5, c = document.createElement('canvas'); c.width = MAP.W * K; c.height = MAP.H * K;
-  const g = c.getContext('2d'); g.scale(K, K);
-  let sd = 11; const R = function () { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
-  const W = MAP.W, H = MAP.H, LY = MAP.LY, RX = MAP.RX;
-  const blob = function (x, y, r, col) { g.fillStyle = col; g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.fill(); };
-  g.fillStyle = '#5aa84a'; g.fillRect(0, 0, W, H);
-  // jungle: darker grass above and below the lane, with a ragged edge
-  g.fillStyle = '#4b9441'; g.fillRect(0, 0, W, 300); g.fillRect(0, H - 300, W, 300);
-  for (let x = 0; x < W; x += 22) { blob(x, 300 + R() * 26, 18 + R() * 12, '#4b9441'); blob(x, H - 300 - R() * 26, 18 + R() * 12, '#4b9441'); }
-  for (let i = 0; i < 9000; i++) { const x = R() * W, y = R() * H, s = 2 + R() * 3; g.fillStyle = ['#66b455', '#519c43', '#6cbc5c', '#4e9440', '#43883a'][(R() * 5) | 0]; g.fillRect(x, y, s, s); }
-  for (let i = 0; i < 500; i++) { const x = R() * W, y = 330 + R() * 340; g.fillStyle = R() < 0.5 ? '#f4f0d0' : '#ffd860'; g.fillRect(x, y, 3, 3); }
-  // the river, crossing the middle of the map
-  const riv = function (w, col) { g.fillStyle = col; g.beginPath(); for (let y = 0; y <= H; y += 20) g.lineTo(RX + Math.sin(y / 90) * 22 - w, y); for (let y = H; y >= 0; y -= 20) g.lineTo(RX + Math.sin(y / 90) * 22 + w, y); g.closePath(); g.fill(); };
-  riv(82, '#c9b083'); riv(72, '#2f6fb0'); riv(62, '#3f8fd0');
-  for (let i = 0; i < 90; i++) { const y = R() * H, x = RX + Math.sin(y / 90) * 22 + (R() - 0.5) * 100; g.fillStyle = 'rgba(160,215,250,.55)'; g.fillRect(x, y, 10 + R() * 18, 2); }
-  // wild camps: trampled patches
-  MAP.camps.forEach(function (cp) { g.globalAlpha = 0.45; blob(cp.x, cp.y, cp.sz === 'boss' ? 95 : 70, '#8a7a54'); g.globalAlpha = 1; for (let i = 0; i < 30; i++) { const a = R() * 6.28, r = R() * 60; g.fillStyle = '#a8946a'; g.fillRect(cp.x + Math.cos(a) * r, cp.y + Math.sin(a) * r, 4, 3); } });
-  // bushes across the jungle, kept clear of camps and the river
-  for (let i = 0; i < 70; i++) { const x = 80 + R() * (W - 160), top = R() < 0.5, y = top ? 70 + R() * 210 : H - 70 - R() * 210; if (Math.abs(x - RX) < 130 || MAP.camps.some(function (cp) { return Math.hypot(cp.x - x, cp.y - y) < 130; }) || x < 380 || x > W - 380) continue; for (let k = 0; k < 4; k++) blob(x + (R() - 0.5) * 30, y + (R() - 0.5) * 16, 14 + R() * 8, '#3d7f36'); blob(x - 4, y - 6, 9, '#58a852'); }
-  // the lane: a dirt road with a wobbling edge and a bridge over the river
-  const edge = function (x, s) { return LY + s * (MAP.LH + Math.sin(x / 120 + (s > 0 ? 1 : 0)) * 8); };
-  g.fillStyle = '#a88f62'; g.beginPath(); for (let x = 0; x <= W; x += 20) g.lineTo(x, edge(x, -1) - 6); for (let x = W; x >= 0; x -= 20) g.lineTo(x, edge(x, 1) + 6); g.closePath(); g.fill();
-  g.fillStyle = '#c9b083'; g.beginPath(); for (let x = 0; x <= W; x += 20) g.lineTo(x, edge(x, -1)); for (let x = W; x >= 0; x -= 20) g.lineTo(x, edge(x, 1)); g.closePath(); g.fill();
-  for (let i = 0; i < 2600; i++) { const x = R() * W, y = LY - MAP.LH + R() * MAP.LH * 2; g.fillStyle = ['#b39c70', '#dcc89c', '#bfa678'][(R() * 3) | 0]; g.fillRect(x, y, 2 + R() * 4, 2 + R() * 3); }
-  g.fillStyle = '#8a5a30'; g.fillRect(RX - 96, LY - MAP.LH - 10, 192, MAP.LH * 2 + 20);
-  for (let x = RX - 96; x < RX + 96; x += 16) { g.fillStyle = (x / 16) % 2 ? '#a8723e' : '#9a6838'; g.fillRect(x + 1, LY - MAP.LH - 6, 14, MAP.LH * 2 + 12); }
-  g.fillStyle = '#5a3a1e'; g.fillRect(RX - 100, LY - MAP.LH - 14, 200, 8); g.fillRect(RX - 100, LY + MAP.LH + 6, 200, 8);
-  // bases
-  [0, 1].forEach(function (t) {
-    const p = MAP.bases[t], dk = t ? '#5a1f2a' : '#1f3a6a', md = t ? '#8a2e3a' : '#2e5aa0', lt = TEAMC[t];
-    blob(p.x, p.y, MAP.baseR + 10, '#6a6e78'); blob(p.x, p.y, MAP.baseR, dk);
-    for (let r = MAP.baseR - 20; r > 20; r -= 34) { g.strokeStyle = md; g.lineWidth = 5; g.beginPath(); g.arc(p.x, p.y, r, 0, 6.2832); g.stroke(); }
-    for (let a = 0; a < 12; a++) { g.strokeStyle = md; g.lineWidth = 3; g.beginPath(); g.moveTo(p.x + Math.cos(a * 0.5236) * 30, p.y + Math.sin(a * 0.5236) * 30); g.lineTo(p.x + Math.cos(a * 0.5236) * MAP.baseR, p.y + Math.sin(a * 0.5236) * MAP.baseR); g.stroke(); }
-    g.strokeStyle = lt; g.lineWidth = 6; g.beginPath(); g.arc(p.x, p.y, MAP.baseR, 0, 6.2832); g.stroke(); blob(p.x, p.y, 26, lt);
-  });
-  // stone pads under every tower and core
-  MAP.structDefs[0].forEach(function (d) { [d.x, W - d.x].forEach(function (x) { const r = d.k === 'core' ? 78 : 62; blob(x, LY, r + 6, '#5c6068'); blob(x, LY, r, '#9aa0aa'); for (let a = 0; a < 10; a++) { g.strokeStyle = '#7a8088'; g.lineWidth = 3; g.beginPath(); g.moveTo(x, LY); g.lineTo(x + Math.cos(a * 0.628) * r, LY + Math.sin(a * 0.628) * r); g.stroke(); } blob(x, LY, r * 0.45, '#b8bec8'); }); });
-  // trees along the top and bottom edges
-  for (let x = -20; x < W + 40; x += 34) { [[24, 1], [H - 18, -1]].forEach(function (q) { const y = q[0] + R() * 10 * q[1]; blob(x, y, 34 + R() * 8, '#2b6230'); blob(x - 6, y - 8, 22 + R() * 6, '#3d8a3f'); blob(x - 10, y - 14, 9, '#58a852'); }); }
-  c.proc = true; return c;
 }
 // ===== The stadium (v118) =====
 // Duel and Hill are fought in a stadium of their own (js/maps.js MAPS.arena): a turf field walled in by stands. It is
@@ -997,7 +853,7 @@ function arenaSd(F, x, y) {
   const qy = dy > 0 ? dy / (y < cy ? 1.15 : 0.8) : dy, ox = Math.max(qx, 0), oy = Math.max(qy, 0), L = Math.hypot(ox, oy);
   return [L + Math.min(Math.max(qx, qy), 0) - r, y < cy ? (L > 0 ? oy / L : qy > qx ? 1 : 0) : 0];
 }
-function* bakeArena(art) {
+function* bakeArena() {
   const BW = MAP.W / 2, BH = MAP.H / 2, F = MAP.field || ARENA, c = document.createElement('canvas'); c.width = BW; c.height = BH;
   const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
   const cx = (F.x0 + F.x1) / 4, cy = (F.y0 + F.y1) / 4, hw = (F.x1 - F.x0) / 4, hh = (F.y1 - F.y0) / 4, fx0 = F.x0 / 2;
@@ -1080,7 +936,7 @@ function* bakeArena(art) {
     g.fillStyle = '#101624'; g.fillRect(x - 9, y - 9, 20, 10); g.fillStyle = '#3a3f4e'; g.fillRect(x - 8, y - 8, 18, 8);
     for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) { g.fillStyle = '#fff7d0'; g.fillRect(x - 7 + i * 4, y - 7 + j * 4, 3, 3); g.fillStyle = '#ffffff'; g.fillRect(x - 7 + i * 4, y - 7 + j * 4, 1, 1); }
   });
-  c.cheer = cb; c.proc = !art; return c;
+  c.cheer = cb; return c;
 }
 // The crowd on its feet: the second crowd frame over the stands while it is loud. It jumps in columns, each a little after
 // the one nearer the cause, so the cheer runs out from the hit or the KO round the stadium (v118: the whole crowd
@@ -1137,185 +993,6 @@ function drawConfetti() {
     const X = Math.round(c.x * W), Y = Math.round(c.y * H), w = c.f === 0 ? 3 : c.f === 2 ? 1 : 2; ctx.fillStyle = c.c; ctx.fillRect(X, Y, w, 2);
     if (c.f) { ctx.globalAlpha = c.f === 2 ? 0.45 : 0.25; ctx.fillStyle = '#000'; ctx.fillRect(X, Y, w, 2); ctx.globalAlpha = 1; } }
 }
-// The Rift, painted once at half size like the other map. Its lanes and river run on diagonals, so they are not laid as
-// tiles: each is a mask (the shape, stroked along the map's polylines with a ragged edge), cut to hard pixels with an
-// ordered dither, then filled with the sheet's own dirt, sand or water tile. Without the art sheets the same shapes are
-// filled with flat colours, and the map is painted again once the sheets arrive.
-const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-// A fill's pixels as one number each, [w, h] of them repeating from the map's corner: a pattern made by fillOf, or a
-// colour. Null where they can't be read back (a page opened from a file).
-const FILLS = new WeakMap(); // a pattern -> the little canvas it repeats
-function fillOf(g, t) { const p = g.createPattern(t, 'repeat'); FILLS.set(p, t); return p; }
-function fillPx(fill) {
-  let t = FILLS.get(fill); if (!t && typeof fill !== 'string') return null;
-  try { if (!t) { t = document.createElement('canvas'); t.width = t.height = 1; const q = t.getContext('2d'); q.fillStyle = fill; q.fillRect(0, 0, 1, 1); } return { w: t.width, h: t.height, d: new Uint32Array(t.getContext('2d').getImageData(0, 0, t.width, t.height).data.buffer) }; } catch (e) { return null; }
-}
-// Where canvas m has anything drawn: boxes [x, y, w, h] of 32-pixel cells, a row of cells at a time. Found by halving it
-// five times (each pixel of the last is the mean of a cell) and growing what is found by a cell each way.
-function inkRuns(m) {
-  let c = m, w = m.width, h = m.height; for (let k = 0; k < 5; k++) { const n = document.createElement('canvas'); n.width = Math.ceil(w / 2); n.height = Math.ceil(h / 2); const q = n.getContext('2d', { willReadFrequently: true }); q.imageSmoothingEnabled = true; q.drawImage(c, 0, 0, w, h, 0, 0, w / 2, h / 2); c = n; w = n.width; h = n.height; }
-  const d = c.getContext('2d').getImageData(0, 0, w, h).data, out = [], ink = function (x, y) { for (let j = Math.max(0, y - 1); j <= Math.min(h - 1, y + 1); j++) for (let i = Math.max(0, x - 1); i <= Math.min(w - 1, x + 1); i++) if (d[(j * w + i) * 4 + 3]) return true; return false; };
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { if (!ink(x, y)) continue; let e = x + 1; while (e < w && (ink(e, y) || e + 1 < w && ink(e + 1, y))) e++; const X = x * 32, Y = y * 32; out.push([X, Y, Math.min(m.width, e * 32) - X, Math.min(m.height, Y + 32) - Y]); x = e; }
-  return out;
-}
-// v128: a generator: it stops at each yield, so the map can be painted a slice at a time (js/steady.js bakeStep).
-function* bakeRift(art) {
-  if (stackOn()) while (STK.one()) yield; // the 3D trees' models, one at a time
-  const BW = MAP.W / 2, BH = MAP.H / 2, c = document.createElement('canvas'); c.width = BW; c.height = BH;
-  const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
-  let sd = 7; const R = function () { sd = (sd * 16807) % 2147483647; return sd / 2147483647; }, ri = function (n) { return (R() * n) | 0; };
-  const SV = ART.sv, CP = ART.cp, CS = ART.cs, H2 = function (v) { return v / 2; };
-  // a 16 x 16 tile of the village sheet as a fill, or a flat colour without the art
-  const tile = function (col, row, flat) { if (!art) return flat; const t = document.createElement('canvas'); t.width = t.height = 16; t.getContext('2d').drawImage(SV, col * 16, row * 16, 16, 16, 0, 0, 16, 16); return fillOf(g, t); };
-  // A shape drawn by fn on a scratch canvas, its soft edge cut to whole pixels with the dither (or left soft where the
-  // canvas cannot be read back, on a page opened from a file), filled with fill and laid on the map.
-  // box: [x0, y0, x1, y1], the part of the map the shape can touch (the whole map if left out).
-  // v128: only the parts the shape covers are read back and dithered (inkRuns), and the fill's own colours are written in
-  // the same pass. Before, each layer read and filled the whole map, 2.4 million pixels, for a river or a road.
-  const m = document.createElement('canvas'); m.width = BW; m.height = BH; const mg = m.getContext('2d', { willReadFrequently: true });
-  const layer = function (fn, fill, alpha, box) { const it = layerG(fn, fill, alpha, box); while (!it.next().done); };
-  const layerG = function* (fn, fill, alpha, box) {
-    const x0 = box ? Math.max(0, Math.floor(box[0])) : 0, y0 = box ? Math.max(0, Math.floor(box[1])) : 0, x1 = box ? Math.min(BW, Math.ceil(box[2])) : BW, y1 = box ? Math.min(BH, Math.ceil(box[3])) : BH, w = x1 - x0, h = y1 - y0; if (w <= 0 || h <= 0) return;
-    // a small shape gets a canvas of its own size: drawing any of the big one onto the map copies all of it first
-    let M = m, q = mg, ox = 0, oy = 0; if (box) { M = document.createElement('canvas'); M.width = w; M.height = h; q = M.getContext('2d', { willReadFrequently: true }); ox = x0; oy = y0; } else { q.setTransform(1, 0, 0, 1, 0, 0); q.globalCompositeOperation = 'source-over'; q.globalAlpha = 1; q.clearRect(0, 0, BW, BH); }
-    q.translate(-ox, -oy); q.fillStyle = q.strokeStyle = '#000'; q.lineCap = q.lineJoin = 'round'; fn(q); q.setTransform(1, 0, 0, 1, 0, 0); q.globalCompositeOperation = 'source-over'; if (!box) yield;
-    const F = fillPx(fill); let runs = null;
-    if (F) try { runs = box ? [[x0, y0, w, h]] : inkRuns(m);
-      let area = 0; for (const r of runs) { const d = q.getImageData(r[0] - ox, r[1] - oy, r[2], r[3]), u = new Uint32Array(d.data.buffer), n = r[2]; let i = 0;
-        for (let y = r[1]; y < r[1] + r[3]; y++) { const by = (y & 3) * 4, fy = (y % F.h) * F.w; for (let x = r[0], e = x + n; x < e; x++, i++) { const v = u[i]; if (v) u[i] = v >>> 24 > BAYER4[(x & 3) + by] * 16 + 8 ? F.d[fy + x % F.w] : 0; } }
-        q.putImageData(d, r[0] - ox, r[1] - oy); if ((area += n * r[3]) > 700000) { area = 0; yield; } }
-    } catch (e) { runs = null; /* soft edges */ }
-    if (!runs) { q.translate(-ox, -oy); q.globalCompositeOperation = 'source-in'; q.fillStyle = fill; q.fillRect(x0, y0, w, h); q.setTransform(1, 0, 0, 1, 0, 0); runs = [[x0, y0, w, h]]; }
-    g.globalAlpha = alpha || 1; runs.forEach(function (r) { g.drawImage(M, r[0] - ox, r[1] - oy, r[2], r[3], r[0], r[1], r[2], r[3]); }); g.globalAlpha = 1;
-  };
-  // the lanes as strokes, w wide, with bites along their edges so the road is not ruler-straight
-  const lanes = function (mg, w) {
-    MAP.lanes.forEach(function (L) { mg.lineWidth = w; mg.beginPath(); L.pts.forEach(function (p) { mg.lineTo(H2(p[0]), H2(p[1])); }); mg.stroke();
-      for (let s = 0; s < L.len; s += 26) { const p = lanePoint(L, s, 0), side = (s / 26) % 2 ? 1 : -1, o = w / 2 * (0.85 + R() * 0.2); mg.beginPath(); mg.arc(H2(p.x) + p.nx * o * side, H2(p.y) + p.ny * o * side, 2 + R() * 4, 0, 6.2832); mg.fill(); } });
-    // each nexus stands in a yard where its three lanes meet, with a path back to the fountain
-    MAP.structDefs.forEach(function (D, t) { D.forEach(function (d) { if (d.k !== 'core') return; const b = MAP.bases[t]; mg.lineWidth = w; mg.beginPath(); mg.moveTo(H2(b.x), H2(b.y)); mg.lineTo(H2(d.x), H2(d.y)); mg.stroke(); mg.beginPath(); mg.arc(H2(d.x), H2(d.y), w * 1.15, 0, 6.2832); mg.fill(); }); });
-  };
-  const river = function (mg, w) { mg.lineWidth = w; mg.beginPath(); for (let k = -40; k <= BW + 40; k += 30) { const wob = Math.sin(k / 70) * 6; mg.lineTo(k + wob, k - wob); } mg.stroke(); };
-  const near = function (list, x, y, d) { return list.some(function (p) { return Math.hypot(H2(p.x) - x, H2(p.y) - y) < d; }); };
-  const camps = MAP.camps, bosses = camps.filter(function (cp) { return cp.sz === 'boss'; });
-  const clearOf = function (x, y, d) { const wx = x * 2, wy = y * 2; return laneNear(MAP, wx, wy) > MAP.laneW / 2 + d && riverDist(MAP, wx, wy) > MAP.riverW / 2 + d && !near(MAP.bases, x, y, MAP.baseR / 2 + d / 2 + 20) && !near(camps, x, y, 44 + d / 3); };
-  // grass, then the jungle a shade darker away from the lanes and the river
-  const GRASS = [[3, 0], [4, 0], [5, 0], [4, 1], [4, 2], [4, 3]];
-  if (art) { for (let y = 0; y < BH; y += 16) { if (y % 512 === 496) yield; for (let x = 0; x < BW; x += 16) { const q = GRASS[ri(GRASS.length)]; g.drawImage(SV, q[0] * 16, q[1] * 16, 16, 16, x, y, 16, 16); } } }
-  else { g.fillStyle = '#5aa84a'; g.fillRect(0, 0, BW, BH); for (let i = 0; i < 20000; i++) { g.fillStyle = ['#66b455', '#519c43', '#6cbc5c', '#4e9440'][ri(4)]; g.fillRect(ri(BW), ri(BH), 2, 2); } }
-  yield; yield* layerG(function (mg) { mg.fillRect(0, 0, BW, BH); mg.globalCompositeOperation = 'destination-out'; lanes(mg, MAP.laneW / 2 + 90); river(mg, MAP.riverW / 2 + 80); MAP.bases.forEach(function (b) { mg.beginPath(); mg.arc(H2(b.x), H2(b.y), MAP.baseR / 2 + 70, 0, 6.2832); mg.fill(); }); }, 'rgb(16,64,28)', 0.16);
-  yield; // wild flowers by the lanes and the river
-  if (art) for (let i = 0; i < 900; i++) { const x = ri(BW), y = ri(BH), wx = x * 2, wy = y * 2, dl = laneNear(MAP, wx, wy); if (dl < MAP.laneW / 2 + 10 || dl > MAP.laneW / 2 + 160 || riverDist(MAP, wx, wy) < MAP.riverW / 2 + 20 || near(MAP.bases, x, y, MAP.baseR / 2 + 10)) continue; const r = R() < 0.3 ? SVR.flowers[ri(5)] : SVR.tiny[ri(5)]; g.drawImage(SV, r[0], r[1], r[2], r[3], x - (r[2] >> 1), y - r[3], r[2], r[3]); }
-  yield; // camps: trampled dirt ringed with rocks
-  const SK = art && stackOn(); // the trees, bushes and stones as models (stkProp), the thickets' trees at least 15 pixels apart
-  const props = [], push = function (im, r, x, y, flip) { if (SK && stkProp(c, r, x, y)) return; props.push([Math.round(y), im, r, Math.round(x), flip]); }, tprops = [], pushT = function (im, r, x, y, flip) { if (SK && stkProp(c, r, x, y, 15)) return; tprops.push([Math.round(y), im, r, Math.round(x), flip]); }; // tprops: the thickets, on a layer of their own that sways (drawTrees)
-  const dirtFill = tile(10, 2, '#c9b083');
-  camps.forEach(function (cp) { if (cp.sz === 'boss' || cp.sz === 'crab') return; const x = H2(cp.x), y = H2(cp.y), w = cp.sz === 'big' ? 46 : 38;
-    layer(function (mg) { mg.beginPath(); mg.ellipse(x, y, w, w * 0.7, 0, 0, 6.2832); mg.fill(); for (let i = 0; i < 9; i++) { const a = i * 0.7 + R(); mg.beginPath(); mg.arc(x + Math.cos(a) * w * 0.95, y + Math.sin(a) * w * 0.65, 4 + R() * 6, 0, 6.2832); mg.fill(); } }, dirtFill, 1, [x - w - 14, y - w - 14, x + w + 14, y + w + 14]);
-    if (art) for (let i = 0; i < 4; i++) { const a = i * 1.57 + R(); push(SV, SVR.rocks[ri(4)], x + Math.cos(a) * (w + 8), y + Math.sin(a) * (w * 0.7 + 6) + 6); } });
-  // the river: sandy banks, then water
-  yield; yield* layerG(function (mg) { river(mg, MAP.riverW / 2 + 22); }, art ? '#d8c08a' : '#c9b083');
-  yield; yield* layerG(function (mg) { river(mg, MAP.riverW / 2 + 12); }, '#b89c64', 0.5);
-  yield; yield* layerG(function (mg) { river(mg, MAP.riverW / 2); }, tile(12, 1, '#3f8fd0'), art ? 0.62 : 0.8); // shallow: the sandy bed shows through, and anyone can wade across
-  if (art) for (let i = 0; i < 260; i++) { const k = 60 + R() * (BW * 1.414 - 120), o = (R() - 0.5) * (MAP.riverW / 2 - 8), x = Math.round(k * 0.7071 + o * 0.7071), y = Math.round(k * 0.7071 - o * 0.7071); // pebbles on the bed, reeds by the banks
-    if (!waterAt(MAP, x * 2, y * 2)) continue; if (R() < 0.7) { const r = SVR.pebbles[ri(2)]; g.globalAlpha = 0.8; g.drawImage(SV, r[0], r[1], r[2], r[3], x - (r[2] >> 1), y - r[3], r[2], r[3]); g.globalAlpha = 1; }
-    else { g.fillStyle = '#4c8a3a'; g.fillRect(x, y - 4, 1, 4); g.fillRect(x + 2, y - 5, 1, 5); g.fillStyle = '#7cc062'; g.fillRect(x + 2, y - 5, 1, 1); } }
-  // the lanes: a dark rim, then the road, with pebbles
-  yield; yield* layerG(function (mg) { lanes(mg, MAP.laneW / 2 + 8); }, '#7a5c38');
-  yield; yield* layerG(function (mg) { lanes(mg, MAP.laneW / 2); }, dirtFill);
-  if (art) for (let i = 0; i < 160; i++) { const L = MAP.lanes[ri(3)], p = lanePoint(L, R() * L.len, (R() - 0.5) * MAP.laneW * 0.8); const r = SVR.pebbles[ri(2)]; g.drawImage(SV, r[0], r[1], r[2], r[3], Math.round(H2(p.x)), Math.round(H2(p.y)), r[2], r[3]); }
-  // tall grass: a ragged patch of dark blades, lighter tips catching the light
-  if (MAP.brush) { const tg = document.createElement('canvas'); tg.width = 12; tg.height = 10; const q = tg.getContext('2d'); q.fillStyle = '#2c6e30'; q.fillRect(0, 0, 12, 10);
-    [[1, 2, 6], [4, 0, 7], [7, 3, 5], [10, 1, 6]].forEach(function (b) { q.fillStyle = '#1f5524'; q.fillRect(b[0] + 1, b[1] + 2, 1, b[2]); q.fillStyle = '#4c9a44'; q.fillRect(b[0], b[1], 1, b[2]); q.fillStyle = '#7cc062'; q.fillRect(b[0], b[1], 1, 1); });
-    const fill = fillOf(g, tg);
-    const bb = MAP.brush.reduce(function (q, b) { return [Math.min(q[0], H2(b.x - b.rx)), Math.min(q[1], H2(b.y - b.ry)), Math.max(q[2], H2(b.x + b.rx)), Math.max(q[3], H2(b.y + b.ry))]; }, [BW, BH, 0, 0]);
-    yield; yield* layerG(function (mg) { MAP.brush.forEach(function (b) { mg.beginPath(); mg.ellipse(H2(b.x), H2(b.y), H2(b.rx), H2(b.ry), 0, 0, 6.2832); mg.fill(); for (let a = 0; a < 6.28; a += 0.5) { mg.beginPath(); mg.arc(H2(b.x + Math.cos(a) * b.rx), H2(b.y + Math.sin(a) * b.ry), 3 + R() * 4, 0, 6.2832); mg.fill(); } }); }, fill, 1, [bb[0] - 12, bb[1] - 12, bb[2] + 12, bb[3] + 12]); }
-  yield; // boardwalks where the lanes cross the river, painted a pixel at a time: boards across the road, their ends shadowed (no
-  // rails: the river is shallow, and anyone may step off into it)
-  MAP.lanes.forEach(function (L) {
-    for (let i = 0; i < L.segs.length; i++) { const q = L.segs[i], den = q.ux - q.uy; if (Math.abs(den) < 1e-6) continue; const t = (q.ay - q.ax) / den; if (t < 0 || t > q.len) continue; // where x = y on this segment
-      const cx = H2(q.ax + q.ux * t), cy = H2(q.ay + q.uy * t), hl = (MAP.riverW / 2 + 30) / 2, hw = (MAP.laneW / 2 + 6) / 2, ext = Math.ceil(hl + hw);
-      for (let y = -ext; y <= ext; y++) for (let x = -ext; x <= ext; x++) { const u = x * q.ux + y * q.uy, v = x * q.nx + y * q.ny; if (Math.abs(u) > hl || Math.abs(v) > hw) continue;
-        const end = Math.abs(v) > hw - 1.5, k = Math.floor((u + hl) / 5), seam = ((u + hl) % 5) < 1;
-        g.fillStyle = end ? '#6a4422' : seam ? '#4a2e16' : k % 2 ? '#a8723e' : '#9a6838'; g.fillRect(Math.round(cx + x), Math.round(cy + y), 1, 1); } } });
-  // the boss dens: a rocky hollow on the river between two old standing stones
-  bosses.forEach(function (b) { const x = Math.round(H2(b.x)), y = Math.round(H2(b.y));
-    layer(function (mg) { mg.beginPath(); mg.arc(x, y + 6, 58, 0, 6.2832); mg.fill(); }, tile(10, 2, '#a8946a'), 1, [x - 62, y - 56, x + 62, y + 68]);
-    if (art) g.drawImage(SV, 0, 112, 96, 64, x - 47, y - 38, 96, 64); });
-  // the buff camps: a ring of glowing stones, blue or red
-  MAP.camps.forEach(function (c) { if (!c.buff) return; const x = Math.round(H2(c.x)), y = Math.round(H2(c.y)), col = c.buff === 'blue' ? ['#2a5a9a', '#7cc8ff'] : ['#8a2a1a', '#ff7a5a'];
-    for (let i = 0; i < 12; i++) { const a = i * 0.5236, sx = Math.round(x + Math.cos(a) * 34), sy = Math.round(y + 6 + Math.sin(a) * 20); g.fillStyle = '#3a3a3a'; g.fillRect(sx - 3, sy - 2, 6, 5); g.fillStyle = col[0]; g.fillRect(sx - 2, sy - 2, 4, 3); g.fillStyle = col[1]; g.fillRect(sx - 1, sy - 2, 2, 1); } });
-  yield; if (art) paintBases(g, CS, CP); else MAP.bases.forEach(function (b, t) { g.fillStyle = t ? '#5a1f2a' : '#1f3a6a'; pdisc(g, Math.round(H2(b.x)), Math.round(H2(b.y)), Math.round(MAP.baseR / 2)); g.fillStyle = TEAMC[t]; pdisc(g, Math.round(H2(b.x)), Math.round(H2(b.y)), 12); });
-  // forest: the thickets (js/maps.js buildWalls). Each blocked cell is first filled with deep shade, its edge darkened and
-  // the open ground below it shadowed; then trees, each only where the whole of it stands on blocked cells (a few art
-  // pixels of leaves may hang over), so where the forest is drawn is where nobody can walk. Where a tall tree would hang
-  // over open ground a smaller one stands, or a bush, or a boulder; bushes alone grow on the open ground beside them.
-  // v124: with the 3D trees (SK) the floor is leaf litter, not a flat fill, and each thicket's outer corners are rounded,
-  // their soft edge cut to whole pixels by the dither, so a thicket is not a stack of squares; undergrowth lines its
-  // open edges (below). Their own random numbers (Math.random, a hash), so the trees stand where they always did.
-  const W = MAP.walls, C = W.C / 2, op = function (cx, cy) { return cx >= 0 && cy >= 0 && cx < W.cols && cy < W.rows && !W.g[cy * W.cols + cx]; };
-  if (SK) {
-    const RC = Math.round(C * 0.32);
-    const shape = function (mg, e) { for (let cy = 0; cy < W.rows; cy++) for (let cx = 0; cx < W.cols; cx++) { if (op(cx, cy)) continue;
-      const oL = op(cx - 1, cy), oR = op(cx + 1, cy), oT = op(cx, cy - 1), oB = op(cx, cy + 1), x0 = cx * C + (oL ? e : 0), y0 = cy * C + (oT ? e : 0), x1 = (cx + 1) * C - (oR ? e : 0), y1 = (cy + 1) * C - (oB ? e : 0), r = RC - e;
-      const tl = oL && oT ? r : 0, tr = oR && oT ? r : 0, br = oR && oB ? r : 0, bl = oL && oB ? r : 0;
-      mg.beginPath(); mg.moveTo(x0 + tl, y0); mg.lineTo(x1 - tr, y0); if (tr) mg.arcTo(x1, y0, x1, y0 + tr, tr); mg.lineTo(x1, y1 - br); if (br) mg.arcTo(x1, y1, x1 - br, y1, br);
-      mg.lineTo(x0 + bl, y1); if (bl) mg.arcTo(x0, y1, x0, y1 - bl, bl); mg.lineTo(x0, y0 + tl); if (tl) mg.arcTo(x0, y0, x0 + tl, y0, tl); mg.closePath(); mg.fill(); } };
-    const lit = document.createElement('canvas'); lit.width = lit.height = 24; const lq = lit.getContext('2d'); lq.fillStyle = '#1d4a24'; lq.fillRect(0, 0, 24, 24);
-    for (let i = 0; i < 70; i++) { const v = Math.random(); lq.fillStyle = v < 0.45 ? '#183f1f' : v < 0.85 ? '#22522a' : '#2c6232'; lq.fillRect((Math.random() * 24) | 0, (Math.random() * 24) | 0, v < 0.85 ? 1 : 2, 1); }
-    const box = [0, 0, BW, BH];
-    // the shade they cast on the ground below (soft: a shadow), their dark rim (cut to pixels: the one pass over the whole
-    // map that reads it back, the slow part on a phone), and the floor within it
-    mg.setTransform(1, 0, 0, 1, 0, 0); mg.globalAlpha = 1; mg.globalCompositeOperation = 'source-over'; mg.clearRect(0, 0, BW, BH); mg.fillStyle = '#0a1e0c';
-    mg.translate(0, 6); shape(mg, -1); mg.setTransform(1, 0, 0, 1, 0, 0); mg.globalCompositeOperation = 'destination-out'; shape(mg, 0); mg.globalCompositeOperation = 'source-over';
-    g.globalAlpha = 0.24; g.drawImage(m, 0, 0); g.globalAlpha = 1;
-    yield; yield* layerG(function (mg) { shape(mg, 0); }, '#163a1c', 1, box);
-    g.fillStyle = g.createPattern(lit, 'repeat'); shape(g, 2);
-  } else
-    for (let cy = 0; cy < W.rows; cy++) for (let cx = 0; cx < W.cols; cx++) { if (op(cx, cy)) continue; const x = cx * C, y = cy * C;
-      g.fillStyle = '#1d4a24'; g.fillRect(x, y, C, C); g.fillStyle = '#163a1c';
-      if (op(cx, cy - 1)) g.fillRect(x, y, C, 2); if (op(cx - 1, cy)) g.fillRect(x, y, 2, C); if (op(cx + 1, cy)) g.fillRect(x + C - 2, y, 2, C);
-      if (op(cx, cy + 1)) { g.fillRect(x, y + C - 2, C, 2); g.fillStyle = 'rgba(10,30,12,.28)'; g.fillRect(x, y + C, C, 4); g.fillStyle = 'rgba(10,30,12,.14)'; g.fillRect(x, y + C + 4, C, 3); } }
-  const solid = function (x0, y0, x1, y1) { const lim = 4; return blockedAt(MAP, (x0 + lim) * 2, (y0 + lim) * 2) && blockedAt(MAP, (x1 - lim) * 2, (y0 + lim) * 2) && blockedAt(MAP, (x0 + lim) * 2, (y1 - 1) * 2) && blockedAt(MAP, (x1 - lim) * 2, (y1 - 1) * 2) && blockedAt(MAP, ((x0 + x1) / 2) * 2, (y1 - 1) * 2); };
-  // v117: the thickets read as wallpaper (a 13 x 11 grid, ±3/±2 jitter, green and teal trees mixed at random). Each row now
-  // starts at its own offset, the trees stray further, half are mirrored (the sheet lights them from above), and the
-  // colours grow in groves: a slow wave over the map picks the green pair or the teal pair, so a thicket has a few
-  // patches rather than confetti.
-  const grove = function (x, y) { return Math.sin(x / 47 + 1.3) * Math.cos(y / 39 - 0.4) + Math.sin((x - y) / 83) * 0.6 > 0.15; };
-  for (let y = 4, n = 0; y < BH + 20; y += 11) { if (++n % 12 === 0) yield; for (let x = ri(13) - 13; x < BW + 12; x += 11 + ri(5)) {
-    const jx = x + ri(9) - 4, jy = y + ri(7) - 3, wall = blockedAt(MAP, jx * 2, jy * 2), q = R(), tr = SVR.trees[(grove(jx, jy) ? 2 : 0) + ri(2)], fl = R() < 0.5;
-    if (wall) { if (!art) { g.fillStyle = '#2b6230'; pdisc(g, jx, jy, 9); g.fillStyle = '#3d8a3f'; pdisc(g, jx - 2, jy - 3, 6); continue; }
-      if (near(MAP.bases, jx, jy, MAP.baseR / 2 + 24)) continue; // nothing over the base's plaza
-      if (q > 0.1 && solid(jx - 16, jy - 26, jx + 16, jy + 14)) pushT(SV, tr, jx, jy + 14, fl);
-      else if (solid(jx - 13, jy - 20, jx + 13, jy + 8)) pushT(SV, SVR.small, jx, jy + 8, fl);
-      else if (q < 0.04 && solid(jx - 28, jy - 30, jx + 28, jy + 12)) pushT(CP, CPR.boulder, jx, jy + 12);
-      else if (solid(jx - 7, jy - 10, jx + 7, jy + 4)) pushT(SV, SVR.bush, jx, jy + 4); }
-    else if (art && q < 0.05 && clearOf(jx, jy, 40) && blockedAt(MAP, jx * 2 + 70, jy * 2) !== blockedAt(MAP, jx * 2 - 70, jy * 2)) push(SV, SVR.bush, jx, jy);
-  } }
-  // v124: undergrowth along each thicket's open edges, its foot a few pixels inside, so the bushes hang over the edge and
-  // hide its line; at the bottom (in front) closest, at the top (behind the crowns) sparsest
-  if (SK) { let hs = 91; const rr = function () { hs = (hs * 16807) % 2147483647; return hs / 2147483647; };
-    for (let cy = 0; cy < W.rows; cy++) for (let cx = 0; cx < W.cols; cx++) { if (op(cx, cy)) continue; const x = cx * C, y = cy * C;
-      const sides = [[op(cx, cy + 1), 0, 9], [op(cx - 1, cy), 1, 11], [op(cx + 1, cy), 2, 11], [op(cx, cy - 1), 3, 15]];
-      for (let k = 0; k < 4; k++) { if (!sides[k][0]) continue; const sd = sides[k][1], gap = sides[k][2];
-        for (let t = 2 + rr() * 6; t < C - 1; t += gap + rr() * 5) { const j = rr() * 2;
-          const X = sd === 0 || sd === 3 ? x + t : sd === 1 ? x + 5 + j : x + C - 5 - j, Y = sd === 0 ? y + C - 3 - j : sd === 3 ? y + 5 + j : y + t;
-          if (near(MAP.bases, X, Y, MAP.baseR / 2 + 24)) continue; push(SV, SVR.bush, X, Y); } } } }
-  // the lanterns by each nexus and the dens' standing stones, where the simulation keeps Pokémon out of them (js/maps.js buildProps)
-  if (art) MAP.decor.forEach(function (d) { if (d.dec === 'lan') push(CP, CPR.lantern, H2(d.x), H2(d.y)); else if (d.dec === 'rune') push(CP, CPR.rune[d.team], H2(d.x), H2(d.y)); });
-  const drawP = function (q, p) { const r = p[2], X = Math.round(p[3] - r[2] / 2); if (p[4]) q.setTransform(-1, 0, 0, 1, 2 * X + r[2], 0); q.drawImage(p[1], r[0], r[1], r[2], r[3], X, Math.round(p[0] - r[3]), r[2], r[3]); if (p[4]) q.setTransform(1, 0, 0, 1, 0, 0); };
-  yield; if (SK) yield* stkShadowsG(c, g); yield;
-  props.sort(function (a, b) { return a[0] - b[0]; }).forEach(function (p) { drawP(g, p); });
-  yield; if (art) treeLayer(c, tprops, drawP);
-  yield; // open water the river animation may draw over (js/main.js drawRiver), in 32-unit cells
-  // The cells only need to cover the water: the waves are cut to the river's own wobbling outline (c.wclip, in map units),
-  // so its banks run smooth along the diagonal instead of in 32-unit steps. Lanes and the dens still keep whole cells clear.
-  c.water = []; const wh = (MAP.riverW / 2 - 6) / 2 * Math.SQRT1_2, dry = function (x, y) { return laneNear(MAP, x, y) < MAP.laneW / 2 + 24 || MAP.camps.some(function (q) { return q.sz === 'boss' && Math.hypot(q.x - x, q.y - y) < 150; }); };
-  for (let y = 0; y < MAP.H; y += 32) for (let x = 0; x < MAP.W; x += 32) if (riverDist(MAP, x + 16, y + 16) < MAP.riverW / 2 + 40 && !dry(x, y) && !dry(x + 32, y) && !dry(x, y + 32) && !dry(x + 32, y + 32)) c.water.push(x, y);
-  if (typeof Path2D === 'function') { const P = new Path2D(), L = [], Rt = []; for (let k = -40; k <= BW + 40; k += 30) { const wob = Math.sin(k / 70) * 6; L.push([(k + wob + wh) * 2, (k - wob - wh) * 2]); Rt.push([(k + wob - wh) * 2, (k - wob + wh) * 2]); } L.concat(Rt.reverse()).forEach(function (q, i) { if (i) P.lineTo(q[0], q[1]); else P.moveTo(q[0], q[1]); }); P.closePath(); c.wclip = P; }
-  c.proc = !art; return c;
-}
-
 // ----- input -----
 // What your attack hits, as in Wild Rift:
 // - the Poké Ball button (Z) goes for the minion or wild Pokémon your hit would finish, else the weakest one near you;
@@ -1668,12 +1345,12 @@ function drainEvents() {
       case 'burst': if (vis) { const xb = !!e.mn && xEvent(e); burstParts(e.ty < 0 ? 0 : e.ty, e.x, e.y - 18, xb ? Math.ceil(e.n / 3) : e.n); if (!xb) hitSpark(e.ty, e.x, e.y - 18, e.n <= 3); } break; // xb: a crossover fighter's blow, drawn as its own
       case 'impact': { IMPS.push({ x: e.x, y: e.y, vx: e.vx, vy: e.vy, t: S.t }); if (IMPS.length > 16) IMPS.shift(); maImpact(e); scarEvent(e); const xi = vis && xEvent(e); if (vis && e.tw) spr('burst' + (e.tw - 1), e.x, e.y + 22, 0.62); if (vis && e.big && !maHas(e.mn) && !xi && (e.ty === T_FIRE || e.ty === T_WATER)) spr(e.ty === T_FIRE ? 'fburst' : 'wburst', e.x, e.y + 4, 2); if (vis && !e.tw && !e.miss && !xi) hitSpark(e.ty, e.x, e.y - 4, e.small); if (vis) impactFx({ x: e.x, y: e.y, ty: e.ty < 0 ? 0 : e.ty, vx: e.vx, vy: e.vy, big: e.big, quiet: (e.small && !e.tw) || !seen(e.x, e.y, 0), lite: maHas(e.mn) || xi, mn: e.miss ? '' : e.mn });
         if (vis && e.big && !e.miss && seen(e.x, e.y, 0)) { if (cheer < 0.45) cheerX = e.x; cheer = Math.max(cheer, 0.45); } /* the arena's crowd jumps up */
-        if (vis && WAT.any && waterAt(MAP, e.x, e.y)) { watPush(e.x, e.y, e.big ? 10 : 6, e.ty === T_WATER ? -3.2 : e.big ? -2.4 : -1.3); if (!e.big) emit('water', e.x, e.y, 3, 4, { spd: 1.2, up: 1.8, life: 18, s: 3, c: '#e8f6ff' }); } /* a ring runs out from a hit in the water */
+        if (vis && WAT.any && watWet(e.x, e.y)) { watPush(e.x, e.y, e.big ? 10 : 6, e.ty === T_WATER ? -3.2 : e.big ? -2.4 : -1.3); if (!e.big) emit('water', e.x, e.y, 3, 4, { spd: 1.2, up: 1.8, life: 18, s: 3, c: '#e8f6ff' }); } /* a ring runs out from a hit in the water */
         if (vis && e.big && !e.miss && !st.calm && seen(e.x, e.y, 0)) { // stadium reacts only to a real hit the camera actually sees
           const ty = e.ty < 0 ? 0 : e.ty; if (!xi) vfxPush({ k: 'pulse', x: e.x, y: e.y + 12, r: 90, life: 9, max: 9, rgb: TRGB[ty], c: TLT[ty] }); /* a pixel-art look brings its own light */ quake(e.x, e.y, 110, false);
           // Water-type move on an actual water tile: scars.js skips painting there, but the water should still react.
           // Push two ripples (slightly offset) and seed a half-dozen water particles so the strike feels wet.
-          if (ty === T_WATER && waterAt(MAP, e.x, e.y)) emit('water', e.x, e.y, 4, 8, { spd: 1.6, up: 2.2, life: 22, s: 3, c: '#e8f6ff' });
+          if (ty === T_WATER && watWet(e.x, e.y)) emit('water', e.x, e.y, 4, 8, { spd: 1.6, up: 2.2, life: 22, s: 3, c: '#e8f6ff' });
           shoveMotes(e.x, e.y, 110, 1.8);
           const sp = Math.hypot(e.vx || 0, e.vy || 0); // melee/zone impacts carry no velocity, so skip recoil for those
           if (sp > 0.5) { recoilVX += (e.vx / sp) * 3.2 * 0.6; recoilVY += (e.vy / sp) * 2.2 * 0.6; recoilVX = clamp(recoilVX, -4.5, 4.5); recoilVY = clamp(recoilVY, -3.2, 3.2); recoilT = Math.max(recoilT, 7); }
@@ -2035,7 +1712,7 @@ function drawUnit(u, t) {
     const ps = px / 2, pX = x + Math.max(0, rx - 12), pY = y + 2 - z - hz - set.h * px * 0.5 + PFX_TOP * 2 * ps, pf = pk ? pfxFrame(pk, u.pkT, t) : 0;
     if (pk) pfxDraw(pk, 'b', pf, pX, pY, ps, false);
     ctx.save(); if (u.dead) ctx.globalAlpha = 0.4; if (u.recall) ctx.globalAlpha = 0.75 + 0.25 * Math.sin(t * 0.3); if (mo) ctx.globalAlpha *= mo.a; if (u.k === 'mon' && u.brush >= 0 && hidden(S, 1 - u.team, u)) ctx.globalAlpha *= 0.6; // hidden in tall grass: see-through (seen, it is drawn solid)
-    const wade = !z && !hz && wading(u.x, u.y), wl = wade ? clamp(Math.round(watAt(x, y - 2) * 0.7), -1, 3) * 2 : 0; if (wade) { ctx.beginPath(); ctx.rect(x - 400, y - 800, 800, 800 - 4 - wl); ctx.clip(); } // wading: the water hides its feet, and a wave passing climbs its legs
+    const wade = !z && !hz && watWet(u.x, u.y), wl = wade ? clamp(Math.round(watAt(x, y - 2) * 0.7), -1, 3) * 2 : 0; if (wade) { ctx.beginPath(); ctx.rect(x - 400, y - 800, 800, 800 - 4 - wl); ctx.clip(); } // wading: the water hides its feet, and a wave passing climbs its legs
     // Beamed in (a respawn, a recall home): written in from the feet up under the beam's scan bar, as pixelfx times it
     // (still for 0.4 s, then 0.95 s to climb 40 art pixels), each row white as it lands.
     const wi = u.beamIn !== undefined && t >= u.beamIn ? (t - u.beamIn) / 60 : 9, wy = wi < 1.35 ? y + 2 - (1 - Math.cos(Math.PI * clamp((wi - 0.4) / 0.95, 0, 1))) / 2 * 80 * px / 2 : null;
@@ -2405,18 +2082,6 @@ function drawDecor(d, t) {
   if (d.dec === 'tot') { if (!ART.tot.ok) return; const f = Math.floor(t / 7 + d.x) % 7; ctx.drawImage(ART.tot, f * 64, d.team * 96, 64, 96, x - 64, y - 178, 128, 192); if (!paused) light(x, y - 70, 80, d.team ? '255,150,60' : '90,200,255', 0.3 + 0.05 * Math.sin(t * 0.3 + d.y)); }
   else if (ART.ban.ok) { const f = Math.floor(t / 8 + d.y) % 6; ctx.drawImage(ART.ban, f * 32, d.team * 64, 32, 64, x - 32, y - 128, 64, 128); }
 }
-// The river's open water moves: its three middle columns are redrawn with the animated water tile (not under the bridge or the boss's den).
-// Waves over the open water the map's painter listed: Skirmish's deep river, and lightly over the Rift's shallow one.
-function drawRiver(t) {
-  if (!ART.wv.ok || !bg.water) return;
-  const f = Math.floor(t / 9) % 14, W = bg.water, hw = vw / 2 / zoom + 32, hh = vh / 2 / zoom + 32; ctx.globalAlpha = MAP.river ? 0.2 : 0.45;
-  if (bg.wclip) { ctx.save(); ctx.clip(bg.wclip); }
-  for (let i = 0; i < W.length; i += 2) if (Math.abs(W[i] + 16 - camX) < hw && Math.abs(W[i + 1] + 16 - camY) < hh) ctx.drawImage(ART.wv, f * 16, 0, 16, 16, W[i], W[i + 1], 32, 32);
-  if (bg.wclip) ctx.restore();
-  ctx.globalAlpha = 1;
-}
-// Whether a unit at (x, y) is wading: in the Rift's shallow river or across Skirmish's ford.
-function wading(x, y) { return MAP.river ? riverDist(MAP, x, y) < MAP.riverW / 2 - 6 && waterAt(MAP, x, y) : fordAt(MAP, x, y); }
 // ----- ripple water (v119) -----
 // The rivers' surface moves: a grid of wave heights, a cell to an art pixel, over the view and a margin round it, fixed to
 // the map so it slides under the camera rather than swimming with it. Anyone wading lifts a crest ahead of it and drags a
@@ -2427,32 +2092,11 @@ function wading(x, y) { return MAP.river ? riverDist(MAP, x, y) < MAP.riverW / 2
 // only what your team can see makes waves.
 const WAT = { map: '', W: 0, H: 0, gx: 0, gy: 0, h: null, v: null, m: null, r0: null, r1: null, img: null, u: null, cv: null, g: null, x0: 0, y0: 0, x1: -1, y1: -1, any: false, n: 0 }, WMG = 32;
 const WCOL = (function () { const c = function (r, g, b, a) { return ((a << 24) | (b << 16) | (g << 8) | r) >>> 0; }; return { crest: c(226, 246, 255, 200), lit: c(150, 210, 244, 120), trough: c(14, 52, 110, 105), foam: c(255, 255, 255, 215) }; })();
-// The water as painted: on the Rift, the river's wobbling outline (bakeRift's river(), cut to c.wclip), not the straight
-// band the simulation wades in, so the waves meet the banks where you see them.
-// WLN: a coarse map, 64 units to a square, of where a lane passes close enough to matter, so laneNear (the costly part)
-// is asked only by the boardwalks.
-let WLN = null;
-function watWet(x, y) {
-  if (!MAP.river) return waterAt(MAP, x, y);
-  if (Math.abs(x - y - 24 * Math.sin((x + y) / 280)) * Math.SQRT1_2 > MAP.riverW / 2 - 6) return false;
-  if (!WLN || WLN.id !== MAP.id) { const n = Math.ceil(MAP.W / 64), m = Math.ceil(MAP.H / 64), g = new Uint8Array(n * m); for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) g[j * n + i] = laneNear(MAP, i * 64 + 32, j * 64 + 32) < MAP.laneW / 2 + 24 + 48 ? 1 : 0; WLN = { id: MAP.id, n: n, m: m, g: g, boss: MAP.camps.filter(function (c) { return c.sz === 'boss'; }) }; }
-  const gi = Math.floor(x / 64), gj = Math.floor(y / 64); if (gi >= 0 && gj >= 0 && gi < WLN.n && gj < WLN.m && WLN.g[gj * WLN.n + gi] && laneNear(MAP, x, y) < MAP.laneW / 2 + 24) return false;
-  for (let i = 0; i < WLN.boss.length; i++) { const c = WLN.boss[i], dx = c.x - x, dy = c.y - y; if (dx * dx + dy * dy < 22500) return false; }
-  return true;
-}
-// Each cell's water, kept per map once worked out (0 not yet, else watCell + 1), and worked out ahead a little each frame
-// (v122): a camera jump (a launch pad, a recall, a respawn) worked out a whole view afresh, a 25 to 74 ms hitch on the Rift.
-let WMEM = null; const WARM_MS = 1; // at most a millisecond a frame: the Rift's is done in about 10 s on a computer
-function watMemFor() { if (!WMEM || WMEM.id !== MAP.id) { const n = Math.ceil(MAP.W / 2) + 1, m = Math.ceil(MAP.H / 2) + 1; WMEM = { id: MAP.id, n: n, m: m, a: new Uint8Array(n * m), at: 0 }; } return WMEM; }
-function watMem(cx, cy) {
-  const M = WMEM && WMEM.id === MAP.id ? WMEM : watMemFor(); if (cx < 0 || cy < 0 || cx >= M.n || cy >= M.m) return 0; // (watCell: outside the map is dry)
-  const i = cy * M.n + cx, v = M.a[i]; if (v) return v - 1;
-  const c = watCell(cx, cy); M.a[i] = c + 1; return c;
-}
-function watWarm(ms) { const M = watMemFor(), a = M.a, N = a.length, n = M.n, t0 = performance.now(); let k = 0; while (M.at < N) { if (!a[M.at]) a[M.at] = watCell(M.at % n, (M.at / n) | 0) + 1; M.at++; if (++k === 64) { k = 0; if (performance.now() - t0 > ms) break; } } }
-function watCell(cx, cy) { // 0 dry, 1 open water, 2 the shallows by a bank (waves break there and die sooner)
-  const x = cx * 2 + 1, y = cy * 2 + 1; if (x < 0 || y < 0 || x > MAP.W || y > MAP.H || !watWet(x, y)) return 0;
-  return watWet(x - 8, y) && watWet(x + 8, y) && watWet(x, y - 8) && watWet(x, y + 8) ? 1 : 2;
+// The water as painted: the map's own record of what each art pixel is (bg.ter, js/ground.js), so the waves meet the
+// banks where you see them. (Until v133 it was worked out from the river's outline, and kept, a little each frame.)
+function watWet(x, y) { const k = terAt(x, y); return k === TE.DEEP || k === TE.SHAL || k === TE.FORD; }
+function watMem(cx, cy) { // 0 dry, 1 open water, 2 the shallows by a bank (waves break there and die sooner)
+  const b = bg; if (!b.ter || cx < 0 || cy < 0 || cx >= b.width || cy >= b.height) return 0; const v = b.ter[cy * b.width + cx], k = v & 15; return k > TE.SHAL && k !== TE.FORD ? 0 : v >> 4 < 2 ? 2 : 1;
 }
 // Each row's water runs from r0 to r1 (none: W and -1): the waves are stepped and drawn only there, which on the Rift's
 // diagonal river is about an eighth of the view. Kept as the view slides; worked out afresh now and then.
@@ -2521,24 +2165,23 @@ function watStep() {
 function watSources(t) {
   const H = S.human;
   for (let i = 0; i < S.units.length; i++) { const u = S.units[i]; if (u.dead || u.air || isStruct(u) || !seen(u.x, u.y, 80)) { u.wwx = undefined; continue; }
-    if (!wading(u.x, u.y) || hidden(S, H.team, u) || fogged(u.x, u.y)) { u.wwx = undefined; continue; }
+    if (!watWet(u.x, u.y) || hidden(S, H.team, u) || fogged(u.x, u.y)) { u.wwx = undefined; continue; }
     const px = u.wwx === undefined ? u.x : u.wwx, py = u.wwx === undefined ? u.y : u.wwy, sx = u.x - px, sy = u.y - py, s = Math.hypot(sx, sy); u.wwx = u.x; u.wwy = u.y;
     const r = Math.min(24, (u.r || 14) * 0.8);
     if (s > 0.4 && s < 30) { const k = Math.min(s, 4); watPush(u.x + sx / s * r * 0.8, u.y + sy / s * r * 0.5, 4, 0.05 * k); if ((t + u.id * 5) % 6 === 0) watPush(u.x - sx / s * 4, u.y - 2 - sy / s * 4, 6, -0.32 * k); } // a crest pushed ahead; a ring dropped at each stride
     else if ((t + u.id * 13) % 50 === 0) watPush(u.x, u.y - 2, 4, -0.9);
   }
-  for (let i = 0; i < S.proj.length; i++) { const p = S.proj[i]; if (seen(p.x, p.y, 40) && waterAt(MAP, p.x, p.y) && !fogged(p.x, p.y)) watPush(p.x, p.y, 3, -0.18); }
-  if (S.event && S.event.on && S.event.k === 'rain' && WAT.any) for (let k = 0; k < 6; k++) { const x = (WAT.gx + WMG + Math.random() * (WAT.W - WMG * 2)) * 2, y = (WAT.gy + WMG + Math.random() * (WAT.H - WMG * 2)) * 2; if (waterAt(MAP, x, y)) watPush(x, y, 2, -0.9); }
+  for (let i = 0; i < S.proj.length; i++) { const p = S.proj[i]; if (seen(p.x, p.y, 40) && watWet(p.x, p.y) && !fogged(p.x, p.y)) watPush(p.x, p.y, 3, -0.18); }
+  if (S.event && S.event.on && S.event.k === 'rain' && WAT.any) for (let k = 0; k < 6; k++) { const x = (WAT.gx + WMG + Math.random() * (WAT.W - WMG * 2)) * 2, y = (WAT.gy + WMG + Math.random() * (WAT.H - WMG * 2)) * 2; if (watWet(x, y)) watPush(x, y, 2, -0.9); }
 }
 let watHalf = 0;
 function drawWater(t, ix, iy) {
-  watSync(ix, iy); if ((MAP.river || MAP.deep) && WMEM && WMEM.at < WMEM.a.length) watWarm(WARM_MS); // the rest of the map's water, a little a frame (v122)
+  watSync(ix, iy);
   if (!WAT.any) return;
   if (QL > 2) { if (WAT.x1 >= WAT.x0) { WAT.h.fill(0); WAT.v.fill(0); WAT.x1 = WAT.y1 = -1; } return; } // js/steady.js: still water
   if (!paused && (QL < 1 || ++watHalf & 1)) { watSources(t); watStep(); }
   if (WAT.x1 < WAT.x0) return;
   const W = WAT.W, h = WAT.h, m = WAT.m, U = WAT.u, r0 = WAT.r0, r1 = WAT.r1, x0 = Math.max(1, WAT.x0), x1 = Math.min(W - 2, WAT.x1), y0 = Math.max(1, WAT.y0), y1 = Math.min(WAT.H - 2, WAT.y1), C = WCOL, ph = t >> 2;
-  if (bg.wclip) { ctx.save(); ctx.clip(bg.wclip); }
   // in bands of 24 rows, each sent to the screen only as wide as the water in it: across the Rift's diagonal river the box
   // the waves fill can be the whole view, the water in it an eighth of that
   const B = WAT.B || (WAT.B = []); B.length = 0;
@@ -2554,7 +2197,6 @@ function drawWater(t, ix, iy) {
     B.push(bx0, yb, bx1 - bx0 + 1, ye - yb + 1); }
   for (let i = 0; i < B.length; i += 4) WAT.g.putImageData(WAT.img, 0, 0, B[i], B[i + 1], B[i + 2], B[i + 3]); // all sent first, then all drawn: alternating them stalls
   for (let i = 0; i < B.length; i += 4) ctx.drawImage(WAT.cv, B[i], B[i + 1], B[i + 2], B[i + 3], (WAT.gx + B[i]) * 2, (WAT.gy + B[i + 1]) * 2, B[i + 2] * 2, B[i + 3] * 2);
-  if (bg.wclip) ctx.restore();
 }
 // ----- things on the water (v119) -----
 // Lily pads rooted in the shallows by the banks: each rides the waves (a pixel up on a crest), is shoved by them and by
@@ -2589,39 +2231,33 @@ function padsInit() {
   }
 }
 // ----- the ground answers (v119) -----
-// A big hit, and more an Ultimate, shakes the ground: a ring runs out from it that lays the tall grass flat as it passes
-// (drawGrass), and it throws up dust and bits of whatever it landed on, dirt, sand or turf. Pokémon walking on the sandy
+// A big hit, and more an Ultimate, shakes the ground: a ring runs out from it through the grass
+// (js/meadow.js mdRing), and it throws up dust and bits of whatever it landed on, dirt, sand or turf. Pokémon walking on the sandy
 // banks leave footprints that fade, darker while their feet are still wet from the river.
-const SHOCKS = [], PRINTS = [];
-function groundAt(x, y) {
-  if (MAP.id === 'arena') return 'turf';
-  if (waterAt(MAP, x, y)) return 'water';
-  if (MAP.river) { const d = Math.abs(x - y - 24 * Math.sin((x + y) / 280)) * Math.SQRT1_2; if (d < MAP.riverW / 2 + 22 && laneNear(MAP, x, y) > MAP.laneW / 2 + 24) return 'sand'; return laneNear(MAP, x, y) < MAP.laneW / 2 ? 'dirt' : 'grass'; }
-  if (MAP.deep && Math.abs(x - MAP.RX) < 80 && Math.abs(y - MAP.LY) > 160) return 'sand';
-  return MAP.LY !== undefined && Math.abs(y - MAP.LY) < 150 ? 'dirt' : 'grass';
-}
-const GBITS = { dirt: ['#b08a5a', '#7e6040'], sand: ['#ead8a4', '#c4aa74'], turf: ['#6aa84a', '#3e7a34'], grass: ['#6aa84a', '#3e7a34'] };
+const PRINTS = [];
+function groundAt(x, y) { return MAP.id === 'arena' ? 'turf' : GKIND[terAt(x, y)] || 'grass'; }
+const GKIND = ['water', 'water', 'sand', 'grass', 'grass', 'grass', 'stone', 'dirt', 'stone', 'wood', 'grass', 'water', 'stone']; // by TE (js/ground.js)
+const GBITS = { dirt: ['#c9a26d', '#79553b'], sand: ['#f1dfb0', '#bea06a'], turf: ['#6aa84a', '#3e7a34'], grass: ['#76bb5f', '#2f6c47'], stone: ['#c4c6c2', '#6f7580'], wood: ['#d9ad74', '#835632'] };
 function quake(x, y, r, big) {
   if (st.calm || !seen(x, y, 60)) return;
-  SHOCKS.push({ x: x, y: y, r: 0, R: r, v: big ? 6 : 5 }); if (SHOCKS.length > 6) SHOCKS.shift();
+  mdRing(x, y, r * 1.2 + 40, big ? 2.6 : 1.7);
   stkShake(x, y, r, big);
   const gk = groundAt(x, y); if (gk === 'water') return; const B = GBITS[gk];
   emit('dust', x, y, 2, big ? 12 : 7, { spd: big ? 3 : 2.2, life: 28, s: 6, jx: 18, c: gk === 'turf' || gk === 'grass' ? '#d8e4c0' : B[0] });
   emit('debris', x, y, 4, big ? 8 : 4, { spd: 2.2, up: 2.6, life: 24, s: 2.5, jx: 10, c: B[1] });
   if (big) for (let i = 0; i < 10; i++) { const a = i / 10 * 6.2832, px = x + Math.cos(a) * r * 0.55, py = y + Math.sin(a) * r * 0.4, g2 = groundAt(px, py); if (g2 !== 'water') emit('dust', px, py, 2, 1, { dir: a, arc: 0.3, spd: 2.4, life: 22, s: 5, delay: 6, c: g2 === 'turf' || g2 === 'grass' ? '#d8e4c0' : GBITS[g2][0] }); }
 }
-function tickShocks() { for (let i = SHOCKS.length - 1; i >= 0; i--) { const s = SHOCKS[i]; s.r += s.v; if (s.r > s.R + 60) SHOCKS.splice(i, 1); } } // the flattened band trails the front by 70
 function drawPrints(t, pushers) {
   if (!MAP.river && !MAP.deep) return;
   if (!paused) for (let i = 0; i < pushers.length; i++) { const u = pushers[i]; if (u.k === 'minion' && PRINTS.length > 150) continue;
-    if (wading(u.x, u.y)) { u.wetT = t; u.fpx = u.x; u.fpy = u.y; continue; }
+    if (watWet(u.x, u.y)) { u.wetT = t; u.fpx = u.x; u.fpy = u.y; continue; }
     if (u.fpx === undefined) { u.fpx = u.x; u.fpy = u.y; continue; }
     const dx = u.x - u.fpx, dy = u.y - u.fpy, d = Math.hypot(dx, dy); if (d > 60) { u.fpx = u.x; u.fpy = u.y; continue; } if (d < 10) continue;
     u.fpx = u.x; u.fpy = u.y; if (groundAt(u.x, u.y) !== 'sand') continue;
     const sd = (u.fps = !u.fps) ? 1 : -1, nx = -dy / d, ny = dx / d, w = (u.r || 14) > 18 ? 5 : 3;
     PRINTS.push({ x: u.x + nx * w * sd, y: u.y + ny * w * sd, t: t, wet: t - (u.wetT === undefined ? -1e9 : u.wetT) < 300, big: w > 3 }); if (PRINTS.length > 220) PRINTS.shift(); }
   for (let i = 0; i < PRINTS.length; i++) { const p = PRINTS[i], a = t - p.t; if (a > 420 || !seen(p.x, p.y, 10)) continue;
-    ctx.globalAlpha = (1 - a / 420) * (p.wet ? 0.75 : 0.55); ctx.fillStyle = p.wet ? '#6e5c3c' : '#a88c5c'; const X = Math.round(p.x / 2) * 2, Y = Math.round(p.y / 2) * 2; ctx.fillRect(X, Y, p.big ? 4 : 2, 2); }
+    ctx.globalAlpha = (1 - a / 420) * (p.wet ? 0.75 : 0.55); ctx.fillStyle = p.wet ? '#8a6f45' : '#bea06a'; const X = Math.round(p.x / 2) * 2, Y = Math.round(p.y / 2) * 2; ctx.fillRect(X, Y, p.big ? 4 : 2, 2); }
   ctx.globalAlpha = 1;
 }
 // ----- cloud shadows (v119) -----
@@ -2763,50 +2399,6 @@ function drawMotes(t) {
 // what you can see: a foe hidden in tall grass or in the fog parts no blades and scares no birds, so neither gives it away.
 // Who they answer to this frame: units you can see, on the ground.
 function lifePushers() { const H = S.human, out = []; for (let i = 0; i < S.units.length; i++) { const u = S.units[i]; if (u.dead || isStruct(u) || u.air || !seen(u.x, u.y, 160) || hidden(S, H.team, u) || fogged(u.x, u.y)) continue; out.push(u); } return out; }
-// Tall grass (the Rift's patches): taller blades over the painted grass, an art pixel wide. A gust running across the
-// map leans them together, a Pokémon walking through bends them away from it (flatter right under it), and they spring
-// back with a small overshoot. Their lean is in whole art pixels, so they step rather than shimmer. The blades just in
-// front of a Pokémon in the grass are drawn again over its feet, so it stands in the grass, not on it.
-let GRS = null; const GCOL = ['#2f6e2e', '#4c9a44', '#86c86a'];
-function grassInit() {
-  GRS = { id: MAP.id, P: [] }; if (!MAP.brush) return;
-  MAP.brush.forEach(function (b) {
-    const xs = [], ys = [];
-    for (let y = b.y - b.ry; y <= b.y + b.ry; y += 8) for (let x = b.x - b.rx; x <= b.x + b.rx; x += 12) {
-      const jx = x + (Math.random() - 0.5) * 10, jy = y + (Math.random() - 0.5) * 6, dx = (jx - b.x) / b.rx, dy = (jy - b.y) / b.ry;
-      if (dx * dx + dy * dy < 0.9) { xs.push(Math.round(jx / 2) * 2); ys.push(Math.round(jy / 2) * 2); } }
-    const n = xs.length, h = new Uint8Array(n); for (let i = 0; i < n; i++) h[i] = 4 + ((Math.random() * 4) | 0);
-    GRS.P.push({ x0: b.x - b.rx - 6, y0: b.y - b.ry - 4, x1: b.x + b.rx + 6, y1: b.y + b.ry + 4, n: n, bx: Float32Array.from(xs), by: Float32Array.from(ys), h: h, pos: new Float32Array(n), vel: new Float32Array(n), vis: false });
-  });
-}
-function drawGrass(t, pushers) {
-  if (!MAP.brush) return; if (!GRS || GRS.id !== MAP.id) grassInit();
-  const hw = vw / 2 / zoom + 40, hh = vh / 2 / zoom + 60;
-  for (let p = 0; p < GRS.P.length; p++) { const P = GRS.P[p];
-    P.vis = !(P.x1 < camX - hw || P.x0 > camX + hw || P.y1 < camY - hh || P.y0 > camY + hh); if (!P.vis) continue;
-    if (!paused) { const near = pushers.filter(function (u) { return u.x > P.x0 - 36 && u.x < P.x1 + 36 && u.y > P.y0 - 20 && u.y < P.y1 + 20; }), sk = SHOCKS.filter(function (s) { return s.x + s.r + 20 > P.x0 && s.x - s.r - 20 < P.x1 && s.y + s.r + 20 > P.y0 && s.y - s.r - 20 < P.y1; });
-      for (let i = 0; i < P.n; i += QL > 1 ? 2 : 1) { const bx = P.bx[i], by = P.by[i];
-        let tg = !st.calm && Math.sin(t * 0.035 - (bx + by * 0.5) * 0.011) > 0.6 ? 1 : 0; // a gust passing, east
-        for (let j = 0; j < near.length; j++) { const u = near[j], dx = bx - u.x, dy = by - u.y, q = (dx / 30) * (dx / 30) + (dy / 18) * (dy / 18);
-          if (q < 1) { tg = (dx > 1 ? 1 : dx < -1 ? -1 : (i & 1 ? 1 : -1)) * (q < 0.35 ? 2.4 : 1.4); break; } }
-        for (let j = 0; j < sk.length; j++) { const s = sk[j], dx = bx - s.x, d = Math.hypot(dx, (by - s.y) * 1.3) - s.r; if (d < 6 && d > -70) { tg = (dx > 0 ? 1 : -1) * 2.4; break; } } // a big hit's shock running out through the grass
-        const v = (P.vel[i] + (tg - P.pos[i]) * 0.16) * 0.74; P.vel[i] = v; P.pos[i] += v; } }
-    grassDraw(P, -1e9, 1e9, -1e9, 1e9);
-  }
-}
-// Draw the blades of patch P whose bases lie in the box: three passes, one colour each (stem, blade, tip). A blade bent
-// by L art pixels is L + 1 runs, each a pixel further over, so it stays joined; bent hard, it is a pixel shorter.
-function grassDraw(P, xa, xb, ya, yb) {
-  const g = ctx; // each colour is one path of rects, filled once: far fewer draw calls than a fillRect a run
-  for (let c = 0; c < 3; c++) { g.beginPath();
-    for (let i = 0; i < P.n; i += QL > 1 ? 2 : 1) { const bx = P.bx[i], by = P.by[i]; if (bx < xa || bx > xb || by < ya || by > yb) continue;
-      const L = Math.max(-2, Math.min(2, Math.round(P.pos[i]))), a = L < 0 ? -L : L, sg = L < 0 ? -2 : 2, h = P.h[i] - (a > 1 ? 1 : 0);
-      if (c === 2) { g.rect(bx + sg * a, by - h * 2, 2, 2); continue; }
-      if (a === 0) { const lo = (h + 1) >> 1; if (c === 0) g.rect(bx, by - lo * 2, 2, lo * 2); else if (h - 1 > lo) g.rect(bx, by - (h - 1) * 2, 2, (h - 1 - lo) * 2); continue; }
-      for (let j = c === 0 ? 0 : 1; j <= (c === 0 ? 0 : a); j++) { const r0 = Math.round(h * j / (a + 1)), r1 = Math.min(h - 1, Math.round(h * (j + 1) / (a + 1))); if (r1 > r0) g.rect(bx + sg * j, by - r1 * 2, 2, (r1 - r0) * 2); }
-    }
-    g.fillStyle = GCOL[c]; g.fill(); }
-}
 // Birds: a small flock flies in and lands on open ground near you, pecking and hopping about. A Pokémon you can see
 // coming near, or a hit landing close by, puts it up (each bird a beat after the last), and it flies off away from the
 // trouble; another comes a while later. A few pixels each: brown with a pale belly on the ground, a flapping V in the
@@ -2814,7 +2406,7 @@ function grassDraw(P, xa, xb, ya, yb) {
 const FLOCKS = []; let flockT = 0;
 function flockSpot(hw, hh) {
   for (let k = 0; k < 12; k++) { const x = camX + (Math.random() * 1.6 - 0.8) * hw, y = camY + (Math.random() * 1.6 - 0.8) * hh;
-    if (x < 80 || y < 80 || x > MAP.W - 80 || y > MAP.H - 80 || fogged(x, y) || waterAt(MAP, x, y) || blockedAt(MAP, x, y) || blockedAt(MAP, x + 30, y) || blockedAt(MAP, x - 30, y)) continue;
+    if (x < 80 || y < 80 || x > MAP.W - 80 || y > MAP.H - 80 || fogged(x, y) || watWet(x, y) || blockedAt(MAP, x, y) || blockedAt(MAP, x + 30, y) || blockedAt(MAP, x - 30, y)) continue;
     if ((MAP.brush && brushAt(MAP, x, y) >= 0) || (MAP.laneW && laneNear(MAP, x, y) < MAP.laneW / 2 + 10) || MAP.bases.some(function (b) { return Math.hypot(b.x - x, b.y - y) < MAP.baseR + 40; })) continue;
     if (S.units.some(function (u) { return !u.dead && Math.hypot(u.x - x, u.y - y) < 240; })) continue; // only where nobody is, seen or not
     return [x, y]; }
@@ -2920,8 +2512,7 @@ function stkCrystal(s, x, cy, r, H, t, f) {
 function drawInhib(s, t) {
   const x = Math.round(s.x / 2) * 2, y = Math.round(s.y / 2) * 2, col = TEAMC[s.team], prot = !exposed(S, s);
   if (s.dead) { drawRuin(s, t); const n = Math.max(0, Math.ceil((s.back - S.t) / 60)); ptext(ctx, Math.floor(n / 60) + ':' + ('0' + n % 60).slice(-2), x, y - 46, col, 7, '#101624'); s.top = undefined; return; }
-  if (ART.cp.ok) { const r = CPR.ring; ctx.drawImage(ART.cp, r[0], r[1], r[2], r[3], x - r[2], y - r[3] * 2 + 16, r[2] * 2, r[3] * 2); }
-  else { ctx.fillStyle = '#5c6068'; pxOval(ctx, x, y, 30, 12); ctx.fillStyle = '#8a909a'; pxOval(ctx, x, y - 2, 24, 9); }
+  stone('dais', 0, x, y + 4);
   const cy = y - 62 + Math.round(Math.sin(t * 0.05 + s.id) * 3) * 2, w = 6 + Math.round(Math.abs(Math.cos(t * 0.03 + s.id)) * 5), hh = 16, f = s.flash > 0; // the crystal turns: it narrows and widens
   light(x, cy, 110, TEAMRGB[s.team], prot ? 0.18 : 0.38);
   ctx.globalAlpha = 0.3; ctx.fillStyle = '#000'; pxOval(ctx, x, y + 2, 16, 5); ctx.globalAlpha = 1;
@@ -2970,14 +2561,13 @@ function drawStruct(s, t) {
   if (prot) { ctx.globalAlpha = 0.18; ctx.fillStyle = '#e8f4ff'; pxOval(ctx, x, cy, (cw >> 1) + 9, (cw >> 1) + 9); ctx.globalAlpha = 0.7; ctx.fillStyle = '#ffffff'; pxCircle(ctx, x, cy, cw + 18, 1); ctx.globalAlpha = 1; }
   s.top = cy - ch - 10;
 }
-// A fallen tower: broken stones (a ruined ring for the core) with smoke drifting up.
+// A stone model (js/stack.js) as it stands, its foot at (x, y), up of it out of the ground.
+function stone(k, i, x, y, up) { const L = STK.models()[k], o = STK.render(L[i % L.length], 0), h = Math.round(o.height * (up === undefined ? 1 : up)); if (h > 0) ctx.drawImage(o, 0, 0, o.width, h, (Math.round(x / 2) - o.ox) * 2, (Math.round(y / 2) - o.oy + o.height - h) * 2, o.width * 2, h * 2); }
+// A fallen tower: broken blocks and boulders (on a ruined dais for the core) with smoke drifting up.
 function drawRuin(s, t) {
   const x = Math.round(s.x / 2) * 2, y = Math.round(s.y / 2) * 2, core = s.k === 'core';
-  if (ART.cp.ok) {
-    const R2 = function (r, ox, oy) { ctx.drawImage(ART.cp, r[0], r[1], r[2], r[3], x + ox - r[2], y + oy - r[3] * 2, r[2] * 2, r[3] * 2); };
-    if (core) R2(CPR.ring, 0, 14);
-    R2(CPR.rubble[1], -34, -4); R2(CPR.rubble[2], 36, 0); R2(CPR.rubble[0], 0, 16);
-  } else for (let i = 0; i < 7; i++) { ctx.fillStyle = i % 2 ? '#5c6068' : '#7a8088'; ctx.beginPath(); ctx.arc(x + Math.cos(i * 2.4) * 18, y - 6 + Math.sin(i * 2.4) * 8, 9 + (i % 3) * 3, 0, 6.2832); ctx.fill(); }
+  if (core) stone('dais', 1, x, y + 2);
+  [['rock', 3, -30, -10], ['block', 1, 26, -12], ['boulder', s.id & 1, -4, -2], ['rock', 1, 34, 6], ['block', 2, -30, 12], ['rock', 0, 8, 16]].forEach(function (q) { stone(q[0], q[1], x + q[2], y + q[3]); });
   if (ART.fx.ok) { ctx.globalAlpha = 0.55; fxFrame2('smoke', Math.floor(t / 6 + s.id * 5) % 12, x + 4, y - 4, core ? 0.9 : 0.7); ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = false; }
 }
 // Health bars in whole art pixels: a dark frame, a lighter top row, and a pale chunk for damage just taken that then drains away.
@@ -3055,9 +2645,8 @@ function drawBerries(t) {
   if (!S.berries) return;
   for (let i = 0; i < S.berries.length; i++) { const b = S.berries[i]; if (!seen(b.x, b.y, 40)) continue; const x = Math.round(b.x / 2) * 2, y = Math.round(b.y / 2) * 2, ripe = S.t >= b.at && !fogged(b.x, b.y);
     ctx.globalAlpha = 0.3; ctx.fillStyle = '#000'; pxOval(ctx, x, y + 4, 12, 4); ctx.globalAlpha = 1;
-    if (stackOn() && bg.stk) { let v = BERRYV.get(b); if (!v) BERRYV.set(b, v = { m: STK.models().bush[0], x: b.x, y: b.y, ax: x / 2, ay: y / 2 + 2, ph: i, wob: 0, wv: 0 }); drawStk(v, t); } // the 3D bush (v123)
-    else if (ART.sv.ok) { const q = SVR.bush; ctx.drawImage(ART.sv, q[0], q[1], q[2], q[3], x - q[2], y - q[3] * 2 + 6, q[2] * 2, q[3] * 2); }
-    else { ctx.fillStyle = '#3a8a3a'; pxOval(ctx, x, y - 8, 12, 10); }
+    if (stackOn()) { let v = BERRYV.get(b); if (!v) BERRYV.set(b, v = { m: STK.models().bush[0], x: b.x, y: b.y, ax: x / 2, ay: y / 2 + 2, ph: i, wob: 0, wv: 0 }); drawStk(v, t); } // the 3D bush (v123)
+    else stone('bush', 0, x, y + 4);
     if (ripe) { const bob = Math.round(Math.sin(t * 0.08 + i) * 1.5); [[-8, -14], [6, -18], [0, -6]].forEach(function (o) { ctx.fillStyle = '#16203a'; pxOval(ctx, x + o[0], y + o[1] + bob, 3, 3); ctx.fillStyle = '#ffc83a'; pxOval(ctx, x + o[0], y + o[1] + bob, 2, 2); ctx.fillStyle = '#fff6c0'; pxBox(ctx, Math.round((x + o[0]) / 2) - 1, Math.round((y + o[1] + bob) / 2) - 1, 1, 1, '#fff6c0'); });
       if (!paused) light(x, y - 12, 50, '255,210,90', 0.12 + 0.05 * Math.sin(t * 0.1)); } }
 }
@@ -3147,12 +2736,10 @@ function drawTethers() {
   tethers = tethers.filter(function (h) { return S.t - h.t0 < h.T; });
   tethers.forEach(function (h) { const a = unitById(h.id), b = unitById(h.to); if (a && b && !a.dead && !b.dead && (seen(b.x, b.y) || seen(a.x, a.y))) chain(a.x, a.y - 14, b.x, b.y - 14, h.c); });
 }
-const ROCKR = [SVR.big[0], SVR.rocks[2], SVR.big[1], SVR.rocks[3]];
 function drawRock(r) {
   const up = Math.min(1, (r.T - r.t) / 8), dn = Math.min(1, r.t / 16), k = up * dn, x = Math.round(r.x / 2) * 2, y = Math.round(r.y / 2) * 2;
   ctx.globalAlpha = 0.35 * k; ctx.fillStyle = '#0c1424'; pxOval(ctx, x, y + 2, 15, 6); ctx.globalAlpha = dn;
-  if (ART.sv.ok) { const q = ROCKR[r.i % 4], h = Math.round(q[3] * up); ctx.drawImage(ART.sv, q[0], q[1], q[2], h, x - q[2], y - h * 2 + 6, q[2] * 2, h * 2); }
-  else { ctx.fillStyle = '#4a4038'; pxOval(ctx, x, y - 9 * up, 10, Math.max(1, Math.round(9 * up))); ctx.fillStyle = '#9a8a74'; pxOval(ctx, x, y - 10 * up, 9, Math.max(1, Math.round(8 * up))); } // no art yet: plain boulders
+  stone(r.i % 2 ? 'rock' : 'boulder', r.i >> 1, x, y + 4, up);
   ctx.globalAlpha = 1;
 }
 function drawProj(p, t) {
@@ -3213,9 +2800,9 @@ let edgePat = null, edgeArena = null;
 function edgeFill() {
   if (MAP.id === 'arena') return arenaEdge();
   if (edgePat) return edgePat;
-  const c = document.createElement('canvas'); c.width = c.height = 48; const g = c.getContext('2d'); g.fillStyle = '#1d4a24'; g.fillRect(0, 0, 48, 48);
+  const c = document.createElement('canvas'); c.width = c.height = 48; const g = c.getContext('2d'); g.fillStyle = '#183d35'; g.fillRect(0, 0, 48, 48);
   const T = [[8, 10, 9], [30, 6, 8], [20, 28, 10], [42, 30, 7], [6, 40, 7], [36, 44, 6]], blob = function (x, y, r, col) { g.fillStyle = col; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let dy = -Math.floor(r); dy <= r; dy++) { const w = Math.floor(Math.sqrt(r * r - dy * dy)); g.fillRect(Math.round(x + i * 48) - w, Math.round(y + j * 48) + dy, w * 2 + 1, 1); } }; // round, wrapping at the tile's sides
-  T.forEach(function (q) { blob(q[0] + 1, q[1] + 2, q[2], '#163a1c'); }); T.forEach(function (q) { blob(q[0], q[1], q[2] - 1, '#24572b'); blob(q[0] - 2, q[1] - 2, q[2] * 0.45, '#2d6a33'); });
+  T.forEach(function (q) { blob(q[0] + 1, q[1] + 2, q[2], '#12302f'); }); T.forEach(function (q) { blob(q[0], q[1], q[2] - 1, '#23523d'); blob(q[0] - 2, q[1] - 2, q[2] * 0.62, '#2d6646'); blob(q[0] - 3, q[1] - 3, q[2] * 0.3, '#3b7c4c'); });
   edgePat = ctx.createPattern(c, 'repeat'); if (edgePat.setTransform) edgePat.setTransform(new DOMMatrix([2, 0, 0, 2, 0, 0]));
   return edgePat;
 }
@@ -3281,29 +2868,29 @@ function render() {
   const ox = (Math.random() - 0.5) * sh + rx, oy = (Math.random() - 0.5) * sh + ry; // shake is random, recoil aims opposite the strike
   // the view's top-left corner in art pixels: its whole part places the world on the small canvas, the rest places that canvas on screen
   const ax = (camX + ox) / 2 - scW / PXN / 2, ay = (camY + oy) / 2 - scH / PXN / 2, ix = Math.floor(ax), iy = Math.floor(ay);
-  ctx = wg; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = '#21451f'; ctx.fillRect(0, 0, wv.width, wv.height);
+  ctx = wg; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = '#183d35'; ctx.fillRect(0, 0, wv.width, wv.height);
   ctx.setTransform(0.5, 0, 0, 0.5, -ix, -iy);
   if (ix < 0 || iy < 0 || (ix + wv.width) * 2 > MAP.W || (iy + wv.height) * 2 > MAP.H) { ctx.fillStyle = edgeFill(); ctx.fillRect(ix * 2, iy * 2, wv.width * 2, wv.height * 2); } // past the edge
   { // only the part of the painted map in view: copying all of it costs a phone a millisecond or more a frame
     const kb = bg.width / MAP.W, x0 = Math.max(0, ix * 2 - 4), y0 = Math.max(0, iy * 2 - 4), x1 = Math.min(MAP.W, (ix + wv.width) * 2 + 4), y1 = Math.min(MAP.H, (iy + wv.height) * 2 + 4);
     if (x1 > x0 && y1 > y0) { ctx.drawImage(bg, x0 * kb, y0 * kb, (x1 - x0) * kb, (y1 - y0) * kb, x0, y0, x1 - x0, y1 - y0); drawTrees(t, x0, y0, x1, y1); drawCheer(t, x0, y0, x1, y1); if (bg.seats) { drawFlags(t); drawFlashes(); } } }
-  const lp = lifePushers(); drawRiver(t); drawReflect(t); drawWater(t, ix, iy); drawGlints(t); drawFloat(t, lp); drawPrints(t, lp); drawScars(t); drawShrines(t); drawPads(t); drawBerries(t); drawHill(t);
-  fxFrame(); if (!paused) { tickParts(); tickShocks(); }
+  const lp = lifePushers(); drawCrests(t, ix, iy); drawReflect(t); drawWater(t, ix, iy); drawGlints(t); drawFloat(t, lp); drawPrints(t, lp); drawScars(t); drawShrines(t); drawPads(t); drawBerries(t); drawHill(t);
+  fxFrame(); if (!paused) { tickParts(); }
   drawLights();
-  drawGrass(t, lp); tickFlocks(t, lp); drawFlocks(t, 0);
+  drawMeadow(t, ix, iy, lp); tickFlocks(t, lp); drawFlocks(t, 0);
   const list = [];
   for (let i = 0; i < S.units.length; i++) { const u = S.units[i]; if ((u.dead && !isStruct(u)) || !seen(u.x, u.y, 200) || hidden(S, H.team, u)) continue; list.push(u); } // not enemies hidden in tall grass
   for (let i = 0; i < DECOR.length; i++) if (seen(DECOR[i].x, DECOR[i].y, 160)) list.push(DECOR[i]);
   if (bg.stkGrid) { const Q = bg.stkGrid, G = Q.G, hw = vw / 2 / zoom + 150, hh = vh / 2 / zoom + 150, a0 = Math.max(0, Math.floor((camX - hw) / G)), a1 = Math.min(Q.cols - 1, Math.floor((camX + hw) / G)), b0 = Math.max(0, Math.floor((camY - hh) / G)), b1 = Math.min(Q.rows - 1, Math.floor((camY + hh) / G)); // the trees, bushes and stones (v123), by the cells in view (v124)
-    for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) { const K = Q.cells[b * Q.cols + a]; if (K) for (let i = 0; i < K.length; i++) { const p = K[i]; if (!seen(p.x, p.y, 150)) continue; list.push(p); if (p.m.k === 'bush' && !paused && !st.calm) stkBrush(p, lp); } } }
+    for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) { const K = Q.cells[b * Q.cols + a]; if (K) for (let i = 0; i < K.length; i++) { const p = K[i]; if (!seen(p.x, p.y, 150)) continue; list.push(p); if ((p.m.k === 'bush' || (p.m.flat && p.m.sway)) && !paused && !st.calm) stkBrush(p, lp); } } }
   for (let i = 0; i < S.rocks.length; i++) { const r = S.rocks[i]; if (seen(r.x, r.y, 60) && (r.team === H.team || !fogged(r.x, r.y))) list.push(r); }
   dying = dying.filter(function (d) { return t - d.t0 < (d.T || DIE_T) && t >= d.t0; }); for (let i = 0; i < dying.length; i++) list.push(dying[i]);
   if (mLookQ.length) mLookWarm(); pfxList(list, t);
-  if (GRS && GRS.id === MAP.id) for (let i = 0, n = list.length; i < n; i++) { const u = list[i]; if (u.dead || u.air || u.dec || u.rk || u.dy || u.pb || u.pf || isStruct(u) || u.top === undefined) continue; // the blades in front of a Pokémon in the grass, drawn over its feet
-    for (let p = 0; p < GRS.P.length; p++) { const P = GRS.P[p]; if (P.vis && u.x > P.x0 && u.x < P.x1 && u.y > P.y0 && u.y < P.y1) { list.push({ gf: P, x: u.x, y: u.y + 1, y0: u.y }); break; } } }
+  if (bg.grow) for (let i = 0, n = list.length; i < n; i++) { const u = list[i]; if (u.dead || u.air || u.dec || u.vox || u.rk || u.dy || u.pb || u.pf || isStruct(u) || u.top === undefined || terAt(u.x, u.y) !== TE.TALL) continue; // the grass in front of a Pokémon standing in it, drawn over its feet
+    list.push({ gf: 1, x: u.x, y: u.y + 1, y0: u.y, w: Math.max(30, (u.r || 14) * 2.6) }); }
   list.sort(function (a, b) { return a.y - b.y; });
   meGhost = null; let iMe = -1;
-  for (let i = 0; i < list.length; i++) { const u = list[i]; if (u === H) iMe = i; if (u.vox) drawStk(u, t); else if (u.gf) grassDraw(u.gf, u.x - 18, u.x + 18, u.y0 + 1, u.y0 + 13); else if (u.pb || u.pf) pfxItem(u); else if (u.dy) drawDying(u, t); else if (u.rk) drawRock(u); else if (u.dec) drawDecor(u, t); else if (isStruct(u)) drawStruct(u, t); else drawUnit(u, t); }
+  for (let i = 0; i < list.length; i++) { const u = list[i]; if (u === H) iMe = i; if (u.vox) drawStk(u, t); else if (u.gf) mdFront(u.x, u.y0, u.w); else if (u.pb || u.pf) pfxItem(u); else if (u.dy) drawDying(u, t); else if (u.rk) drawRock(u); else if (u.dec) drawDecor(u, t); else if (isStruct(u)) drawStruct(u, t); else drawUnit(u, t); }
   if (meGhost && iMe >= 0) for (let i = iMe + 1; i < list.length; i++) { const u = list[i]; if (u.pb || u.pf || u.gf) continue; const big = isStruct(u) || u.dec || u.vox, dx = Math.abs(u.x - H.x), dy = u.y - H.y; // something drawn over you
     if (dx < (big ? 52 : 34) && dy > 0 && dy < (big ? 120 : 60)) { const G = meGhost, ga = ctx.globalAlpha; ctx.globalAlpha = 0.9; scOutline(ctx, G[0], G[1], G[2], G[3], G[4], G[5], G[6], '#ffd23f', G[7]); ctx.globalAlpha = 0.6; scDraw(ctx, G[0], G[1], G[2], G[3], G[4], G[5], G[6], null, G[7]); ctx.globalAlpha = ga; break; } } // v117: you show through, rimmed in gold
   drawClouds(); // over the ground and everyone on it, under the moves' light

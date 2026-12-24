@@ -32,7 +32,7 @@ The sections below are the first plan. Where they differ from the ADRs (a horizo
 
 ## Rendering and screens
 
-- `bakeTiles`: draw each lane as a dirt road along its polyline (corner tiles at the turns), the river with a bridge wherever a lane crosses it, two boss dens, and four jungle quadrants with their camps. Today the lane, river, bridge and forest edges are placed from `MAP.LY` and `MAP.RX`. They need to come from the map data.
+- (Done, and replaced in v134 by `js/ground.js`.) `bakeTiles`: draw each lane as a dirt road along its polyline (corner tiles at the turns), the river with a bridge wherever a lane crosses it, two boss dens, and four jungle quadrants with their camps. Today the lane, river, bridge and forest edges are placed from `MAP.LY` and `MAP.RX`. They need to come from the map data.
 - `drawRiver` and `scars.js` use `MAP.LY` and `MAP.RX`. They need to read the map data too.
 - **Minimap:**
   - shaped to the map (8 : 5 instead of 18 : 5);

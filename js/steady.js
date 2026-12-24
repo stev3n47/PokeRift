@@ -28,9 +28,9 @@ function warmRun(ms) {
 // Painting the Rift takes a computer half a second and a slow phone some seconds, and until v128 the page stood still for
 // it between Play and the VS screen. Now it is painted in slices: on the menu, in idle moments, for the map chosen there;
 // and whatever is left of it behind the VS screen, which comes up at once.
-let BAKE = null, bakeFrom = 0, bakeT = 0, bakeAgain = false; // bakeAgain: the art arrived after the match started without it
-function* bakeGen(map, art) { return map.id === 'arena' ? yield* bakeArena(art) : map.river ? yield* bakeRift(art) : art ? bakeTiles() : bakeProc(); }
-function bakeFor(map) { const art = mapArt(), sk = stackOn(); if (!BAKE || BAKE.map !== map || BAKE.art !== art || BAKE.sk !== sk) BAKE = { map: map, art: art, sk: sk, it: bakeGen(map, art), c: null }; return BAKE; }
+let BAKE = null, bakeT = 0, bakeAgain = false; // bakeAgain: 3D trees switched during a match, so its map is painted again
+function* bakeGen(map) { while (STK.one()) yield; return map.id === 'arena' ? yield* bakeArena() : yield* bakeLand(); } // the models first, one at a time
+function bakeFor(map) { const sk = stackOn(); if (!BAKE || BAKE.map !== map || BAKE.sk !== sk) BAKE = { map: map, sk: sk, it: bakeGen(map), c: null }; return BAKE; }
 // Paint for ms (at least one slice). The painters read the map from MAP, which on the menu may be the last match's.
 function bakeStep(B, ms) {
   const was = MAP, t0 = performance.now(); MAP = B.map;
@@ -38,14 +38,13 @@ function bakeStep(B, ms) {
   return !!B.c;
 }
 function bakeUse(B) { bg = B.c; BAKE = null; }
-function bakeGo(ms) { // the match's map; its art, if still downloading, is waited for up to five seconds
-  if (!bakeFrom) bakeFrom = performance.now(); if (!mapArt() && performance.now() - bakeFrom < 5000) return false;
+function bakeGo(ms) { // the match's map
   const B = bakeFor(MAP); if (!bakeStep(B, ms)) return false; bakeUse(B); warmStart(); coverN = -1; return true;
 }
 function bakeSwap(ms) { const B = bakeFor(MAP); if (bakeStep(B, ms)) { bakeAgain = false; bakeUse(B); if (paused) warmStart(); } }
 function bakeSoon() { clearTimeout(bakeT); bakeT = setTimeout(bakeAhead, 500); } // the map chosen on the menu, once the choice has settled
 function bakeAhead() {
-  if (S || !mapArt() || typeof mode !== 'function') return; const M = mode(), map = MAPS[hasOwn(MODE_MAP, M.mode || '') && M.map !== 'rift' ? MODE_MAP[M.mode] : M.map]; if (!map || bg && bg.map === map.id && !bg.proc) return;
+  if (S || typeof mode !== 'function') return; const M = mode(), map = MAPS[hasOwn(MODE_MAP, M.mode || '') && M.map !== 'rift' ? MODE_MAP[M.mode] : M.map]; if (!map || bg && bg.map === map.id) return;
   const B = bakeFor(map), idle = function (d) { if (S || BAKE !== B) return; if (bakeStep(B, d && d.timeRemaining ? Math.min(12, d.timeRemaining()) : 8)) bakeUse(B); else later(); };
   const later = function () { if (typeof requestIdleCallback === 'function') requestIdleCallback(idle, { timeout: 1200 }); else setTimeout(idle, 40); }; later();
 }

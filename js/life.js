@@ -20,7 +20,7 @@
 // Settings, Time of day: off, it stays day.
 let TODK = 0, RFN = 0; // the hour: 0 day to 1 dusk, worked out once a frame (todFrame); RFN counts the frames drawn
 const TODC = [[0, 255, 255, 255], [0.42, 255, 236, 204], [0.7, 246, 204, 176], [1, 186, 174, 222]]; // the multiply colour along the way
-function todOn() { return !!(S && st.tod !== false && MAP.id !== 'arena' && bg && !bg.proc); }
+function todOn() { return !!(S && st.tod !== false && MAP.id !== 'arena' && bg); }
 function todFrame() {
   RFN++; if (!todOn() || !S.end) { TODK = 0; return; }
   const p = S.mode === 'survival' ? 0.55 : S.t / S.end; TODK = clamp((p - 0.4) / 0.6, 0, 1); // Survival: a warm late afternoon all through
@@ -44,9 +44,9 @@ function todGrade() {
   // the lanterns by the cores light up
   if (d > 0.3 && MAP.decor) { const k = Math.min(1, (d - 0.3) / 0.3);
     for (let i = 0; i < MAP.decor.length; i++) { const L = MAP.decor[i]; if (L.dec !== 'lan' || !seen(L.x, L.y, 60) || fogged(L.x, L.y)) continue;
-      const fl = 0.85 + 0.15 * Math.sin(S.t * 0.23 + L.x) * Math.sin(S.t * 0.071 + L.y), X = Math.round(L.x / 2), Y = Math.round(L.y / 2) - 27;
+      const fl = 0.85 + 0.15 * Math.sin(S.t * 0.23 + L.x) * Math.sin(S.t * 0.071 + L.y), X = Math.round(L.x / 2), Y = Math.round(L.y / 2) - 10;
       ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.9 * k * fl; pxBox(ctx, X - 2, Y - 2, 4, 4, '#ffb040'); pxBox(ctx, X - 1, Y - 1, 2, 2, '#fff0b0'); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
-      if (!paused) light(L.x, L.y - 50, 90, '255,180,90', 0.45 * k * fl); } }
+      if (!paused) light(L.x, L.y - 20, 90, '255,180,90', 0.45 * k * fl); } }
 }
 
 // ----- the water's mirror -----
@@ -65,7 +65,7 @@ function rflCanvas(k, w, h) {
 function rflWet(cx, cy) { return watMem(cx, cy) > 0; }
 function drawReflect(t) {
   if (QL > 0) return; // js/steady.js
-  if ((!MAP.river && !MAP.deep) || !WMEM || WMEM.id !== MAP.id) return;
+  if (!bg.ter) return;
   const cand = [];
   for (let i = 0; i < S.units.length; i++) { const u = S.units[i];
     if (u.dead || !u.rf || u.rfT === undefined || RFN - u.rfT > 1 || isStruct(u) || !seen(u.x, u.y, 40)) continue;

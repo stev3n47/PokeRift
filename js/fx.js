@@ -270,7 +270,7 @@ function scoreFx(x, y, team) { const c = team ? '255,120,120' : '120,190,255'; v
 // wide). (Before: painted strips, scaled, turned and smoothed, the softest thing on the screen.) Each frame of each size,
 // heading and colour is made once and kept.
 const SLN = 8, SLF = 2, SLC = new Map(), slashes = []; // frames, ticks a frame
-function slashFx(x, y, a, r, ty, flip) { if (slashes.length < 24) slashes.push({ x: x, y: y, a: a, r: Math.max(28, r), ty: ty < 0 || ty === undefined ? 0 : ty, d: flip ? -1 : 1, t0: S.t }); }
+function slashFx(x, y, a, r, ty, flip) { mdMow(x, y + 8, a, Math.max(28, r)); /* it cuts the grass (js/meadow.js) */ if (slashes.length < 24) slashes.push({ x: x, y: y, a: a, r: Math.max(28, r), ty: ty < 0 || ty === undefined ? 0 : ty, d: flip ? -1 : 1, t0: S.t }); }
 // Frame f (0 to SLN - 1) of a slash R art pixels in reach, heading q sixteenths of a turn round, swept d: a canvas 2R + 3 wide.
 function slashPic(R, q, d, f, ty) {
   const key = R + '|' + q + '|' + d + '|' + f + '|' + ty; let c = SLC.get(key); if (c) { SLC.delete(key); SLC.set(key, c); return c; }
