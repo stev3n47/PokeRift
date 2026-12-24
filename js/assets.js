@@ -124,7 +124,7 @@ function scMeta(xml) {
   for (let i = 0; i < list.length; i++) {
     const a = list[i], g = function (tag) { const e = a.getElementsByTagName(tag)[0]; return e ? e.textContent.trim() : ''; }, ds = a.getElementsByTagName('Duration'), dur = [];
     for (let j = 0; j < ds.length; j++) dur.push(Math.max(1, +ds[j].textContent || 1));
-    meta[g('Name')] = { copy: g('CopyOf'), fw: +g('FrameWidth') || 0, fh: +g('FrameHeight') || 0, dur: dur };
+    meta[g('Name')] = { copy: g('CopyOf'), fw: +g('FrameWidth') || 0, fh: +g('FrameHeight') || 0, dur: dur, hit: +g('HitFrame') || 0 };
   }
   return meta;
 }
@@ -143,14 +143,14 @@ function scPic(b) {
   return SC_BMP ? createImageBitmap(b).catch(old) : old();
 }
 function scLoad(set, dex, dir, tint) {
-  const v = spV(dex);
+  const v = spV(dex), big = tint === 'big'; if (big) tint = '';
   return scAsset(dir + 'AnimData.xml' + v).then(function (r) { return r.text(); }).then(function (xml) {
     const meta = scMeta(xml), from = {}; // from: sheet file -> the animation already drawn from it
     const one = function (name) {
       const sh = scSheet(meta, name); if (!sh) return null;
       const file = sh.file, m = sh.m; if (from[file]) { set.an[name] = set.an[from[file]]; return null; } from[file] = name;
       return scAsset(dir + file + '-Anim.png' + v).then(function (r) { return r.blob(); }).then(function (b) {
-        return scPic(b).then(function (im) { let tot = 0; for (let j = 0; j < m.dur.length; j++) tot += m.dur[j]; const sp = SPRITE[dex], z = sp && sp[2] !== 1 ? scScale(im, m.fw, m.fh, sp[2]) : null, img = z ? z.c : im; set.an[name] = { img: tint ? scTint(img, tint) : img, fw: z ? z.fw : m.fw, fh: z ? z.fh : m.fh, dur: m.dur, tot: tot }; });
+        return scPic(b).then(function (im) { let tot = 0, hit = 0; for (let j = 0; j < m.dur.length; j++) { if (j < m.hit) hit += m.dur[j]; tot += m.dur[j]; } if (!hit || hit >= tot) hit = Math.round(tot * 0.4); /* hit: when the blow lands (v133) */ const sp = SPRITE[dex], zf = (sp ? sp[2] : 1) * (big ? 2 : 1); if (big) { set.an[name] = { src: im, fw0: m.fw, fh0: m.fh, zf: zf, rows: Math.max(1, Math.round(im.height / m.fh)), fw: Math.round(m.fw * zf), fh: Math.round(m.fh * zf), dur: m.dur, tot: tot, hit: hit }; return; } const z = zf !== 1 ? scScale(im, m.fw, m.fh, zf) : null, img = z ? z.c : im; set.an[name] = { img: tint ? scTint(img, tint) : img, fw: z ? z.fw : m.fw, fh: z ? z.fh : m.fh, dur: m.dur, tot: tot, hit: hit }; });
       }).catch(function () { });
     };
     return Promise.all(SC_ANIMS.map(one)).then(function () {
@@ -163,7 +163,9 @@ function scKeyOf(set) { for (const k in SC) if (SC[k] === set) return k; return 
 // An evolution drawn with its previous stage's sprites is drawn bigger (SPRITE's size factor, 1.2 or 1.44). Pixel art scaled
 // by that straight off gets uneven pixels, so each sheet is doubled once with Scale2x (which rounds off stair-steps the way an
 // artist would) and each frame sampled down from that to the new size. Then it is drawn one pixel to one art pixel like any other.
-function scScale(im, fw, fh, f) {
+// A boss is twice the size (style 'big', v133: it was drawn with pixels twice as big as everyone else's); thin: doubling
+// also doubles its outline, so the inner half of it takes the colour inside, darkened, as an artist shading that size would.
+function scScale(im, fw, fh, f, thin) {
   const w = im.width, h = im.height, c0 = document.createElement('canvas'); c0.width = w; c0.height = h;
   const g0 = c0.getContext('2d', { willReadFrequently: true }); g0.drawImage(im, 0, 0);
   const src = new Uint32Array(g0.getImageData(0, 0, w, h).data.buffer), c2 = document.createElement('canvas'); c2.width = w * 2; c2.height = h * 2;
@@ -174,11 +176,29 @@ function scScale(im, fw, fh, f) {
     const ok = B !== H && D !== F;
     dst[o] = ok && D === B ? D : E; dst[o + 1] = ok && B === F ? F : E; dst[o + w * 2] = ok && D === H ? D : E; dst[o + w * 2 + 1] = ok && H === F ? F : E;
   }
+  if (thin) scThin(dst, w * 2, h * 2);
   g2.putImageData(out, 0, 0);
+  if (f === 2) return { c: c2, fw: fw * 2, fh: fh * 2 };
   const FW = Math.round(fw * f), FH = Math.round(fh * f), cols = Math.round(w / fw), rows = Math.round(h / fh), c = document.createElement('canvas'); c.width = FW * cols; c.height = FH * rows;
   const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
   for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) g.drawImage(c2, k * fw * 2, r * fh * 2, fw * 2, fh * 2, k * FW, r * FH, FW, FH);
   return { c: c, fw: FW, fh: FH };
+}
+// A big one's frames are made as each is first drawn, and the last 4 million pixels of them kept (16 MB): Rayquaza's whole
+// sheets at twice the size were 88 MB, and half a second's work on a phone in the middle of a match.
+const SCB = new Map(); let scBigPx = 0, scBigN = 0;
+function scBig(a, col, row) {
+  if (!a.bid) a.bid = ++scBigN; const k = a.bid + ':' + row + ':' + col; let F = SCB.get(k); if (F) { SCB.delete(k); SCB.set(k, F); return F; }
+  const c = document.createElement('canvas'); c.width = a.fw0; c.height = a.fh0; c.getContext('2d', { willReadFrequently: true }).drawImage(a.src, col * a.fw0, row * a.fh0, a.fw0, a.fh0, 0, 0, a.fw0, a.fh0);
+  F = { img: scScale(c, a.fw0, a.fh0, a.zf, true).c, fw: a.fw, fh: a.fh }; SCB.set(k, F); scBigPx += a.fw * a.fh;
+  while (scBigPx > 4e6 && SCB.size > 1) { const o = SCB.keys().next().value, f = SCB.get(o); SCB.delete(o); scBigPx -= f.fw * f.fh; }
+  return F;
+}
+function scThin(d, w, h) {
+  const n = w * h, s = new Uint32Array(d), dk = function (c) { return (c >>> 24) > 128 && (c & 255) + ((c >> 8) & 255) + ((c >> 16) & 255) < 150; }, cl = function (c) { return (c >>> 24) < 128; }, D = [1, -1, w, -w];
+  for (let i = w * 2; i < n - w * 2; i++) { const c = s[i]; if (!dk(c) || cl(s[i + 1]) || cl(s[i - 1]) || cl(s[i + w]) || cl(s[i - w])) continue;
+    for (let k = 0; k < 4; k++) { const v = D[k], q = s[i - v]; if (!cl(s[i + v * 2]) || cl(q) || dk(q)) continue; // clear two pixels out, colour one pixel in
+      d[i] = (c & 0xff000000) | (((c >> 16 & 255) * 2 + (q >> 16 & 255) * 3) / 5 << 16) | (((c >> 8 & 255) * 2 + (q >> 8 & 255) * 3) / 5 << 8) | ((c & 255) * 2 + (q & 255) * 3) / 5; break; } }
 }
 // The recoloured styles (progress.js STYLES): each pixel's brightness, stretched over the sheet's own range, is looked up
 // on a ramp, which keeps the outlines and shading. Shadow keeps a little of the colours; crystal is a little see-through.
@@ -209,7 +229,7 @@ function scTint(im, tint) {
 function scMeasure(set, dex) {
   const a = set.an.Idle || set.an.Walk; let top = a.fh * 0.25, bot = a.fh * 0.7;
   try {
-    scTmp.width = a.fw; scTmp.height = a.fh; scTG.clearRect(0, 0, a.fw, a.fh); scTG.drawImage(a.img, 0, 0, a.fw, a.fh, 0, 0, a.fw, a.fh);
+    scTmp.width = a.fw; scTmp.height = a.fh; scTG.clearRect(0, 0, a.fw, a.fh); scTG.drawImage(a.src ? scBig(a, 0, 0).img : a.img, 0, 0, a.fw, a.fh, 0, 0, a.fw, a.fh);
     const d = scTG.getImageData(0, 0, a.fw, a.fh).data; let t0 = -1, b0 = -1;
     for (let y = 0; y < a.fh; y++) for (let x = 0; x < a.fw; x++) if (d[(y * a.fw + x) * 4 + 3] > 40) { if (t0 < 0) t0 = y; b0 = y; break; }
     if (t0 >= 0) { top = t0; bot = b0 + 1; }
@@ -222,6 +242,7 @@ const SCP = { a: null, sx: 0, sy: 0 }, SCG = { x: 0, y: 0, w: 0, h: 0 };
 function scPick(set, name, time, row) { // which frame of which sheet
   const a = scAnim(set, name); let col = 0;
   let tm = time < 0 ? 0 : time; const o = SC_ONCE[name]; if (o === 2 || (o && a === set.an[name])) tm = Math.min(tm, a.tot - 0.01); else tm %= a.tot; while (col < a.dur.length - 1 && tm >= a.dur[col]) { tm -= a.dur[col]; col++; }
+  if (a.src) { SCP.a = scBig(a, col, a.rows >= 8 ? row : 0); SCP.sx = SCP.sy = 0; return SCP; }
   const rows = Math.max(1, Math.round(a.img.height / a.fh)); SCP.a = a; SCP.sx = col * a.fw; SCP.sy = (rows >= 8 ? row : 0) * a.fh; return SCP;
 }
 // Where the frame lands, on the art-pixel grid. sq squashes (+) or stretches (-) the body, up to 30%, with the feet kept planted:
@@ -253,7 +274,7 @@ function scRim(a, sx, sy, col) {
   scKeep1(k, c); return c;
 }
 function scKeep1(k, c) { SCS.set(k, c); scSilPx += c.width * c.height; while (scSilPx > 3e6 && SCS.size > 1) { const o = SCS.keys().next().value, oc = SCS.get(o); SCS.delete(o); scSilPx -= oc.width * oc.height; } }
-function scSilClear() { SCS.clear(); scSilPx = 0; } // a match's end frees them (v117)
+function scSilClear() { SCS.clear(); scSilPx = 0; SCB.clear(); scBigPx = 0; } // a match's end frees them (v117)
 // A wash with alpha ('rgba(255,255,255,.72)') is the sprite with its opaque colour's silhouette drawn over it at that alpha,
 // so the three steps of a hit flash share one white silhouette instead of making three.
 const WASH = {};

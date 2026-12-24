@@ -196,3 +196,12 @@ test('banners: the icons are whole, every icon named exists, and the titles fit 
   const E = load().get('EVENTS').kinds; Object.keys(E).forEach(function (k) { assert.strictEqual(K.bannerBad({ i: 'cloud', s: E[k].soon, d: '' }), ''); assert.strictEqual(K.bannerBad({ i: E[k].i || 'cloud', s: E[k].go, d: E[k].d }), ''); });
   assert.ok(K.bannerBad({ i: 'nope', s: 'Hi' }) && K.bannerBad({ i: 'star', s: 'A title that goes on for too long' }) && K.bannerBad({ i: 'star', s: 'undefined fell' }), 'the check itself catches a bad one');
 });
+
+test('a boss\'s doubled sprite keeps one dark pixel of its outline and no hole in it (v133)', function () {
+  const src = fs.readFileSync(path.join(ROOT, 'js/assets.js'), 'utf8'), i = src.indexOf('\nfunction scThin('), c = {}; vm.runInNewContext(src.slice(i, src.indexOf('\n}', i) + 2) + ';this.scThin = scThin;', c);
+  const W = 16, H = 16, K = 0xff101010, G = 0xff40c060, d = new Uint32Array(W * H); // a green box in an outline two pixels thick, as doubling leaves it
+  for (let y = 3; y < 13; y++) for (let x = 3; x < 13; x++) d[y * W + x] = x < 5 || x > 10 || y < 5 || y > 10 ? K : G;
+  c.scThin(d, W, H); const at = function (x, y) { return d[y * W + x] >>> 0; };
+  assert.strictEqual(at(3, 8), K, 'the outer pixel stays dark'); assert.notStrictEqual(at(4, 8), K, 'the inner one takes the colour inside'); assert.ok((at(4, 8) >> 8 & 255) < 0xc0, 'darkened');
+  assert.strictEqual(at(8, 8), G); assert.strictEqual(at(1, 1), 0); for (let y = 3; y < 13; y++) for (let x = 3; x < 13; x++) assert.strictEqual(at(x, y) >>> 24, 255, 'solid');
+});

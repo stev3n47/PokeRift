@@ -62,7 +62,7 @@ function lightsAgain(a) {
   const sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = true; ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = Math.min(1, LMAX * a);
   ctx.drawImage(lightC, vL, vT, lW * LK, lH * LK); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.imageSmoothingEnabled = sm;
 }
-function disc(g, x, y, r) { g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.fill(); }
+function disc(g, x, y, r) { pxDisc(g, x, y, r); }
 function P2(o) { if (parts.length < 720) parts.push(o); }
 // n particles of one kind. o: dir/arc (aimed) or all round, spd, up (rise speed), life, s (size), jx/jy/jz (scatter), delay, ty (type), c (colour)
 function emit(kind, x, y, z, n, o) {
@@ -81,12 +81,14 @@ function tickParts() {
 }
 function drawParts() {
   for (let i = 0; i < parts.length; i++) { const p = parts[i]; if (p.d > 0) continue; const k = p.life / p.max, kd = p.k, y = p.y - p.z;
-    if (kd === 'fire' || kd === 'ice' || kd === 'elec' || kd === 'magic') { const R = kd === 'magic' ? MRAMP[p.ty] : RAMP[kd], s = Math.max(PXS, p.s * (0.45 + 0.55 * k)); const col = R[Math.min(R.length - 1, Math.floor((1 - k) * R.length))]; gA.fillStyle = col; gA.fillRect(p.x - s / 2, y - s / 2, s, s); gL.globalAlpha = 0.4; gL.fillStyle = col; gL.fillRect(p.x - s / 2 - 1, y - s / 2 - 1, s + 2, s + 2); gL.globalAlpha = 1; }
-    else if (kd === 'shade') { const R = SRAMP[p.ty], s = Math.max(PXS, p.s * (0.5 + 0.7 * k)); gA.fillStyle = R[Math.min(R.length - 1, Math.floor((1 - k) * R.length))]; gA.fillRect(p.x - s / 2, y - s / 2, s, s); }
-    else if (kd === 'spark') { const R = RAMP.spark; gL.strokeStyle = R[Math.min(3, Math.floor((1 - k) * 4))]; gL.lineWidth = PXS; gL.beginPath(); gL.moveTo(p.x, y); gL.lineTo(p.x - p.vx * 2.2, y - p.vy * 2.2 + p.vz * 2.2); gL.stroke(); }
-    else if (kd === 'wind') { gL.globalAlpha = 0.5 * k; gL.strokeStyle = '#ffffff'; gL.lineWidth = PXS; gL.beginPath(); gL.moveTo(p.x, y); gL.lineTo(p.x - p.vx * 3.5, y - p.vy * 3.5); gL.stroke(); gL.globalAlpha = 1; }
-    else if (kd === 'smoke' || kd === 'mist' || kd === 'dust') { const s = p.s * (2.2 - k * 1.2); gA.globalAlpha = (kd === 'smoke' ? 0.42 : 0.5) * k; gA.fillStyle = kd === 'smoke' ? '#3c363a' : kd === 'mist' ? '#f4fbff' : p.c || DUSTC; disc(gA, p.x, y, s / 2 + 1); gA.globalAlpha = 1; }
-    else { const s = Math.max(PXS, p.s); gA.globalAlpha = Math.min(1, k * 4); gA.fillStyle = p.c || '#ffffff'; gA.fillRect(p.x - s / 2, y - s / 2, s, s); if (kd === 'debris') { gA.fillStyle = 'rgba(0,0,0,.35)'; gA.fillRect(p.x - s / 2, y + s / 2 - PXS, s, PXS); } else if (kd === 'water') { gA.fillStyle = '#ffffff'; gA.fillRect(p.x - s / 2, y - s / 2, PXS, PXS); } gA.globalAlpha = 1; } }
+    if (kd === 'fire' || kd === 'ice' || kd === 'elec' || kd === 'magic') { const R = kd === 'magic' ? MRAMP[p.ty] : RAMP[kd], n = pxN(p.s * (0.45 + 0.55 * k)); gA.fillStyle = gL.fillStyle = R[Math.min(R.length - 1, Math.floor((1 - k) * R.length))]; pxSq(gA, p.x, y, n); gL.globalAlpha = 0.26; pxSq(gL, p.x, y, n + 2); gL.globalAlpha = 1; }
+    else if (kd === 'shade') { const R = SRAMP[p.ty]; gA.fillStyle = R[Math.min(R.length - 1, Math.floor((1 - k) * R.length))]; pxSq(gA, p.x, y, pxN(p.s * (0.5 + 0.7 * k))); }
+    else if (kd === 'spark') { gL.fillStyle = RAMP.spark[Math.min(3, Math.floor((1 - k) * 4))]; pxSeg(gL, p.x, y, p.x - p.vx * 2.2, y - p.vy * 2.2 + p.vz * 2.2); }
+    else if (kd === 'wind') { gL.globalAlpha = pxA(0.5 * k); gL.fillStyle = '#ffffff'; pxSeg(gL, p.x, y, p.x - p.vx * 3.5, y - p.vy * 3.5); gL.globalAlpha = 1; }
+    else if (kd === 'smoke' || kd === 'mist' || kd === 'dust') { const r = p.s * (2.2 - k * 1.2) / 2 + 1, c = kd === 'smoke' ? '#3c363a' : kd === 'mist' ? '#f4fbff' : p.c || DUSTC; // a puff, lit from the top left
+      gA.globalAlpha = pxA((kd === 'smoke' ? 0.42 : 0.5) * k); gA.fillStyle = c; pxDisc(gA, p.x, y, r); if (r >= 4.5 && kd !== 'mist') { gA.fillStyle = lit(c); pxDisc(gA, p.x - 2, y - 2, r * 0.5); } gA.globalAlpha = 1; }
+    else { const n = pxN(p.s), X = Math.round((p.x - n) / 2) * 2, Y = Math.round((y - n) / 2) * 2; gA.globalAlpha = pxA(k * 4); gA.fillStyle = p.c || '#ffffff'; gA.fillRect(X, Y, n * 2, n * 2);
+      if (kd === 'debris') { if (n > 1) { gA.fillStyle = 'rgba(0,0,0,.35)'; gA.fillRect(X, Y + n * 2 - 2, n * 2, 2); } } else if (kd === 'water') { gA.fillStyle = '#ffffff'; gA.fillRect(X, Y, 2, 2); } gA.globalAlpha = 1; } }
 }
 const WATC = ['#bfe6ff', '#6ab4f0', '#3a80d0'];
 function pcol(kind, ty, i) { return kind === 'water' ? (ty === T_POISON ? [TLT[3], TCOL[3], TDK[3]][i % 3] : WATC[i % 3]) : kind === 'leaf' ? [TCOL[ty], TLT[ty], TDK[ty]][i % 3] : kind === 'debris' ? (i % 4 === 0 ? '#3a2c20' : OBC[i % 3]) : undefined; }
@@ -113,34 +115,35 @@ function trail(kd, ty, x, y, z, vx, vy) {
   else if (kd === 'wind') emit('wind', x, y, z, 1, { spd: 1.2, life: 9, vx: vx * 0.3, vy: vy * 0.3, jx: 8, jz: 8 });
   else if (Math.random() < 0.6) emit('dust', x, y, z, 1, { spd: 0.5, life: 14, s: 3 });
 }
+const LEAF = [1.1, 0, 0.4, 0.4, -0.5, 0.35, -1.1, 0, -0.5, -0.35, 0.4, -0.4]; // a leaf's corners, in its shot's radii
 function drawShot(p, t) {
   const ty = p.mv.t, sty = TSTY[ty], kd = PKIND[sty], x = p.x, y = p.y, c = p.hex ? p.c : TCOL[ty], lt = TLT[ty], dk = TDK[ty];
   const sp = Math.hypot(p.vx, p.vy) || 1, ux = p.vx / sp, uy = p.vy / sp, nx = -uy, ny = ux, r = p.small ? 7 : Math.max(8, p.r * 1.15), fl = 1 + Math.sin(t * 1.3 + x * 0.1) * 0.18;
   light(x, y + 12, r * 5.5, TRGB[ty], p.small ? 0.22 : 0.34);
-  gA.globalAlpha = 0.22; gA.fillStyle = '#000'; gA.beginPath(); gA.ellipse(x, y + 13, r, r * 0.45, 0, 0, 6.2832); gA.fill(); gA.globalAlpha = 1;
-  const poly = function (g, col, pts) { g.fillStyle = col; g.beginPath(); for (let i = 0; i < pts.length; i += 2) { const px = x + ux * pts[i] + nx * pts[i + 1], py = y + uy * pts[i] + ny * pts[i + 1]; if (i) g.lineTo(px, py); else g.moveTo(px, py); } g.fill(); };
+  gA.globalAlpha = 0.22; gA.fillStyle = '#000'; pxOval(gA, x, y + 13, Math.round(r / 2), Math.max(1, Math.round(r * 0.22))); gA.globalAlpha = 1;
+  const poly = function (g, col, pts) { const q = []; for (let i = 0; i < pts.length; i += 2) q.push(x + ux * pts[i] + nx * pts[i + 1], y + uy * pts[i] + ny * pts[i + 1]); g.fillStyle = col; pxPoly(g, q); };
   if (p.hex) { gA.globalAlpha = 0.3; gA.fillStyle = dk; disc(gA, x, y, r * 1.35); gA.globalAlpha = 1; gA.fillStyle = c; disc(gA, x, y, r * 1.1 * fl); gA.fillStyle = '#ffffff'; disc(gA, x, y, r * 0.72); gL.globalAlpha = 0.4; gL.fillStyle = c; disc(gL, x, y, r * 1.5); gL.globalAlpha = 1; }
   else if (kd === 'fire') { // a comet: ragged flame tail behind a white-hot head
     poly(gA, dk, [r * 1.15, 0, 0, r * 1.2, -r * 3.8 * fl, r * 0.25, -r * 2.2, 0, -r * 3.4 / fl, -r * 0.3, 0, -r * 1.2]); poly(gA, c, [r, 0, 0, r * 0.95, -r * 2.7 * fl, 0, 0, -r * 0.95]); gA.fillStyle = c; disc(gA, x, y, r * 0.98);
     poly(gL, lt, [r * 0.8, 0, 0, r * 0.6, -r * 1.6 * fl, 0, 0, -r * 0.6]); gL.fillStyle = '#ffffff'; disc(gL, x + ux * r * 0.2, y + uy * r * 0.2, r * 0.44); }
   else if (kd === 'water') { // a pressurised slug of liquid with a glint on its nose
     poly(gA, dk, [r * 1.6, 0, r * 0.5, r * 1.05, -r * 3 * fl, 0, r * 0.5, -r * 1.05]); poly(gA, c, [r * 1.3, 0, r * 0.4, r * 0.78, -r * 2.1, 0, r * 0.4, -r * 0.78]); gA.fillStyle = lt; disc(gA, x + ux * r * 0.4, y + uy * r * 0.4, r * 0.52);
-    gA.fillStyle = '#ffffff'; gA.fillRect(x + ux * r * 0.75 + nx * r * 0.3 - PXS / 2, y + uy * r * 0.75 + ny * r * 0.3 - PXS / 2, PXS, PXS); gL.globalAlpha = 0.35; gL.fillStyle = lt; disc(gL, x, y, r * 1.2); gL.globalAlpha = 1; }
+    gA.fillStyle = '#ffffff'; pxSq(gA, x + ux * r * 0.75 + nx * r * 0.3, y + uy * r * 0.75 + ny * r * 0.3, 1); gL.globalAlpha = 0.35; gL.fillStyle = lt; disc(gL, x, y, r * 1.2); gL.globalAlpha = 1; }
   else if (sty === 2) { // a bolt that re-forks every frame
     const pts = []; for (let k = 0; k < 6; k++) { const al = r * 1.5 - k * r * 0.95, of = k === 0 ? 0 : (k % 2 ? 1 : -1) * r * 0.6 * (0.5 + Math.random() * 0.8); pts.push(x + ux * al + nx * of, y + uy * al + ny * of); }
-    const st = function (g, col, w) { g.strokeStyle = col; g.lineWidth = w; g.lineJoin = 'miter'; g.beginPath(); g.moveTo(pts[0], pts[1]); for (let k = 2; k < pts.length; k += 2) g.lineTo(pts[k], pts[k + 1]); g.stroke(); };
+    const st = function (g, col, w) { g.fillStyle = col; for (let k = 2; k < pts.length; k += 2) pxSeg(g, pts[k - 2], pts[k - 1], pts[k], pts[k + 1], pxN(w)); };
     st(gA, dk, r * 0.95); st(gA, c, r * 0.6); st(gL, '#ffffff', PXS); gL.fillStyle = '#ffffff'; disc(gL, pts[0], pts[1], r * 0.5);
-    if (Math.random() < 0.5) { gL.strokeStyle = lt; gL.lineWidth = PXS; gL.beginPath(); gL.moveTo(pts[4], pts[5]); gL.lineTo(pts[4] + nx * r * 1.6 * (Math.random() - 0.5) * 2 - ux * r, pts[5] + ny * r * 1.6 * (Math.random() - 0.5) * 2 - uy * r); gL.stroke(); } }
+    if (Math.random() < 0.5) { gL.fillStyle = lt; pxSeg(gL, pts[4], pts[5], pts[4] + nx * r * 1.6 * (Math.random() - 0.5) * 2 - ux * r, pts[5] + ny * r * 1.6 * (Math.random() - 0.5) * 2 - uy * r); } }
   else if (kd === 'ice') { // a faceted shard, one face catching the light
     poly(gA, dk, [r * 2.1, 0, 0, r * 0.85, -r * 2, 0, 0, -r * 0.85]); poly(gA, c, [r * 1.8, 0, 0, r * 0.6, -r * 1.6, 0, 0, -r * 0.6]); poly(gA, '#ffffff', [r * 1.7, 0, 0, r * 0.55, -r * 0.3, 0]);
-    if ((t >> 1) % 3 === 0) { gL.fillStyle = '#ffffff'; gL.fillRect(x + ux * r * 1.9 - PXS, y + uy * r * 1.9 - PXS / 2, PXS * 2, PXS); gL.fillRect(x + ux * r * 1.9 - PXS / 2, y + uy * r * 1.9 - PXS, PXS, PXS * 2); } }
-  else if (kd === 'debris') { const a = t * 0.3; gA.fillStyle = dk; gA.beginPath(); for (let i = 0; i < 5; i++) { const rr = r * (i % 2 ? 1.3 : 1), an = a + i * 1.257; if (i) gA.lineTo(x + Math.cos(an) * rr, y + Math.sin(an) * rr); else gA.moveTo(x + Math.cos(an) * rr, y + Math.sin(an) * rr); } gA.fill(); gA.fillStyle = c; disc(gA, x - r * 0.2, y - r * 0.25, r * 0.72); gA.fillStyle = lt; gA.fillRect(x - r * 0.5, y - r * 0.6, PXS * 2, PXS); }
-  else if (kd === 'leaf') { for (let i = 0; i < 3; i++) { const an = t * 0.5 + i * 2.094; gA.fillStyle = i % 2 ? c : dk; gA.beginPath(); gA.ellipse(x + Math.cos(an) * r * 0.7, y + Math.sin(an) * r * 0.7, r * 1.1, r * 0.4, an, 0, 6.2832); gA.fill(); } gL.fillStyle = lt; disc(gL, x, y, r * 0.35); }
+    if ((t >> 1) % 3 === 0) { gL.fillStyle = '#ffffff'; pxDisc(gL, x + ux * r * 1.9, y + uy * r * 1.9, 3); } }
+  else if (kd === 'debris') { const a = t * 0.3; const q = []; for (let i = 0; i < 5; i++) { const rr = r * (i % 2 ? 1.3 : 1), an = a + i * 1.257; q.push(x + Math.cos(an) * rr, y + Math.sin(an) * rr); } gA.fillStyle = dk; pxPoly(gA, q); gA.fillStyle = c; disc(gA, x - r * 0.2, y - r * 0.25, r * 0.72); gA.fillStyle = lt; pxSeg(gA, x - r * 0.5, y - r * 0.6, x - r * 0.5 + 2, y - r * 0.6); }
+  else if (kd === 'leaf') { for (let i = 0; i < 3; i++) { const an = t * 0.5 + i * 2.094; gA.fillStyle = i % 2 ? c : dk; const ca = Math.cos(an), sa = Math.sin(an), q = []; for (let j = 0; j < 6; j++) { const u = LEAF[j * 2] * r, v = LEAF[j * 2 + 1] * r; q.push(x + ca * (r * 0.7 + u) - sa * v, y + sa * (r * 0.7 + u) + ca * v); } pxPoly(gA, q); } gL.fillStyle = lt; disc(gL, x, y, r * 0.35); }
   else if (kd === 'shade') { // a dark heart dragging two wisps
     poly(gA, dk, [r * 1.3, 0, 0, r * 1.25, -r * 3.2 * fl, r * 0.7, -r * 1.3, 0, -r * 3.4 / fl, -r * 0.7, 0, -r * 1.25]); gA.fillStyle = dk; disc(gA, x, y, r * 1.25 * fl); gA.fillStyle = '#140a1e'; disc(gA, x, y, r * 0.92); gA.fillStyle = c; disc(gA, x + ux * r * 0.2, y + uy * r * 0.2, r * 0.5); gL.fillStyle = lt; disc(gL, x + ux * r * 0.3, y + uy * r * 0.3, r * 0.24); }
   else if (kd === 'magic') { // an orb with a ring turning round it
     gA.globalAlpha = 0.35; gA.fillStyle = c; disc(gA, x, y, r * 1.5); gA.globalAlpha = 1; gA.fillStyle = c; disc(gA, x, y, r); gA.fillStyle = lt; disc(gA, x, y, r * 0.62); gL.fillStyle = '#ffffff'; disc(gL, x, y, r * 0.36);
-    gL.strokeStyle = lt; gL.lineWidth = PXS; gL.beginPath(); gL.ellipse(x, y, r * 1.8, r * 0.55, t * 0.35, 0, 6.2832); gL.stroke(); gL.beginPath(); gL.ellipse(x, y, r * 1.8, r * 0.55, t * 0.35 + 1.57, 0, 6.2832); gL.stroke(); }
+    gL.fillStyle = lt; for (let j = 0; j < 2; j++) { const c1 = Math.cos(t * 0.35 + j * 1.57), s1 = Math.sin(t * 0.35 + j * 1.57); let lx = 0, ly = 0; for (let i = 0; i <= 16; i++) { const u = Math.cos(i * 0.3927) * r * 1.8, v = Math.sin(i * 0.3927) * r * 0.55, qx = x + c1 * u - s1 * v, qy = y + s1 * u + c1 * v; if (i) pxSeg(gL, lx, ly, qx, qy); lx = qx; ly = qy; } } }
   else { // wind, normal and fighting: a crescent of force
     poly(gA, kd === 'wind' ? '#b8d4f0' : dk, [r * 1.5, 0, r * 0.6, r * 1.5, -r * 0.9, r * 2.1, r * 0, r * 1.0, r * 0.3, 0, 0, -r * 1.0, -r * 0.9, -r * 2.1, r * 0.6, -r * 1.5]);
     poly(gA, kd === 'wind' ? '#eef6ff' : lt, [r * 1.3, 0, r * 0.6, r * 1.2, -r * 0.3, r * 1.6, r * 0.5, r * 0.8, r * 0.75, 0, r * 0.5, -r * 0.8, -r * 0.3, -r * 1.6, r * 0.6, -r * 1.2]);
@@ -162,20 +165,25 @@ function impactFx(e) { // e.lite: the move has its own animation, so this is a s
   else { emit('spark', x, y, z, n(20), { spd: 5.6, up: 2.8, life: 12 }); emit('dust', x, y, 2, n(7), { spd: 2.4, up: 0.4, life: 22, s: 6 }); }
   if (!e.quiet && !(e.mn && msndPlay(e.mn, 'hit')) && AC && st.snd && AC.state === 'running' && sfxN < 6) { sfxN++; try { tsfx(ty, 1, e.big ? 0.8 : 0.4); } catch (er) { } }
 }
+// A strip w wide from one point to the other, its middle wandering by amp.
+function pxStrip(g, col, x1, y1, x2, y2, w, amp) {
+  const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len, n = amp ? Math.max(3, Math.floor(len / 16)) : 1, q = [], h = w / 2;
+  if (w < 5) { g.fillStyle = col; let lx = x1, ly = y1; for (let i = 1; i <= n; i++) { const o = i < n ? (Math.random() - 0.5) * amp : 0, X = x1 + dx * i / n + nx * o, Y = y1 + dy * i / n + ny * o; pxSeg(g, lx, ly, X, Y, pxN(w)); lx = X; ly = Y; } return; }
+  const os = []; for (let i = 0; i <= n; i++) { os.push(i && i < n ? (Math.random() - 0.5) * amp : 0); q.push(x1 + dx * i / n + nx * (os[i] + h), y1 + dy * i / n + ny * (os[i] + h)); }
+  for (let i = n; i >= 0; i--) q.push(x1 + dx * i / n + nx * (os[i] - h), y1 + dy * i / n + ny * (os[i] - h)); g.fillStyle = col; pxPoly(g, q);
+}
 function drawBeam(x1, y1, x2, y2, w, ty, t, soft) {
+  const B = function (g, col, k, amp, a) { g.globalAlpha = a; pxStrip(g, col, x1, y1, x2, y2, w * k, w * amp); g.globalAlpha = 1; };
   if (soft) { // the move has its own animation on top: a solid core in the type's colours shows where the beam hurts (v115:
     // a faint 22% band here looked washed out next to the crossover fighters' beams)
-    const pu = 1 + Math.sin(t * 1.4) * 0.1; gA.beginPath(); gA.moveTo(x1, y1); gA.lineTo(x2, y2);
-    gA.globalAlpha = 0.5; gA.strokeStyle = TDK[ty]; gA.lineWidth = w * 1.5 * pu; gA.stroke();
-    gA.globalAlpha = 0.9; gA.strokeStyle = TCOL[ty]; gA.lineWidth = w * 0.95 * pu; gA.stroke(); gA.strokeStyle = TLT[ty]; gA.lineWidth = w * 0.42 * pu; gA.stroke();
-    gA.globalAlpha = 1; gL.fillStyle = '#ffffff'; disc(gL, x1, y1, w * 0.5); light(x2, y2 + 12, w * 4, TRGB[ty], 0.25); return;
+    const pu = 1 + Math.sin(t * 1.4) * 0.1; B(gA, TDK[ty], 1.5 * pu, 0, 0.5); B(gA, TCOL[ty], 0.95 * pu, 0, 0.9); B(gA, TLT[ty], 0.42 * pu, 0, 0.9);
+    gL.fillStyle = '#ffffff'; disc(gL, x1, y1, w * 0.5); light(x2, y2 + 12, w * 4, TRGB[ty], 0.25); return;
   }
-  const sty = TSTY[ty], kd = PKIND[sty], dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len, n = Math.max(3, Math.floor(len / 16));
+  const sty = TSTY[ty], kd = PKIND[sty], dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
   light(x1, y1 + 12, w * 4, TRGB[ty], 0.3); light((x1 + x2) / 2, (y1 + y2) / 2 + 12, len * 0.55, TRGB[ty], 0.2); light(x2, y2 + 12, w * 7, TRGB[ty], 0.42);
-  const path = function (g, amp) { g.beginPath(); g.moveTo(x1, y1); for (let i = 1; i < n; i++) { const o = (Math.random() - 0.5) * amp; g.lineTo(x1 + dx * i / n + nx * o, y1 + dy * i / n + ny * o); } g.lineTo(x2, y2); g.stroke(); };
-  gA.globalAlpha = 0.22; gA.strokeStyle = '#000'; gA.lineWidth = w * 1.9; path(gA, 0); gA.globalAlpha = 1;
-  if (sty === 2) { gL.strokeStyle = TCOL[ty]; gL.lineWidth = w * 0.7; path(gL, w * 2.8); gL.strokeStyle = '#fffbd0'; gL.lineWidth = w * 0.4; path(gL, w * 2.2); gL.lineWidth = PXS; path(gL, w * 3.4); gL.strokeStyle = '#ffffff'; gL.lineWidth = PXS; path(gL, w * 1.4); }
-  else { const pu = 1 + Math.sin(t * 1.4) * 0.14; gA.globalAlpha = 0.6; gA.strokeStyle = TDK[ty]; gA.lineWidth = w * 2.2 * pu; path(gA, w * 0.6); gA.globalAlpha = 0.95; gA.strokeStyle = TCOL[ty]; gA.lineWidth = w * 1.5 * pu; path(gA, w * 0.5); gA.strokeStyle = TLT[ty]; gA.lineWidth = w * 0.8 * pu; path(gA, w * 0.35); gA.globalAlpha = 1; gL.globalAlpha = 0.35; gL.strokeStyle = TCOL[ty]; gL.lineWidth = w * 2.6; path(gL, w * 0.4); gL.globalAlpha = 1; gL.strokeStyle = '#ffffff'; gL.lineWidth = w * 0.32; path(gL, w * 0.2); }
+  B(gA, '#000', 1.9, 0, 0.22);
+  if (sty === 2) { B(gL, TCOL[ty], 0.7, 2.8, 1); B(gL, '#fffbd0', 0.4, 2.2, 1); B(gL, '#fffbd0', 0.1, 3.4, 1); B(gL, '#ffffff', 0.1, 1.4, 1); }
+  else { const pu = 1 + Math.sin(t * 1.4) * 0.14; B(gA, TDK[ty], 2.2 * pu, 0.6, 0.6); B(gA, TCOL[ty], 1.5 * pu, 0.5, 1); B(gA, TLT[ty], 0.8 * pu, 0.35, 1); B(gL, TCOL[ty], 2.6, 0.4, 0.35); B(gL, '#ffffff', 0.32, 0.2, 1); }
   gA.fillStyle = TCOL[ty]; disc(gA, x2, y2, w * 1.6); disc(gA, x1, y1, w * 1.1); gL.fillStyle = '#ffffff'; disc(gL, x1, y1, w * 0.7); disc(gL, x2, y2, w * (0.7 + Math.random() * 0.5));
   if (paused) return;
   for (let i = 0; i < 3; i++) { const k = Math.random(), px = x1 + dx * k, py = y1 + dy * k, side = Math.random() < 0.5 ? 1 : -1; trail(kd, ty, px + nx * side * w * 0.6, py + 12 + ny * side * w * 0.6, 12, dx / len * 3, dy / len * 3); }
@@ -213,38 +221,36 @@ function drawVfx() {
       const R = f.r * (0.4 + 0.8 * e), al = k * k * (f.big ? 0.75 : 0.55); light(f.x, f.y, R * 1.3, f.rgb, al);
       gL.globalAlpha = al * 0.8 * BRT; gL.fillStyle = f.c; disc(gL, f.x, f.y, R * 0.9); gL.globalAlpha = al * 0.9 * BRT; gL.fillStyle = '#ffffff'; disc(gL, f.x, f.y, R * 0.35); gL.globalAlpha = 1;
     }
-    else if (f.k === 'shock') { light(f.x, f.y, f.r * 1.7, f.rgb, (f.dim ? 0.27 : 0.55) * k); gA.globalAlpha = k * 0.8; gA.strokeStyle = f.c; gA.lineWidth = 2 + 4 * k; gA.beginPath(); gA.ellipse(f.x, f.y, f.r * e, f.r * e * 0.66, 0, 0, 6.2832); gA.stroke(); gA.globalAlpha = 1; gL.globalAlpha = k * 0.7 * BRT; gL.strokeStyle = '#ffffff'; gL.lineWidth = 2 + 3 * k; gL.beginPath(); gL.ellipse(f.x, f.y, f.r * e, f.r * e * 0.66, 0, 0, 6.2832); gL.stroke(); gL.globalAlpha = k * 0.6; gL.strokeStyle = f.c; gL.lineWidth = 3 + 9 * k; gL.beginPath(); gL.ellipse(f.x, f.y, f.r * e * 0.86, f.r * e * 0.57, 0, 0, 6.2832); gL.stroke(); if (k > 0.6 && !f.dim) { gL.globalAlpha = (k - 0.6) * 2 * BRT; gL.fillStyle = '#ffffff'; gL.beginPath(); gL.ellipse(f.x, f.y, f.r * 0.5 * e, f.r * 0.33 * e, 0, 0, 6.2832); gL.fill(); } gL.globalAlpha = 1; }
-    else if (f.k === 'bolts') { for (let j = 0; j < 9; j++) { const a = j * 0.698 + f.x, ex = f.x + Math.cos(a) * f.r * 0.95, ey = f.y + Math.sin(a) * f.r * 0.62; gL.strokeStyle = j % 2 ? '#fffbd0' : TCOL[f.ty]; gL.lineWidth = j % 2 ? PXS : PXS * 2; gL.beginPath(); gL.moveTo(f.x, f.y - 14); for (let q = 1; q < 5; q++) gL.lineTo(f.x + (ex - f.x) * q / 5 + (Math.random() - 0.5) * 22, f.y - 14 + (ey - f.y + 14) * q / 5 + (Math.random() - 0.5) * 16); gL.lineTo(ex, ey); gL.stroke(); } }
+    else if (f.k === 'shock') { light(f.x, f.y, f.r * 1.7, f.rgb, (f.dim ? 0.27 : 0.55) * k); const R = f.r * e; // a ring running out: the colour under a white edge, thinning as it goes
+      gA.globalAlpha = pxA(k * 0.8); gA.fillStyle = f.c; pxBand(gA, f.x, f.y, R, R * 0.66, 1 + Math.round(2 * k)); gA.globalAlpha = 1;
+      gL.globalAlpha = pxA(k * 0.7) * BRT; gL.fillStyle = '#ffffff'; pxBand(gL, f.x, f.y, R, R * 0.66, k > 0.5 ? 2 : 1); gL.globalAlpha = pxA(k) * 0.6; gL.fillStyle = f.c; pxBand(gL, f.x, f.y, R * 0.86, R * 0.57, 1 + Math.round(5 * k));
+      if (k > 0.6 && !f.dim) { gL.globalAlpha = pxA((k - 0.6) * 2) * BRT; gL.fillStyle = '#ffffff'; pxOval(gL, f.x, f.y, Math.round(R / 4), Math.round(R / 6)); } gL.globalAlpha = 1; }
+    else if (f.k === 'bolts') { for (let j = 0; j < 9; j++) { const a = j * 0.698 + f.x, ex = f.x + Math.cos(a) * f.r * 0.95, ey = f.y + Math.sin(a) * f.r * 0.62; gL.fillStyle = j % 2 ? '#fffbd0' : TCOL[f.ty]; let lx = f.x, ly = f.y - 14; for (let q = 1; q <= 5; q++) { const X = q < 5 ? f.x + (ex - f.x) * q / 5 + (Math.random() - 0.5) * 22 : ex, Y = q < 5 ? f.y - 14 + (ey - f.y + 14) * q / 5 + (Math.random() - 0.5) * 16 : ey; pxSeg(gL, lx, ly, X, Y, j % 2 ? 1 : 2); lx = X; ly = Y; } } }
     else if (f.k === 'pillar') { light(f.x, f.y, 220, '255,230,150', 0.6 * k); if (!paused) { const kd = PKIND[TSTY[f.ty]], pk = kd === 'fire' || kd === 'ice' || kd === 'magic' || kd === 'shade' ? kd : kd === 'spark' && TSTY[f.ty] === 2 ? 'elec' : 'magic'; for (let q = 0; q < 9; q++) P2({ k: pk, x: f.x + (Math.random() - 0.5) * 70 * k, y: f.y + (Math.random() - 0.5) * 20, z: Math.random() * 40, vx: 0, vy: 0, vz: 7 + Math.random() * 6, life: 22, max: 22, s: 4, ty: f.ty, d: 0 }); emit('spark', f.x, f.y, 4, 2, { spd: 3, up: 6, life: 16 }); } }
-    else if (f.k === 'flash') { const s = f.r * (1.25 - k * 0.55); light(f.x, f.y + 12, f.r * 4, f.rgb, 0.7 * k); gL.globalAlpha = Math.min(1, k * 1.6) * BRT; gL.strokeStyle = '#ffffff'; gL.lineWidth = PXS * (k > 0.5 ? 2 : 1); gL.beginPath(); for (let j = 0; j < 4; j++) { const an = f.a + 0.785 + j * 1.5708, l2 = s * (j % 2 ? 1.7 : 1.1); gL.moveTo(f.x + Math.cos(an) * s * 0.3, f.y + Math.sin(an) * s * 0.3); gL.lineTo(f.x + Math.cos(an) * l2, f.y + Math.sin(an) * l2); } gL.stroke(); gL.fillStyle = f.c; disc(gL, f.x, f.y, s * 0.62 * k); gL.fillStyle = '#ffffff'; disc(gL, f.x, f.y, s * 0.4 * k); gL.globalAlpha = 1; }
-    else if (f.k === 'ripple') { gA.globalAlpha = k * 0.8; gA.strokeStyle = '#e8f6ff'; gA.lineWidth = PXS; gA.beginPath(); gA.ellipse(f.x, f.y, f.r * e, f.r * e * 0.6, 0, 0, 6.2832); gA.stroke(); gA.beginPath(); gA.ellipse(f.x, f.y, f.r * e * 0.55, f.r * e * 0.33, 0, 0, 6.2832); gA.stroke(); gA.globalAlpha = 1; }
-    else if (f.k === 'frost') { gL.globalAlpha = Math.min(1, k * 2); gL.strokeStyle = '#e6f8ff'; gL.lineWidth = PXS; gL.beginPath(); for (let j = 0; j < 6; j++) { const an = f.a + j * 1.0472, l2 = f.r * e, bx = f.x + Math.cos(an) * l2 * 0.6, by = f.y + Math.sin(an) * l2 * 0.6; gL.moveTo(f.x, f.y); gL.lineTo(f.x + Math.cos(an) * l2, f.y + Math.sin(an) * l2); gL.moveTo(bx, by); gL.lineTo(bx + Math.cos(an + 0.8) * l2 * 0.3, by + Math.sin(an + 0.8) * l2 * 0.3); gL.moveTo(bx, by); gL.lineTo(bx + Math.cos(an - 0.8) * l2 * 0.3, by + Math.sin(an - 0.8) * l2 * 0.3); } gL.stroke(); gL.globalAlpha = 1; }
+    else if (f.k === 'flash') { const s = f.r * (1.25 - k * 0.55); light(f.x, f.y + 12, f.r * 4, f.rgb, 0.7 * k); gL.globalAlpha = pxA(k * 1.6) * BRT; gL.fillStyle = '#ffffff'; for (let j = 0; j < 4; j++) { const an = f.a + 0.785 + j * 1.5708, l2 = s * (j % 2 ? 1.7 : 1.1), c = Math.cos(an), q = Math.sin(an); pxSeg(gL, f.x + c * s * 0.3, f.y + q * s * 0.3, f.x + c * l2, f.y + q * l2, k > 0.5 ? 2 : 1); } gL.fillStyle = f.c; disc(gL, f.x, f.y, s * 0.62 * k); gL.fillStyle = '#ffffff'; disc(gL, f.x, f.y, s * 0.4 * k); gL.globalAlpha = 1; }
+    else if (f.k === 'ripple') { gA.globalAlpha = pxA(k * 0.8); gA.fillStyle = '#e8f6ff'; pxBand(gA, f.x, f.y, f.r * e, f.r * e * 0.6, 1); pxBand(gA, f.x, f.y, f.r * e * 0.55, f.r * e * 0.33, 1); gA.globalAlpha = 1; }
+    else if (f.k === 'frost') { gL.globalAlpha = pxA(k * 2); gL.fillStyle = '#e6f8ff'; for (let j = 0; j < 6; j++) { const an = f.a + j * 1.0472, l2 = f.r * e, bx = f.x + Math.cos(an) * l2 * 0.6, by = f.y + Math.sin(an) * l2 * 0.6; pxSeg(gL, f.x, f.y, f.x + Math.cos(an) * l2, f.y + Math.sin(an) * l2); pxSeg(gL, bx, by, bx + Math.cos(an + 0.8) * l2 * 0.3, by + Math.sin(an + 0.8) * l2 * 0.3); pxSeg(gL, bx, by, bx + Math.cos(an - 0.8) * l2 * 0.3, by + Math.sin(an - 0.8) * l2 * 0.3); } gL.globalAlpha = 1; }
     else if (f.k === 'item') { if (f.u && !f.u.dead) { f.x = f.u.x; f.y = f.u.y; }
       const a = f.max - f.life, up = Math.min(1, a / 9), al = f.life < 16 ? f.life / 16 : 1, bob = a > 9 && a < 24 ? Math.sin((a - 9) * 0.6) * (24 - a) * 0.4 : 0;
       const cx = Math.round(f.x / PXS) * PXS, cy = Math.round((f.y - 60 - 24 * (1 - (1 - up) * (1 - up)) - bob) / PXS) * PXS;
-      if (a < 14) { gL.globalAlpha = (1 - a / 14) * BRT; gL.strokeStyle = '#ffffff'; gL.lineWidth = PXS; gL.beginPath(); gL.arc(cx, cy, 10 + a * 3.2, 0, 6.2832); gL.stroke(); gL.globalAlpha = 1; }
+      if (a < 14) { gL.globalAlpha = pxA(1 - a / 14) * BRT; gL.fillStyle = '#ffffff'; pxCircle(gL, cx, cy, 10 + a * 3.2, 1); gL.globalAlpha = 1; }
       if (a < 4) light(cx, cy + 40, 120, '255,236,190', 0.7);
-      gA.globalAlpha = al; gA.fillStyle = 'rgba(12,17,38,.5)'; gA.beginPath(); gA.ellipse(cx, cy + 4, 30, 26, 0, 0, 6.2832); gA.fill();
+      gA.globalAlpha = al; gA.fillStyle = 'rgba(12,17,38,.5)'; pxOval(gA, cx, cy + 4, 15, 13);
       if (!f.im && typeof itemIm !== 'undefined') f.im = itemIm[f.ik] || null; /* arrived since */ if (f.im) { gA.imageSmoothingEnabled = false; gA.drawImage(f.im, cx - 30, cy - 30, 60, 60); if (a < 5) { gL.globalAlpha = (1 - a / 5) * BRT; gL.fillStyle = '#ffffff'; disc(gL, cx, cy, 22); gL.globalAlpha = 1; } }
       else { gA.fillStyle = f.c; disc(gA, cx, cy, 16); }
       for (let j = 0; j < 3; j++) { gA.fillStyle = '#16203a'; gA.fillRect(cx - 17 + j * 12, cy + 30, 10, 10); gA.fillStyle = j < f.l ? '#ffd23f' : '#4a5270'; gA.fillRect(cx - 15 + j * 12, cy + 32, 6, 6); }
       gA.globalAlpha = 1;
       if (!paused && a > 3 && a < 30 && a % 5 === 0) emit('spark', cx + (Math.random() - 0.5) * 50, f.y, f.y - cy + (Math.random() - 0.5) * 40, 2, { spd: 1.2, up: 1.6, life: 14 }); }
-    else if (f.k === 'slash') drawSlash(f);
-    else if (f.k === 'cut') { const L = f.r * Math.min(1, (1 - k) * 5 + 0.6), dx = Math.cos(f.a) * L, dy = Math.sin(f.a) * L * 0.7, al = Math.min(1, k * 2); light(f.x, f.y + 16, 80, f.rgb, 0.5 * k);
-      gA.globalAlpha = al; gA.strokeStyle = f.c; gA.lineWidth = PXS * 3; gA.beginPath(); gA.moveTo(f.x - dx, f.y - dy); gA.lineTo(f.x + dx, f.y + dy); gA.stroke(); gA.globalAlpha = 1;
-      gL.globalAlpha = al * BRT; gL.strokeStyle = '#ffffff'; gL.lineWidth = PXS * (k > 0.5 ? 2 : 1); gL.beginPath(); gL.moveTo(f.x - dx, f.y - dy); gL.lineTo(f.x + dx, f.y + dy); gL.stroke(); gL.globalAlpha = 1; }
+    else if (f.k === 'cut') { const L = f.r * Math.min(1, (1 - k) * 5 + 0.6), dx = Math.cos(f.a) * L, dy = Math.sin(f.a) * L * 0.7, al = pxA(k * 2); light(f.x, f.y + 16, 80, f.rgb, 0.5 * k);
+      gA.globalAlpha = al; gA.fillStyle = f.c; pxSeg(gA, f.x - dx, f.y - dy, f.x + dx, f.y + dy, 3); gA.globalAlpha = 1;
+      gL.globalAlpha = al * BRT; gL.fillStyle = '#ffffff'; pxSeg(gL, f.x - dx, f.y - dy, f.x + dx, f.y + dy, k > 0.5 ? 2 : 1); gL.globalAlpha = 1; }
     if (!paused && --f.life <= 0) vfx.splice(i, 1); }
 }
 
 let parts = [];
-// A melee strike: a bright crescent sweeping across the swing.
 // A projectile cut out of the air by a melee fighter (v118): a straight white stroke across it, at full length at once
 // and fading, the projectile's colour under it, a flick of sparks and a pop of light.
 function cutFx(e) { const ty = e.ty < 0 || e.ty === undefined ? 0 : e.ty; vfxPush({ k: 'cut', x: e.x, y: e.y - 16, a: e.a, r: 38, life: 9, max: 9, c: TCOL[ty], rgb: TRGB[ty] }); emit('spark', e.x, e.y, 16, 6, { spd: 4.5, up: 2.6, life: 12 }); }
-function swingFx(e) {
-  vfxPush({ k: 'slash', x: e.x, y: e.y - 14, a: e.a, r: Math.max(46, e.r), life: 9, max: 9, ty: e.ty < 0 ? 0 : e.ty });
-}
 // A heal or a team-wide ultimate: a rising ring of green light.
 function rallyFx(e) {
   vfxPush({ k: 'shock', x: e.x, y: e.y, r: e.r, life: 22, max: 22, c: '#8ff0a8', rgb: '143,240,168' });
@@ -258,8 +264,34 @@ function evoFx(x, y) { vfxPush({ k: 'pillar', x: x, y: y, life: 40, max: 40, ty:
 function itemPop(u, k, l) { if (u.dead) return; for (let i = 0; i < vfx.length; i++) if (vfx[i].k === 'item' && vfx[i].u === u) vfx[i].life = Math.min(vfx[i].life, 10); /* the one before it fades */ if (typeof itemIcoLoad === 'function') itemIcoLoad(k); /* (v122) its picture is fetched here too: it was only when the shop was opened, so with Buy for me the pop was a disc */ vfxPush({ k: 'item', u: u, ik: k, x: u.x, y: u.y, im: typeof itemIm !== 'undefined' && itemIm[k] || null, c: IBY[k].c, l: l, life: 66, max: 66 }); emit('spark', u.x, u.y, 70, 12, { spd: 3.4, up: 2.4, life: 18 }); }
 // A goal: energy streaming up out of the ring.
 function scoreFx(x, y, team) { const c = team ? '255,120,120' : '120,190,255'; vfxPush({ k: 'shock', x: x, y: y, r: 160, life: 26, max: 26, c: team ? '#ffb0b0' : '#b0dcff', rgb: c }); for (let i = 0; i < 50; i++) { const a = Math.random() * 6.2832, rr = Math.random() * 120; P2({ k: 'magic', x: x + Math.cos(a) * rr, y: y + Math.sin(a) * rr * 0.6, z: 4, vx: -Math.cos(a) * 1.2, vy: -Math.sin(a) * 0.8, vz: 3 + Math.random() * 4, life: 34, max: 34, s: 5, ty: team ? 9 : 10, d: Math.floor(Math.random() * 14) }); } }
-function drawSlash(f) {
-  const k = f.life / f.max, e = 1 - k, a0 = f.a - 1.1 + e * 0.3, a1 = f.a + 1.1 * (0.3 + e * 0.9);
-  gL.globalAlpha = Math.min(1, k * 2); gL.strokeStyle = '#ffffff'; gL.lineWidth = PXS * 2; gL.beginPath(); gL.ellipse(f.x, f.y, f.r, f.r * 0.7, 0, a0, a1); gL.stroke();
-  gA.globalAlpha = Math.min(1, k * 2); gA.strokeStyle = TCOL[f.ty]; gA.lineWidth = PXS * 3; gA.beginPath(); gA.ellipse(f.x, f.y, f.r * 0.86, f.r * 0.6, 0, a0, a1); gA.stroke(); gA.globalAlpha = 1; gL.globalAlpha = 1;
+// ----- melee slashes (v133) -----
+// A crescent swept across the swing, worked out pixel by pixel at the size it is seen: a white leading edge, the type's
+// light and own colour inside it, and a dithered tail that breaks up as it goes. Lying on the ground (0.7 as tall as
+// wide). (Before: painted strips, scaled, turned and smoothed, the softest thing on the screen.) Each frame of each size,
+// heading and colour is made once and kept.
+const SLN = 8, SLF = 2, SLC = new Map(), slashes = []; // frames, ticks a frame
+function slashFx(x, y, a, r, ty, flip) { if (slashes.length < 24) slashes.push({ x: x, y: y, a: a, r: Math.max(28, r), ty: ty < 0 || ty === undefined ? 0 : ty, d: flip ? -1 : 1, t0: S.t }); }
+// Frame f (0 to SLN - 1) of a slash R art pixels in reach, heading q sixteenths of a turn round, swept d: a canvas 2R + 3 wide.
+function slashPic(R, q, d, f, ty) {
+  const key = R + '|' + q + '|' + d + '|' + f + '|' + ty; let c = SLC.get(key); if (c) { SLC.delete(key); SLC.set(key, c); return c; }
+  if (SLC.size > 220) SLC.delete(SLC.keys().next().value);
+  const w = R * 2 + 3, h = Math.ceil(R * 1.4) + 3; c = document.createElement('canvas'); c.width = w; c.height = h; slashFill(c.getContext('2d'), w, h, R, q, d, f, [TLT[ty], TCOL[ty], TDK[ty]]); SLC.set(key, c); return c;
+}
+const SLH = [-0.5, 0.75, 1.2, 1.35, 1.35, 1.35, 1.35, 1.35], SLT0 = [-1.35, -1.3, -1.05, -0.65, -0.15, 0.3, 0.7, 1]; // where its head and its tail are, frame by frame, from the middle of the swing
+function slashFill(g, w, h, R, q, d, f, col) {
+  const a = q * 0.3927, hd = SLH[f], tl = SLT0[f], T = R * [0.3, 0.42, 0.42, 0.34, 0.26, 0.19, 0.13, 0.08][f], cx = w / 2, cy = h / 2;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const u = x + 0.5 - cx, v = (y + 0.5 - cy) / 0.7, r = Math.hypot(u, v); if (r > R + 0.5 || r < R * 0.45) continue;
+    let b = Math.atan2(v, u) - a; b = Math.atan2(Math.sin(b), Math.cos(b)) * d; if (b < tl || b > hd) continue;
+    const k = (b - tl) / (hd - tl), th = T * Math.pow(k, 0.8) * Math.min(1, (1 - k) * 6 + 0.25), i = R + 0.5 - r; // widest just behind its head, to nothing at the tail
+    if (i > Math.max(1, th)) continue; const e = i / Math.max(1, th);
+    if (k < 0.45 && f > 1 && (x + y & 1) && (f > 3 || k < 0.25)) continue; // the tail breaks up
+    if (e > 0.82 && th > 3 && (x + y & 1)) continue; // and its inner edge is ragged
+    g.fillStyle = i <= 1.2 || e < 0.3 && k > 0.35 && f < 4 ? '#ffffff' : e < 0.55 ? col[0] : e < 0.85 ? col[1] : col[2]; g.fillRect(x, y, 1, 1);
+  }
+}
+function drawSlashes() {
+  for (let i = slashes.length - 1; i >= 0; i--) { const p = slashes[i], f = Math.floor((S.t - p.t0) / SLF); if (f >= SLN || f < 0) { slashes.splice(i, 1); continue; }
+    const R = Math.round(p.r / 6) * 3, q = ((Math.round(Math.atan2(Math.sin(p.a) / 0.7, Math.cos(p.a)) / 0.3927) % 16) + 16) % 16, c = slashPic(R, q, p.d, f, p.ty); // sizes three art pixels apart
+    light(p.x, p.y + 14, p.r * 1.5, TRGB[p.ty], 0.3 * (1 - f / SLN)); ctx.drawImage(c, Math.round(p.x / 2 - c.width / 2) * 2, Math.round(p.y / 2 - c.height / 2) * 2, c.width * 2, c.height * 2); }
 }

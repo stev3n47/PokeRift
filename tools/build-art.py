@@ -111,11 +111,6 @@ anchor = [(256 - CROP[0]) / 2, (512 * meta['ground_anchor_norm'][1] - CROP[1]) /
 save(sheet, 'towers.webp', 88)
 print('  tower frame', FW, FH, 'ground anchor', anchor)
 
-orb = load(td, 'Projectiles', 'Proj_Magic_Orb.png').resize((64, 64), Image.LANCZOS)
-orbs = Image.new('RGBA', (128, 64))
-orbs.alpha_composite(recolor(orb, BLUE, cmin=20), (0, 0)); orbs.alpha_composite(recolor(orb, RED, cmin=20, sat=1.12), (64, 0))
-save(orbs, 'orbs.webp', 90)
-
 # ----- effects (Bastion Road): one strip per row -----
 fxd = os.path.join(pack('bastion-road-hd-isometric-tower-defense-tileset'), 'BastionRoad_TD_FREE', 'fx')
 FXJ = json.load(open(os.path.join(fxd, 'fx.json')))['@128']
@@ -162,32 +157,6 @@ amb = Image.new('RGBA', (896, 64), (0, 0, 0, 0))
 amb.paste(load(sp, 'Wind Blowing.png'), (0, 0))     # 14 frames of 64x32
 amb.paste(load(sp, 'Leaves Falling.png'), (0, 32))  # 14 frames of 48x32
 save(amb, 'ambient.png')
-
-# ----- melee slashes (Craftpix, Free Elemental Attack Effects): one strip per slash, 10 frames each, quarter size -----
-# The game turns each slash to face the swing and tints it for types that have no slash of their own.
-# For each strip it needs the direction its brightest frame lies in from the frame's centre, and how far out that frame's arc sits.
-el = pack('free-elemental-attack-effects-2d-pack')
-SLASHES = ['Fire Slash', 'Water Slash', 'Lightning Slash', 'Poisonous Slashes', 'Double Wind Slashes', 'Ultimate Slash']
-SW, SH, SN = 200, 150, 10
-sl = Image.new('RGBA', (SW * SN, SH * len(SLASHES)), (0, 0, 0, 0))
-meta = []
-for r, name in enumerate(SLASHES):
-    d = os.path.join(el, name, 'PNG')
-    fs = sorted(os.listdir(d), key=lambda f: int(re.findall(r'(\d+)\.png$', f)[0]))
-    pick = [fs[round(i * (len(fs) - 1) / (SN - 1))] for i in range(SN)]
-    acc = None  # the brightest frame: the slash at full stretch, which the game puts in front of the attacker
-    for i, f in enumerate(pick):
-        fr = load(d, f).resize((SW, SH), Image.LANCZOS)
-        sl.paste(fr, (i * SW, r * SH))
-        al = np.asarray(fr)[:, :, 3] / 255.0
-        if acc is None or al.sum() > acc.sum():
-            acc = al
-    ys, xs = np.mgrid[0:SH, 0:SW]
-    dx, dy = xs - SW / 2, ys - SH / 2
-    w = acc.sum()
-    meta.append({'a': round(float(np.arctan2((acc * dy).sum() / w, (acc * dx).sum() / w)), 3), 'r': round(float((acc * np.hypot(dx, dy)).sum() / w), 1)})
-save(sl, 'slashes.webp', 84)
-print('  slash strips', json.dumps(dict(zip(SLASHES, meta))))
 
 # ----- fire and water spell effects (King Master, Blazing Arsenal and Tidal Arsenal free samples): 100x100 pixel-art frames -----
 ba = os.path.join(pack('blazing-arsenal-fire-vfx-icon-pack'), 'fire_skills_free_pack', 'spritesheets')

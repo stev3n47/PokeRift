@@ -559,10 +559,10 @@ function beginMatch() {
   unzoom(); artLoad(); hudBox = null; goalObs = null; broken = false; liveT = 0; held.lh = held.tw = held.mon = false; held.pickQ = null; hillBanT = -1e9; latchShow(); $('battle').classList.toggle('rift', rift(S)); $('battle').classList.toggle('arena', MAP.id === 'arena'); cheer = 0; $('battle').classList.toggle('jg', !!S.human.pet); // the jungler's Smite button
   { if (!hasOwn(BITEMS, S.human.bi)) S.human.bi = 'potion'; const B = BITEMS[S.human.bi], b = $('itb'); b.querySelector('.ic').innerHTML = BICON[S.human.bi] || ''; b.setAttribute('aria-label', B.n + '. ' + B.d + (kbTips() ? ' (' + K('t') + ')' : '')); b.title = B.n + ' (T)'; }
   look = lookOf(st.tr, S.human.path[0][0]);
-  const keep = {}; S.mons.forEach(function (m) { m.path.forEach(function (e) { keep[e[0]] = 1; if (m === S.human && look.style) keep[scKey(e[0], look.style)] = 1; }); }); MINION.forEach(function (p) { p.forEach(function (d) { keep[d] = 1; }); }); MAP.camps.forEach(function (c) { keep[c.dex] = 1; }); if (S.mode === 'survival') hordeDex().forEach(function (d) { keep[d] = 1; }); scPrune(keep);
+  const keep = {}; S.mons.forEach(function (m) { m.path.forEach(function (e) { keep[e[0]] = 1; if (m === S.human && look.style) keep[scKey(e[0], look.style)] = 1; }); }); MINION.forEach(function (p) { p.forEach(function (d) { keep[d] = 1; }); }); wildSets().forEach(function (w) { keep[scKey(w[0], w[1])] = 1; }); scPrune(keep);
   preload(); maReset(); maPreload(S); mPreload(S);
   if (S.mons.some(function (m) { return m.ultMv && XLOOK[m.ultMv.n]; }) && xArt()) xWarm(); // a crossover fighter is in it: fetch its attacks' picture now, or have it ready
-  if (ART.fx.ok) pixWarm(half('fx')); // the smooth effects (dust, smoke, booms) are cut from a half-size copy: make it now, not on the first puff (41 ms)
+  if (ART.fx.ok) fxWarm();
   $('menu').classList.add('hid'); $('bar').classList.add('hid'); $('battle').classList.remove('hid'); $('over').classList.add('hid'); overUp = false; $('paused').classList.add('hid'); $('dead').classList.add('hid'); $('board').classList.add('hid'); $('battle').classList.remove('ko');
   if (!history.state || !history.state.match) history.pushState({ pr: 1, match: 1 }, '');
   applyLook();
@@ -627,11 +627,16 @@ function vsScreen() {
 }
 // The player's sprites come first, then everyone else on the field, then evolutions; sounds for the player's own moves.
 function hordeDex() { return HORDE.melee.reduce(function (a, b) { return a.concat(b); }, []).concat(HORDE.ranged, Object.keys(HORDE.boss).map(function (k) { return HORDE.boss[k]; })); }
+// The wild Pokémon a match can bring, each with how it is drawn: bosses at twice the size (assets.js 'big').
+function wildSets() {
+  const out = MAP.camps.concat(S.camps.map(function (c) { return c.c; })).map(function (c) { return [c.dex, c.sz === 'boss' ? 'big' : '']; });
+  if (S.mode === 'survival') { const B = Object.keys(HORDE.boss).map(function (k) { return HORDE.boss[k]; }); hordeDex().forEach(function (d) { out.push([d, B.indexOf(d) >= 0 ? 'big' : '']); }); }
+  return out;
+}
 function preload() {
   const H = S.human;
   if (look.style) scGet(H.M.dex, true, look.style); scGet(H.M.dex, true); S.mons.forEach(function (m) { scGet(m.M.dex, true); });
-  MINION.forEach(function (p) { p.forEach(function (d) { scGet(d); }); }); MAP.camps.forEach(function (c) { scGet(c.dex); });
-  if (S.mode === 'survival') hordeDex().forEach(function (d) { scGet(d); });
+  MINION.forEach(function (p) { p.forEach(function (d) { scGet(d); }); }); wildSets().forEach(function (w) { scGet(w[0], false, w[1]); });
   S.mons.forEach(function (m) { m.path.forEach(function (e) { scGet(e[0]); }); }); if (look.style) H.path.forEach(function (e) { scGet(e[0], false, look.style); });
   const dx = []; S.mons.forEach(function (m) { m.path.forEach(function (e) { dx.push(e[0]); }); }); dx.forEach(uWant); // the cut-in faces (js/assets.js)
   if (AC) { criesKeep(dx); dx.forEach(cryLoad); msndWant([H.kit.a, H.kit.b].concat(H.kit.opts[0], H.kit.opts[1]).map(function (i) { return MOVES[i].n; }).concat([H.ultMv.n]));
@@ -729,12 +734,12 @@ function resize() {
 // ----- art: sources and licences are listed in img/CREDITS.md; tools/build-art.py cuts these files from the packs -----
 // If the map sheets have not loaded, the map is painted by hand instead and swapped for the art once it arrives.
 const ART = {};
-['sv:serene-village.png', 'wv:serene-waves.png', 'cp:cainos-props.png', 'cs:cainos-stone.png', 'tw:towers.webp', 'fx:fx.webp', 'orb:orbs.webp', 'tot:totems.png', 'ban:banners.png','amb:ambient.png','sl:slashes.webp','ars:arsenal.png','vfx:vfx.png','pfx:pixelfx.png'].forEach(function (s) {
+['sv:serene-village.png', 'wv:serene-waves.png', 'cp:cainos-props.png', 'cs:cainos-stone.png', 'tw:towers.webp', 'fx:fx.webp', 'tot:totems.png', 'ban:banners.png','amb:ambient.png','ars:arsenal.png','vfx:vfx.png','pfx:pixelfx.png'].forEach(function (s) {
   const k = s.split(':')[0], im = new Image(); im.ok = false; ART[k] = im;
   im.onload = function () { im.ok = true; if (mapArt() && bg && bg.proc) { if (S) bakeAgain = true; else bg = null; } if (mapArt()) bakeSoon(); };
   im.f = s.split(':')[1];
 });
-// The battle's 14 pictures (1.3 MB) wait until the menu's own portraits have loaded, so they don't hold the menu up on a
+// The battle's 12 pictures (1.1 MB) wait until the menu's own portraits have loaded, so they don't hold the menu up on a
 // slow connection (v115: they started at boot, and the menu's portraits came 1.6 s later on Fast 3G); a match started
 // before then asks for them at once.
 let artGo = false;
@@ -1681,7 +1686,7 @@ function drainEvents() {
           } } break;
       case 'spray': scarEvent(e); if (vis) sprayFx(xEvent(e) || maHas(e.mn) ? Object.assign({}, e, { lite: true }) : e); break;
       case 'cut': maImpact(e); if (vis) { /* a melee fighter cut a shot out of the air (v118): no impact follows. (x, y) is where the shot was drawn, 16 over the ground */ const u = unitById(e.id); cutFx({ x: e.x, y: e.y + 16, ty: e.ty, a: u ? Math.atan2(e.y + 16 - u.y, e.x - u.x) + 1.5708 : -0.6 }); if (seen(e.x, e.y, 0)) { sfx('cut'); if (e.id === H.id && texts.length < 70) texts.push({ x: e.x, y: e.y - 30, s: 'Cut!', c: '#ffffff', life: 45 }); } } break;
-      case 'swing': if (vis && !xEvent(e) && !maHas(e.mn) && !slashFx(e)) swingFx(e); break; // a move with its own look or animation needs no slash
+      case 'swing': if (vis && !xEvent(e) && !maHas(e.mn)) slashFx(e.x, e.y - 14, e.a, clamp(e.r, 46, 130), e.ty); break; // a move with its own look or animation needs no slash
       case 'cast': if (vis || (!S.fog && seen(e.tx, e.ty))) maCast(e); if (vis) xEvent(e); break; // in the fog, only casts you can see the caster of
       case 'shot': maShot(e); mShot(e); { // small visual kickback on the caster: 1-2 px opposite the projectile, springs out over 6 frames
         const u = unitById(e.id), p = S.proj.find(function (pj) { return pj.id === e.pid; });
@@ -1783,6 +1788,25 @@ function banner(s, c, o) { BANQ.push(Object.assign({ s: s, c: c || '#ffffff' }, 
 function toast(s, ticks) { TOASTQ.push({ s: s, ms: (ticks || 110) * 16 }); }
 
 // ----- drawing -----
+// A strike (v133). The hurt lands on the very tick an attack starts, but the sheets show the blow landing about six ticks
+// in (up to twenty), so it looked late, and a hit-stop froze the attacker still winding up. So the strike starts at the
+// frame its sheet marks as the hit (AnimData's HitFrame), holds it for HOLD ticks, then plays out; and in the last WUP
+// ticks before a basic attack that is about to come again, the frames before that one show, as its wind-up.
+const HOLD = 5, WUP = 7;
+function windUp(u, t) {
+  const cd = u.k === 'mon' ? u.basicCd : u.cd; if (!(cd > 0 && cd <= WUP) || u.bsT === undefined || t - u.bsT > 130 || t < u.bsT || u.cast || u.recall) return 0;
+  if (u === S.human && !(held.basic || held.basicT > 0 || held.lh || held.tw || st.auto)) return 0;
+  if (u.wuT !== u.bsT) { u.wuT = u.bsT; u.wuOk = false; const R = (u.k === 'mon' ? u.range : u.ranged || u.rng ? 220 : 60) + 12; // is someone still there to hit?
+    for (let i = 0; i < S.units.length && !u.wuOk; i++) { const w = S.units[i]; if (w.dead || w.team === u.team || hidden(S, u.team, w)) continue; const dx = w.x - u.x, dy = w.y - u.y, r = R + w.r; if (dx * dx + dy * dy < r * r) u.wuOk = true; } }
+  return u.wuOk ? 1 - cd / (WUP + 1) : 0;
+}
+// A basic attack just struck: remembered for the next one's wind-up, and up close it cuts a crescent through the air, the
+// other way each time, bigger and in the Pokémon's own colour on the boosted third.
+function struck(u, t) {
+  if (u.k === 'mon' && !(u.basicCd >= u.bint - 2) || u.sk !== 'melee' && u.sk !== 'shot') return; u.bsT = t; u.bsK = u.sk;
+  if (u.sk !== 'melee' || u.k === 'min') return; const ax = u.ax !== undefined && u.k === 'mon' ? u.ax : u.fx, ay = u.ay !== undefined && u.k === 'mon' ? u.ay : u.fy, b = u.k === 'mon' && u.basicN % 3 === 0;
+  slashFx(u.x + ax * 10, u.y - 14 + ay * 8, Math.atan2(ay, ax), u.boss ? 84 : b ? 56 : 42, b || u.k === 'wild' ? u.ty[0] : 0, u.sn & 1);
+}
 const FIDGET = { Pose: 1, Nod: 1, Eat: 1 }; // played once standing still; walking off cuts one short
 function animOf(u, t, set) {
   let nm, once = false, fresh = false;
@@ -1790,7 +1814,8 @@ function animOf(u, t, set) {
   else if (u.k !== 'mon' && u.flash > 7 && !u.moving) { nm = 'Hurt'; once = true; }
   else if (u.air) nm = 'Attack'; else if (u.cast) nm = 'Charge'; else if (u.beam) nm = 'Shoot'; else if (u.dash || u.flurry) nm = 'Attack';
   else nm = u.moving ? 'Walk' : 'Idle';
-  if (u.sn !== u.snSeen) { u.snSeen = u.sn; if (u.sk && !u.air) { nm = u.sk === 'melee' || u.sk === 'flurry' || u.sk === 'dash' ? 'Attack' : 'Shoot'; once = true; fresh = true; } }
+  if (u.sn !== u.snSeen) { u.snSeen = u.sn; if (u.sk && !u.air) { nm = u.sk === 'melee' || u.sk === 'flurry' || u.sk === 'dash' ? 'Attack' : 'Shoot'; once = true; fresh = true; struck(u, t); } }
+  const wu = u.wu = !fresh && nm === 'Idle' && !(u.sts && stunned(u)) ? windUp(u, t) : 0; if (wu) nm = u.bsK === 'melee' ? 'Attack' : 'Shoot';
   // Standing about: a bite of the berry or a swig of the potion it just had; or, after standing a while (5-9 s) with no foe
   // in sight and its health above a quarter, a pose or a nod, where its sheets have them. Pokémon and wild camps only.
   if (!fresh && nm === 'Idle' && set && (u.k === 'mon' || u.k === 'wild') && !u.dead && !(u.sts && stunned(u))) {
@@ -1799,16 +1824,21 @@ function animOf(u, t, set) {
       const f = set.an.Pose && set.an.Nod ? ((u.fidN = (u.fidN || 0) + 1) & 1 ? 'Pose' : 'Nod') : set.an.Pose ? 'Pose' : set.an.Nod ? 'Nod' : '';
       if (f) { nm = f; once = true; } }
   }
-  const playing = u.once && u.an !== 'Hurt' && !(FIDGET[u.an] && nm !== 'Idle') && (t - u.at0) * (u.an === 'Attack' || u.an === 'Shoot' ? 1.4 : 1) < u.alen;
-  if (!fresh && playing && (nm === 'Walk' || nm === 'Idle')) nm = u.an; else if (fresh || nm !== u.an) { u.an = nm; u.at0 = t; u.once = once; }
+  const playing = u.once && u.an !== 'Hurt' && !(FIDGET[u.an] && nm !== 'Idle') && t - u.at0 < u.aT;
+  if (!fresh && playing && (nm === 'Walk' || nm === 'Idle')) nm = u.an; else if (fresh || nm !== u.an) { u.an = nm; u.at0 = t; u.once = once; const a = set && scAnim(set, nm); u.alen = a ? a.tot : 30; u.hit = a ? a.hit : 0; u.aT = nm === 'Attack' || nm === 'Shoot' ? HOLD + (u.alen - u.hit) / 1.4 : u.alen; } // aT: how many ticks it plays for
   if (fresh) { u.afx = u.ax !== undefined ? u.ax : u.fx; u.afy = u.ay !== undefined ? u.ay : u.fy; } // the way it struck
-  const atk = u.once && (u.an === 'Attack' || u.an === 'Shoot') && (t - u.at0) * 1.4 < (u.alen || 30);
+  const atk = u.once && (u.an === 'Attack' || u.an === 'Shoot') && t - u.at0 < u.aT;
   let fx = atk && u.afx !== undefined ? u.afx : u.fx, fy = atk && u.afx !== undefined ? u.afy : u.fy;
   if (u.an === 'Idle' && !atk && !u.moving && !u.dead && !(u.sts && stunned(u))) { const L = gazeOf(u, t); if (L) { fx = L.x; fy = L.y; } } // standing still, it looks at something
   if (fx || fy) { const a = Math.atan2(fy, fx), r = ((2 - Math.round(a / 0.7854)) % 8 + 8) % 8; // one of eight rows, held until the direction is well into the next
     if (u.row === undefined || atk) u.row = r; else if (r !== u.row) { let d = a - (2 - u.row) * 0.7854; d = Math.atan2(Math.sin(d), Math.cos(d)); if (Math.abs(d) > 0.3927 + 0.14) u.row = r; } }
   u.lfx = fx; u.lfy = fy;
-  const tm = (t - u.at0) * (u.an === 'Attack' || u.an === 'Shoot' ? 1.4 : 1), q = u.sts;
+  let tm = t - u.at0; const q = u.sts;
+  if (wu) tm = u.hit * wu; else if (u.an === 'Attack' || u.an === 'Shoot') {
+    if (!u.once) tm *= 1.4;
+    else if (u.dash && u.an === 'Attack') { u.at0 = t; tm = u.hit; } // held through the whole dash
+    else if (u.flurry) tm = tm < 3 ? u.hit : u.hit * Math.min(1, (tm - 3) / Math.max(1, u.flurry.gap - 3)); // blow after blow: back, and in again
+    else tm = tm < HOLD ? u.hit : u.hit + (tm - HOLD) * 1.4; }
   // How a status holds the body: frozen solid in the frame it was caught in, asleep in a slow deep breath, paralysed seizing
   // up for a moment every so often, and a Pokémon down to a quarter of its health idling slower and heavier.
   if (q && q[3] > 0) { if (u.frzAt === undefined) u.frzAt = tm; return u.frzAt; }
@@ -1826,10 +1856,11 @@ function parSeize(u, t) { return (t + u.id * 7) % 41 < 7; }
 const IMPS = []; // the last few impacts, so a hit knocks a body the way the blow travelled
 function sqStep(u, t) {
   const air = !!(u.air && u.air.k !== 'burrow'), fl = u.flash || 0;
-  if (u.sqT === undefined || t < u.sqT || t - u.sqT > 8) { u.sqT = t; u.sq = 0; u.sqv = 0; u.sqAir = air; u.sqAn = u.an; u.sqFl = fl; return; } // new, or back on screen: start still
+  if (u.sqT === undefined || t < u.sqT || t - u.sqT > 8) { u.sqT = t; u.sq = 0; u.sqv = 0; u.sqAir = air; u.sqAn = u.an; u.sqN = u.sn; u.sqFl = fl; return; } // new, or back on screen: start still
   let n = Math.min(4, t - u.sqT); u.sqT = t;
   if (air !== u.sqAir) { u.sqAir = air; u.sq += air ? -0.16 : 0.24; }
-  if (u.an !== u.sqAn) { u.sqAn = u.an; if (u.an === 'Attack' || u.an === 'Shoot') u.sq -= 0.12; else if (u.an === 'Charge') u.sq += 0.07; }
+  if (u.sn !== u.sqN) { u.sqN = u.sn; u.sq -= 0.16; } // into the strike, from the crouch of its wind-up
+  if (u.an !== u.sqAn) { u.sqAn = u.an; if (u.an === 'Charge' || u.wu) u.sq += 0.08; }
   if (fl > u.sqFl && !u.dead) { u.sq += fl >= 10 ? 0.13 : 0.06; u.hitDir = hitDirOf(u, t); }
   u.sqFl = fl; u.sq = clamp(u.sq, -0.3, 0.3);
   while (n-- > 0) { u.sq += u.sqv; u.sqv = u.sqv * 0.72 - u.sq * 0.22; }
@@ -1878,6 +1909,12 @@ function reticle(x, y, r, k, foe, col) {
 // World units per sprite pixel: a Pokémon is drawn at its own size in the Sprite Collab (one sprite pixel to one art pixel),
 // and the jungle boss at twice that. (An evolution borrowing its previous stage's sprites has them enlarged on loading: assets.js.)
 function unitPx(u) { return u.boss || u.ram || u.hb ? 4 : 2; }
+// The sheets a unit is drawn from, at two world units a sprite pixel: a boss's are made twice the size (v133), so its
+// pixels are the world's too. (unitPx still says how much bigger the effects on it are.)
+function unitSet(u) {
+  if (u === S.human && look.style) { const s = scGet(u.M.dex, true, look.style); if (s) return s; }
+  return scGet(u.M.dex, u.k === 'mon', unitPx(u) > 2 ? 'big' : '');
+}
 // Your Pokémon's look (progress.js): its line's style and trail, fixed when the match starts. Styled sprites come from
 // assets.js; here are the extras: a glint on gold, a smouldering aura on shadow, sparkles on crystal, and the trail.
 let look = { style: '', trail: '' };
@@ -1904,8 +1941,8 @@ function trailFx(id, x, y, n, sp, t) {
 // Units knocked out: drawn for DIE_T ticks more, flashing white, then sinking and fading where they fell. One whose sheets
 // have a faint falls over instead, lies still a moment and fades (T: its own length).
 let dying = []; const DIE_T = 24;
-function dieFx(e) { const u = unitById(e.id); if (!u || isStruct(u) || !seen(u.x, u.y) || hidden(S, S.human.team, u)) return; const set = u === S.human && look.style ? scGet(u.M.dex, true, look.style) || scGet(u.M.dex, true) : scGet(u.M.dex, u.k === 'mon'); if (!set) return;
-  dying.push({ dy: true, set: set, x: Math.round(u.x / 2) * 2, y: Math.round(u.y / 2) * 2, row: u.row || 0, px: unitPx(u), t0: S.t, big: u.boss, T: set.an.Faint ? Math.max(DIE_T, Math.round(set.an.Faint.tot) + 18) : DIE_T }); if (dying.length > 24) dying.shift(); }
+function dieFx(e) { const u = unitById(e.id); if (!u || isStruct(u) || !seen(u.x, u.y) || hidden(S, S.human.team, u)) return; const set = unitSet(u); if (!set) return;
+  dying.push({ dy: true, set: set, x: Math.round(u.x / 2) * 2, y: Math.round(u.y / 2) * 2, row: u.row || 0, px: 2, t0: S.t, big: u.boss, T: set.an.Faint ? Math.max(DIE_T, Math.round(set.an.Faint.tot) + 18) : DIE_T }); if (dying.length > 24) dying.shift(); }
 function drawDying(d, t) { const e = t - d.t0, T = d.T || DIE_T, k = e / T, F = d.set.an.Faint; if (k >= 1 || k < 0) return;
   ctx.globalAlpha = 0.3 * (1 - k); ctx.fillStyle = '#000'; pxOval(ctx, d.x, d.y + 2, 10, 4); ctx.save();
   if (F) { const f = Math.max(0, (e - F.tot) / (T - F.tot)); ctx.globalAlpha = 1 - f * f; scDraw(ctx, d.set, 'Faint', e, d.row, d.x, d.y + 2, d.px, e < 5 ? 'rgba(255,255,255,.75)' : null); }
@@ -1924,7 +1961,7 @@ function drawUnit(u, t) {
   let z = 0, under = false; // under: dug into the ground
   if (A) { const k = A.t / A.T; if (A.k === 'leap') z = 190 * k * (1 - k); else if (A.k === 'pad') z = 320 * k * (1 - k); else if (A.k === 'air') z = k < 0.25 ? 80 * k / 0.25 : k > 0.8 ? 80 * (1 - k) / 0.2 : 80; else under = A.t > 8 && A.t < A.T - 6; reticle(A.tx, A.ty, A.r || 34, k, foe, A.mv ? TCOL[A.mv.t] : TEAMC[u.team]); }
   if (under) { gA.fillStyle = '#6a5030'; gA.globalAlpha = 0.85; pxOval(gA, x, y + 3, 10 + Math.round(Math.sin(t * 0.5)), 4); gA.globalAlpha = 1; if (!paused) emit('debris', x, y, 2, 1, { spd: 1.6, up: 2.6, life: 20, s: 3, jx: 20, c: '#8a6a44' }); return; }
-  const set = u === H && look.style ? scGet(u.M.dex, true, look.style) || scGet(u.M.dex, true) : scGet(u.M.dex, u.k === 'mon'), px = unitPx(u), time = animOf(u, t, set);
+  const set = unitSet(u), px = 2, time = animOf(u, t, set);
   // a shadow as wide as the body, and under a Pokémon a ring in its team's colour (yellow for you)
   const rx = Math.round(clamp((set ? set.h : 20) * 0.21 * px, 6, 30)), ry = Math.max(2, Math.round(rx * 0.4));
   ctx.globalAlpha = z > 0 ? 0.22 : 0.3; ctx.fillStyle = '#000'; pxOval(ctx, x, y + 2, z > 0 ? rx - 2 : rx, z > 0 ? ry - 1 : ry); ctx.globalAlpha = 1;
@@ -1978,8 +2015,7 @@ function drawUnit(u, t) {
   // a hit flashes the sprite: first few frames a pure white silhouette like pokearena, then a decaying tint
   const frozen = u.sts && u.sts[3] > 0, wash = u.flash > 8 ? '#ffffff' : u.flash > 5 ? 'rgba(255,255,255,.72)' : u.flash > 1 ? 'rgba(255,255,255,.4)' : frozen ? 'rgba(170,220,250,.7)' : u.power > 0 && (t >> 3) % 2 ? 'rgba(255,90,60,.3)' : null;
   if (set) {
-    u.alen = scAnim(set, u.an).tot;
-    let lx = 0, ly = 0; if (u.an === 'Attack' && u.once && !A) { const o = Math.sin(clamp(time / (u.alen || 30), 0, 1) * 3.1416) * 9; lx = (u.lfx || 0) * o; ly = (u.lfy || 0) * o * 0.8; } // the lunge, toward what it struck
+    let lx = 0, ly = 0; if (u.an === 'Attack' && !A && !u.dash && (u.once || u.wu)) { const e = t - u.at0, b = Math.max(0, 1 - Math.max(0, e - HOLD) / 9), o = u.wu ? -5 * u.wu : 12 * b * b; lx = (u.lfx || 0) * o; ly = (u.lfy || 0) * o * 0.8; } // drawn back, then thrown at what it struck and held there
     sqStep(u, t);
     if (u.flash > 1 && !u.dead) { const hd = u.hitDir, k = Math.min(1, u.flash / 8); if (hd) { lx += Math.round(hd.x * k * 3) * 2; ly += Math.round(hd.y * k * 2) * 2; } lx += u.flash & 2 ? 2 : -2; } // knocked back the way the hit went, and a shake
     if (u.sts && u.sts[1] > 0 && parSeize(u, t)) lx += t & 2 ? 2 : -2; // paralysed: a twitch while it seizes
@@ -2086,27 +2122,38 @@ const FXS = { boom: { y: 0, w: 186, h: 163, n: 10, fps: 16, ax: 93.1, ay: 129.5 
 const VHIT = ['v_hit', 'v_punch', 'v_pierce', 'v_poison', 'v_thud', 'v_heavy', 'v_slash', 'v_hghost', 'v_parry', 'v_fire', 'v_hwater', 'v_hgrass', 'v_shock', 'v_hpsy', 'v_ice', 'v_hdragon', 'v_hdark', 'v_hfairy'];
 function hitSpark(ty, x, y, weak) { if (seen(x, y, 0)) spr(weak ? 'v_weak' : VHIT[ty < 0 || ty === undefined ? 0 : ty], x + (Math.random() - 0.5) * 12, y + (Math.random() - 0.5) * 10, 2); }
 const sprites = [];
-function spr(k, x, y, s) { if (ART[FXS[k].im || 'fx'].ok && sprites.length < 80) sprites.push({ k: k, x: x, y: y, s: s || 1, a: 0 }); }
-// Smooth (pre-rendered) sheets are shrunk once to half size with good filtering: drawn into the art-pixel world at full
-// size they would be sampled every other pixel and shimmer.
-const HALF = {};
-function half(k) {
-  let c = HALF[k]; if (c) return c; const im = ART[k];
-  c = HALF[k] = document.createElement('canvas'); c.width = Math.ceil(im.width / 2); c.height = Math.ceil(im.height / 2);
-  const g = c.getContext('2d', { willReadFrequently: k === 'fx' }); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, c.width, c.height);
-  if (k === 'fx') try { // the painted smoke, dust and blasts: a few alpha steps and fewer shades, so drawn unsmoothed they share the pixel grain (v115)
-    const D = g.getImageData(0, 0, c.width, c.height), d = D.data; for (let i = 0; i < d.length; i += 4) { const a = d[i + 3]; if (!a) continue; d[i + 3] = a >= 190 ? 255 : a >= 110 ? 170 : a >= 45 ? 90 : 0; for (let j = 0; j < 3; j++) d[i + j] = Math.min(255, Math.round(d[i + j] / 20) * 20); }
-    g.putImageData(D, 0, 0); } catch (er) { }
+// The pixel ones are always drawn at 2, one of their pixels to one art pixel (v133: at 1.6 or 3 their pixels came out
+// uneven): a bigger one is more of them, going off one after another round the first.
+function spr(k, x, y, s) {
+  const d = FXS[k]; if (!ART[d.im || 'fx'].ok || sprites.length >= 80) return;
+  if (d.im === 'vfx') { if (s >= 3) for (let i = 0; i < (s >= 4 ? 4 : 2); i++) { const l = i & 1 ? 1 : -1; sprites.push({ k: k, x: x + l * (i < 2 ? 24 : 12), y: y + (i < 2 ? 8 : -20), s: 2, a: -4 * (i + 1) }); } s = 2; }
+  sprites.push({ k: k, x: x, y: y, s: s || 1, a: 0 });
+}
+// The painted effects (fx.webp: blasts, smoke, dust, sparkles) are cut once for each size they are drawn at, from the full
+// picture: shrunk smoothly, then given a few alpha steps and fewer shades, so one of their pixels is one art pixel and they
+// share the world's grain. (Before v133 one half-size copy served every size, and at 1.7 or 0.62 its pixels came out uneven.)
+const FXAT = {}, FXSZ = [0.6, 0.7, 0.9, 1.3, 1.7, 2.2];
+function fxSz(s) { let b = FXSZ[0]; for (let i = 1; i < FXSZ.length; i++) if (Math.abs(FXSZ[i] - s) < Math.abs(b - s)) b = FXSZ[i]; return b; }
+function fxAt(k, s0) {
+  const s = fxSz(s0), key = k + s; let c = FXAT[key]; if (c) return c; const d = FXS[k], w = Math.round(d.w * s / 2), h = Math.round(d.h * s / 2);
+  c = FXAT[key] = document.createElement('canvas'); c.width = w * d.n; c.height = h; c.fw = w; c.ox = Math.round(d.ax * s / 2); c.oy = Math.round(d.ay * s / 2);
+  const g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; for (let f = 0; f < d.n; f++) g.drawImage(ART.fx, f * d.w, d.y, d.w, d.h, f * w, 0, w, h);
+  try { const D = g.getImageData(0, 0, c.width, h), q = D.data; for (let i = 0; i < q.length; i += 4) { const a = q[i + 3]; if (!a) continue; q[i + 3] = a >= 170 ? 255 : a >= 95 ? 170 : a >= 40 ? 85 : 0; for (let j = 0; j < 3; j++) q[i + j] = Math.min(255, Math.round(q[i + j] / 28) * 28); } g.putImageData(D, 0, 0); } catch (er) { }
   return c;
+}
+// Made while a match loads, a size at a time between frames, not on the first puff.
+function fxWarm() {
+  const L = [['dust', 0.7], ['dust', 0.9], ['sparkle', 0.9], ['sparkle', 1.3], ['burst0', 0.6], ['burst1', 0.6], ['coins', 1.3], ['smoke', 0.7], ['smoke', 0.9], ['boom', 1.7], ['boom', 2.2]];
+  const go = function () { const e = L.shift(); if (!e || !ART.fx.ok) return; pixWarm(fxAt(e[0], e[1])); setTimeout(go, 30); }; go();
 }
 function fxFrame2(k, f, x, y, s) {
   const d = FXS[k];
   if (d.im) ctx.drawImage(ART[d.im], f * d.w, d.y, d.w, d.h, Math.round((x - d.ax * s) / 2) * 2, Math.round((y - d.ay * s) / 2) * 2, d.w * s, d.h * s); // pixel art: on the grid
-  else { const w = Math.max(2, Math.round(d.w * s / 2) * 2), h = Math.max(2, Math.round(d.h * s / 2) * 2); ctx.drawImage(half('fx'), f * d.w / 2, d.y / 2, d.w / 2, d.h / 2, Math.round((x - d.ax * s) / 2) * 2, Math.round((y - d.ay * s) / 2) * 2, w, h); }
+  else { const c = fxAt(k, s); ctx.drawImage(c, f * c.fw, 0, c.fw, c.height, (Math.round(x / 2) - c.ox) * 2, (Math.round(y / 2) - c.oy) * 2, c.fw * 2, c.height * 2); }
 }
 function drawSprites() {
   ctx.imageSmoothingEnabled = false;
-  for (let i = sprites.length - 1; i >= 0; i--) { const p = sprites[i], d = FXS[p.k], f = Math.floor(p.a * d.fps / 60); if (f >= d.n) { sprites.splice(i, 1); continue; } fxFrame2(p.k, f, p.x, p.y, p.s); if (!paused) p.a++; }
+  for (let i = sprites.length - 1; i >= 0; i--) { const p = sprites[i], d = FXS[p.k], f = Math.floor(p.a * d.fps / 60); if (f >= d.n) { sprites.splice(i, 1); continue; } if (f >= 0) fxFrame2(p.k, f, p.x, p.y, p.s); if (!paused) p.a++; }
 }
 // pixelfx (img/pixelfx.png, laid out by js/pixelfx.js; tools/build-pixelfx.mjs bakes them from pixelfx, MIT, img/CREDITS.md):
 // effects drawn frame by frame at one of their pixels per art pixel. Each has colour behind whoever it is on, colour in
@@ -2202,7 +2249,7 @@ function xAt(L, k, x, y, o) { o = o || {}; o.pal = L.pal; if (X_AREA[k] && !o.la
 function xShot(p, L, t) {
   const d = PFX[L.k], a = Math.atan2(p.vy, p.vx), left = Math.cos(a) < 0, f = Math.floor(t * d.fps / 60 + p.id * 3) % d.n, s = p.mv.ult ? 2 : p.small || p.hex ? 0.75 : 1;
   light(p.x, p.y + 12, 60 * s, xRgb(L.pal), 0.3);
-  gA.globalAlpha = 0.22; gA.fillStyle = '#000'; gA.beginPath(); gA.ellipse(p.x, p.y + 13, 8 * s, 3.5 * s, 0, 0, 6.2832); gA.fill(); gA.globalAlpha = 1;
+  gA.globalAlpha = 0.22; gA.fillStyle = '#000'; pxOval(gA, p.x, p.y + 13, Math.round(4 * s), Math.max(1, Math.round(1.6 * s))); gA.globalAlpha = 1;
   if (p.hook && p.src && !p.src.dead) chain(p.src.x, p.src.y - 14, p.x, p.y, xCol(p.mv));
   pfxDraw(L.k, 'f', f, p.x, p.y, s, left, 1, L.pal, left ? a - Math.PI : a, 0, gA); pfxDraw(L.k, 'l', f, p.x, p.y, s, left, 1, L.pal, left ? a - Math.PI : a);
 }
@@ -2353,35 +2400,6 @@ function mEvent(e) {
 function critFx(e) { let b = null, bd = 50 * 50;
   for (let i = 0; i < S.units.length; i++) { const u = S.units[i]; if (u.dead) continue; const dx = u.x - e.x, dy = u.y - (e.y + 36), d = dx * dx + dy * dy; if (d < bd) { bd = d; b = u; } }
   if (b) { const hd = hitDirOf(b, S.t); pfxAdd('crit', b.x, b.y, { fl: hd && hd.x < 0, s: isStruct(b) ? 1 : unitPx(b) / 2 }); } }
-// Melee slashes (slashes.webp): one strip per slash, turned to face the swing and squashed to lie on the ground.
-// SLS: where each strip's brightest frame lies from the frame's centre (radians) and how far out its arc sits (frame pixels), as tools/build-art.py prints them.
-// SLT: the strip for each type and, for types without a slash of their own, the colour it is tinted to.
-const SLS = [{ a: 2.681, r: 48.7 }, { a: 2.712, r: 49.4 }, { a: 2.857, r: 45.4 }, { a: 2.488, r: 50.4 }, { a: -2.201, r: 39.5 }, { a: 0.668, r: 56.9 }];
-const SL_FIRE = 0, SL_WATER = 1, SL_BOLT = 2, SL_POISON = 3, SL_WIND = 4, SL_GOLD = 5;
-const SLT = [[SL_WIND, '#f4f4ec'], [SL_GOLD, '#e0482c'], [SL_WIND, '#a8d0f8'], [SL_POISON, null], [SL_GOLD, '#d8a850'], [SL_GOLD, '#b8a070'], [SL_WIND, '#a8c020'], [SL_POISON, '#7a58c0'], [SL_BOLT, '#c0c0d8'], [SL_FIRE, null],
-  [SL_WATER, null], [SL_WIND, '#58c048'], [SL_BOLT, '#ffd820'], [SL_POISON, '#f05088'], [SL_BOLT, null], [SL_GOLD, '#7050f0'], [SL_POISON, '#4a3448'], [SL_WIND, '#f088c0']];
-const slashes = []; let slC = null, slG = null;
-function slashFx(e) { if (!ART.sl.ok) return false; if (slashes.length < 16) slashes.push({ x: e.x, y: e.y - 14, a: e.a, r: Math.max(46, e.r), ty: e.ty < 0 ? 0 : e.ty, f: 0 }); return true; }
-function drawSlashes() {
-  if (!slashes.length) return;
-  ctx.imageSmoothingEnabled = true;
-  for (let i = slashes.length - 1; i >= 0; i--) {
-    const p = slashes[i], fr = p.f >> 1; if (fr >= 10) { slashes.splice(i, 1); continue; }
-    const L = SLT[p.ty], D = SLS[L[0]], k = p.r / D.r, sh = half('sl'); let src = sh, sx = fr * 100, sy = L[0] * 75; // the half-size sheet: 100×75 frames
-    if (L[1]) { // tint a copy of the frame: keep its light and shade, take the type's colour
-      if (!slC) { slC = document.createElement('canvas'); slC.width = 100; slC.height = 75; slG = slC.getContext('2d'); }
-      slG.globalCompositeOperation = 'copy'; slG.drawImage(sh, sx, sy, 100, 75, 0, 0, 100, 75);
-      slG.globalCompositeOperation = 'color'; slG.fillStyle = L[1]; slG.fillRect(0, 0, 100, 75);
-      slG.globalCompositeOperation = 'destination-in'; slG.drawImage(sh, sx, sy, 100, 75, 0, 0, 100, 75);
-      src = slC; sx = 0; sy = 0;
-    }
-    light(p.x, p.y + 14, p.r * 1.5, TRGB[p.ty], 0.3 * (1 - fr / 10));
-    ctx.save(); ctx.translate(p.x, p.y); ctx.scale(1, 0.7); ctx.rotate(Math.atan2(Math.sin(p.a) / 0.7, Math.cos(p.a)) - D.a);
-    ctx.drawImage(src, sx, sy, 100, 75, -100 * k, -75 * k, 200 * k, 150 * k); ctx.restore();
-    if (!paused) p.f++;
-  }
-  ctx.imageSmoothingEnabled = false;
-}
 function drawDecor(d, t) {
   const x = Math.round(d.x / 2) * 2, y = Math.round(d.y / 2) * 2;
   if (d.dec === 'tot') { if (!ART.tot.ok) return; const f = Math.floor(t / 7 + d.x) % 7; ctx.drawImage(ART.tot, f * 64, d.team * 96, 64, 96, x - 64, y - 178, 128, 192); if (!paused) light(x, y - 70, 80, d.team ? '255,150,60' : '90,200,255', 0.3 + 0.05 * Math.sin(t * 0.3 + d.y)); }
@@ -2939,7 +2957,7 @@ function drawStruct(s, t) {
     s.top = y + (TWF.top[lv] - TWF.ay) * k - 6; return;
   }
   // hand-drawn fallback while the tower art loads
-  ctx.globalAlpha = 0.3; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(x, y + 4, s.r + 8, (s.r + 8) * 0.45, 0, 0, 6.2832); ctx.fill(); ctx.globalAlpha = 1;
+  ctx.globalAlpha = 0.3; ctx.fillStyle = '#000'; pxOval(ctx, x, y + 4, Math.round(s.r / 2) + 4, Math.round((s.r + 8) * 0.22)); ctx.globalAlpha = 1;
   const w = core ? 30 : 20, h = core ? 46 : 62;
   ctx.fillStyle = '#6a6e78'; ctx.beginPath(); ctx.moveTo(x - w, y); ctx.lineTo(x - w * 0.6, y - h); ctx.lineTo(x + w * 0.6, y - h); ctx.lineTo(x + w, y); ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#8a909a'; ctx.beginPath(); ctx.moveTo(x - w, y); ctx.lineTo(x - w * 0.6, y - h); ctx.lineTo(x, y - h); ctx.lineTo(x, y); ctx.closePath(); ctx.fill();
@@ -2948,8 +2966,8 @@ function drawStruct(s, t) {
   light(x, cy, core ? 150 : 100, rgb, prot ? 0.2 : 0.4);
   ctx.fillStyle = f ? '#ffffff' : col; ctx.beginPath(); ctx.moveTo(x, cy - ch); ctx.lineTo(x + cw, cy); ctx.lineTo(x, cy + ch); ctx.lineTo(x - cw, cy); ctx.closePath(); ctx.fill();
   ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.moveTo(x, cy - ch); ctx.lineTo(x + cw * 0.5, cy - ch * 0.1); ctx.lineTo(x, cy + ch * 0.3); ctx.closePath(); ctx.fill();
-  if (core) { ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.globalAlpha = 0.8; ctx.beginPath(); ctx.ellipse(x, cy, 40, 12, Math.sin(t * 0.02) * 0.3, 0, 6.2832); ctx.stroke(); ctx.globalAlpha = 1; }
-  if (prot) { ctx.globalAlpha = 0.18; ctx.fillStyle = '#e8f4ff'; ctx.beginPath(); ctx.arc(x, cy, cw + 18, 0, 6.2832); ctx.fill(); ctx.globalAlpha = 0.7; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.globalAlpha = 1; }
+  if (core) { ctx.fillStyle = col; ctx.globalAlpha = 0.8; pxRing(ctx, x, cy, 20, 6); ctx.globalAlpha = 1; }
+  if (prot) { ctx.globalAlpha = 0.18; ctx.fillStyle = '#e8f4ff'; pxOval(ctx, x, cy, (cw >> 1) + 9, (cw >> 1) + 9); ctx.globalAlpha = 0.7; ctx.fillStyle = '#ffffff'; pxCircle(ctx, x, cy, cw + 18, 1); ctx.globalAlpha = 1; }
   s.top = cy - ch - 10;
 }
 // A fallen tower: broken stones (a ruined ring for the core) with smoke drifting up.
@@ -3144,8 +3162,12 @@ function drawProj(p, t) {
   if (p.mv) { if (p.hex && !p.c) p.c = TCOL[p.mv.t]; drawShot(p, t); return; }
   const col = p.tower ? (p.team ? '#ff6a4a' : '#5ab8ff') : TCOL[p.ty || 0], r = p.tower ? 8 : p.r;
   light(p.x, p.y + 12, r * 5, p.tower ? TEAMRGB[p.team] : TRGB[p.ty || 0], p.tower ? 0.4 : 0.18);
-  if (p.tower && ART.orb.ok) { ctx.imageSmoothingEnabled = true; ctx.drawImage(half('orb'), p.team * 32, 0, 32, 32, p.x - 18, p.y - 18, 36, 36); ctx.imageSmoothingEnabled = false; }
-  else { gA.fillStyle = col; disc(gA, p.x, p.y, r); gL.fillStyle = '#ffffff'; disc(gL, p.x, p.y, r * 0.5); }
+  // a bead of energy (v133: a tower's was a small painting, smoothed): dark rim, the colour, its light, a white heart, and a
+  // tail drawn out behind it, longer and beating on a tower's
+  const v = Math.hypot(p.vx, p.vy) || 1, ux = p.vx / v, uy = p.vy / v, R = p.tower ? r + ((t >> 2) & 1) : r, L2 = R * (p.tower ? 3.4 : 2), dk = mix(col, -0.5), lt = mix(col, 0.6);
+  gA.fillStyle = dk; pxPoly(gA, [p.x - uy * R, p.y + ux * R, p.x - ux * L2, p.y - uy * L2, p.x + uy * R, p.y - ux * R]); disc(gA, p.x, p.y, R + 2);
+  gA.fillStyle = col; pxPoly(gA, [p.x - uy * R * 0.6, p.y + ux * R * 0.6, p.x - ux * L2 * 0.75, p.y - uy * L2 * 0.75, p.x + uy * R * 0.6, p.y - ux * R * 0.6]); disc(gA, p.x, p.y, R);
+  if (R > 5) { gA.fillStyle = lt; disc(gA, p.x + ux, p.y + uy, R * 0.66); } gL.fillStyle = '#ffffff'; disc(gL, p.x + ux, p.y + uy, R * 0.45);
   if (!paused && (p.tower || p.boost)) emit(p.tower ? 'magic' : 'spark', p.x, p.y + 12, 12, 1, { spd: 0.3, up: 0.2, life: 10, s: 3, ty: p.ty || 0 });
 }
 // Energy orbs on the ground: small cyan gems that hop out where they fell, then bob. They blink in their last four seconds.

@@ -57,6 +57,46 @@ function pxLine(g, x0, y0, x1, y1, th, dash) {
   }
   g.fill();
 }
+// ----- the effects' shapes (v133) -----
+// Particles, shots, rings and beams (fx.js) were drawn with canvas arcs, strokes and squares at any fraction of a pixel, so
+// each had a soft, half-lit edge beside crisp sprites. These take world units like the ones above, use g's fillStyle, and
+// never overlap themselves, so they can be see-through.
+function pxN(s) { return Math.max(1, Math.round(s / 2)); } // world units to whole art pixels, at least one
+// A square n art pixels wide about (x, y).
+function pxSq(g, x, y, n) { g.fillRect(Math.round((x - n) / 2) * 2, Math.round((y - n) / 2) * 2, n * 2, n * 2); }
+// A disc of radius r: its rows' insets are kept per width, rows alike drawn as one box. Three pixels wide it is a plus.
+const PXD = {};
+function pxDisc(g, x, y, r) {
+  const n = Math.max(1, Math.round(r)); let d = PXD[n];
+  if (!d) { d = PXD[n] = []; for (let j = 0, at = -1; j < n; j++) { const q = j + 0.5 - n / 2, i = n === 3 ? (j === 1 ? 0 : 1) : Math.round(n / 2 - Math.sqrt(n * n / 4 - q * q)); if (at >= 0 && d[at] === i) d[at + 2]++; else { at = d.length; d.push(i, j, 1); } } }
+  const X = Math.round((x - n) / 2) * 2, Y = Math.round((y - n) / 2) * 2;
+  for (let k = 0; k < d.length; k += 3) g.fillRect(X + d[k] * 2, Y + d[k + 1] * 2, (n - d[k] * 2) * 2, d[k + 2] * 2);
+}
+// An oval's outline th art pixels thick (rx, ry in world units), from its edge inward.
+function pxBand(g, x, y, rx, ry, th) {
+  const X = Math.round(x / 2), Y = Math.round(y / 2), a = Math.max(1, Math.round(rx / 2)), b = Math.max(1, Math.round(ry / 2)); g.beginPath();
+  for (let j = -b; j <= b; j++) { const h = ovalW(a, b, j), i = a > th ? Math.min(h - 1, ovalW(a - th, b - th, j)) : -1;
+    if (i < 0) g.rect((X - h) * 2, (Y + j) * 2, (2 * h + 1) * 2, 2); else { g.rect((X - h) * 2, (Y + j) * 2, (h - i) * 2, 2); g.rect((X + i + 1) * 2, (Y + j) * 2, (h - i) * 2, 2); } }
+  g.fill();
+}
+// A straight line th art pixels thick, in runs along its longer way.
+function pxSeg(g, x0, y0, x1, y1, th) {
+  let X = Math.round(x0 / 2), Y = Math.round(y0 / 2), X1 = Math.round(x1 / 2), Y1 = Math.round(y1 / 2); const t = th || 1, o = t >> 1, flat = Math.abs(X1 - X) >= Math.abs(Y1 - Y);
+  if (!flat) { let q = X; X = Y; Y = q; q = X1; X1 = Y1; Y1 = q; } if (X1 < X) { let q = X; X = X1; X1 = q; q = Y; Y = Y1; Y1 = q; }
+  const s = X1 > X ? (Y1 - Y) / (X1 - X) : 0;
+  for (let i = X, a = X, r = Y; i <= X1; i++) { const q = i < X1 ? Math.round(Y + s * (i + 1 - X)) : NaN; if (q === r) continue;
+    if (flat) g.fillRect(a * 2, (r - o) * 2, (i + 1 - a) * 2, t * 2); else g.fillRect((r - o) * 2, a * 2, t * 2, (i + 1 - a) * 2); a = i + 1; r = q; }
+}
+// A filled shape from its corners (x, y, x, y, ...), row by row: a pixel is in it if its middle is.
+function pxPoly(g, p) {
+  let lo = 1e9, hi = -1e9; const n = p.length; for (let i = 1; i < n; i += 2) { if (p[i] < lo) lo = p[i]; if (p[i] > hi) hi = p[i]; }
+  for (let Y = Math.floor(lo / 2), E = Math.ceil(hi / 2); Y < E; Y++) { const c = Y * 2 + 1, xs = [];
+    for (let i = 0, j = n - 2; i < n; j = i, i += 2) { const ya = p[j + 1], yb = p[i + 1]; if (ya <= c !== yb <= c) xs.push(p[j] + (c - ya) / (yb - ya) * (p[i] - p[j])); }
+    xs.sort(function (a, b) { return a - b; });
+    for (let k = 0; k + 1 < xs.length; k += 2) { const a = Math.round(xs[k] / 2), b = Math.round(xs[k + 1] / 2); if (b > a) g.fillRect(a * 2, Y * 2, (b - a) * 2, 2); } }
+}
+// Fades go down in five steps, like a hand-drawn effect's, instead of a new shade every frame.
+function pxA(a) { return a <= 0 ? 0 : a >= 1 ? 1 : Math.ceil(a * 5) / 5; }
 // A box of whole art pixels: X, Y, w, h all in art pixels.
 function pxBox(g, X, Y, w, h, col) { g.fillStyle = col; g.fillRect(X * 2, Y * 2, w * 2, h * 2); }
 
