@@ -230,7 +230,7 @@ function towerWear(s, P, row, lv, k, t) {
     if (s.hpSeen !== undefined && s.hp < s.hpSeen && vis && Math.random() < 0.7) emit('debris', wx(Bd[2] + Math.random() * (Bd[3] - Bd[2])), y + 4, wz(Bd[0] + Math.random() * (Bd[1] - Bd[0]) * 0.6), 1 + (Math.random() < 0.4 ? 1 : 0), { spd: 1.6, up: 1.8, life: 26, s: 3, c: OBC[(Math.random() * 3) | 0] });
     if (stage > (s.wear || 0) && vis) { // a new stage: stones break away
       for (let i = 0; i < 3; i++) emit('debris', x, y + 4, wz(Bd[0] + 20), 5, { spd: 2.6, up: 3, life: 32, s: 4, jx: (Bd[3] - Bd[2]) * k * 0.8, c: OBC[i] });
-      emit('dust', x, y + 6, 4, 8, { spd: 1.6, up: 0.4, life: 26, s: 7, jx: 50 }); spr('dust', x, y + 12, 0.9); spr('v_rocks', wx(Bd[2] + (Bd[3] - Bd[2]) * (0.3 + Math.random() * 0.4)), y - wz(Bd[0] + 24), 2);
+      emit('dust', x, y + 6, 4, 8, { spd: 1.6, up: 0.4, life: 26, s: 7, jx: 50 }); spr('dust', x, y + 12, 0.9);
       trauma = Math.min(1, trauma + 0.15); sfx('crumble');
     }
     s.wear = stage; s.hpSeen = s.hp;

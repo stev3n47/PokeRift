@@ -57,8 +57,7 @@ const FXS = {
   // smoke over a ruin, for as long as it stands: puffs climbing, large and small by turns, drifting downwind and tearing.
   // Over the loop each takes the place of the one two before it, so it runs on without a seam.
   smoke: { w: 50, h: 92, n: 24, fps: 10, ax: 20, ay: 84, draw: function (B, f, s) {
-    B.ball(0, -1, 4.2 * s, 9, BLP.soot, 0, 51, 0.36 + 0.1 * Math.sin(f / 24 * 12.5664));
-    for (let i = 0; i < 8; i++) { const g = (i + f / 12) / 8; if (g > 1) continue; const o = i & 1, x = Math.sin(g * 5 + 0.4) * 3.5 * s * (0.3 + g) + g * g * 13 * s + (o ? 1 : -1) * (1.2 + 4.5 * g) * s, r = (o ? 0.72 : 1) * (3.6 + 8.4 * Math.pow(g, 0.8)) * s; B.ball(x, -g * 72 * s, r, (o ? 3 : 0) - g * 24, BLP.haze, Math.max(0, g * 1.5 - 0.42), 51 + o, 0); } B.end(); } },
+    for (let i = 0; i < 10; i++) { const g = (i + f / 12) / 10; if (g > 1) continue; const o = i & 1, x = Math.sin(g * 5 + 0.4) * 3.5 * s * (0.3 + g) + g * g * 13 * s + (o ? 1 : -1) * (1.2 + 4.5 * g) * s, r = (o ? 0.72 : 1) * (3.6 + 8.4 * Math.pow(g, 0.8)) * s; B.ball(x, -g * 72 * s, r, (o ? 3 : 0) - g * 24, g < 0.22 ? BLP.soot : BLP.haze, Math.max(0, g * 1.35 - 0.42), 51 + o, 0); } B.end(); } },
   // a tower's shot going off, in its team's colours
   burst0: { w: 74, h: 64, n: 9, fps: 22, ax: 37, ay: 44, draw: function (B, f, s) { blBurst(B, f, s, 0); } },
   burst1: { w: 74, h: 64, n: 9, fps: 22, ax: 37, ay: 44, draw: function (B, f, s) { blBurst(B, f, s, 1); } },
@@ -88,4 +87,4 @@ function fxAt(k, s0, f) {
   const B = blast(w, h, c.ox, c.oy); d.draw(B, f, s); const g = c.getContext('2d'), im = g.createImageData(w, h); new Uint32Array(im.data.buffer).set(B.D); g.putImageData(im, 0, 0); return c;
 }
 // Those a match is sure to play, a frame at a time behind the VS screen (js/steady.js).
-function fxWarm(add) { [['dust', 0.7], ['dust', 0.9], ['sparkle', 0.9], ['sparkle', 1.3], ['burst0', 0.6], ['burst1', 0.6], ['coins', 1.3], ['smoke', 0.7], ['smoke', 0.9], ['boom', 1.7]].forEach(function (e) { for (let f = 0; f < FXS[e[0]].n; f++) add(function () { fxAt(e[0], e[1], f); }); }); }
+function fxWarm(add) { [['dust', 0.7], ['dust', 0.9], ['sparkle', 0.9], ['sparkle', 1.3], ['burst0', 0.6], ['burst1', 0.6], ['coins', 1.3], ['smoke', 0.7], ['smoke', 0.9], ['boom', 1.7], ['dust', 1.7]].forEach(function (e) { for (let f = 0; f < FXS[e[0]].n; f++) add(function () { fxAt(e[0], e[1], f); }); }); }
