@@ -732,12 +732,12 @@ function resize() {
 // ----- art: sources and licences are listed in img/CREDITS.md; tools/build-art.py cuts these files from the packs -----
 // The maps need none of them: their ground, trees and stones are painted in the page (js/ground.js, js/stack.js).
 const ART = {};
-['tw:towers.webp', 'tot:totems.png', 'ban:banners.png','amb:ambient.png','ars:arsenal.png','vfx:vfx.png'].forEach(function (s) {
+['amb:ambient.png', 'ars:arsenal.png', 'vfx:vfx.png'].forEach(function (s) {
   const k = s.split(':')[0], im = new Image(); im.ok = false; ART[k] = im;
   im.onload = function () { im.ok = true; };
   im.f = s.split(':')[1];
 });
-// The battle's 6 pictures (0.3 MB) wait until the menu's own portraits have loaded, so they don't hold the menu up on a
+// The battle's 3 pictures (0.1 MB; the towers, braziers and banners are built in js/towers.js since v137) wait until the menu's own portraits have loaded, so they don't hold the menu up on a
 // slow connection (v115: they started at boot, and the menu's portraits came 1.6 s later on Fast 3G); a match started
 // before then asks for them at once.
 let artGo = false;
@@ -750,11 +750,12 @@ window.addEventListener('load', function () { setTimeout(function () { if (windo
 const CRYS_SZ = [[5, 18], [6, 22], [7, 26]];
 function crysSets(tm) { const a = []; [tm, 1 - tm].forEach(function (k) { CRYS_SZ.forEach(function (q) { a.push([k, q[0], q[1]]); }); }); return a; }
 window.addEventListener('load', function () { setTimeout(function () { if (!S) STK.warm(stackOn() ? crysSets(0) : null); bakeSoon(); }, 2500); });
-// Fire totems at each base's gate and team banners at its back, drawn live so they can flicker and wave.
+// Braziers at each base's gate ('tot') and team banners at its back ('ban'), drawn live so they can flicker and wave
+// (js/towers.js drawDecor).
 const DECOR = [];
-// Fire totems either side of each base's way out and team banners behind it. On Skirmish the way out is along the lane;
+// Braziers either side of each base's way out and team banners behind it. On Skirmish the way out is along the lane;
 // on the Rift it faces the middle of the map.
-// Placed in the map's data (js/maps.js buildProps), where the simulation keeps Pokémon out of the totems.
+// Placed in the map's data (js/maps.js buildProps), where the simulation keeps Pokémon out of the braziers.
 function placeDecor() { DECOR.length = 0; MAP.decor.forEach(function (d) { if (d.dec === 'tot' || d.dec === 'ban') DECOR.push({ dec: d.dec, team: d.team, x: d.x, y: d.y }); }); }
 // The map, painted once at half size: one pixel there is two world units, the art's own pixel size.
 function pdisc(g, cx, cy, r) { g.beginPath(); for (let y = -r; y <= r; y++) { const h = Math.floor(Math.sqrt(r * r - y * y)); g.rect(cx - h, cy + y, h * 2 + 1, 1); } g.fill(); } // a disc with pixel edges
@@ -1676,8 +1677,6 @@ function drawUnit(u, t) {
   if (u.recall) { u.rcX = u.x; u.rcY = u.y; u.rcT = t; const k = u.recall.t / 180; ctx.fillStyle = TEAMC[u.team]; pxCircle(ctx, x, y, 26, 2, null, -1.5708, -1.5708 + 6.2832 * k); if (!paused && t % 3 === 0) emit('magic', x, y, 4, 1, { spd: 0.4, up: 2, life: 22, s: 4, jx: 30, ty: u.team ? 9 : 10 }); }
 }
 // The towers and core: pre-rendered mage towers, one row per team and level (outer, inner, core), six frames of a turning crystal.
-// TWF: frame size, the ground point under the tower, and the top of each level's crystal (in frame pixels).
-const TWF = { w: 196, h: 214, ax: 76, ay: 152.7, top: [57.5, 10.5, 3], crys: [74, 44, 39] };
 // Effects cut from pictures: strips (frame size, frames, frames per second, the anchor point). The rest of FXS is drawn in code (js/blast.js).
 Object.assign(FXS, { // fire and water spells (arsenal.png, pixel art)
   fburst: { im: 'ars', y: 0, w: 100, h: 100, n: 11, fps: 20, ax: 50.5, ay: 50.5 }, pillar: { im: 'ars', y: 100, w: 100, h: 100, n: 13, fps: 16, ax: 50, ay: 86 },
@@ -1963,11 +1962,6 @@ function mEvent(e) {
 function critFx(e) { let b = null, bd = 50 * 50;
   for (let i = 0; i < S.units.length; i++) { const u = S.units[i]; if (u.dead) continue; const dx = u.x - e.x, dy = u.y - (e.y + 36), d = dx * dx + dy * dy; if (d < bd) { bd = d; b = u; } }
   if (b) { const hd = hitDirOf(b, S.t); pfxAdd('crit', b.x, b.y, { fl: hd && hd.x < 0, s: isStruct(b) ? 1 : unitPx(b) / 2 }); } }
-function drawDecor(d, t) {
-  const x = Math.round(d.x / 2) * 2, y = Math.round(d.y / 2) * 2;
-  if (d.dec === 'tot') { if (!ART.tot.ok) return; const f = Math.floor(t / 7 + d.x) % 7; ctx.drawImage(ART.tot, f * 64, d.team * 96, 64, 96, x - 64, y - 178, 128, 192); if (!paused) light(x, y - 70, 80, d.team ? '255,150,60' : '90,200,255', 0.3 + 0.05 * Math.sin(t * 0.3 + d.y)); }
-  else if (ART.ban.ok) { const f = Math.floor(t / 8 + d.y) % 6; ctx.drawImage(ART.ban, f * 32, d.team * 64, 32, 64, x - 32, y - 128, 64, 128); }
-}
 // ----- ripple water (v119) -----
 // The rivers' surface moves: a grid of wave heights, a cell to an art pixel, over the view and a margin round it, fixed to
 // the map so it slides under the camera rather than swimming with it. Anyone wading lifts a crest ahead of it and drags a
@@ -2344,47 +2338,6 @@ function drawFlocks(t, pass) {
       else { P('#4e3a2a', -2, 0, 1, 1); P('#4e3a2a', -1, -1, 1, 1); P('#4e3a2a', 1, -1, 1, 1); P('#4e3a2a', 2, 0, 1, 1); P('#7a5a3e', 0, -1, 1, 1); }
     } }
 }
-// The towers are pre-rendered 3D art. Each is shrunk once to the size it is drawn at, then given hard edges (every pixel
-// solid or empty) and a dark outline, so it sits in the pixel-art map like everything else. One canvas per team and level.
-const TWP = {};
-function towerPal(row) {
-  try { const c = document.createElement('canvas'); c.width = TWF.w * 6; c.height = TWF.h; const g = c.getContext('2d', { willReadFrequently: true });
-    g.drawImage(ART.tw, 0, row * TWF.h, TWF.w * 6, TWF.h, 0, 0, c.width, c.height); const d = g.getImageData(0, 0, c.width, c.height).data, n = new Map();
-    for (let i = 0; i < d.length; i += 4) if (d[i + 3] >= 200) { const k = (d[i] >> 3) << 10 | (d[i + 1] >> 3) << 5 | (d[i + 2] >> 3); n.set(k, (n.get(k) || 0) + 1); }
-    const out = []; Array.from(n.entries()).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 32).forEach(function (e) { out.push((e[0] >> 10 & 31) * 8 + 4, (e[0] >> 5 & 31) * 8 + 4, (e[0] & 31) * 8 + 4); });
-    return out; } catch (er) { return []; }
-}
-// Which of the six a tower or core is drawn with: its row of the art, its level and its size.
-function towerLook(s) { const core = s.k === 'core', lv = core ? 2 : s.o === 0 ? 0 : 1; return { row: s.team * 3 + lv, lv: lv, k: core ? 1.06 : 0.9 }; }
-function towerPx(row, k) {
-  let P = TWP[row]; if (P) return P;
-  const s = k / 2, w = Math.round(TWF.w * s), h = Math.round(TWF.h * s), W = w + 2, HH = h + 2, hw = Math.ceil(TWF.w / 2), hh = Math.ceil(TWF.h / 2);
-  const m = document.createElement('canvas'); m.width = hw * 6; m.height = hh; const mg2 = m.getContext('2d'); mg2.imageSmoothingQuality = 'high';
-  mg2.drawImage(ART.tw, 0, row * TWF.h, TWF.w * 6, TWF.h, 0, 0, m.width, m.height); // halve first: one big step would skip pixels
-  const c = document.createElement('canvas'); c.width = W * 6; c.height = HH; const g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high';
-  for (let f = 0; f < 6; f++) g.drawImage(m, f * hw, 0, hw, hh, f * W + 1, 1, w, h);
-  const im = g.getImageData(0, 0, c.width, c.height), d = im.data, CW = c.width, N = CW * HH, solid = new Uint8Array(N);
-  for (let i = 0; i < N; i++) solid[i] = d[i * 4 + 3] >= 120 ? 1 : 0;
-  // sharpen (each pixel pushed away from the average of its solid neighbours), then fewer shades: shrinking left it soft
-  const src = d.slice();
-  for (let i = 0; i < N; i++) { if (!solid[i]) continue; const x = i % CW;
-    const l = x > 0 && solid[i - 1], r = x < CW - 1 && solid[i + 1], u = i >= CW && solid[i - CW], b = i + CW < N && solid[i + CW], n = (l ? 1 : 0) + (r ? 1 : 0) + (u ? 1 : 0) + (b ? 1 : 0);
-    for (let ch = 0; ch < 3; ch++) { const j = i * 4 + ch, sum = (l ? src[j - 4] : 0) + (r ? src[j + 4] : 0) + (u ? src[j - CW * 4] : 0) + (b ? src[j + CW * 4] : 0);
-      const v = src[i * 4 + ch], sh = n ? v + (v - sum / n) * 0.7 : v; d[i * 4 + ch] = Math.max(0, Math.min(255, Math.round(sh / 12) * 12)); } }
-  // then the art's own colours: each pixel snaps to the nearest of the 32 colours the full-size art uses most, so the
-  // shrunk tower is flat-shaded pixel art rather than a smooth ramp (v115; steps of 12 per channel still left ~20 shades)
-  const pal = towerPal(row), near = new Map(); // near: a colour's nearest, looked up once (v131)
-  if (pal.length) for (let i = 0; i < N; i++) { if (!solid[i]) continue; const o = i * 4, ck = d[o] << 16 | d[o + 1] << 8 | d[o + 2]; let best = near.get(ck), bd = 1e9;
-    if (best === undefined) { best = 0; for (let j = 0; j < pal.length; j += 3) { const dr = d[o] - pal[j], dg = d[o + 1] - pal[j + 1], db = d[o + 2] - pal[j + 2], e = dr * dr * 3 + dg * dg * 4 + db * db * 2; if (e < bd) { bd = e; best = j; } } near.set(ck, best); }
-    d[o] = pal[best]; d[o + 1] = pal[best + 1]; d[o + 2] = pal[best + 2]; }
-  for (let i = 0; i < N; i++) {
-    const o = i * 4; if (solid[i]) { d[o + 3] = 255; continue; }
-    const x = i % CW, y = (i / CW) | 0;
-    if ((x > 0 && solid[i - 1]) || (x < CW - 1 && solid[i + 1]) || (y > 0 && solid[i - CW]) || (y < HH - 1 && solid[i + CW])) { d[o] = 18; d[o + 1] = 20; d[o + 2] = 34; d[o + 3] = 255; } else d[o + 3] = 0;
-  }
-  g.putImageData(im, 0, 0);
-  return (TWP[row] = { c: c, w: W, h: HH, ax: Math.round(TWF.ax * s) + 1, ay: Math.round(TWF.ay * s) + 1 });
-}
 // An inhibitor: a ring of old stones with the team's crystal turning above it. While it is down, its rubble shows when it rebuilds.
 // A tower's crystal (v124): a voxel model (js/stack.js STK.crystals) in the team's colours, turning a twelfth of a sixth
 // of a turn every 7 frames (a whole turn in about 8 seconds), its faces catching the sun in turn; white for a moment
@@ -2413,7 +2366,7 @@ function drawInhib(s, t) {
 function drawStruct(s, t) {
   const x = s.x, y = s.y, core = s.k === 'core', col = TEAMC[s.team], rgb = TEAMRGB[s.team], H = S.human;
   if (s.k === 'inhib') { drawInhib(s, t); return; }
-  if (s.dead) { drawRuin(s, t); return; }
+  if (s.dead) { drawFallen(s, t); return; }
   const prot = !exposed(S, s);
   // the goal ring (Skirmish): brighter when it is the one you can score at
   if (!MAP.river) { const mine = s.team !== H.team && !prot, ZR = Math.round(MAP.zoneR / 2); ctx.globalAlpha = mine ? 0.13 + (H.energy > 0 ? 0.08 * (1 + Math.sin(t * 0.12)) : 0) : 0.06; ctx.fillStyle = col; pxOval(ctx, x, y, ZR, ZR); ctx.globalAlpha = 1;
@@ -2423,42 +2376,16 @@ function drawStruct(s, t) {
   // you, all of it, red and beating
   if (s.team !== H.team && !H.dead) { const R = towerRange(s), d = dist(H, s) - R; if (s.tgt === H.id) { ring(x, y, R + 2, '#101624', 1, null, 0.4); ring(x, y, R, '#ff3030', 3, null, 0.75 + 0.25 * Math.sin(t * 0.25)); ring(x, y, R - 8, '#ff3030', 1, [8, 12, st.calm ? 0 : -t], 0.6); }
     else if (d < 160) { const k = d > 0 ? 1 - d / 160 : 1, am = Math.atan2(H.y - y, H.x - x), hf = 0.35 + 0.5 * k; ctx.fillStyle = '#101624'; pxArcFade(ctx, x, y, R + 2, am, hf, 1, 0.4 * k); ctx.fillStyle = '#ff6a5a'; pxArcFade(ctx, x, y, R, am, hf, 2, 0.9 * k); pxArcFade(ctx, x, y, R - 8, am, hf * 0.7, 1, 0.45 * k); } }
-  const f = s.flash > 0;
-  if (ART.tw.ok) {
-    const L = towerLook(s), lv = L.lv, k = L.k, fr = Math.floor(t / 8 + s.id) % 6, P = towerPx(L.row, k), dx = (Math.round(x / 2) - P.ax) * 2, dy = (Math.round(y / 2) - P.ay) * 2;
-    const C = towerWear(s, P, s.team * 3 + lv, lv, k, t); // cracked, smoking and burning as it loses health (js/scars.js)
-    ctx.drawImage(C, fr * P.w, 0, P.w, P.h, dx, dy, P.w * 2, P.h * 2);
-    if (f) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.45; ctx.drawImage(C, fr * P.w, 0, P.w, P.h, dx, dy, P.w * 2, P.h * 2); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; }
-    const cy = y + (TWF.crys[lv] - TWF.ay) * k;
-    if (stackOn()) stkCrystal(s, x, cy + Math.round(Math.sin(t * 0.05 + s.id)) * 2 - (core ? 6 : 4), core ? 7 : 5, core ? 26 : 18, t, f); // v124: over the art's own small crystal, a faceted one that turns
-    else { const fl = crysFlare(s, t); if (fl > 0 && !paused) light(x, cy, 70 + 60 * fl, rgb, 0.55 * fl); }
-    towerSmoke(s, lv, k, t);
-    light(x, cy, core ? 150 : 100, rgb, prot ? 0.2 : 0.4);
-    if (prot) { const r = core ? 20 : 15; ctx.globalAlpha = 0.16; ctx.fillStyle = '#e8f4ff'; pxOval(ctx, x, cy, r, r); ctx.globalAlpha = 0.7; ctx.fillStyle = '#ffffff'; pxCircle(ctx, x, cy, r * 2, 1); ctx.globalAlpha = 1; }
-    s.top = y + (TWF.top[lv] - TWF.ay) * k - 6; return;
-  }
-  // hand-drawn fallback while the tower art loads
-  ctx.globalAlpha = 0.3; ctx.fillStyle = '#000'; pxOval(ctx, x, y + 4, Math.round(s.r / 2) + 4, Math.round((s.r + 8) * 0.22)); ctx.globalAlpha = 1;
-  const w = core ? 30 : 20, h = core ? 46 : 62;
-  ctx.fillStyle = '#6a6e78'; ctx.beginPath(); ctx.moveTo(x - w, y); ctx.lineTo(x - w * 0.6, y - h); ctx.lineTo(x + w * 0.6, y - h); ctx.lineTo(x + w, y); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = '#8a909a'; ctx.beginPath(); ctx.moveTo(x - w, y); ctx.lineTo(x - w * 0.6, y - h); ctx.lineTo(x, y - h); ctx.lineTo(x, y); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = '#4a4e58'; ctx.fillRect(x - w - 3, y - 8, w * 2 + 6, 10);
-  const cy = y - h - (core ? 34 : 24) + Math.sin(t * 0.05 + x) * 4, cw = core ? 22 : 13, ch = core ? 34 : 22;
-  light(x, cy, core ? 150 : 100, rgb, prot ? 0.2 : 0.4);
-  ctx.fillStyle = f ? '#ffffff' : col; ctx.beginPath(); ctx.moveTo(x, cy - ch); ctx.lineTo(x + cw, cy); ctx.lineTo(x, cy + ch); ctx.lineTo(x - cw, cy); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.moveTo(x, cy - ch); ctx.lineTo(x + cw * 0.5, cy - ch * 0.1); ctx.lineTo(x, cy + ch * 0.3); ctx.closePath(); ctx.fill();
-  if (core) { ctx.fillStyle = col; ctx.globalAlpha = 0.8; pxRing(ctx, x, cy, 20, 6); ctx.globalAlpha = 1; }
-  if (prot) { ctx.globalAlpha = 0.18; ctx.fillStyle = '#e8f4ff'; pxOval(ctx, x, cy, (cw >> 1) + 9, (cw >> 1) + 9); ctx.globalAlpha = 0.7; ctx.fillStyle = '#ffffff'; pxCircle(ctx, x, cy, cw + 18, 1); ctx.globalAlpha = 1; }
-  s.top = cy - ch - 10;
+  drawTower(s, t, prot); // js/towers.js
 }
 // A stone model (js/stack.js) as it stands, its foot at (x, y), up of it out of the ground.
 function stone(k, i, x, y, up) { const L = STK.models()[k], o = STK.render(L[i % L.length], 0), h = Math.round(o.height * (up === undefined ? 1 : up)); if (h > 0) ctx.drawImage(o, 0, 0, o.width, h, (Math.round(x / 2) - o.ox) * 2, (Math.round(y / 2) - o.oy + o.height - h) * 2, o.width * 2, h * 2); }
-// A fallen tower: broken blocks and boulders (on a ruined dais for the core) with smoke drifting up.
+// A fallen inhibitor: its dais broken, stones about it, smoke drifting up. (A tower's or a core's ruin: js/towers.js drawFallen.)
 function drawRuin(s, t) {
-  const x = Math.round(s.x / 2) * 2, y = Math.round(s.y / 2) * 2, core = s.k === 'core';
-  if (core) stone('dais', 1, x, y + 2);
+  const x = Math.round(s.x / 2) * 2, y = Math.round(s.y / 2) * 2;
+  stone('dais', 1, x, y + 2);
   [['rock', 3, -30, -10], ['block', 1, 26, -12], ['boulder', s.id & 1, -4, -2], ['rock', 1, 34, 6], ['block', 2, -30, 12], ['rock', 0, 8, 16]].forEach(function (q) { stone(q[0], q[1], x + q[2], y + q[3]); });
-  ctx.globalAlpha = 0.8; fxFrame2('smoke', Math.floor(t / 6 + s.id * 5) % FXS.smoke.n, x + 4, y - 4, core ? 0.9 : 0.7); ctx.globalAlpha = 1;
+  ctx.globalAlpha = 0.8; fxFrame2('smoke', Math.floor(t / 6 + s.id * 5) % FXS.smoke.n, x + 4, y - 4, 0.7); ctx.globalAlpha = 1;
 }
 // Health bars in whole art pixels: a dark frame, a lighter top row, and a pale chunk for damage just taken that then drains away.
 // Yours draws last, on top of any crowd and of the numbers (v117: a big hit on you hid it), with a gold marker over it.
