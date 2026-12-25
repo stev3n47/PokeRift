@@ -225,7 +225,7 @@ const STK = (function () {
   function crysSet(team, r, H) { const key = team + ':' + r + ':' + H; return crys[key] || (crys[key] = { f: [], team: team, r: r, H: H }); }
   function crysStep(q) { q.f.push(crystal(q.team, q.r, q.H, q.f.length / CFR * Math.PI / 3)); }
   function crystals(team, r, H) { const q = crysSet(team, r, H); while (q.f.length < CFR) crysStep(q); return q.f; }
-  function shard(team, r, H, i) { const k = 's' + team + ':' + r + ':' + H + ':' + i; return crys[k] || (crys[k] = crystal(team, r, H, i * Math.PI / 18, true)); } // one still, rooted crystal, turned one of six ways (v137)
+  function shard(team, r, H, i) { const k = 's' + team + ':' + r + ':' + H + ':' + i; return crys[k] || (crys[k] = crystal(team, r, H, i * Math.PI / 9, true)); } // one still, rooted crystal, turned one of three ways (v137)
   function crysFrame(team, r, H, i) { const q = crysSet(team, r, H); while (q.f.length <= i) crysStep(q); return q.f[i]; } // one frame, building only up to it (v128)
   // ----- the cache of stacked renders -----
   // The models are built in a fixed order (so each has the same id on every device), one at a time: all at once when a

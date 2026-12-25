@@ -15,7 +15,7 @@
 // plain day, then the light warms to a golden hour and dims to a lavender dusk. The world is multiplied by the hour's
 // colour on the small art canvas (so it costs next to nothing), the low sun glows in from the top left (the side the
 // art is lit from), and from the golden hour on the frame's lights are drawn over the graded world rather than under
-// the Pokémon, stronger the darker it is, so lanterns, totems, crystals and the moves themselves light the evening and
+// the Pokémon, stronger the darker it is, so lanterns, braziers, crystals and the moves themselves light the evening and
 // whoever stands by them. The moves are drawn after the grade, so they never dim.
 // Settings, Time of day: off, it stays day.
 let TODK = 0, RFN = 0; // the hour: 0 day to 1 dusk, worked out once a frame (todFrame); RFN counts the frames drawn
@@ -187,6 +187,13 @@ function crysShots(t) {
 function crysFlare(s, t) { return s.crF === undefined || st.calm ? 0 : clamp(1 - (t - s.crF) / 16, 0, 1); }
 // (v137) a gust carries a few petals over the grass, tumbling, each with its shadow under it. It was a white curl from an
 // art pack, a thin see-through line that read as a scratch on the lawn.
+const LEAFC = [['#3e7a34', '#8cc84a', '#c4e878'], ['#8a5a1c', '#e0a030', '#ffdc6c'], ['#7a3a24', '#d8683a', '#ffa868']];
+function leafFall(p) { // one leaf out of the wood: it rocks from side to side on its way down, rests a moment and is gone
+  const C = LEAFC[Math.floor(p.vs === undefined ? (p.vs = Math.random() * 3) : p.vs)], up = Math.max(0, 24 - p.a * 0.24), k = up ? p.a * 0.085 : 100 * 0.085, sw = Math.sin(k), X = Math.round((p.x + sw * 14) / 2), G = Math.round(p.y / 2), Y = G - Math.round(up + Math.abs(sw) * 2 * (up ? 1 : 0)), f = !up ? 0 : sw > 0.5 ? 1 : sw < -0.5 ? 2 : 0; if (p.a > 138 && p.a & 2) return;
+  if (up > 1) pxBox(ctx, X - 1, G + 1, 3, 1, 'rgba(20,40,40,.28)');
+  if (f === 0) { pxBox(ctx, X - 2, Y, 5, 2, C[1]); pxBox(ctx, X - 1, Y - 1, 3, 1, C[2]); pxBox(ctx, X - 2, Y + 1, 5, 1, C[0]); pxBox(ctx, X + 3, Y, 1, 1, C[0]); }
+  else { const q = f === 1 ? 1 : -1; pxBox(ctx, X - 1, Y - 1, 3, 3, C[1]); pxBox(ctx, X + q, Y - 2, 1, 2, C[2]); pxBox(ctx, X - q, Y + 1, 1, 2, C[0]); pxBox(ctx, X, Y, 1, 1, C[0]); }
+}
 const PETALC = [['#ffd0dc', '#e888a8'], ['#fff4d8', '#e0b868'], ['#d8f0a0', '#80b848']];
 function gustPetals(p) {
   const C = PETALC[(p.vx * 977 | 0) % 3];

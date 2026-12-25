@@ -39,7 +39,9 @@ const TWB = [
 // The picture of a kind of tower (0 outer, 1 inner, 2 core) at a stage of damage (0 to 3; 4 the ruin): w, h, the ground
 // point (ax, ay), and a byte a pixel: m the material + 1 (0: nothing), n its tone 0 to 6. The teams share it: only the ramps
 // differ. sh: the shadow's outline on the ground.
-function towerPaint(lv, stage) {
+function towerPaint(lv, stage) { const it = towerCast(lv, stage); let r; do r = it.next(); while (!r.done); return r.value; }
+// the same, resting after every tenth of the picture: whole, one takes a phone a tenth of a second
+function* towerCast(lv, stage) {
   const D = TWB[lv], ruin = stage > 3, P = D.parts, W = 2 * Math.ceil(D.r) + 9, ax = W >> 1, Zt = P[P.length - 1][2] + 1, ay = Zt + Math.ceil(D.r * TWSQ) + 1, H = ay + Math.ceil(D.r * TWSQ) + 3, N = W * H, m = new Uint8Array(N), n = new Int8Array(N), dep = new Float32Array(N).fill(-99);
   const hash = function (a, b, c) { return gHash(a | 0, b | 0, (c | 0) + 31 + lv * 7); }, TAU = 6.283185307, HP = 1.570796327;
   // the bites a fight has taken: [angle, height, radius], the same each time, more at each stage
@@ -69,7 +71,7 @@ function towerPaint(lv, stage) {
   function noise2(u, v, s) { const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j; return (hash(i, j, s) * (1 - a) + hash(i + 1, j, s) * a) * (1 - b) + (hash(i, j + 1, s) * (1 - a) + hash(i + 1, j + 1, s) * a) * b; }
   const lamp = function (u) { const d = u + 0.45; return d > 0 ? 4.7 - d * 2.5 : 4.7 + d * 2; }; // how the round of a wall is lit, across it: brightest left of the middle
   const M = {}; TWM.forEach(function (k, i) { M[k] = i + 1; });
-  for (let sy = 0; sy < H; sy++) for (let sx = 0; sx < W; sx++) { const x = sx - ax, g = sy - ay, i = sy * W + sx; // the pixel's line: height z over map row g + z
+  for (let sy = 0; sy < H; sy++) { if (sy && sy % Math.ceil(H / TWCUT) === 0) yield; for (let sx = 0; sx < W; sx++) { const x = sx - ax, g = sy - ay, i = sy * W + sx; // the pixel's line: height z over map row g + z
     for (let z = Zt; z >= 0; z--) { const y = (g + z) / TWSQ; if (x * x + y * y > far[z] * far[z] || !solid(x, y, z)) continue;
       const p = hp, k = p[0], r = hr, a = ha, inn = hin, cut = hcut, fy = (g + z + 1) / TWSQ, wall = solid(x, y, z + 1), front = solid(x, fy, z), rim = !wall && !front, u = Math.cos(a) * (inn ? -1 : 1), face = wall || (z + 1 < p[2] && k !== 'slab' && k !== 'rail'); // face: a wall, though it leans back a little (its steps are not ledges)
       let mt = 'stone', t = 3; dep[i] = g + z;
@@ -97,7 +99,7 @@ function towerPaint(lv, stage) {
         const C = D.cloth; if (C && stage < 3) { const dx = x - C[0], dz = zz - C[1], hw = C[2], tail = Math.abs(dx) < 1 ? 3 : Math.abs(dx) < 2 ? 2 : Math.abs(dx) < 4 ? 1 : 0; if (Math.abs(dx) <= hw && dz >= tail && dz < C[3]) { const st = Math.abs(dx), cz = Math.abs(dz - 8), star = (st < 1 && cz < 4) || (cz < 1 && st < 4) || (st < 2 && cz < 2), edge = st > hw - 1 || dz < tail + 1; mt = edge ? 'gold' : 'tile'; t = edge ? 3 - dx * 0.12 : (star ? (st + cz < 2 ? 6 : dx > 0 || dz < 8 ? 4.4 : 5.6) : 2.4 - dx * 0.14 + (dx === -2 || dx === 3 ? 0.7 : 0)); if (dz > C[3] - 2) { mt = 'gold'; t = 4; } } else if (dx === hw + 1 && dz >= 0 && dz < C[3]) t -= 1.4; } }
       if (cut) { mt = 'dark'; const h = hash((sx >> 1) + 70, sy >> 1, 11); if (h > 0.84) { mt = 'stone'; t = h > 0.92 ? 3.4 : 2.4; } else t = h < 0.3 ? 1 : 2; if (!wall) t += 1; } // the rubble a bite opens
       if (ruin) { t -= z > 5 ? 0.9 : 0.4; if (k !== 'slab' && inn) { mt = 'dark'; t = wall ? 1.6 : 2.6; } if (!wall && k !== 'slab' && !inn) t += 0.9; if (k === 'roof') mt = 'dark'; }
-      m[i] = M[mt]; n[i] = Math.max(1, Math.min(6, Math.round(t))); break; } }
+      m[i] = M[mt]; n[i] = Math.max(1, Math.min(6, Math.round(t))); break; } } }
   // where something stands well in front of what is behind it, the one behind darkens beside it: the parts come apart
   for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const i = y * W + x; if (!m[i]) continue; const d = dep[i]; if (dep[i + 1] > d + 7 || dep[i - 1] > d + 7 || dep[i + W] > d + 8) n[i] = Math.max(1, n[i] - 2); }
   // cracks: each stage adds to the last
@@ -111,6 +113,8 @@ function towerPaint(lv, stage) {
 // ----- drawn -----
 const TWA = new WeakMap(); // what the picture of a tower remembers (its jolt, that it was seen standing, when it fell): never on the match's own state
 function twMem(s) { let m = TWA.get(s); if (!m) TWA.set(s, m = { j: 0, stood: false, fell: undefined }); return m; }
+const TWCUT = 14, TWJ = {}; // a picture is cast in so many slices; the ones begun
+function towerSlice(lv, stage) { const k = lv + ':' + stage; if (TWG[k]) return true; const it = TWJ[k] || (TWJ[k] = towerCast(lv, stage)), r = it.next(); if (r.done) { TWG[k] = r.value; delete TWJ[k]; } return r.done; }
 const TWK = {}, TWG = {}; // pictures by team, kind and stage; the bare painting, kept until both teams have theirs
 function towerLv(s) { return s.k === 'core' ? 2 : s.o === 0 ? 0 : 1; }
 function twCanvas(q, team) {
@@ -120,7 +124,7 @@ function twCanvas(q, team) {
 }
 function towerPic(team, lv, stage) {
   const k = team + ':' + lv + ':' + stage; if (TWK[k]) return TWK[k];
-  const gk = lv + ':' + stage, q = TWG[gk] || towerPaint(lv, stage); if (TWG[gk]) delete TWG[gk]; else TWG[gk] = q;
+  const gk = lv + ':' + stage, had = TWG[gk] && TWK[(1 - team) + ':' + gk]; while (!towerSlice(lv, stage)); const q = TWG[gk]; if (had) delete TWG[gk]; // (both teams have it)
   return (TWK[k] = { c: twCanvas(q, team), w: q.w, h: q.h, ax: q.ax, ay: q.ay });
 }
 // Its shadow on the ground: each height of it carried along the sun, as the trees' are (js/stack.js), low for a ruin.
@@ -245,7 +249,7 @@ function drawDecor(d, t) {
 }
 // Behind the VS screen: every picture a match can need (js/steady.js warmStart), one small job each.
 function towersWarm(add) {
-  const seenK = {}; S.units.forEach(function (s) { if (!isStruct(s) || s.k === 'inhib') return; const lv = towerLv(s), k = s.team + ':' + lv; if (seenK[k]) return; seenK[k] = 1; add(function () { towerShade(lv); }); for (let g = 0; g < 5; g++) add(function () { towerPic(s.team, lv, g); }); });
+  const seenK = {}, cast = function (lv, g) { const k = lv + ':' + g; if (seenK[k] || TWK['0:' + k] || TWK['1:' + k]) return; seenK[k] = 1; for (let i = 1; i < TWCUT; i++) add(function () { if (!TWK['0:' + k] && !TWK['1:' + k]) towerSlice(lv, g); }); }; S.units.forEach(function (s) { if (!isStruct(s) || s.k === 'inhib') return; const lv = towerLv(s), k = s.team + ':' + lv; if (seenK[k]) return; seenK[k] = 1; add(function () { towerShade(lv); }); for (let g = 0; g < 5; g++) { cast(lv, g); add(function () { towerPic(s.team, lv, g); }); } });
   const D = {}; DECOR.forEach(function (d) { const k = d.dec + d.team; if (D[k]) return; D[k] = 1; if (d.dec === 'tot') { add(function () { towerPic(d.team, 3, 0); towerShade(3); }); for (let f = 0; f < BZN; f++) add(function () { bzFlame(d.team, f); }); } else for (let f = 0; f < BNN; f++) add(function () { bnCloth(d.team, f); }); });
 }
 if (typeof module !== 'undefined') module.exports = { towerPaint: towerPaint, TWB: TWB, TWR: TWR, TWM: TWM };

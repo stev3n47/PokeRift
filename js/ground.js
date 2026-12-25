@@ -88,14 +88,14 @@ const GRD = (function () {
   function ring(dx, dy) { const r = Math.hypot(dx, dy), k = Math.floor(r / 7), n = Math.max(1, Math.round(6.2832 * (k + 0.5) * 7 / 10)); return k * 512 + Math.floor((Math.atan2(dy, dx) / 6.2832 + 0.5 + (k & 1) * 0.5 / n) * n) % n; }
   // ----- the painter -----
   // o: W, H, T (the ground, one byte a pixel), E (how far in from its own edge a pixel lies, for the water and the roads),
-  // yards [{x, y, r, t}], side(x, y) (whose half: 0 or 1), g (the canvas to paint on). Paints 48 rows at a time. P, if given
+  // yards [{x, y, r, t}], side(x, y) (whose half: 0 or 1), g (the canvas to paint on). Paints 48 rows at a time, resting every 16. P, if given
   // (the Stadium's pitch, js/arena.js): a byte a pixel, 3 and the half tones to move it, up or down; 8: a line of chalk; 16
   // and 32: painted blue's or red's colour. Mown grass is smoother than a meadow's: less of the slow noise shows in it.
   function* paint(o) {
     const W = o.W, HH = o.H, T = o.T, E = o.E, P = o.P, g = o.g, B = 48, im = g.createImageData(W, B), d = new Uint32Array(im.data.buffer), M = new Float32Array(W), Z = new Float64Array(W + 2), HW = (W >> 1) + 1; let h7 = new Float64Array(W), g7 = new Float64Array(W);
     const m1 = gField(W, HH, 26, function (x, y, i, j) { return H(i, j, 61); }), m2 = gField(W, HH, 9, function (x, y, i, j) { return H(i, j, 62); }), A = new Float32Array(W), C = new Float32Array(W), at = function (x, y) { return x < 0 || y < 0 || x >= W || y >= HH ? TE.LEAF : T[y * W + x]; };
     for (let y0 = 0; y0 < HH; y0 += B) { const ye = Math.min(HH, y0 + B);
-      for (let y = y0; y < ye; y++) { m1.row(y, A); m2.row(y, C); for (let x = 0; x < W; x++) M[x] = A[x] * 0.72 + C[x] * 0.28; if (P) for (let x = 0; x < W; x++) M[x] = 0.47 + (M[x] - 0.47) * 0.5;
+      for (let y = y0; y < ye; y++) { if (y > y0 && (y - y0) % 16 === 0) yield; m1.row(y, A); m2.row(y, C); for (let x = 0; x < W; x++) M[x] = A[x] * 0.72 + C[x] * 0.28; if (P) for (let x = 0; x < W; x++) M[x] = 0.47 + (M[x] - 0.47) * 0.5;
         if (!(y & 1) || y === y0) for (let i = 0; i < HW; i++) Z[i] = H(i, y >> 1, 17); // two hashes most pixels share with their neighbours
         if (!y) for (let x = 0; x < W; x++) h7[x] = H(x, 0, 7); else { const q = h7; h7 = g7; g7 = q; } for (let x = 0; x < W; x++) g7[x] = H(x, y + 1, 7);
         const r = y * W, ru = y > 0 ? r - W : r, rd = y < HH - 1 ? r + W : r, ru2 = y > 1 ? r - 2 * W : ru, rd2 = y < HH - 2 ? r + 2 * W : rd, od = (y - y0) * W;
@@ -246,10 +246,12 @@ function decks(M) {
 // along each side with the boards' uneven ends under it, a face that shows its thickness where it looks at you, posts that
 // go down into the river and the shade under it, and at each end a sill of flat stones, the road's earth trodden on to it.
 function* deckWork(D, g, W, H, T, rift) {
-  const R = GRD.R, hx2 = function (v) { return 'rgb(' + (v & 255) + ',' + (v >> 8 & 255) + ',' + (v >> 16 & 255) + ')'; }, px = function (x, y, ramp, n) { if (x < 0 || y < 0 || x >= W || y >= H) return; g.fillStyle = hx2(ramp[Math.max(0, Math.min(10, Math.round(n * 2)))]); g.fillRect(x, y, 1, 1); };
+  const R = GRD.R; let im = null, X0 = 0, Y0 = 0; // painted in one buffer a bridge: a rectangle a pixel took a phone a third of a second
+  const px = function (x, y, ramp, n) { if (x < 0 || y < 0 || x >= W || y >= H) return; im.d[(y - Y0) * im.w + x - X0] = ramp[Math.max(0, Math.min(10, Math.round(n * 2)))]; };
   for (let i = 0; i < D.length; i++) { const d = D[i], nx = -d.uy, ny = d.ux, B = Math.ceil(Math.hypot(d.hu + 12, d.hv + 14)), at = function (x, y) { return x < 0 || y < 0 || x >= W || y >= H ? -1 : T[y * W + x]; }, water = function (t) { return t === TE.DEEP || t === TE.SHAL || t === TE.FORD; };
     const cx = Math.round(d.x), cy = Math.round(d.y), hash = function (a, b, k) { return gHash(a + 900, b + 900, k + 40 + i); };
-    for (let y = cy - B; y <= cy + B; y++) for (let x = cx - B; x <= cx + B; x++) { const t = at(x, y); if (t < 0) continue; const ex = x - d.x, ey = y - d.y, u = ex * d.ux + ey * d.uy, v = ex * nx + ey * ny, au = Math.abs(u), av = Math.abs(v);
+    const bx = Math.min(B, Math.ceil(Math.abs(d.ux) * (d.hu + 10) + Math.abs(nx) * d.hv) + 2), by = Math.min(B, Math.ceil(Math.abs(d.uy) * (d.hu + 10) + Math.abs(ny) * d.hv) + 13); X0 = Math.max(0, cx - bx); Y0 = Math.max(0, cy - by); const X1 = Math.min(W - 1, cx + bx), Y1 = Math.min(H - 1, cy + by), L = document.createElement('canvas'); L.width = X1 - X0 + 1; L.height = Y1 - Y0 + 1; const I = L.getContext('2d').createImageData(L.width, L.height); im = { w: X1 - X0 + 1, d: new Uint32Array(I.data.buffer) };
+    for (let y = Y0; y <= Y1; y++) { if ((y - Y0) % 40 === 39) yield; for (let x = X0; x <= X1; x++) { const t = at(x, y); if (t < 0 || t === TE.ROCK || t === TE.TALL || t === TE.LEAF) continue; const ex = x - d.x, ey = y - d.y, u = ex * d.ux + ey * d.uy, v = ex * nx + ey * ny, au = Math.abs(u), av = Math.abs(v);
       if (t === TE.PLANK) {
         const e = d.hv - av; // in from the side: the beam laid along it, pegged down every so often
         if (e < 5 && e >= 0) { const k = v < 0 ? Math.floor(e) : 4 - Math.floor(e), peg = ((Math.floor(u) + 500) % 17) < 2; px(x, y, R.plank, k <= 0 ? 4.5 : k === 1 ? 4 : k === 2 ? (peg ? 1 : 3) : k === 3 ? (peg ? 1 : 2.5) : 0.5); }
@@ -262,10 +264,10 @@ function* deckWork(D, g, W, H, T, rift) {
         continue; }
       let up = 0; for (let k = 1; k <= 11; k++) if (at(x, y - k) === TE.PLANK) { up = k; break; } if (!up || (t !== TE.SAND && !water(t) && t !== TE.LAWN && t !== TE.WOOD)) continue; // what lies below the edge that faces you
       const post = ((Math.round(u) + 512) % 19), wet = water(t);
-      if (post < 4 && up <= (wet ? 10 : 5)) { px(x, y, R.plank, up <= 1 ? 1 : post === 0 ? 3.5 : post === 3 ? 0.5 : 2); if (wet && up === 10) { g.fillStyle = '#eef8ff'; g.fillRect(x, y, 1, 1); } }
+      if (post < 4 && up <= (wet ? 10 : 5)) { px(x, y, R.plank, up <= 1 ? 1 : post === 0 ? 3.5 : post === 3 ? 0.5 : 2); if (wet && up === 10) im.d[(y - Y0) * im.w + x - X0] = GRD.pk([238, 248, 255]); }
       else if (up <= 4) px(x, y, R.plank, up === 1 ? 2.5 : up === 4 ? 0 : 1.5 - (hash(Math.floor(x / 5), 0, 14) < 0.4 ? 0.5 : 0)); // its thickness
-      else if (wet) px(x, y, R.river, up < 9 ? 0.5 : up === 9 || ((x + y) & 1) ? 1 : 1.5); else if (up < 7) px(x, y, t === TE.SAND ? R.sand : R.grass, 1); }
-    yield; }
+      else if (wet) px(x, y, R.river, up < 9 ? 0.5 : up === 9 || ((x + y) & 1) ? 1 : 1.5); else if (up < 7) px(x, y, t === TE.SAND ? R.sand : R.grass, 1); } }
+    L.getContext('2d').putImageData(I, 0, 0); g.drawImage(L, X0, Y0); L.width = L.height = 0; yield; } // (laid over, never read back: that stalls a phone)
 }
 // ----- the whole map -----
 // Skirmish and the Rift: the ground, then what stands on it. A generator, like the Stadium's painter: it stops at each
@@ -295,14 +297,15 @@ function* bakeLand() {
   yield* (rift ? landRift : landSkirm)({ M: M, g: g, W: W, H: H, at: at, R: R, ri: ri, near: near, boss: boss, put: put, tree: tree });
   // (v137) past the map's edges the view runs on a little (main.js CAM_MG): woods there too, where there was a flat pattern
   // cut off by a ruled line, so a base sits in a clearing
-  if (SK) for (let k = 0; k < 3; k++) { const q = 9 + k * 15; for (let x = -44; x < W + 48; x += 15 + ri(7)) { tree(x + k * 5, 2 - q + ri(4), R() > 0.2); tree(x + k * 5, H + 22 + q + ri(4), R() > 0.2); } for (let y = 8; y < H + 20; y += 12 + ri(5)) { tree(-q - ri(4), y + k * 4, R() > 0.2); tree(W + q + ri(4), y + k * 4, R() > 0.2); } yield; }
+  if (SK) { for (let k = 0; k < 2; k++) for (let x = -44; x < W + 46; x += 18 + ri(8)) { tree(x + k * 9, -7 - k * 17 + ri(4), R() > 0.2); tree(x + k * 9, H + 31 + k * 18 + ri(4), R() > 0.2); }
+    for (let k = 0; k < 3; k++) for (let y = 8 + k * 5; y < H + 24; y += 13 + k * 3 + ri(5)) { tree(-9 - k * 15 - ri(4), y, R() > 0.2); tree(W + 9 + k * 15 + ri(4), y, R() > 0.2); } yield; }
   // the boss dens: boulders and broken blocks behind, stones about; the camps: stones round the trodden earth; the buff
   // camps' ring of glowing stones
   boss.forEach(function (b) { const x = b.x / 2, y = b.y / 2 + 6; [[-34, -40, 'boulder', 0], [22, -45, 'boulder', 1], [-6, -47, 'block', 0], [48, -22, 'rock', 0], [-54, -14, 'rock', 2], [-40, 38, 'rock', 1], [36, 41, 'rock', 2]].forEach(function (q) { put(q[2], q[3], x + q[0], y + q[1]); }); });
   M.camps.forEach(function (q) { if (q.sz === 'boss' || q.sz === 'crab') return; const x = q.x / 2, y = q.y / 2, w = q.sz === 'big' ? 46 : 38;
     for (let i = 0; i < 5; i++) { const a = i * 1.257 + R() * 0.8; put(i === 1 ? 'bush' : 'rock', ri(5), x + Math.cos(a) * (w + 7), y + Math.sin(a) * (w * 0.7 + 6) + 5); }
     if (q.buff) { const tm = q.buff === 'blue' ? 0 : 1, chip = tm ? ['#7a2030', '#d8584a', '#ff9c84'] : ['#22408c', '#4a86e0', '#a4d4ff']; // its shards, in clusters that grow outward from the ground in the buff's colour (v137: a ring of small flat squares)
-      const put2 = function (sx, sy, r, h, ln, gl) { const m = STK.shard(tm, r, h, gHash(sx, sy, 5) * 6 | 0); c.stk.push({ vox: 1, m: m, x: sx * 2, y: sy * 2, ax: sx, ay: sy, ph: sx, wob: 0, wv: 0, ln: ln, gl: gl }); };
+      const put2 = function (sx, sy, r, h, ln, gl) { const m = STK.shard(tm, r, h, gHash(sx, sy, 5) * 3 | 0); c.stk.push({ vox: 1, m: m, x: sx * 2, y: sy * 2, ax: sx, ay: sy, ph: sx, wob: 0, wv: 0, ln: ln, gl: gl }); };
       for (let i = 0; i < 6; i++) { const a = i * 1.047 + 0.55 + gHash(x, i, 6) * 0.35, co = Math.cos(a), sx = Math.round(x + co * 38), sy = Math.round(y + 4 + Math.sin(a) * 23), o = co < 0 ? -1 : 1, big = i % 2 === 0;
         g.fillStyle = 'rgba(40,28,40,.4)'; g.fillRect(sx - 6, sy, 17, 2); g.fillRect(sx - 3, sy + 2, 12, 1); g.fillStyle = '#6b4a34'; g.fillRect(sx - 7, sy - 2, 14, 3); g.fillRect(sx - 5, sy + 1, 10, 1); g.fillStyle = '#c9a26d'; g.fillRect(sx - 6, sy - 2, 6, 1);
         put2(sx, sy - 1, big ? 4 : 3, big ? 20 : 14, Math.round(co * 3), big ? (tm ? '255,120,90' : '90,170,255') : ''); put2(sx + o * 5, sy, 3, big ? 12 : 9, o * 4, ''); put2(sx - o * 4, sy + 1, 2, big ? 8 : 6, -o * 2, '');

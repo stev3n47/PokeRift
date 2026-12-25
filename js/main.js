@@ -732,7 +732,7 @@ function resize() {
 // ----- art: sources and licences are listed in img/CREDITS.md; tools/build-art.py cuts these files from the packs -----
 // The maps need none of them: their ground, trees and stones are painted in the page (js/ground.js, js/stack.js).
 const ART = {};
-['amb:ambient.png', 'ars:arsenal.png', 'vfx:vfx.png'].forEach(function (s) {
+['ars:arsenal.png', 'vfx:vfx.png'].forEach(function (s) {
   const k = s.split(':')[0], im = new Image(); im.ok = false; ART[k] = im;
   im.onload = function () { im.ok = true; };
   im.f = s.split(':')[1];
@@ -802,7 +802,7 @@ const STK_LEAN = 1 / 1500; // the lean at a model's top, in art pixels, per art 
 // models sorted in the order they are drawn in
 function* stkShadowsG(c, g, more) { // more: props painted into the map, [y, model, x]
   const M = document.createElement('canvas'); M.width = c.width; M.height = c.height; const q = M.getContext('2d');
-  for (let i = 0; i < c.stk.length; i++) { const p = c.stk[i]; if (p.m.sh) STK.shadow(q, p.m, p.ax, p.ay, 1); if (i % 1500 === 1499) yield; }
+  for (let i = 0; i < c.stk.length; i++) { const p = c.stk[i]; if (p.m.sh && p.ax > -30 && p.ay > -30 && p.ax < c.width + 12 && p.ay < c.height + 12) STK.shadow(q, p.m, p.ax, p.ay, 1); if (i % 400 === 399) yield; }
   more.forEach(function (p) { STK.shadow(q, p[1], p[2], p[0], 1); });
   g.globalAlpha = 0.26; g.drawImage(M, 0, 0); g.globalAlpha = 1; c.stk.sort(function (a, b) { return a.y - b.y; });
   // v124: a grid of 256-unit cells, so a frame looks only at the props in the cells it can see (the Rift has 6,000)
@@ -1676,7 +1676,6 @@ function drawUnit(u, t) {
   if (u.scoring) { const k = Math.min(1, u.scoring.t / scoreNeed(S, u)); ctx.globalAlpha = 0.5; ctx.fillStyle = '#101624'; pxCircle(ctx, x, y - 18, 30, 3); ctx.globalAlpha = 1; ctx.fillStyle = S.buff[u.team] > S.t ? '#ffd23f' : '#8fe3ff'; pxCircle(ctx, x, y - 18, 30, 2, null, -1.5708, -1.5708 + 6.2832 * k); }
   if (u.recall) { u.rcX = u.x; u.rcY = u.y; u.rcT = t; const k = u.recall.t / 180; ctx.fillStyle = TEAMC[u.team]; pxCircle(ctx, x, y, 26, 2, null, -1.5708, -1.5708 + 6.2832 * k); if (!paused && t % 3 === 0) emit('magic', x, y, 4, 1, { spd: 0.4, up: 2, life: 22, s: 4, jx: 30, ty: u.team ? 9 : 10 }); }
 }
-// The towers and core: pre-rendered mage towers, one row per team and level (outer, inner, core), six frames of a turning crystal.
 // Effects cut from pictures: strips (frame size, frames, frames per second, the anchor point). The rest of FXS is drawn in code (js/blast.js).
 Object.assign(FXS, { // fire and water spells (arsenal.png, pixel art)
   fburst: { im: 'ars', y: 0, w: 100, h: 100, n: 11, fps: 20, ax: 50.5, ay: 50.5 }, pillar: { im: 'ars', y: 100, w: 100, h: 100, n: 13, fps: 16, ax: 50, ay: 86 },
@@ -2203,22 +2202,19 @@ function drawFloat(t, pushers) {
     if (f.dx < 0) { ctx.save(); ctx.translate(X0 * 4 + 14, 0); ctx.scale(-1, 1); ctx.drawImage(im, X0 * 2, Y0 * 2, 14, 12); ctx.restore(); } else ctx.drawImage(im, X0 * 2, Y0 * 2, 14, 12); }
 }
 // Ambient life: gusts of wind and leaves drifting down in the jungle. Cosmetic only, so it uses Math.random and never touches the match.
-const AMB = [], AMBF = { wind: { y: 0, w: 64, n: 14, fps: 9, al: 0.6 }, leaf: { y: 32, w: 48, n: 14, fps: 7, al: 0.9 } };
+const AMB = [], AMBN = { wind: 94, leaf: 150 }; // how many ticks each lasts
 function drawAmbient() {
-  if (!ART.amb.ok) return;
   if (!paused && AMB.length < 4 && Math.random() < 0.012) {
     const leaf = Math.random() < 0.6, x = camX + (Math.random() * 2 - 1) * vw / 2 / zoom, y = camY + (Math.random() * 2 - 1) * vh / 2 / zoom;
     if (!leaf || inJungle(MAP, x, y)) AMB.push({ k: leaf ? 'leaf' : 'wind', x: x, y: y, a: 0, vx: leaf ? 0.3 : 0.5 + Math.random() * 0.4, vy: leaf ? 0.2 : 0 });
   }
   for (let i = AMB.length - 1; i >= 0; i--) {
-    const p = AMB[i], d = AMBF[p.k], f = Math.floor(p.a * d.fps / 60); if (f >= d.n) { AMB.splice(i, 1); continue; }
-    if (p.k === 'wind') { gustPetals(p); if (!paused) { p.a++; p.x += p.vx; p.y += p.vy; } continue; } // js/life.js
-    ctx.globalAlpha = d.al; ctx.drawImage(ART.amb, f * d.w, d.y, d.w, 32, Math.round(p.x / 2) * 2 - d.w, Math.round(p.y / 2) * 2 - 32, d.w * 2, 64);
+    const p = AMB[i]; if (p.a >= AMBN[p.k]) { AMB.splice(i, 1); continue; } if (p.k === 'wind') gustPetals(p); else leafFall(p); // js/life.js
     if (!paused) { p.a++; p.x += p.vx; p.y += p.vy; }
   }
   ctx.globalAlpha = 1;
 }
-// A second ambient layer, independent of the leaves sheet: pollen motes drifting upward across any map, and fireflies
+// A second ambient layer: pollen motes drifting upward across any map, and fireflies
 // clustering around ripe berry bushes. Both are pure Math.random so they never touch the match; both cap at MOTE_MAX so
 // the particle budget stays small on a phone. Motes live only while they are near the camera (culled past ~a screen off).
 const MOTES = [], MOTE_MAX = 36, FIRE_RANGE = 120;
