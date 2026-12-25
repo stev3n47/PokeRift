@@ -31,7 +31,8 @@ def load(*parts):
 def save(im, name, q=None):
     p = os.path.join(OUT, name)
     if name.endswith('.webp'):
-        im.save(p, 'WEBP', quality=q or 86, method=6)
+        if q == 'lossless': im.save(p, 'WEBP', lossless=True, quality=100, method=6)  # every pixel as it is, a third of the PNG
+        else: im.save(p, 'WEBP', quality=q or 86, method=6)
     else:
         im.save(p, optimize=True)
     print('%-22s %5dx%-5d %7d bytes' % (name, im.width, im.height, os.path.getsize(p)))
@@ -108,7 +109,7 @@ for t, hue in enumerate([BLUE, RED]):
             fr = recolor(fr.crop(CROP), hue, sat=1.12 if t else 1.0).resize((FW, FH), Image.LANCZOS)
             sheet.alpha_composite(fr, (f * FW, (t * 3 + lv) * FH))
 anchor = [(256 - CROP[0]) / 2, (512 * meta['ground_anchor_norm'][1] - CROP[1]) / 2]
-save(sheet, 'towers.webp', 88)
+save(sheet, 'towers.webp', 88)  # the game draws towers-px.webp, made from this by tools/build-towers.cjs
 print('  tower frame', FW, FH, 'ground anchor', anchor)
 
 # ----- effects (Bastion Road): one strip per row -----
@@ -136,7 +137,7 @@ ft = pack('fire-totem-free')
 tot = Image.new('RGBA', (7 * 64, 2 * 96))
 tot.alpha_composite(load(ft, 'Fire_Totem_blue-Sheet.png').crop((0, 96, 448, 192)), (0, 0))
 tot.alpha_composite(load(ft, 'Fire_Totem-full_Sheet.png').crop((0, 96, 448, 192)), (0, 96))
-save(tot, 'totems.png')
+save(tot, 'totems.webp', 'lossless')
 
 # ----- Cainos (Pixel Art Top Down - Basic): statues, the spawn altar, ruins, rocks and stone slabs -----
 cb = os.path.join(pack('pixel-art-top-down-basic'), 'Texture')
@@ -149,14 +150,14 @@ flag = load(ff, '3 Animated Objects', '1 Flag', '1.png')
 ban = Image.new('RGBA', (flag.width, flag.height * 2))
 ban.alpha_composite(recolor(flag, 214, lo=180, hi=260, centre=220, keep=0.3, cmin=12, crange=20, sat=1.6), (0, 0))
 ban.alpha_composite(recolor(flag, 356, lo=180, hi=260, centre=220, keep=0.3, cmin=12, crange=20, sat=1.7), (0, flag.height))
-save(ban, 'banners.png')
+save(ban, 'banners.webp', 'lossless')
 
 # ----- ambient effects (Foozle, Spire Tileset 1): a gust of wind and a falling leaf -----
 sp = os.path.join(pack('spire-tileset-1'), 'Foozle_2DT0012_Spire_Tileset_1', 'Effects', 'Spritesheets')
 amb = Image.new('RGBA', (896, 64), (0, 0, 0, 0))
 amb.paste(load(sp, 'Wind Blowing.png'), (0, 0))     # 14 frames of 64x32
 amb.paste(load(sp, 'Leaves Falling.png'), (0, 32))  # 14 frames of 48x32
-save(amb, 'ambient.png')
+save(amb, 'ambient.webp', 'lossless')
 
 # ----- fire and water spell effects (King Master, Blazing Arsenal and Tidal Arsenal free samples): 100x100 pixel-art frames -----
 ba = os.path.join(pack('blazing-arsenal-fire-vfx-icon-pack'), 'fire_skills_free_pack', 'spritesheets')
@@ -174,4 +175,4 @@ for r, (name, fr) in enumerate(ARS):
     for i, f in enumerate(fr):
         ars.paste(f, (i * 100, r * 100))
     print('  arsenal', name, 'row', r, 'frames', len(fr), 'boxes', [f.getbbox() for f in fr[:3]], fr[-1].getbbox())
-save(ars, 'arsenal.png')
+save(ars, 'arsenal.webp', 'lossless')

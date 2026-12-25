@@ -1,4 +1,4 @@
-// Bakes img/moveicons.png, the move buttons' icons, and the list of them in js/icons.js.
+// Bakes img/moveicons.webp, the move buttons' icons, and the list of them in js/icons.js.
 //   node tools/build-moveicons.cjs [url of the game, served locally]
 // One icon for each effect a move's look can name (js/movefx.js, js/crossmoves.js), cut from the effect's own picture
 // (img/pfx/): its brightest frame, or the one in PICK, its light added, what flies or fires turned to point up
@@ -45,7 +45,8 @@ box(11, 20, 13, 12, 1); box(3, 7, 7, 13, 2); box(9, 5, 8, 15, 2); box(16, 5, 7, 
       og.putImageData(im, 0, 0); if (k === 'punch') fist(og); ag.drawImage(o, (list.length % COLS) * ICO, Math.floor(list.length / COLS) * ICO); list.push(k); });
     return { png: at.toDataURL('image/png'), list };
   });
-  fs.writeFileSync(path.join(ROOT, 'img/moveicons.png'), Buffer.from(out.png.split(',')[1], 'base64'));
+  const t = path.join(require('os').tmpdir(), 'moveicons-' + process.pid + '.png'); fs.writeFileSync(t, Buffer.from(out.png.split(',')[1], 'base64')); // packed losslessly by Pillow, 44% smaller than the PNG (v137)
+  require('child_process').execFileSync('python3', ['-I', '-c', "import sys\nfrom PIL import Image\nImage.open(sys.argv[1]).convert('RGBA').save(sys.argv[2], 'WEBP', lossless=True, method=6, quality=100)", t, path.join(ROOT, 'img/moveicons.webp')]); fs.unlinkSync(t);
   const js = path.join(ROOT, 'js/icons.js'); if (fs.existsSync(js)) { const s = fs.readFileSync(js, 'utf8'); fs.writeFileSync(js, s.replace(/const ICO_K = '[^']*'/, "const ICO_K = '" + out.list.join(' ') + "'")); }
   console.log(out.list.length + ' icons: ' + out.list.join(' ')); await b.close();
 })();

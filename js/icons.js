@@ -2,7 +2,7 @@
 // ===== Move icons (v126) =====
 // A picture for each move, on its button, its card and the upgrade picker: the move's own effect in the game (its look in
 // js/movefx.js, or js/crossmoves.js for a crossover fighter), so the button shows what pressing it does. The pictures are
-// cut once by tools/build-moveicons.cjs into img/moveicons.png, 32 pixels square: those from a grey effect are painted
+// cut once by tools/build-moveicons.cjs into img/moveicons.webp, 32 pixels square: those from a grey effect are painted
 // here in the move's colours, as the effect is (main.js xLut), over a dark ground in the same colours.
 // ICO_K: the effects in the picture, in order, ICO_COLS to a row (written by the tool).
 const ICO_K = 'orb fire disc bolt lance beam breath charge slash xslash spin claw upper thrust flurry hit punch pop slam burst dark pillar strike twist warpin warpout splash jet wave geyser frost shatter flake spikes zap clap fbreath flame fring vine leaves bloom thorns acid gas quake spike dirt tendril feather bless confused rage hammer cleave whip reap sweep drain rune shield smite stars spore', ICO_COLS = 10, ICO_PX = 32;
@@ -12,7 +12,7 @@ const ICO_ROLE = { shot: ['shot', 'hit'], multi: ['shot', 'hit'], hex: ['hex', '
   nova: ['area', 'zone'], rally: ['self', 'area'], air: ['land', 'area'], leap: ['land', 'area'], burrow: ['land', 'area'], rain: ['zone', 'area'], erupt: ['zone', 'area'], heal: ['self'], power: ['self'], guard: ['self'], haste: ['self'], blink: ['hit', 'blow'], wall: ['wall', 'land'] };
 const icoIm = { im: null, ok: false, wait: [] }, icoC = {};
 function icoLoad() {
-  if (icoIm.im) return; const im = icoIm.im = new Image(), f = 'moveicons.png';
+  if (icoIm.im) return; const im = icoIm.im = new Image(), f = 'moveicons.webp';
   im.onload = function () { icoIm.ok = true; const w = icoIm.wait; icoIm.wait = []; w.forEach(function (x) { x(); }); }; im.onerror = function () { icoIm.im = null; };
   im.src = 'img/' + f + (window.PR_REV && PR_REV[f] ? '?v=' + PR_REV[f] : '');
 }

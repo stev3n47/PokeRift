@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds img/vfx.png, the pixel-art effects, from IceMaan's Pixel VFX Essentials (https://icemaan.itch.io/pixel-vfx-essentials).
+"""Builds img/vfx.webp, the pixel-art effects, from IceMaan's Pixel VFX Essentials (https://icemaan.itch.io/pixel-vfx-essentials).
 
 Usage: python3 tools/build-vfx.py PACKS_DIR [OUT_DIR]
 
@@ -44,7 +44,7 @@ def tint(im, col):
     return Image.fromarray(out.round().clip(0, 255).astype(np.uint8), 'RGBA')
 
 
-# key: (category, sheet, tint or None). The order is the row order in vfx.png.
+# key: (category, sheet, tint or None). The order is the row order in vfx.webp.
 ROWS = [
     ('hit', 'Hit Sparks', 'Hit Spark', None), ('punch', 'Hit Sparks', 'Punch Impact', None), ('pierce', 'Hit Sparks', 'Pierce Spark', None),
     ('poison', 'Hit Sparks', 'Poison Hit', None), ('thud', 'Hit Sparks', 'Blunt Thud', None), ('heavy', 'Hit Sparks', 'Heavy Hit', None),
@@ -71,7 +71,7 @@ layout = {}
 for r, (key, im) in enumerate(strips):
     atlas.alpha_composite(im, (0, r * 32))
     layout[key] = [r, im.width // 32]
-p = os.path.join(OUT, 'vfx.png')
-atlas.save(p, optimize=True)
-print('%-22s %5dx%-5d %7d bytes' % ('vfx.png', atlas.width, atlas.height, os.path.getsize(p)))
+p = os.path.join(OUT, 'vfx.webp')
+atlas.save(p, 'WEBP', lossless=True, quality=100, method=6)
+print('%-22s %5dx%-5d %7d bytes' % ('vfx.webp', atlas.width, atlas.height, os.path.getsize(p)))
 print('  vfx layout', json.dumps(layout))

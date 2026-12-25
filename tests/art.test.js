@@ -49,7 +49,7 @@ function pngSize(f) { const b = fs.readFileSync(f); assert.strictEqual(b.toStrin
 
 test('move icons: the picture holds the effects js/icons.js names, and every move look names one of them', function () {
   const src = fs.readFileSync(path.join(ROOT, 'js/icons.js'), 'utf8'), keys = /const ICO_K = '([^']+)'/.exec(src)[1].split(' '), cols = +/ICO_COLS = (\d+)/.exec(src)[1], px = +/ICO_PX = (\d+)/.exec(src)[1];
-  const [W, H] = pngSize(path.join(ROOT, 'img/moveicons.png')); assert.strictEqual(W, cols * px); assert.strictEqual(H, Math.ceil(keys.length / cols) * px); assert.strictEqual(new Set(keys).size, keys.length);
+  const [W, H] = webpSize(path.join(ROOT, 'img/moveicons.webp')); assert.strictEqual(W, cols * px); assert.strictEqual(H, Math.ceil(keys.length / cols) * px); assert.strictEqual(new Set(keys).size, keys.length);
   const c = {}; vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'js/pixelfx.js'), 'utf8') + ';this.PFX = PFX;', c); keys.forEach(function (k) { assert.ok(c.PFX[k], k + ' is an effect'); });
   const fx = fs.readFileSync(path.join(ROOT, 'js/movefx.js'), 'utf8'), cr = fs.readFileSync(path.join(ROOT, 'js/crossmoves.js'), 'utf8'), miss = new Set();
   fx.replace(/\b(?:shot|hit|hex|blow|cone|beam|area|land|zone|self|dash|wall)=(\w+)/g, function (m, k) { if (keys.indexOf(k) < 0) miss.add(k); return m; }); cr.replace(/, '(\w+):\w+'/g, function (m, k) { if (keys.indexOf(k) < 0) miss.add(k); return m; });

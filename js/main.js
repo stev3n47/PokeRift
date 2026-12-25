@@ -732,12 +732,12 @@ function resize() {
 // ----- art: sources and licences are listed in img/CREDITS.md; tools/build-art.py cuts these files from the packs -----
 // The maps need none of them: their ground, trees and stones are painted in the page (js/ground.js, js/stack.js).
 const ART = {};
-['tw:towers.webp', 'tot:totems.png', 'ban:banners.png','amb:ambient.png','ars:arsenal.png','vfx:vfx.png'].forEach(function (s) {
+['tw:towers-px.webp', 'tot:totems.webp', 'ban:banners.webp', 'amb:ambient.webp', 'ars:arsenal.webp', 'vfx:vfx.webp'].forEach(function (s) {
   const k = s.split(':')[0], im = new Image(); im.ok = false; ART[k] = im;
   im.onload = function () { im.ok = true; };
   im.f = s.split(':')[1];
 });
-// The battle's 6 pictures (0.3 MB) wait until the menu's own portraits have loaded, so they don't hold the menu up on a
+// The battle's 6 pictures (0.3 MB; 69 KB since v137) wait until the menu's own portraits have loaded, so they don't hold the menu up on a
 // slow connection (v115: they started at boot, and the menu's portraits came 1.6 s later on Fast 3G); a match started
 // before then asks for them at once.
 let artGo = false;
@@ -1679,10 +1679,10 @@ function drawUnit(u, t) {
 // TWF: frame size, the ground point under the tower, and the top of each level's crystal (in frame pixels).
 const TWF = { w: 196, h: 214, ax: 76, ay: 152.7, top: [57.5, 10.5, 3], crys: [74, 44, 39] };
 // Effects cut from pictures: strips (frame size, frames, frames per second, the anchor point). The rest of FXS is drawn in code (js/blast.js).
-Object.assign(FXS, { // fire and water spells (arsenal.png, pixel art)
+Object.assign(FXS, { // fire and water spells (arsenal.webp, pixel art)
   fburst: { im: 'ars', y: 0, w: 100, h: 100, n: 11, fps: 20, ax: 50.5, ay: 50.5 }, pillar: { im: 'ars', y: 100, w: 100, h: 100, n: 13, fps: 16, ax: 50, ay: 86 },
   geyser: { im: 'ars', y: 200, w: 100, h: 100, n: 13, fps: 16, ax: 50, ay: 82 }, wburst: { im: 'ars', y: 300, w: 100, h: 100, n: 5, fps: 16, ax: 66, ay: 50 } });
-// Pixel VFX Essentials (vfx.png, 32×32 pixel art, one strip per row as tools/build-vfx.py prints them): [row, frames, frames per second, anchor x, anchor y].
+// Pixel VFX Essentials (vfx.webp, 32×32 pixel art, one strip per row as tools/build-vfx.py prints them): [row, frames, frames per second, anchor x, anchor y].
 // Drawn at scale 2 (or 4), so each of their pixels is one art pixel of the map.
 [['hit', 0, 5, 18], ['punch', 1, 5, 18], ['pierce', 2, 6, 18], ['poison', 3, 10, 16], ['thud', 4, 9, 16], ['heavy', 5, 6, 18], ['slash', 6, 6, 18], ['parry', 7, 6, 18],
   ['fire', 8, 11, 16], ['ice', 9, 6, 18], ['shock', 10, 5, 18], ['weak', 11, 4, 20], ['crit', 12, 6, 18], ['hwater', 13, 5, 18], ['hgrass', 14, 5, 18], ['hghost', 15, 5, 18],
@@ -2344,45 +2344,16 @@ function drawFlocks(t, pass) {
       else { P('#4e3a2a', -2, 0, 1, 1); P('#4e3a2a', -1, -1, 1, 1); P('#4e3a2a', 1, -1, 1, 1); P('#4e3a2a', 2, 0, 1, 1); P('#7a5a3e', 0, -1, 1, 1); }
     } }
 }
-// The towers are pre-rendered 3D art. Each is shrunk once to the size it is drawn at, then given hard edges (every pixel
-// solid or empty) and a dark outline, so it sits in the pixel-art map like everything else. One canvas per team and level.
+// The towers are pre-rendered 3D art, each shrunk to the size it is drawn at, with hard edges and a dark outline, so it sits
+// in the pixel-art map like everything else. tools/build-towers.cjs does that once, into img/towers-px.webp (v137: every
+// match did it over, from a picture five times the size). One canvas per team and level.
 const TWP = {};
-function towerPal(row) {
-  try { const c = document.createElement('canvas'); c.width = TWF.w * 6; c.height = TWF.h; const g = c.getContext('2d', { willReadFrequently: true });
-    g.drawImage(ART.tw, 0, row * TWF.h, TWF.w * 6, TWF.h, 0, 0, c.width, c.height); const d = g.getImageData(0, 0, c.width, c.height).data, n = new Map();
-    for (let i = 0; i < d.length; i += 4) if (d[i + 3] >= 200) { const k = (d[i] >> 3) << 10 | (d[i + 1] >> 3) << 5 | (d[i + 2] >> 3); n.set(k, (n.get(k) || 0) + 1); }
-    const out = []; Array.from(n.entries()).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 32).forEach(function (e) { out.push((e[0] >> 10 & 31) * 8 + 4, (e[0] >> 5 & 31) * 8 + 4, (e[0] & 31) * 8 + 4); });
-    return out; } catch (er) { return []; }
-}
 // Which of the six a tower or core is drawn with: its row of the art, its level and its size.
 function towerLook(s) { const core = s.k === 'core', lv = core ? 2 : s.o === 0 ? 0 : 1; return { row: s.team * 3 + lv, lv: lv, k: core ? 1.06 : 0.9 }; }
-function towerPx(row, k) {
+function towerPx(row, k) { // the rows lie one under another: two towers of 98 and a core of 115 pixels a team
   let P = TWP[row]; if (P) return P;
-  const s = k / 2, w = Math.round(TWF.w * s), h = Math.round(TWF.h * s), W = w + 2, HH = h + 2, hw = Math.ceil(TWF.w / 2), hh = Math.ceil(TWF.h / 2);
-  const m = document.createElement('canvas'); m.width = hw * 6; m.height = hh; const mg2 = m.getContext('2d'); mg2.imageSmoothingQuality = 'high';
-  mg2.drawImage(ART.tw, 0, row * TWF.h, TWF.w * 6, TWF.h, 0, 0, m.width, m.height); // halve first: one big step would skip pixels
-  const c = document.createElement('canvas'); c.width = W * 6; c.height = HH; const g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high';
-  for (let f = 0; f < 6; f++) g.drawImage(m, f * hw, 0, hw, hh, f * W + 1, 1, w, h);
-  const im = g.getImageData(0, 0, c.width, c.height), d = im.data, CW = c.width, N = CW * HH, solid = new Uint8Array(N);
-  for (let i = 0; i < N; i++) solid[i] = d[i * 4 + 3] >= 120 ? 1 : 0;
-  // sharpen (each pixel pushed away from the average of its solid neighbours), then fewer shades: shrinking left it soft
-  const src = d.slice();
-  for (let i = 0; i < N; i++) { if (!solid[i]) continue; const x = i % CW;
-    const l = x > 0 && solid[i - 1], r = x < CW - 1 && solid[i + 1], u = i >= CW && solid[i - CW], b = i + CW < N && solid[i + CW], n = (l ? 1 : 0) + (r ? 1 : 0) + (u ? 1 : 0) + (b ? 1 : 0);
-    for (let ch = 0; ch < 3; ch++) { const j = i * 4 + ch, sum = (l ? src[j - 4] : 0) + (r ? src[j + 4] : 0) + (u ? src[j - CW * 4] : 0) + (b ? src[j + CW * 4] : 0);
-      const v = src[i * 4 + ch], sh = n ? v + (v - sum / n) * 0.7 : v; d[i * 4 + ch] = Math.max(0, Math.min(255, Math.round(sh / 12) * 12)); } }
-  // then the art's own colours: each pixel snaps to the nearest of the 32 colours the full-size art uses most, so the
-  // shrunk tower is flat-shaded pixel art rather than a smooth ramp (v115; steps of 12 per channel still left ~20 shades)
-  const pal = towerPal(row), near = new Map(); // near: a colour's nearest, looked up once (v131)
-  if (pal.length) for (let i = 0; i < N; i++) { if (!solid[i]) continue; const o = i * 4, ck = d[o] << 16 | d[o + 1] << 8 | d[o + 2]; let best = near.get(ck), bd = 1e9;
-    if (best === undefined) { best = 0; for (let j = 0; j < pal.length; j += 3) { const dr = d[o] - pal[j], dg = d[o + 1] - pal[j + 1], db = d[o + 2] - pal[j + 2], e = dr * dr * 3 + dg * dg * 4 + db * db * 2; if (e < bd) { bd = e; best = j; } } near.set(ck, best); }
-    d[o] = pal[best]; d[o + 1] = pal[best + 1]; d[o + 2] = pal[best + 2]; }
-  for (let i = 0; i < N; i++) {
-    const o = i * 4; if (solid[i]) { d[o + 3] = 255; continue; }
-    const x = i % CW, y = (i / CW) | 0;
-    if ((x > 0 && solid[i - 1]) || (x < CW - 1 && solid[i + 1]) || (y > 0 && solid[i - CW]) || (y < HH - 1 && solid[i + CW])) { d[o] = 18; d[o + 1] = 20; d[o + 2] = 34; d[o + 3] = 255; } else d[o + 3] = 0;
-  }
-  g.putImageData(im, 0, 0);
+  const s = k / 2, W = Math.round(TWF.w * s) + 2, HH = Math.round(TWF.h * s) + 2, c = document.createElement('canvas'); c.width = W * 6; c.height = HH;
+  c.getContext('2d', { willReadFrequently: true }).drawImage(ART.tw, 0, Math.floor(row / 3) * 311 + row % 3 * 98, c.width, HH, 0, 0, c.width, HH);
   return (TWP[row] = { c: c, w: W, h: HH, ax: Math.round(TWF.ax * s) + 1, ay: Math.round(TWF.ay * s) + 1 });
 }
 // An inhibitor: a ring of old stones with the team's crystal turning above it. While it is down, its rubble shows when it rebuilds.

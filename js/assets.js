@@ -16,21 +16,23 @@ function assetSettled() { return Promise.all(Array.from(assetPuts)); }
 function assetCache() { if (!assetCacheP) assetCacheP = Promise.resolve().then(function () { return window.caches && window.isSecureContext ? caches.open(ASSET_CACHE) : null; }).catch(function () { return null; }); return assetCacheP; }
 function wait(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
 function siteOf(url) { try { return new URL(url, location.href).host; } catch (e) { return ''; } }
-function netFetch(url, tries) {
-  const h = siteOf(url), d = (netPause[h] || 0) - Date.now(); if (d > 0) return wait(Math.min(d, 1000)).then(function () { return netFetch(url, tries); }); // checked each second, so coming back online resumes at once
+// lo: at low priority. Browsers fetch what a script asks for before any picture, so the music (1 MB a track) and the sounds
+// held up the match's towers and effects on a slow line (v137).
+function netFetch(url, tries, lo) {
+  const h = siteOf(url), d = (netPause[h] || 0) - Date.now(); if (d > 0) return wait(Math.min(d, 1000)).then(function () { return netFetch(url, tries, lo); }); // checked each second, so coming back online resumes at once
   // A request that stalls (a connection that hangs, "lie-fi") is given up after 30 s and retried like any network error;
   // without it, four stalled files held every sprite slot for the session (v117).
   const ac = window.AbortController ? new AbortController() : null, to = ac ? setTimeout(function () { ac.abort(); }, 30000) : 0;
-  return fetch(url, ac ? { signal: ac.signal } : undefined).then(function (r) { clearTimeout(to); if (r.ok) { netBack[h] = 0; if (artUrl(url)) netNote(false); return r; } const e = new Error('HTTP ' + r.status); e.missing = r.status === 404 || r.status === 410; throw e; }).catch(function (e) {
+  return fetch(url, { signal: ac ? ac.signal : undefined, priority: lo ? 'low' : 'auto' }).then(function (r) { clearTimeout(to); if (r.ok) { netBack[h] = 0; if (artUrl(url)) netNote(false); return r; } const e = new Error('HTTP ' + r.status); e.missing = r.status === 404 || r.status === 410; throw e; }).catch(function (e) {
     clearTimeout(to); if (!e.missing && artUrl(url)) netNote(true);
     // Offline, waiting out the back-off would hold one of the four sprite slots for minutes while Pokémon already kept on
     // this device queue behind it (v117); a failed set is asked for again later, and the 'online' event lifts the pauses.
     if (e.missing || (tries | 0) >= 5 || navigator.onLine === false) throw e;
     if (Date.now() >= (netPause[h] || 0)) { netBack[h] = Math.min(240000, netBack[h] ? netBack[h] * 2 : 15000); netPause[h] = Date.now() + netBack[h]; }
-    return netFetch(url, (tries | 0) + 1);
+    return netFetch(url, (tries | 0) + 1, lo);
   });
 }
-function getAsset(url) {
+function getAsset(url, lo) {
   let p = inflight[url];
   if (!p) {
     p = inflight[url] = assetCache().then(function (c) {
@@ -38,8 +40,8 @@ function getAsset(url) {
         if (hit && Date.now() - (+hit.headers.get('x-t') || 0) < ASSET_TTL) return hit;
         // Past its 30 days a kept copy is still used at once and refreshed in the background (v117: offline, it waited for
         // minutes of retries first, so a month-old "Keep every Pokémon" showed discs all session).
-        if (hit) { if (navigator.onLine !== false && c) netFetch(url).then(function (r) { return r.blob().then(function (b) { return c.put(url, new Response(b, { headers: { 'content-type': r.headers.get('content-type') || '', 'x-t': String(Date.now()) } })); }); }).catch(function () { }); return hit; }
-        return netFetch(url).then(function (r) {
+        if (hit) { if (navigator.onLine !== false && c) netFetch(url, 0, true).then(function (r) { return r.blob().then(function (b) { return c.put(url, new Response(b, { headers: { 'content-type': r.headers.get('content-type') || '', 'x-t': String(Date.now()) } })); }); }).catch(function () { }); return hit; }
+        return netFetch(url, 0, lo).then(function (r) {
           if (!c) return r;
           return r.blob().then(function (b) { const res = new Response(b, { headers: { 'content-type': r.headers.get('content-type') || '', 'x-t': String(Date.now()) } }); const pp = c.put(url, res.clone()).catch(function () { assetPutBad++; }); assetPuts.add(pp); pp.then(function () { assetPuts.delete(pp); }); return res; });
         }, function (e) { if (hit && !e.missing) return hit; throw e; }); // offline or throttled: an expired copy beats nothing
@@ -76,7 +78,7 @@ function srcParam(name, dflt) {
   return dflt;
 }
 const SC_BASE = srcParam('sc', 'sc/');
-function scAsset(url) { return getAsset(url).catch(function (e) { if (e && e.missing && SC_BASE !== SC_ALT && url.indexOf(SC_BASE) === 0) return getAsset(SC_ALT + url.slice(SC_BASE.length)); throw e; }); }
+function scAsset(url, lo) { return getAsset(url, lo).catch(function (e) { if (e && e.missing && SC_BASE !== SC_ALT && url.indexOf(SC_BASE) === 0) return getAsset(SC_ALT + url.slice(SC_BASE.length), lo); throw e; }); }
 const SC_ANIMS = ['Walk', 'Idle', 'Attack', 'Shoot', 'Charge', 'Hurt']; // the six sheets every Pokémon is drawn from
 // And the few that bring one to life, where the Sprite Collab has them (Sleep nearly always; the rest for about one in five):
 // asleep, fainting, a pose and a nod to fidget with, and eating. Fetched after the six, when nothing else is waiting, so a
@@ -99,14 +101,18 @@ function portrait(dex) { if (XO[dex]) return 'cross/portrait/' + dex + '/Normal.
 function scKey(dex, style) { return style ? dex + ':' + style : String(dex); }
 function scGet(dex, urgent, style) {
   const k = scKey(dex, style); let set = SC[k];
-  if (!set) { set = SC[k] = { st: 0, an: {}, h: 24, foot: 8 }; if (urgent) scQ.unshift(k); else scQ.push(k); scPump(); }
-  else if (set.st === 0 && urgent) { const i = scQ.indexOf(k); if (i > 0) { scQ.splice(i, 1); scQ.unshift(k); } }
+  if (!set) { set = SC[k] = { st: 0, an: {}, h: 24, foot: 8, u: urgent ? 1 : 0 }; if (urgent) scQ.splice(scUrg(), 0, k); else scQ.push(k); scPump(); }
+  else if (set.st === 0 && urgent && !set.u) { set.u = 1; const i = scQ.indexOf(k); if (i >= 0) { scQ.splice(i, 1); scQ.splice(scUrg(), 0, k); } scPump(); }
   return set.st === 1 ? set : null;
 }
 // Free the sheets a match no longer needs: each species holds about 4.5 MB of decoded pictures, and iOS closes apps that keep too much.
 function scPrune(keep) { Object.keys(SC).forEach(function (d) { if (!keep[d] && SC[d].st !== 0) delete SC[d]; }); }
+// The urgent ones (the hero on the menu, the Pokémon that start a match) stand first, in the order asked for, and up to ten
+// load at once: they are small, so on a slow line it is the round trips that take the time, not the bytes (v137: four at a
+// time, a 5 v 5 waited through three rounds of them). The rest, evolutions and wild Pokémon, still take four at most.
+function scUrg() { let i = 0; while (i < scQ.length && SC[scQ[i]] && SC[scQ[i]].u) i++; return i; }
 function scPump() {
-  while (scBusy < 4 && scQ.length) { scBusy++; scFetch(scQ.shift()); }
+  while (scQ.length && scBusy < (SC[scQ[0]] && SC[scQ[0]].u ? 10 : 4)) { scBusy++; scFetch(scQ.shift()); }
   const fin = function () { scBusy--; scPump(); };
   while (scBusy < 4 && !scQ.length && scLow.length) { scBusy++; scLow.shift()().then(fin, fin); } // the extra sheets, once no Pokémon waits
 }
@@ -142,14 +148,24 @@ function scPic(b) {
   const old = function () { return new Promise(function (res, no) { const im = new Image(), u = URL.createObjectURL(b); im.onload = function () { URL.revokeObjectURL(u); res(im); }; im.onerror = function () { URL.revokeObjectURL(u); no(new Error('bad picture')); }; im.src = u; }); };
   return SC_BMP ? createImageBitmap(b).catch(old) : old();
 }
+// Which sheets a Pokémon's folder holds, from js/scindex.js: its six are asked for along with AnimData.xml (v137: only once
+// that was in and read, which behind the VS screen, with the map being painted, came a second and a half after it arrived).
+let SCIX = null;
+function scRanges(s, f) { s.split(' ').forEach(function (r) { const a = r.split('-'); if (a[0]) for (let d = +a[0]; d <= +(a[1] || a[0]); d++) f(d); }); }
+function scIndex() {
+  if (SCIX || typeof SC_SETS === 'undefined') return SCIX; SCIX = { any: '', of: {}, noUlt: {} };
+  SC_SETS.split('|').forEach(function (g) { const q = g.split(':'); if (!q[1]) SCIX.any = q[0]; else scRanges(q[1], function (d) { SCIX.of[d] = q[0]; }); }); scRanges(SC_NOULT, function (d) { SCIX.noUlt[d] = 1; }); return SCIX;
+}
+function scFiles(dex) { if (XO[dex]) return SC_ANIMS; const X = SC_BASE === 'sc/' && scIndex(); return X ? (X.of[dex] || X.any).split('').filter(function (c) { return SC_EXTRA.indexOf(SC_LET[c]) < 0; }).map(function (c) { return SC_LET[c]; }) : []; }
 function scLoad(set, dex, dir, tint) {
-  const v = spV(dex), big = tint === 'big'; if (big) tint = '';
-  return scAsset(dir + 'AnimData.xml' + v).then(function (r) { return r.text(); }).then(function (xml) {
+  const v = spV(dex), big = tint === 'big', lo = !set.u, early = {}, sheet = function (f) { return scAsset(dir + f + '-Anim.png' + v, lo).then(function (r) { return r.blob(); }); }; if (big) tint = '';
+  if (dir === spDir(dex)) scFiles(dex).forEach(function (f) { early[f] = sheet(f); early[f].catch(function () { }); });
+  return scAsset(dir + 'AnimData.xml' + v, lo).then(function (r) { return r.text(); }).then(function (xml) {
     const meta = scMeta(xml), from = {}; // from: sheet file -> the animation already drawn from it
     const one = function (name) {
       const sh = scSheet(meta, name); if (!sh) return null;
       const file = sh.file, m = sh.m; if (from[file]) { set.an[name] = set.an[from[file]]; return null; } from[file] = name;
-      return scAsset(dir + file + '-Anim.png' + v).then(function (r) { return r.blob(); }).then(function (b) {
+      return (early[file] || sheet(file)).then(function (b) {
         return scPic(b).then(function (im) { let tot = 0, hit = 0; for (let j = 0; j < m.dur.length; j++) { if (j < m.hit) hit += m.dur[j]; tot += m.dur[j]; } if (!hit || hit >= tot) hit = Math.round(tot * 0.4); /* hit: when the blow lands (v133) */ const sp = SPRITE[dex], zf = (sp ? sp[2] : 1) * (big ? 2 : 1); if (zf !== 1) { set.an[name] = { src: tint ? scTint(im, tint) : im, thin: big, fw0: m.fw, fh0: m.fh, zf: zf, rows: Math.max(1, Math.round(im.height / m.fh)), fw: Math.round(m.fw * zf), fh: Math.round(m.fh * zf), dur: m.dur, tot: tot, hit: hit }; return; } set.an[name] = { img: tint ? scTint(im, tint) : im, fw: m.fw, fh: m.fh, dur: m.dur, tot: tot, hit: hit }; });
       }).catch(function () { });
     };
@@ -304,7 +320,7 @@ function scKeep(dex) {
     const meta = scMeta(xml), files = {};
     SC_ANIMS.concat(SC_EXTRA).forEach(function (name) { const sh = scSheet(meta, name); if (sh) files[sh.file] = 1; });
     return Promise.all(Object.keys(files).map(function (f) { return scAsset(dir + f + '-Anim.png' + v).then(got); }));
-  }).then(function () { return scAsset(portrait(dex)).then(got); }).then(function () { if (!XO[dex]) return getAsset(ultFace(dex)).then(got, function () { }); }); // the Ult face, where there is one
+  }).then(function () { return scAsset(portrait(dex)).then(got); }).then(function () { if (!XO[dex] && !noUlt(dex)) return getAsset(ultFace(dex)).then(got, function () { }); }); // the Ult face, where there is one
 }
 let credNames = null;
 function scCredit(dex) {
@@ -331,5 +347,6 @@ function pimg(dex) { const im = document.createElement('img'); im.alt = ''; im.d
 // Without one, or before it is in, the cut-in shows the Normal portrait.
 const uURL = {}, uP = {};
 function ultFace(dex) { const sp = spSrc(dex); return SC_BASE + 'portrait/' + pad4(sp && sp[3] ? sp[0] : dex) + '/Ult.png'; }
-function uWant(dex) { if (XO[dex] || uP[dex]) return; uP[dex] = getAsset(ultFace(dex)).then(function (r) { return r.blob(); }).then(function (b) { uURL[dex] = URL.createObjectURL(b); }, function () { uURL[dex] = ''; }); }
+function noUlt(dex) { const X = scIndex(); return !!(X && X.noUlt[dex]); } // (v137: a quarter have none, and each match asked the server for theirs again)
+function uWant(dex) { if (XO[dex] || uP[dex] || noUlt(dex)) return; uP[dex] = getAsset(ultFace(dex), true).then(function (r) { return r.blob(); }).then(function (b) { uURL[dex] = URL.createObjectURL(b); }, function () { uURL[dex] = ''; }); }
 function uimg(dex) { if (!uURL[dex]) return pimg(dex); const im = document.createElement('img'); im.alt = ''; im.dataset.dex = dex; im.src = uURL[dex]; return im; }
