@@ -13,7 +13,7 @@ function stage(files, more) {
   vm.runInContext('pxTone = function (c, n) { return c + "/" + Math.round(n); };', c);
   return function (s) { return vm.runInContext(s, c); };
 }
-const WARN = 'const H = { team: 0, x: 0, y: 0 }, S = { t: 0, human: H, units: [H], zones: [] }; let fog = false; function hidden(s, t, u) { return !!u.hid; } function fogged() { return fog; } function seen() { return true; } function xCol() { return "#abcdef"; } function ring() { P.push("pad"); }' +
+const WARN = 'const H = { team: 0, x: 0, y: 0, r: 18 }, targetable = function (u) { return !u.air; }, S = { t: 0, human: H, units: [H], zones: [] }; let fog = false; function hidden(s, t, u) { return !!u.hid; } function fogged() { return fog; } function seen() { return true; } function xCol() { return "#abcdef"; } function ring() { P.push("pad"); }' +
   'function foe(k, q, o) { S.units = [H, Object.assign({ team: 1, x: 100, y: 40, r: 16, cast: { mv: { k: k, q: q, t: 3 }, t: 10, t0: 20, ax: 1, ay: 0, tx: 300, ty: 40 } }, o || {})]; R.length = 0; drawWarns(); return R.slice(); }';
 
 test('warn: every warning is whole pixels, nothing see-through, an enemy\'s in red', function () {
@@ -36,6 +36,32 @@ test('warn: no enemy hidden in grass or fog gives itself away, and a volley\'s c
   const z = 'S.units = [H]; const F = { team: 1 }, mv = { t: 3 }; [0, 60, 120].forEach(function (x, i) { S.zones.push({ x: x, y: 0, r: 80, t: 20, t0: 40, team: 1, src: F, mv: mv }); }); R.length = 0; drawWarns();';
   run(z); const inside = run('R.filter(function (r) { return r[4] === "#ff4a40" && Math.hypot(r[0] - 60, r[1]) < 66; }).length'); assert.strictEqual(inside, 0, 'no edge crosses the middle one');
   run('fog = true; R.length = 0; drawWarns()'); assert.strictEqual(run('R.length'), 0);
+});
+
+test('warn: an enemy\'s area is loud where you stand in it and quiet where you do not; its edge is the same', function () {
+  const run = stage(['js/pixel.js', 'js/warn.js'], WARN), box = function (L) { const e = L.filter(function (r) { return r[4] === '#ff4a40'; }); return [Math.min.apply(null, e.map(function (r) { return r[0]; })), Math.max.apply(null, e.map(function (r) { return r[0] + r[2]; }))]; };
+  [['nova', '{ r: 144 }'], ['cone', '{ range: 190, half: 0.5 }'], ['beam', '{ len: 400, w: 14 }']].forEach(function (k) {
+    const at = function (x, y, ult) { run('H.x = ' + x + '; H.y = ' + y); const L = run('foe("' + k[0] + '", ' + k[1] + (ult ? ', { cast: { mv: { k: "' + k[0] + '", q: ' + k[1] + ', t: 3, ult: true }, t: 10, t0: 20, ax: 1, ay: 0, tx: 300, ty: 40 } })' : ')')); return { L: L, hot: run('warnHot') }; }, inn = at(180, 40), out = at(-900, 40), ult = at(-900, 40, true);
+    assert.ok(inn.hot > 0 && out.hot === 0, k[0] + ' warns the feet of whoever is in it'); const ink = function (L) { return L.reduce(function (a, r) { const m = /\/(\d+)$/.exec(r[4]); return a + r[2] * r[3] * (m ? +m[1] / 16 : 1); }, 0); }; assert.ok(ink(inn.L) > ink(out.L) * 1.3 && ink(ult.L) > ink(out.L) * 1.2, k[0] + ': ' + [inn, out, ult].map(function (q) { return Math.round(ink(q.L)); })); assert.ok(out.L.length > 20, k[0] + ' is still there from afar');
+    const a = box(inn.L), b = box(out.L); assert.ok(Math.abs(a[0] - b[0]) <= 4 && Math.abs(a[1] - b[1]) <= 4, k[0] + ' reaches as far: ' + a + ' and ' + b); });
+  run('H.x = 180; H.y = 40; H.dead = true; foe("nova", { r: 144 })'); assert.strictEqual(run('warnHot'), 0); run('H.dead = false');
+});
+
+test('warn: your ring turns red wherever the rules would hit you, and hardly anywhere else', function () {
+  const run = stage(['js/pixel.js', 'js/warn.js'], WARN), src = read('js/game.js'), cut = function (n) { const i = src.indexOf('function ' + n + '('); return src.slice(i, src.indexOf('\n', i)) + '\n'; };
+  run(cut('enemiesIn') + cut('inArc') + 'function isStruct() { return false; } let sd = 7; const rnd = function () { return (sd = sd * 16807 % 2147483647) / 2147483647; }; const L = function (u, r, f) { return enemiesIn(S, u, u.x, u.y, r).filter(f || function () { return true; }).length > 0; };');
+  const kinds = [['nova', '{ r: 144 }', 'L(u, q.r)'], ['cone', '{ range: 190, half: 0.5 }', 'L(u, q.range, function (w) { return inArc(u, w, q.range, 1, 0, q.half); })'], ['beam', '{ len: 400, w: 14 }', 'L(u, q.len, function (w) { const a = w.x - u.x; return a >= 0 && a <= q.len && Math.abs(w.y - u.y) < q.w + w.r; })'],
+    ['wall', '{ n: 5, gap: 30, r: 18, reach: 300 }', 'enemiesIn(S, u, 300, 40, 2 * q.gap + q.r + 20).some(function (w) { return Math.abs(w.x - 300) < q.r + w.r + 6; })'], ['erupt', '{ r: 70, n: 6 }', '[0,1,2,3,4,5].some(function (i) { return enemiesIn(S, u, u.x + 60 + 64 * i, u.y, q.r).length > 0; })'], ['dash', '{ spd: 13, t: 14 }', '[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14].some(function (i) { return enemiesIn(S, u, u.x + 13 * i, u.y, u.r + 6).length > 0; })']];
+  kinds.forEach(function (k) { const r = JSON.parse(run('(function () { let hit = 0, miss = 0, extra = 0; for (let i = 0; i < 1500; i++) { H.x = -80 + rnd() * 660; H.y = -240 + rnd() * 560; foe("' + k[0] + '", ' + k[1] + '); const u = S.units[1], q = u.cast.mv.q, h = ' + k[2] + ', w = warnHot > 0; if (h) hit++; if (h && !w) miss++; if (!h && w) extra++; } return JSON.stringify([hit, miss, extra]); })()'));
+    assert.ok(r[0] > 40, k[0] + ' hits ' + r); assert.strictEqual(r[1], 0, k[0] + ' hits you unwarned: ' + r); assert.ok(r[2] <= r[0] * 0.12, k[0] + ' warns for nothing: ' + r); });
+  run('H.x = 100; H.y = 60; H.air = {}; foe("nova", { r: 144 })'); assert.strictEqual(run('warnHot'), 0, 'nothing hits you in the air');
+});
+
+test('warn: of a teammate you see an Ultimate and a heal, and no other attack', function () {
+  const run = stage(['js/pixel.js', 'js/warn.js'], WARN), mate = function (k, q, ult) { return run('foe("' + k + '", ' + q + ', { team: 0, cast: { mv: { k: "' + k + '", q: ' + q + ', t: 3' + (ult ? ', ult: true' : '') + ' }, t: 10, t0: 20, ax: 1, ay: 0, tx: 300, ty: 40 } })'); };
+  assert.strictEqual(mate('nova', '{ r: 144 }').length, 0); assert.ok(mate('nova', '{ r: 144 }', true).length > 5);
+  [['heal', '{}', false], ['rally', '{ r: 120, ally: 300 }', true]].forEach(function (k) { const L = mate(k[0], k[1], k[2]); assert.ok(L.some(function (r) { return r[4] === '#8dffc0'; }), k[0]); assert.ok(!L.some(function (r) { return /ff4a40/.test(r[4]); }), k[0]); });
+  assert.strictEqual(run('foe("heal", {})').length, 0, 'an enemy\'s heal is not a danger');
 });
 
 const UNIT = 'const SET = { an: { Walk: { tot: 24 } } }; function mon(o) { return Object.assign({ M: { lo: "" }, fx: 1, fy: 0, moving: true, wph: 0, x: 0, y: 0 }, o || {}); } function go(u, t) { stepFx(u, u.x, u.y, t, 14, SET); }';

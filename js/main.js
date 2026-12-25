@@ -470,6 +470,7 @@ function startMatch(again, reroll) {
 // way back (v117). Capping the zoom for a moment snaps the page back to its normal size.
 function unzoom() { const vv = window.visualViewport, m = document.querySelector('meta[name=viewport]'); if (!vv || !m || vv.scale < 1.01) return; const c = m.content; m.content = c + ', maximum-scale=1'; setTimeout(function () { m.content = c; }, 400); }
 function beginMatch() {
+  gdCheer = [-1e9, -1e9]; // (js/guard.js)
   unzoom(); artLoad(); swSay({ hold: 1 }); hudBox = null; goalObs = null; broken = false; liveT = 0; held.lh = held.tw = held.mon = false; held.pickQ = null; hillBanT = -1e9; latchShow(); $('battle').classList.toggle('rift', rift(S)); $('battle').classList.toggle('arena', MAP.id === 'arena'); cheer = 0; $('battle').classList.toggle('jg', !!S.human.pet); // the jungler's Smite button
   { if (!hasOwn(BITEMS, S.human.bi)) S.human.bi = 'potion'; const B = BITEMS[S.human.bi], b = $('itb'); b.querySelector('.ic').innerHTML = BICON[S.human.bi] || ''; b.setAttribute('aria-label', B.n + '. ' + B.d + (kbTips() ? ' (' + K('t') + ')' : '')); b.title = B.n + ' (T)'; }
   look = lookOf(st.tr, S.human.path[0][0]);
@@ -668,8 +669,8 @@ window.addEventListener('load', function () { setTimeout(function () { if (windo
 const CRYS_SZ = [[5, 18], [6, 22], [7, 26]];
 function crysSets(tm) { const a = []; [tm, 1 - tm].forEach(function (k) { CRYS_SZ.forEach(function (q) { a.push([k, q[0], q[1]]); }); }); return a; }
 window.addEventListener('load', function () { setTimeout(function () { if (!S) STK.warm(stackOn() ? crysSets(0) : null); bakeSoon(); }, 2500); });
-// Braziers at each base's gate ('tot') and team banners at its back ('ban'), drawn live so they can flicker and wave
-// (js/towers.js drawDecor).
+// Guardians at each base's gate ('tot': js/guard.js) and team banners at its back ('ban'), drawn live so they can look
+// about, burn and wave (js/towers.js drawDecor).
 const DECOR = [];
 // Braziers either side of each base's way out and team banners behind it. On Skirmish the way out is along the lane;
 // on the Rift it faces the middle of the map.
@@ -1223,7 +1224,7 @@ function drainEvents() {
         if (au) { hc.abL = (hc.abL || []).filter(function (x) { return x.k !== e.k; }); hc.abL.push({ k: e.k, t: IBY[e.k].n + (e.l > 1 ? ' (tier ' + e.l + ')' : '') }); hc.abT = S.t + 40; } /* (v122) an item raised twice is told once, at its last tier */ else toast(IBY[e.k].n + (e.l > 1 ? ' raised to tier ' + e.l : ' bought')); shopGot = { k: e.k, t: performance.now() }; const u = unitById(e.id); if (u && !u.dead) { spr('v_lvlup', u.x, u.y, 2); itemPop(u, e.k, e.l); } } break; // v121: the item itself rises over you
       case 'sell': if (e.id === H.id) { sfx('sell'); toast(IBY[e.k].n + ' sold'); } break;
       case 'ultgo': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { cheer = Math.max(cheer, 0.8); cheerX = u.x; if (MAP.id === 'arena') { sfx('stir'); flashes(40, cheerX); } cry(u.M.dex, 1, 0.5); trauma = Math.min(1, trauma + 0.2); if (u.ultMv && !st.calm) cutin(u); } break; }
-      case 'ko': dieFx(e); cheer = 1; { const ku = unitById(e.id); if (ku) cheerX = ku.x; } if (MAP.id === 'arena') { sfx('crowd'); flashes(90, cheerX); } if (e.first) { const k = unitById(e.by); if (k) banner('First KO!', k.team === H.team ? '#8fd0ff' : '#ff8a8a', { d: k === H ? 'By you' : 'By ' + (k.team === H.team ? 'your teammate ' : '') + k.M.name, i: 'ko' }); }
+      case 'ko': dieFx(e); { const kb = unitById(e.by); if (kb) guardCheer(kb.team); } cheer = 1; { const ku = unitById(e.id); if (ku) cheerX = ku.x; } if (MAP.id === 'arena') { sfx('crowd'); flashes(90, cheerX); } if (e.first) { const k = unitById(e.by); if (k) banner('First KO!', k.team === H.team ? '#8fd0ff' : '#ff8a8a', { d: k === H ? 'By you' : 'By ' + (k.team === H.team ? 'your teammate ' : '') + k.M.name, i: 'ko' }); }
         koCall(e);
         koCue(e, H); if (seen(e.x, e.y)) { spr('v_crit', e.x, e.y - 22, 2); emit('spark', e.x, e.y, 14, 16, { spd: 4, up: 3, life: 18 }); stopT = Math.max(stopT, 3); } if (e.id === H.id) trauma = Math.min(1, trauma + 0.5);
         if (e.id === H.id || e.by === H.id) { stopT = Math.max(stopT, 6); slowT = 30; } break; // your KOs and your falls play in slow motion
@@ -1240,8 +1241,8 @@ function drainEvents() {
       case 'smite': if (vis) { spr('sparkle', e.x, e.y + 6, 1.4); emit('spark', e.x, e.y, 30, 18, { spd: 4, up: 4, life: 16, c: '#c8ff7a' }); sfx('boom'); stopT = Math.max(stopT, 2); } break;
       case 'pet': if (e.id === H.id) { sfx('evo'); banner(e.st === 2 ? 'Your companion is fully grown' : 'Your companion grew', '#c8ff7a', { d: e.st === 2 ? 'Smite now hits enemy Pokémon and slows them' : 'You deal more to wild Pokémon and take less', i: 'up' }); } break;
       case 'ping': if (e.team === H.team) { sfx('pick'); const u = unitById(e.id); toast((e.id === H.id ? 'You' : u ? u.M.name : 'Ally') + ': ' + e.s); } break;
-      case 'score': if (seen(e.x, e.y)) { scoreFx(e.x, e.y, e.team); sfx('score'); const u = unitById(e.id); if (u) spr('coins', u.x, u.y - 24, 1.3); } if (e.id === H.id) banner('Scored ' + e.pts + '!', '#8fe3ff', { d: e.bon ? 'With a bounty of +' + e.bon : '', i: 'gem' }); else if (e.bon && e.team !== H.team) banner('Red claimed a bounty', '#ff8a8a', { d: '+' + e.bon + ' points', i: 'gem' }); break;
-      case 'struct': scarEvent(e); crysShatter(e); if (seen(e.x, e.y) || e.k === 'core') { spr('dust', e.x, e.y + 16, e.k === 'core' ? 2.2 : 1.7); spr('boom', e.x, e.y + 14, e.k === 'core' ? 2.2 : 1.7); for (let i = 0; i < 3; i++) emit('debris', e.x, e.y + 4, 40, 9, { spd: 3.4, up: 5, life: 42, s: 4.5, jx: 60, c: OBC[i] }); novaFx({ x: e.x, y: e.y, r: e.k === 'core' ? 260 : 190, ty: e.team ? 9 : 10, ult: e.k === 'core', dim: 1 }); /* a tower is rubble and dust, not an Ultimate's pillar of light */ trauma = 1; stopT = Math.max(stopT, 6); slowT = 24; } musicDip(0.45, 1); sfx('fall'); sfx(e.team === H.team ? 'bad' : 'good'); break;
+      case 'score': guardCheer(e.team); if (seen(e.x, e.y)) { scoreFx(e.x, e.y, e.team); sfx('score'); const u = unitById(e.id); if (u) spr('coins', u.x, u.y - 24, 1.3); } if (e.id === H.id) banner('Scored ' + e.pts + '!', '#8fe3ff', { d: e.bon ? 'With a bounty of +' + e.bon : '', i: 'gem' }); else if (e.bon && e.team !== H.team) banner('Red claimed a bounty', '#ff8a8a', { d: '+' + e.bon + ' points', i: 'gem' }); break;
+      case 'struct': guardCheer(1 - e.team); scarEvent(e); crysShatter(e); if (seen(e.x, e.y) || e.k === 'core') { spr('dust', e.x, e.y + 16, e.k === 'core' ? 2.2 : 1.7); spr('boom', e.x, e.y + 14, e.k === 'core' ? 2.2 : 1.7); for (let i = 0; i < 3; i++) emit('debris', e.x, e.y + 4, 40, 9, { spd: 3.4, up: 5, life: 42, s: 4.5, jx: 60, c: OBC[i] }); novaFx({ x: e.x, y: e.y, r: e.k === 'core' ? 260 : 190, ty: e.team ? 9 : 10, ult: e.k === 'core', dim: 1 }); /* a tower is rubble and dust, not an Ultimate's pillar of light */ trauma = 1; stopT = Math.max(stopT, 6); slowT = 24; } musicDip(0.45, 1); sfx('fall'); sfx(e.team === H.team ? 'bad' : 'good'); break;
       case 'banner': if (/holds the hill$/.test(e.s)) { if (S.t - hillBanT < 20 * 60) break; hillBanT = S.t; } banner(e.s, e.c, e); break; // the hill changed hands every 11 s: a banner at most every 20 s, the line under the score says the rest (v117)
       case 'recalled': case 'spawn': { const u = unitById(e.id); // a puff where it left from, and a beam of its team's colour writes it in at home
         if (u && e.t === 'recalled' && u.rcT !== undefined && S.t - u.rcT < 6 && seen(u.rcX, u.rcY) && !fogged(u.rcX, u.rcY)) pfxAdd('poof', u.rcX, u.rcY, { s: unitPx(u) / 2 });
@@ -1456,7 +1457,7 @@ function drawUnit(u, t) {
   ctx.globalAlpha = z > 0 ? 0.22 : 0.3; ctx.fillStyle = '#000'; pxOval(ctx, x, y + 2, z > 0 ? rx - 2 : rx, z > 0 ? ry - 1 : ry); ctx.globalAlpha = 1;
   if (u.ram) { ctx.globalAlpha = 0.55 + 0.3 * Math.sin(t * 0.2); ctx.fillStyle = '#7cffb0'; pxCircle(ctx, x, y + 2, rx * 2 + 16, 1, [4, 4, -t * 0.8]); ctx.globalAlpha = 1; } // Terrakion, charging for a team
   if (S.legend && u.team < 2 && S.legend[u.team] > t && (u.k === 'mon' || u.k === 'min')) { ctx.globalAlpha = 0.5 + 0.3 * Math.sin(t * 0.12); ctx.fillStyle = '#7cffb0'; pxCircle(ctx, x, y + 2, rx * 2 + (u.k === 'min' ? 8 : 22), 1, [4, 4, -t * 0.6]); ctx.globalAlpha = 1; } // Rayquaza's blessing
-  if (u.k === 'mon') { ctx.globalAlpha = 0.9; ctx.fillStyle = u === H ? '#ffd23f' : TEAMC[u.team]; pxRing(ctx, x, y + 2, rx + 3, ry + 2); if (u === H) pxRing(ctx, x, y + 2, rx + 4, ry + 3);
+  if (u.k === 'mon') { const hot = u === H && !u.dead && warnHot > 0; ctx.globalAlpha = hot ? 1 : 0.9; ctx.fillStyle = hot ? (warnHot > 0.6 && !st.calm && t >> 2 & 1 ? '#ffd0c0' : '#ff4a40') : u === H ? '#ffd23f' : TEAMC[u.team]; pxRing(ctx, x, y + 2, rx + 3, ry + 2); if (u === H) pxRing(ctx, x, y + 2, rx + 4, ry + 3); if (hot) pxRing(ctx, x, y + 2, rx + 6, ry + 4); // red: you stand where a blow is about to land (js/warn.js)
     // Low-HP tell under the human: a dashed red ring outside the team ring, pulsing in sync with the body's lowhp vignette.
     // Only draws under a fifth HP so it reads as "I'm in trouble", not as ambient warning.
     if (u === H && !u.dead && u.hp < u.mhp * 0.22) { const p = 0.55 + 0.35 * Math.sin(t * 0.3); ctx.globalAlpha = p; ctx.fillStyle = '#f05038'; pxCircle(ctx, x, y + 2, rx * 2 + 12, 2, [5, 4, t * 0.4]); ctx.globalAlpha = 1; }
@@ -2252,7 +2253,6 @@ function drawFlocks(t, pass) {
       else { P('#4e3a2a', -2, 0, 1, 1); P('#4e3a2a', -1, -1, 1, 1); P('#4e3a2a', 1, -1, 1, 1); P('#4e3a2a', 2, 0, 1, 1); P('#7a5a3e', 0, -1, 1, 1); }
     } }
 }
-// An inhibitor: a ring of old stones with the team's crystal turning above it. While it is down, its rubble shows when it rebuilds.
 // A tower's crystal (v124): a voxel model (js/stack.js STK.crystals) in the team's colours, turning a twelfth of a sixth
 // of a turn every 7 frames (a whole turn in about 8 seconds), its faces catching the sun in turn; white for a moment
 // when the tower is hit. Still with Fewer effects.
@@ -2263,23 +2263,8 @@ function stkCrystal(s, x, cy, r, H, t, f) {
   if (f || fl > 0) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = Math.max(f ? 0.6 : 0, 0.85 * fl); STK.draw(ctx, m, X, Y, 0, 2); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; }
   if (fl > 0 && !paused) light(x, cy, 70 + 60 * fl, TEAMRGB[s.team], 0.55 * fl);
 }
-function drawInhib(s, t) {
-  const x = Math.round(s.x / 2) * 2, y = Math.round(s.y / 2) * 2, col = TEAMC[s.team], prot = !exposed(S, s);
-  if (s.dead) { drawRuin(s, t); const n = Math.max(0, Math.ceil((s.back - S.t) / 60)); ptext(ctx, Math.floor(n / 60) + ':' + ('0' + n % 60).slice(-2), x, y - 46, col, 7, '#101624'); s.top = undefined; return; }
-  stone('dais', 0, x, y + 4);
-  const cy = y - 62 + Math.round(Math.sin(t * 0.05 + s.id) * 3) * 2, w = 6 + Math.round(Math.abs(Math.cos(t * 0.03 + s.id)) * 5), hh = 16, f = s.flash > 0; // the crystal turns: it narrows and widens
-  light(x, cy, 110, TEAMRGB[s.team], prot ? 0.18 : 0.38);
-  ctx.globalAlpha = 0.3; ctx.fillStyle = '#000'; pxOval(ctx, x, y + 2, 16, 5); ctx.globalAlpha = 1;
-  const X = Math.round(x / 2), Y = Math.round(cy / 2), hw = w >> 1, hh2 = hh >> 1;
-  if (stackOn()) stkCrystal(s, x, cy, 6, 22, t, f); // v124: a faceted crystal that turns (js/stack.js)
-  else { for (let j = -hh2 - 1; j <= hh2 + 1; j++) { const k = Math.round((hw + 1) * (1 - Math.abs(j) / (hh2 + 1))); pxBox(ctx, X - k, Y + j, k * 2 + 1, 1, '#101624'); }
-    for (let j = -hh2; j <= hh2; j++) { const k = Math.round(hw * (1 - Math.abs(j) / (hh2 + 1))); pxBox(ctx, X - k, Y + j, k * 2 + 1, 1, f ? '#ffffff' : j < 0 ? lit(col) : col); if (k > 0) pxBox(ctx, X - k, Y + j, 1, 1, lit(lit(col))); } }
-  if (prot) { ctx.globalAlpha = 0.16; ctx.fillStyle = '#e8f4ff'; pxOval(ctx, x, cy, 20, 20); ctx.globalAlpha = 0.7; ctx.fillStyle = '#ffffff'; pxCircle(ctx, x, cy, 40, 1); ctx.globalAlpha = 1; }
-  s.top = cy - hh - 14;
-}
 function drawStruct(s, t) {
   const x = s.x, y = s.y, core = s.k === 'core', col = TEAMC[s.team], rgb = TEAMRGB[s.team], H = S.human;
-  if (s.k === 'inhib') { drawInhib(s, t); return; }
   if (s.dead) { drawFallen(s, t); return; }
   const prot = !exposed(S, s);
   // the goal ring (Skirmish): brighter when it is the one you can score at
@@ -2288,19 +2273,12 @@ function drawStruct(s, t) {
   const gb = prot ? 0 : goalBounty(S, 1 - s.team); s.bounty = gb ? (s.team === H.team ? 'RED BOUNTY +' : 'BOUNTY +') + gb : ''; } // a team that is behind gets bonus points for its next score here
   // how far it reaches: as you come near, the part of the circle in front of you comes up out of the ground; once it aims at
   // you, all of it, red and beating
-  if (s.team !== H.team && !H.dead) { const R = towerRange(s), d = dist(H, s) - R; if (s.tgt === H.id) { ring(x, y, R + 2, '#101624', 1, null, 0.4); ring(x, y, R, '#ff3030', 3, null, 0.75 + 0.25 * Math.sin(t * 0.25)); ring(x, y, R - 8, '#ff3030', 1, [8, 12, st.calm ? 0 : -t], 0.6); }
+  if (s.team !== H.team && !H.dead && s.k !== 'inhib') { const R = towerRange(s), d = dist(H, s) - R; if (s.tgt === H.id) { ring(x, y, R + 2, '#101624', 1, null, 0.4); ring(x, y, R, '#ff3030', 3, null, 0.75 + 0.25 * Math.sin(t * 0.25)); ring(x, y, R - 8, '#ff3030', 1, [8, 12, st.calm ? 0 : -t], 0.6); }
     else if (d < 160) { const k = d > 0 ? 1 - d / 160 : 1, am = Math.atan2(H.y - y, H.x - x), hf = 0.35 + 0.5 * k; ctx.fillStyle = '#101624'; pxArcFade(ctx, x, y, R + 2, am, hf, 1, 0.4 * k); ctx.fillStyle = '#ff6a5a'; pxArcFade(ctx, x, y, R, am, hf, 2, 0.9 * k); pxArcFade(ctx, x, y, R - 8, am, hf * 0.7, 1, 0.45 * k); } }
   drawTower(s, t, prot); // js/towers.js
 }
 // A stone model (js/stack.js) as it stands, its foot at (x, y), up of it out of the ground.
 function stone(k, i, x, y, up) { const L = STK.models()[k], o = STK.render(L[i % L.length], 0), h = Math.round(o.height * (up === undefined ? 1 : up)); if (h > 0) ctx.drawImage(o, 0, 0, o.width, h, (Math.round(x / 2) - o.ox) * 2, (Math.round(y / 2) - o.oy + o.height - h) * 2, o.width * 2, h * 2); }
-// A fallen inhibitor: its dais broken, stones about it, smoke drifting up. (A tower's or a core's ruin: js/towers.js drawFallen.)
-function drawRuin(s, t) {
-  const x = Math.round(s.x / 2) * 2, y = Math.round(s.y / 2) * 2;
-  stone('dais', 1, x, y + 2);
-  [['rock', 3, -30, -10], ['block', 1, 26, -12], ['boulder', s.id & 1, -4, -2], ['rock', 1, 34, 6], ['block', 2, -30, 12], ['rock', 0, 8, 16]].forEach(function (q) { stone(q[0], q[1], x + q[2], y + q[3]); });
-  ctx.globalAlpha = 0.8; fxFrame2('smoke', Math.floor(t / 6 + s.id * 5) % FXS.smoke.n, x + 4, y - 4, 0.7); ctx.globalAlpha = 1;
-}
 // Health bars in whole art pixels: a dark frame, a lighter top row, and a pale chunk for damage just taken that then drains away.
 // Yours draws last, on top of any crowd and of the numbers (v117: a big hit on you hid it), with a gold marker over it.
 let barMe = false, meGhost = null; // meGhost: how you were drawn this frame, to show you through whatever covers you
@@ -2463,21 +2441,40 @@ function effMark(x, y, w, c, sc, up) {
   const X = Math.round(x / 2) + (w >> 1) + 2, Y = Math.round(y / 2) - ((3 * sc) >> 1);
   for (let pass = 0; pass < 2; pass++) { ctx.fillStyle = pass ? c : '#16203a'; for (let r = 0; r < 3; r++) { const q = EFFROW[up ? r : 2 - r], o = pass ? 0 : 1; ctx.fillRect((X + (q[0] - o) * sc) * 2, (Y + (r - o) * sc) * 2, (q[1] + 2 * o) * sc * 2, (1 + 2 * o) * sc * 2); } }
 }
+// Where a unit's numbers go (v138): in a column of their own over its health bar. A new one springs out of the body to the
+// foot of the column and the older ones hop up to make room, so no number covers another, or the bar it is about. They used
+// to rise from the hit point through the bar, and two Pokémon side by side printed theirs over each other. (Numbers about you
+// keep their place beside you.) Where the column would run under the clock or off the top of the picture (hud: the clock's
+// box, l, r and b, and the picture's top edge, t), the rest stand beside the bar instead, going down. One that has slipped
+// into tall grass or fog leaves its numbers where it was last seen. txtLayout sets f.gx, f.gy, in art pixels, for each of
+// them; how it gets there is below.
+function txtLayout(hud) {
+  const H = S.human, put = [];
+  for (let i = texts.length - 1; i >= 0; i--) { const f = texts[i]; if (f.id === undefined || f.id === H.id) continue; const u = unitById(f.id);
+    if (u && !u.dead && u.top !== undefined && !hidden(S, H.team, u)) { f.ux = u.x / 2; f.uy = u.top / 2 + (u.barDy || 0) - (isStruct(u) ? 14 : u.energy > 0 ? 13 : 6); f.bx = u.y / 2 - 9; } else if (f.ux === undefined) { f.ux = f.x / 2; f.uy = f.y / 2 - 16; f.bx = f.y / 2 - 6; }
+    const sc = f.minor ? 1 : 2, h = 9 * sc, w = (f.w || f.s.length * 6 * sc) + (EFFUP[f.c] || EFFDN[f.c] ? 9 * sc : 0); // a place: the foot of its box, clear of the ones already set
+    const free = function (x, y, dn) { for (let k = 0, n = 0; k < put.length && n < 12; k++) { const q = put[k]; if (Math.abs(q[0] - x) < (q[2] + w) / 2 && y - h + sc < q[1] - 0.01 && y > q[1] - q[3] + 0.01) { y = dn ? q[1] + h - sc : q[1] - q[3]; n++; k = -1; } } return y; }; // (from the first again: the next place may be another's)
+    const lid = function (x) { return hud ? x + w / 2 > hud.l && x - w / 2 < hud.r ? Math.max(hud.b, hud.t) : hud.t : -1e9; };
+    let x = f.ux, y = free(x, f.uy); if (y - h < lid(x)) { x += (f.ux < H.x / 2 ? -1 : 1) * (w / 2 + 26); y = free(x, Math.max(f.uy + 12, lid(x) + h), true); }
+    put.push([x, y, w, h - sc]); f.gx = x; f.gy = y - h / 2; }
+}
 function drawTexts(ax, ay) {
   if (!hudBox) { const r = $('score').getBoundingClientRect(); if (r.width) { hudBox = { l: r.left - 24, r: r.right + 24, b: r.bottom + 4 }; const bo = $('boss'); // and the boss line under it (v117)
     if (!bo.classList.contains('hid')) { const q = bo.getBoundingClientRect(); if (q.width && q.top < r.bottom + 40 && q.right > hudBox.l && q.left < hudBox.r) { hudBox.l = Math.min(hudBox.l, q.left - 24); hudBox.r = Math.max(hudBox.r, q.right + 24); hudBox.b = Math.max(hudBox.b, q.bottom + 4); } } const m = $('mini').getBoundingClientRect(); hudBox.m = m.width && m.left > vw / 2 ? { l: m.left - 6, b: m.bottom + 6 } : null; } }
   const wk = 2 * dpr / PXN, hl = hudBox ? 2 * ax + hudBox.l * wk : 0, hr = hudBox ? 2 * ax + hudBox.r * wk : 0, hb = hudBox ? 2 * ay + hudBox.b * wk : -1e9;
+  txtLayout({ l: hl / 2, r: hr / 2, b: hb / 2 + 4, t: ay + 2 });
   for (let pass = 0; pass < 2; pass++) for (let i = texts.length - 1; i >= 0; i--) {
     const f = texts[i]; if (!!f.minor !== (pass === 0)) continue;
-    const age = 45 - f.life, e = 1 - Math.pow(1 - Math.min(1, age / 16), 3); let yy = f.y - 6 - 26 * e - Math.max(0, age - 16) * 0.3;
-    const fw = f.w || 0; let xx = f.x; if (xx + fw > hl && xx - fw < hr && yy < hb + 16) yy = hb + 16; // f.w: half its width, once drawn (v137: only its middle counted, and SHUTDOWN went under the clock)
+    const age = 45 - f.life, e = 1 - Math.pow(1 - Math.min(1, age / 16), 3); let yy = f.y - 6 - 26 * e - Math.max(0, age - 16) * 0.3, xx = f.x;
+    if (f.gy !== undefined) { if (f.py === undefined) { f.py = f.gy; f.px = f.gx; } else if (!paused) { f.py += (f.gy - f.py) * 0.35; f.px += (f.gx - f.px) * 0.5; } const q = Math.min(1, age / 9) - 1, sp = st.calm ? 1 : 1 + 2.3 * q * q * q + 1.3 * q * q; yy = 2 * Math.round(f.bx + (f.py - f.bx) * sp); xx = 2 * Math.round(f.px); } // sp: out past its place a little, and back
+    const fw = f.w || 0; if (xx + fw > hl && xx - fw < hr && yy < hb + 16) yy = hb + 16; // f.w: half its width, once drawn (v137: only its middle counted, and SHUTDOWN went under the clock)
     if (f.big && hudBox && hudBox.m && yy < 2 * ay + hudBox.m.b * wk + 10) xx = Math.min(xx, 2 * ax + hudBox.m.l * wk - fw); // and big words stay clear of the minimap
     // Crit numbers (end in '!') start big and settle: a short arcade pop so a crit reads before you parse the digits.
     // Nothing grows past 2x (v115: crits at 3-4x hid the units and their bars).
     const isCrit = f.s && f.s.charCodeAt(f.s.length - 1) === 33, pop = isCrit ? Math.max(0, 1 - age * 0.14) : 0;
     const sc = f.minor ? 1 : f.big ? 2 : age < 3 ? 2 : Math.min(2, Math.max(1, Math.round(1 + pop * 2)));
     ctx.globalAlpha = (f.life < 10 ? f.life / 10 : 1) * (f.minor ? 0.8 : 1); const w = f.w = ptext(ctx, f.s, xx, yy, f.c, 7, '#16203a', sc, f.al);
-    if (!f.minor && (EFFUP[f.c] || EFFDN[f.c])) effMark(f.x + (f.al ? -f.al * w : 0), yy, w, f.c, sc, !!EFFUP[f.c]); // al: yours start beside you and grow away from you
+    if (!f.minor && (EFFUP[f.c] || EFFDN[f.c])) effMark(xx + (f.al ? -f.al * w : 0), yy, w, f.c, sc, !!EFFUP[f.c]); // al: yours start beside you and grow away from you
   }
   if (!paused) for (let i = texts.length - 1; i >= 0; i--) if (--texts[i].life <= 0) texts.splice(i, 1);
   ctx.globalAlpha = 1;
@@ -2628,7 +2625,7 @@ function render() {
   { // only the part of the painted map in view: copying all of it costs a phone a millisecond or more a frame
     const kb = bg.width / MAP.W, x0 = Math.max(0, ix * 2 - 4), y0 = Math.max(0, iy * 2 - 4), x1 = Math.min(MAP.W, (ix + wv.width) * 2 + 4), y1 = Math.min(MAP.H, (iy + wv.height) * 2 + 4);
     if (x1 > x0 && y1 > y0) { ctx.drawImage(bg, x0 * kb, y0 * kb, (x1 - x0) * kb, (y1 - y0) * kb, x0, y0, x1 - x0, y1 - y0); drawTrees(t, x0, y0, x1, y1); drawCheer(t, x0, y0, x1, y1); if (bg.seats) { drawFlags(t); drawFlashes(); } } }
-  const lp = lifePushers(); drawCrests(t, ix, iy); drawReflect(t); drawWater(t, ix, iy); drawGlints(t); drawFloat(t, lp); drawPrints(t, lp); drawBoards(lp); drawScars(t); drawShrines(t); drawPads(t); drawBerries(t); drawHill(t);
+  const lp = lifePushers(); drawCrests(t, ix, iy); drawReflect(t); drawWater(t, ix, iy); drawGlints(t); drawFloat(t, lp); drawPrints(t, lp); drawBoards(lp); drawDens(t); drawScars(t); drawShrines(t); drawPads(t); drawBerries(t); drawHill(t);
   fxFrame(); if (!paused) { tickParts(); }
   drawLights();
   drawMeadow(t, ix, iy, lp); tickFlocks(t, lp); drawFlocks(t, 0);

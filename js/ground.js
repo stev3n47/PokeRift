@@ -303,8 +303,8 @@ function* bakeLand() {
     for (let k = 0; k < 3; k++) for (let y = 8 + k * 5; y < H + 24; y += 13 + k * 3 + ri(5)) { tree(-9 - k * 15 - ri(4), y, R() > 0.2); tree(W + 9 + k * 15 + ri(4), y, R() > 0.2); } yield; }
   // the boss dens: boulders and broken blocks behind, stones about; the camps: stones round the trodden earth; the buff
   // camps' ring of glowing stones
-  boss.forEach(function (b) { const x = b.x / 2, y = b.y / 2 + 6; [[-34, -40, 'boulder', 0], [22, -45, 'boulder', 1], [-6, -47, 'block', 0], [48, -22, 'rock', 0], [-54, -14, 'rock', 2], [-40, 38, 'rock', 1], [36, 41, 'rock', 2]].forEach(function (q) { put(q[2], q[3], x + q[0], y + q[1]); }); });
-  M.camps.forEach(function (q) { if (q.sz === 'boss' || q.sz === 'crab') return; const x = q.x / 2, y = q.y / 2, w = q.sz === 'big' ? 46 : 38;
+  boss.forEach(function (b) { const x = b.x / 2, y = b.y / 2 + 6; denPaint(g, Math.round(x), Math.round(y)); [[-34, -40, 'boulder', 0], [22, -45, 'boulder', 1], [-6, -47, 'block', 0], [48, -22, 'rock', 0], [-54, -14, 'rock', 2], [-40, 38, 'rock', 1], [36, 41, 'rock', 2]].forEach(function (q) { put(q[2], q[3], x + q[0], y + q[1]); }); });
+  M.camps.forEach(function (q) { if (q.sz === 'boss' || q.sz === 'crab') return; const x = q.x / 2, y = q.y / 2, w = q.sz === 'big' ? 46 : 38; campPaint(g, x, y, w, q.sz === 'big', Math.round(x + y) % 97);
     for (let i = 0; i < 5; i++) { const a = i * 1.257 + R() * 0.8; put(i === 1 ? 'bush' : 'rock', ri(5), x + Math.cos(a) * (w + 7), y + Math.sin(a) * (w * 0.7 + 6) + 5); }
     if (q.buff) { const tm = q.buff === 'blue' ? 0 : 1, chip = tm ? ['#7a2030', '#d8584a', '#ff9c84'] : ['#22408c', '#4a86e0', '#a4d4ff']; // its shards, in clusters that grow outward from the ground in the buff's colour (v137: a ring of small flat squares)
       const put2 = function (sx, sy, r, h, ln, gl) { const m = STK.shard(tm, r, h, gHash(sx, sy, 5) * 3 | 0); c.stk.push({ vox: 1, m: m, x: sx * 2, y: sy * 2, ax: sx, ay: sy, ph: sx, wob: 0, wv: 0, ln: ln, gl: gl }); };

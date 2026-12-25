@@ -25,7 +25,6 @@ const STK = (function () {
     pine: ['#183434', '#1e443c', '#265844', '#316f4a', '#43874f', '#5ea057', '#82ba62', '#b0d67e'],
     trunk: ['#2c2330', '#46322c', '#61452f', '#805c38', '#a07846', '#c09a5c', '#dcbc7c'],
     rock: ['#33303a', '#4a423c', '#63584f', '#7c6f62', '#968776', '#afa08b', '#c9bba3'],
-    slab: ['#232c44', '#333f57', '#46546c', '#596982', '#6d7e96', '#8495aa', '#a4b3c1'], // the dais: the paving's own greys, so it doesn't outshine who stands by it
     stone: ['#26304a', '#3d4a62', '#56657c', '#738397', '#95a5b4', '#bccad2', '#e3ecec'],
     moss: ['#24533f', '#2f6c47', '#40874f', '#62a552', '#8cc65f', '#b9dc6a'],
     pink: ['#5a3050', '#a04870', '#e07898', '#ffb0c8'],
@@ -168,15 +167,6 @@ const STK = (function () {
     for (let z = 2; z < H; z++) for (let y = 0; y < D; y++) for (let x = 0; x < W; x++) if (B.at(x, y, z) && !B.at(x, y, z + 1) && noise(x / 3, y / 3, 0, seed + 7) > 0.56) B.set(x, y, z, MID.moss, 0);
     return bake(B, { lift: 0.15, seed: seed, shade: 0.35, sway: 0, ax: cx, ay: cy, base: 0.24, smooth: 2 });
   }
-  // a round dais of cut slabs in two steps, for an inhibitor and a fallen nexus; broken: slabs sunk, chipped and gone
-  function dais(seed, broken) {
-    const W = 56, D = 42, B = new Box(W, D, 8), cx = W / 2, cy = D / 2;
-    [[27, 0, 3, 14], [19.5, 3, 6, 10]].forEach(function (q, st) { for (let y = 0; y < D; y++) for (let x = 0; x < W; x++) { const dx = x + 0.5 - cx, dy = (y + 0.5 - cy) / 0.74, r = Math.hypot(dx, dy); if (r > q[0]) continue;
-      const a = (Math.atan2(dy, dx) / 6.2832 + 1) * q[3], n = Math.floor(a), f = a - n, joint = r > 7 && Math.min(f, 1 - f) * 6.2832 * r / q[3] < 0.55, h = hash(n, st, 1, seed), gone = broken && h < 0.3 && r > 6, top = q[2] - (gone ? 2 : broken && h > 0.8 ? 1 : 0);
-      for (let z = q[1]; z < top; z++) B.set(x, y, z, MID.slab, joint ? -2 : z === top - 1 && r > q[0] - 1.6 ? 1 : gone ? -1 : h > 0.55 ? 1 : 0);
-      if (hash(x >> 1, y >> 1, 4, seed) < (broken ? 0.16 : 0.05) && top > q[1]) B.set(x, y, top - 1, MID.moss, 0); } });
-    return bake(B, { lift: 0.3, seed: seed, shade: 0.2, sway: 0, ax: cx, ay: cy, base: 0.2, smooth: 0, dith: 0.03 });
-  }
   // ----- drawn props (v134) -----
   // A prop drawn as a picture (js/props.js) made into a model one voxel deep: a slice for each of its rows, the bottom one
   // first, so it leans, sways and casts a shadow as the trees do. flip: mirrored.
@@ -239,7 +229,7 @@ const STK = (function () {
     [[3, 'lime'], [4, 'green', 'pink'], [6, 'lime', 'gold'], [8, 'green'], [10, 'lime', 'berry']].forEach(function (q) { add('bush', function () { return bush(q[0], q[1], q[2]); }); });
     [[2], [3, 'rock'], [5], [7, 'rock']].forEach(function (q) { add('rock', function () { return rock(q[0], false, q[1]); }); });
     [[4], [12, 'rock']].forEach(function (q) { add('boulder', function () { return rock(q[0], true, q[1]); }); });
-    add('dais', function () { return dais(21, false); }); add('dais', function () { return dais(22, true); });
+   
     if (typeof PROPS !== 'undefined') Object.keys(PROPS).forEach(function (k) { PROPS[k].forEach(function (q) { add(k, function () { return flat(k, q, false, SWAY[k] || 0); }); if (k !== 'rune') add(k, function () { return flat(k, q, true, SWAY[k] || 0); }); }); });
   }
   function step() { const j = jobs.shift(), m = j[1](); m.id = nid++; m.k = j[0]; (built[j[0]] = built[j[0]] || []).push(m); }

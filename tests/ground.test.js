@@ -44,7 +44,7 @@ test('no picture the game no longer uses is listed for download', function () {
 // (v137) the towers are cast in code (js/towers.js), so their pictures can be checked without a canvas
 test('every tower is one whole picture on its foot, and damage only takes stone away', function () {
   const v = vm.createContext({ Math: Math, console: console, WeakMap: WeakMap, module: { exports: {} } }); vm.runInContext(src('ground.js').replace(/^if \(typeof module.*$/m, '') + ';\n' + src('towers.js'), v); const T = v.module.exports, count = function (P) { let n = 0; for (let i = 0; i < P.m.length; i++) if (P.m[i]) n++; return n; };
-  T.TWB.forEach(function (D, lv) { let last = 1e9; for (let s = 0; s < (lv === 3 ? 1 : 5); s++) { const P = T.towerPaint(lv, s), at = function (x, y) { return P.m[y * P.w + x]; }, n = count(P), k = 'tower ' + lv + ' stage ' + s;
+  T.TWB.forEach(function (D, lv) { let last = 1e9; for (let s = 0; s < 5; s++) { const P = T.towerPaint(lv, s), at = function (x, y) { return P.m[y * P.w + x]; }, n = count(P), k = 'tower ' + lv + ' stage ' + s;
     assert.strictEqual(P.m.length, P.w * P.h, k); assert.ok(P.ax > 0 && P.ax < P.w && P.ay > 0 && P.ay < P.h, k + ' stands inside its picture'); assert.ok(at(P.ax, P.ay), k + ' has stone at its foot');
     for (let y = 0; y < P.h; y++) assert.ok(!at(0, y) && !at(P.w - 1, y), k + ' is not cut off at a side'); for (let x = 0; x < P.w; x++) assert.ok(!at(x, 0) && !at(x, P.h - 1), k + ' is not cut off above or below');
     assert.ok(n <= last * 1.01, k + ': ' + n + ' after ' + last); last = n; } });
@@ -52,9 +52,26 @@ test('every tower is one whole picture on its foot, and damage only takes stone 
 });
 test('every tower a match can show, at every stage of damage and as a ruin, is painted before the match', function () {
   const v = vm.createContext({ Math: Math, console: console, WeakMap: WeakMap, module: { exports: {} } }); vm.runInContext(src('ground.js').replace(/^if \(typeof module.*$/m, '') + ';\n' + src('towers.js'), v);
-  v.S = { units: [0, 1].flatMap(function (t) { return [{ k: 'tow', team: t, o: 0 }, { k: 'tow', team: t, o: 1 }, { k: 'core', team: t }]; }) }; v.DECOR = []; v.isStruct = function () { return true; }; v.got = {}; v.jobs = [];
+  v.S = { units: [0, 1].flatMap(function (t) { return [{ k: 'tow', team: t, o: 0 }, { k: 'tow', team: t, o: 1 }, { k: 'core', team: t }, { k: 'inhib', team: t }]; }) }; v.DECOR = []; v.isStruct = function () { return true; }; v.got = {}; v.jobs = [];
   vm.runInContext('towerPic = function (t, lv, g) { got[t + ":" + lv + ":" + g] = 1; }; towerShade = towerSlice = function () { }; towersWarm(function (f) { jobs.push(f); }); jobs.forEach(function (f) { f(); });', v);
-  assert.strictEqual(Object.keys(v.got).length, 30, Object.keys(v.got).join(' ')); // two teams, three kinds, whole to ruin
+  assert.strictEqual(Object.keys(v.got).length, 40, Object.keys(v.got).join(' ')); // two teams, four kinds, whole to ruin
+});
+// (v138) the guardians, the dens' seals and the camps' nests (js/guard.js) are carved and painted in code too
+const carve = function () { const v = vm.createContext({ Math: Math, console: console, WeakMap: WeakMap, module: { exports: {} } }); vm.runInContext(src('ground.js').replace(/^if \(typeof module.*$/m, '') + ';\n' + src('towers.js') + ';\n' + src('guard.js'), v); return v; };
+test('a guardian is one whole picture on its foot, with its eyes, its star and its fire bowl where they are drawn', function () {
+  const v = carve(), P = v.module.exports.guardPaint(), at = function (x, y) { return P.m[(P.ay - y) * P.w + P.ax + x]; }, tone = function (x, y) { return P.n[(P.ay - y) * P.w + P.ax + x]; }, M = vm.runInContext('TWM', v);
+  assert.strictEqual(P.m.length, P.w * P.h); for (let y = 0; y < P.h; y++) assert.ok(!P.m[y * P.w] && !P.m[y * P.w + P.w - 1], 'not cut off at a side'); for (let x = 0; x < P.w; x++) assert.ok(!P.m[x] && !P.m[(P.h - 1) * P.w + x], 'not cut off above or below');
+  [[-5, 22], [-4, 22], [4, 22], [5, 22]].forEach(function (q) { assert.ok(at(q[0], q[1]) && tone(q[0], q[1]) === 0, 'a dark hollow for its eye at ' + q); });
+  assert.strictEqual(M[at(0, 10) - 1], 'tile', 'its team\'s star on its chest'); assert.ok(['gold', 'glow', 'dark'].includes(M[at(0, 38) - 1]), 'a bowl for the fire');
+  // one piece: everything painted joins up with its foot
+  const seen = new Uint8Array(P.m.length), Q = [P.ay * P.w + P.ax]; seen[Q[0]] = 1; let n = 0; while (Q.length) { const i = Q.pop(); n++; [i - 1, i + 1, i - P.w, i + P.w].forEach(function (j) { if (P.m[j] && !seen[j]) { seen[j] = 1; Q.push(j); } }); } assert.strictEqual(n, P.m.reduce(function (a, b) { return a + (b ? 1 : 0); }, 0));
+});
+test('a den\'s runes are eight different signs inside its ring, and what is painted there is whole pixels', function () {
+  const v = carve(), G = v.module.exports; assert.strictEqual(new Set(G.RUNES.map(String)).size, 8); G.RUNES.forEach(function (r) { assert.ok(r.length === 7 && r.every(function (q) { return /^[.#]{5}$/.test(q); })); });
+  for (let i = 0; i < 8; i++) { const p = G.denRune(i), r = Math.hypot(p[0], p[1] / 0.82); assert.ok(r > 36 && r < 43, 'rune ' + i + ' at ' + r); }
+  const box = function (f) { let a = 1e9, b = -1e9, n = 0; f({ set fillStyle(c) { assert.ok(/^(#|rgba)/.test(c), c); }, fillRect: function (x, y, w, h) { n++; assert.ok(Number.isInteger(x) && Number.isInteger(y) && w >= 1 && h >= 1, [x, y, w, h].join()); a = Math.min(a, x); b = Math.max(b, x + w); } }); return [a, b, n]; };
+  let q = box(function (g) { G.denPaint(g, 200, 200); }); assert.ok(q[0] >= 150 && q[1] <= 251 && q[2] > 5000, q.join());
+  [0, 1].forEach(function (big) { q = box(function (g) { G.campPaint(g, 200.5, 199.5, big ? 46 : 38, !!big, 7); }); assert.ok(q[0] > 90 && q[1] < 310 && q[2] > 800, q.join()); });
 });
 test('every bridge is where the ground is boards', function () {
   ['skirmish', 'rift'].forEach(function (id) { const D = vm.runInContext('decks', c)(G.MAPS[id]), t = ter[id]; assert.ok(D.length >= 1, id); D.forEach(function (d) { assert.strictEqual(name(t.T[Math.round(d.y) * t.W + Math.round(d.x)]), 'PLANK', id); }); });

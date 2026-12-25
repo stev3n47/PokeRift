@@ -1,5 +1,5 @@
 'use strict';
-// ===== The builders' work (v137): the towers, the cores, their ruins, the braziers and the banners =====
+// ===== The builders' work (v137): the towers, the cores, the inhibitors, their ruins, and the banners =====
 // Until v136 the towers were a pre-rendered 3D pack shrunk to size and cut to fewer colours: smooth domes, the one thing on
 // the map with no stones, no leaves and no hard light of its own. Now they are built here from the ground's own stone, one
 // art pixel at a time.
@@ -34,7 +34,8 @@ const TWB = [
     ['slab', 0, 3, 25.5, 25.5, 16], ['slab', 3, 5, 21.8, 21.8, 14], ['wall', 5, 21, 18.4, 16.4], ['roof', 21, 30, 22.5, 12.8], ['wall', 30, 39, 12.4, 11.8], ['corb', 39, 41, 12, 14.6], ['rail', 41, 46, 15.2, 15.2, 11], ['claw', 44, 63, 13.4, 9.5, 4, 2.3]] },
   { r: 32, crys: 66, top: 88, floor: [50, 13], door: [0, 7, 5, 13], win: [[-14, 12, 1.2, 6], [14, 12, 1.2, 6], [-6, 36, 1.1, 5], [6, 36, 1.1, 5]], flag: [[-16, 60], [16, 60]], parts: [
     ['slab', 0, 3, 32, 32, 20], ['slab', 3, 6, 28.4, 28.4, 18], ['wall', 6, 22, 24.5, 22.8], ['butt', 6, 20, 28.5, 23.5, 6], ['roof', 22, 33, 28.5, 16.4], ['wall', 33, 44, 15.8, 14.6], ['band', 44, 46, 15.6, 15.6], ['corb', 46, 48, 15.2, 17.6], ['rail', 48, 53, 18.4, 18.4, 13.6], ['claw', 51, 78, 16.4, 12.5, 6, 2.6]] },
-  { r: 12, floor: [20, 8], coal: true, win: [], parts: [['slab', 0, 2, 12, 12, 9], ['slab', 2, 4, 9, 9, 7], ['wall', 4, 13, 5.6, 4.6], ['band', 13, 15, 5.8, 5.8], ['corb', 15, 17, 6, 8.4], ['rail', 17, 22, 9.4, 11, 8]] } // a base's brazier
+  { r: 27, crys: 34, top: 52, floor: [14, 14.8], win: [], flag: [], parts: [ // an inhibitor (v138): no tower, a low round altar that cradles the lane's great crystal
+    ['slab', 0, 3, 27, 27, 17], ['slab', 3, 5, 23.4, 23.4, 15], ['wall', 5, 11, 19.4, 18], ['band', 11, 13, 18.6, 18.6], ['rail', 13, 17, 19, 19, 15], ['claw', 13, 43, 17.2, 10, 4, 3.1]] }
 ];
 // The picture of a kind of tower (0 outer, 1 inner, 2 core) at a stage of damage (0 to 3; 4 the ruin): w, h, the ground
 // point (ax, ay), and a byte a pixel: m the material + 1 (0: nothing), n its tone 0 to 6. The teams share it: only the ramps
@@ -75,8 +76,7 @@ function* towerCast(lv, stage) {
     for (let z = Zt; z >= 0; z--) { const y = (g + z) / TWSQ; if (x * x + y * y > far[z] * far[z] || !solid(x, y, z)) continue;
       const p = hp, k = p[0], r = hr, a = ha, inn = hin, cut = hcut, fy = (g + z + 1) / TWSQ, wall = solid(x, y, z + 1), front = solid(x, fy, z), rim = !wall && !front, u = Math.cos(a) * (inn ? -1 : 1), face = wall || (z + 1 < p[2] && k !== 'slab' && k !== 'rail'); // face: a wall, though it leans back a little (its steps are not ledges)
       let mt = 'stone', t = 3; dep[i] = g + z;
-      if (k === 'floor' && D.coal) { const h = hash(Math.floor(sx / 3) + 20, Math.floor(sy / 2), 12); mt = h < 0.3 ? 'dark' : 'glow'; t = h < 0.3 ? 2 : h > 0.7 ? 4 : 3; }
-      else if (k === 'floor') { mt = r < D.floor[1] * 0.42 ? 'tile' : 'stone'; t = r < D.floor[1] * 0.42 ? (r < D.floor[1] * 0.2 ? 5 : 4) : 2.5 + (hash(Math.floor((a / TAU + 1) * 8), r > D.floor[1] * 0.75 ? 1 : 0, 4) > 0.5 ? 0.5 : 0); }
+      if (k === 'floor') { mt = r < D.floor[1] * 0.42 ? 'tile' : 'stone'; t = r < D.floor[1] * 0.42 ? (r < D.floor[1] * 0.2 ? 5 : 4) : 2.5 + (hash(Math.floor((a / TAU + 1) * 8), r > D.floor[1] * 0.75 ? 1 : 0, 4) > 0.5 ? 0.5 : 0); }
       else if (k === 'slab') { const c = p[5], q = (a / TAU + 1) * c + (p[1] ? 0.5 : 0), id = Math.floor(q), ed = Math.min(q - id, 1 - q + id) * TAU * r / c, h = hash(id, p[1], 3); t = wall ? lamp(u) - 1.1 : 4.2 + (h < 0.3 ? -0.5 : h > 0.7 ? 0.5 : 0); if (rim) t += 0.9; if (ed < 0.55 && Math.abs(Math.sin(a)) > 0.12) t -= 1.5; if (noise2(x / 5 + 40, (g + z) / 4 + 40, 8) > 0.74) { mt = 'moss'; t = wall ? 2 : hash(x + 60, g + z + 60, 8) < 0.3 ? 5 : 4; } }
       else if (k === 'wall' || k === 'butt') { const ch = 5, zz = z - p[1], row = Math.floor(zz / ch), oz = zz - row * ch, c = Math.max(5, Math.round(TAU * (p[3] + p[4]) / 2 / (k === 'butt' ? 99 : 9))), q = (a / TAU + 1) * c + (row & 1) * 0.5, id = Math.floor(q), off = (q - id) * TAU * r / c, len = TAU * r / c, h = hash(id % c, row, 5), ub = k === 'butt' ? u : Math.cos(((id + 0.5 - (row & 1) * 0.5) / c - 1) * TAU);
         t = lamp((ub + u) / 2) + (h < 0.24 ? -0.7 : h > 0.76 ? 0.7 : 0) - (1 - zz / (p[2] - p[1])) * 0.5; if (!face) t = rim ? 5 : 4; else if (oz === 0) t -= 1.1; else if (oz === ch - 1) t += 0.4; if (face && oz && off < 1 && Math.abs(Math.sin(a)) > 0.35) t -= 1.1;
@@ -112,11 +112,11 @@ function* towerCast(lv, stage) {
 
 // ----- drawn -----
 const TWA = new WeakMap(); // what the picture of a tower remembers (its jolt, that it was seen standing, when it fell): never on the match's own state
-function twMem(s) { let m = TWA.get(s); if (!m) TWA.set(s, m = { j: 0, stood: false, fell: undefined }); return m; }
+function twMem(s) { let m = TWA.get(s); if (!m) TWA.set(s, m = { j: 0, stood: -1e9, ruin: -1e9, fell: undefined }); return m; }
 const TWCUT = 14, TWJ = {}; // a picture is cast in so many slices; the ones begun
 function towerSlice(lv, stage) { const k = lv + ':' + stage; if (TWG[k]) return true; const it = TWJ[k] || (TWJ[k] = towerCast(lv, stage)), r = it.next(); if (r.done) { TWG[k] = r.value; delete TWJ[k]; } return r.done; }
 const TWK = {}, TWG = {}; // pictures by team, kind and stage; the bare painting, kept until both teams have theirs
-function towerLv(s) { return s.k === 'core' ? 2 : s.o === 0 ? 0 : 1; }
+function towerLv(s) { return s.k === 'inhib' ? 3 : s.k === 'core' ? 2 : s.o === 0 ? 0 : 1; }
 function twCanvas(q, team) {
   const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = q.w; c.height = q.h; const im = g.createImageData(q.w, q.h), d = new Uint32Array(im.data.buffer), pal = TWM.map(function (k) { return TWR[k][team].map(function (h) { return GRD.pk(GRD.hx(h)); }); });
   for (let i = 0; i < d.length; i++) if (q.m[i]) d[i] = pal[q.m[i] - 1][q.n[i]];
@@ -146,17 +146,21 @@ function twPennant(X, Y, team, t, ph) {
 // A tower or a core as it stands: its shadow, its stones at their stage of damage, the crystal in its gallery, its pennants
 // and its lit windows. A hard blow makes it jolt a pixel; the crystal takes the blow on its own (stkCrystal).
 function drawTower(s, t, prot) {
-  const core = s.k === 'core', lv = towerLv(s), D = TWB[lv], stage = towerWear(s, lv, t), P = towerPic(s.team, lv, stage), X = Math.round(s.x / 2), Y = Math.round(s.y / 2), f = s.flash > 0, mem = twMem(s); let jx = 0; mem.stood = true;
+  const core = s.k === 'core', lv = towerLv(s), D = TWB[lv], stage = towerWear(s, lv, t), P = towerPic(s.team, lv, stage), X = Math.round(s.x / 2), Y = Math.round(s.y / 2), f = s.flash > 0, mem = twMem(s); let jx = 0; mem.stood = t;
+  if (mem.fell !== undefined) { mem.fell = undefined; mem.rise = st.calm || t - mem.ruin > 12 ? undefined : t; } // an inhibitor that rebuilds before your eyes: its stones climb back out of the rubble
+  const ra = mem.rise === undefined ? TWFALL : t - mem.rise; if (ra >= 0 && ra < TWFALL) { towerRise(s, lv, P, X, Y, ra); s.top = undefined; return; }
   if (mem.j > 0) { if (!st.calm) jx = (mem.j >> 1) & 1 ? 1 : -1; if (!paused) mem.j--; }
   twShadow(lv, X, Y); twPut(P, X + jx, Y);
   if (f) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.3; twPut(P, X + jx, Y); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; }
-  const x = X * 2, cy = (Y - D.crys) * 2; // the crystal, over the light in the gallery's floor
-  stkCrystal(s, x, cy + Math.round(Math.sin(t * 0.05 + s.id)) * 2, core ? 7 : 5, core ? 26 : 18, t, f);
+  const x = X * 2, cy = (Y - D.crys) * 2, inh = lv === 3, bob = Math.round(Math.sin(t * 0.05 + s.id) * (inh && !st.calm ? 1.6 : 1)) * 2; // the crystal, over the light in the gallery's floor
+  if (inh) { ctx.globalAlpha = 0.34; ctx.fillStyle = '#141a30'; pxOval(ctx, x, s.y - 28, 7 - (bob >> 1), 4); ctx.globalAlpha = 1; }
+  stkCrystal(s, x, cy + bob, core ? 7 : inh ? 6 : 5, core ? 26 : inh ? 22 : 18, t, f);
+  if (inh && !st.calm && stage < 3) for (let i = 0; i < 3; i++) { const a = t * 0.03 + i * 2.1 + s.id, sy = Math.sin(a), q = TWR.tile[s.team], X1 = X + Math.round(Math.cos(a) * 12), Y1 = Y - D.crys + Math.round(sy * 5 + Math.sin(t * 0.05 + i * 2) * 2); if (sy < -0.15) continue; pxBox(ctx, X1 - 1, Y1 - 2, 3, 5, q[1]); pxBox(ctx, X1, Y1 - 3, 1, 7, q[1]); pxBox(ctx, X1, Y1 - 2, 1, 5, q[5]); pxBox(ctx, X1 - 1, Y1 - 1, 1, 3, q[4]); } // three slivers of it circle, seen as they pass before it
   for (let i = 0; i < D.flag.length; i++) if (stage < 3 || i) twPennant(X + jx + D.flag[i][0], Y - D.flag[i][1], s.team, t, s.id + i * 2.1);
   towerSmoke(s, lv, t);
-  light(x, cy, core ? 150 : 100, TEAMRGB[s.team], (prot ? 0.2 : 0.4) * (1 - 0.45 * TODK)); // (less at dusk, when lights count for more: the pale stone round it washed out)
+  light(x, cy, core ? 150 : inh ? 120 : 100, TEAMRGB[s.team], (prot ? 0.2 : 0.4) * (1 - 0.45 * TODK)); // (less at dusk, when lights count for more: the pale stone round it washed out)
   if (!paused && TODK > 0.3) { const k = Math.min(1, (TODK - 0.3) / 0.3), fl = 0.9 + 0.1 * Math.sin(t * 0.13 + s.id); if (D.door) light(x, s.y + (core ? 24 : 14), core ? 80 : 60, '255,186,84', 0.36 * k * fl); D.win.forEach(function (q) { if (q[1] > 28) light(x + q[0] * 2, s.y - q[1] * 2 + 16, 30, '255,196,100', 0.2 * k * fl); }); }
-  if (prot) { const r = core ? 19 : 14, C = TWR.tile[s.team]; ctx.globalAlpha = 0.14; ctx.fillStyle = C[6]; pxOval(ctx, x, cy, r, r); ctx.globalAlpha = 0.8; ctx.fillStyle = C[6]; pxCircle(ctx, x, cy, r * 2, 1); ctx.globalAlpha = 1; }
+  if (prot) { const r = core ? 19 : inh ? 17 : 14, C = TWR.tile[s.team]; ctx.globalAlpha = 0.14; ctx.fillStyle = C[6]; pxOval(ctx, x, cy, r, r); ctx.globalAlpha = 0.8; ctx.fillStyle = C[6]; pxCircle(ctx, x, cy, r * 2, 1); ctx.globalAlpha = 1; }
   s.top = s.y - D.top * 2;
 }
 // ----- towers wear their damage (moved here from js/scars.js) -----
@@ -170,7 +174,7 @@ function towerWear(s, lv, t) {
     if (stage > (s.wear || 0) && vis) { // a new stage: stones break away
       for (let i = 0; i < 3; i++) emit('debris', x, y + 8, zt * 0.8, 5, { spd: 2.6, up: 3, life: 34, s: 4, jx: R * 1.6, c: TWR.stone[s.team][2 + i] });
       if (lv) emit('debris', x, y + 12, zt * 0.6, 8, { spd: 2.2, up: 2, life: 34, s: 3, jx: R * 2, c: TWR.tile[s.team][3] }); // and tiles off its roof
-      emit('dust', x, y + 6, 4, 8, { spd: 1.6, up: 0.4, life: 26, s: 7, jx: 50 }); spr('dust', x, y + 12, 0.9);
+      emit('dust', x, y + 18, 4, 9, { spd: 1.8, up: 0.5, life: 30, s: 8, jx: 76, c: TWR.stone[s.team][4] }); emit('dust', x, y + 14, zt * 0.7, 5, { spd: 1.2, up: 0.3, life: 28, s: 7, jx: 44, c: TWR.stone[s.team][5] }); // dust off its foot and out of the break
       mem.j = 12; trauma = Math.min(1, trauma + 0.15); sfx('crumble');
     }
     s.wear = stage; s.hpSeen = s.hp;
@@ -197,9 +201,14 @@ function towerSmoke(s, lv, t) {
 // Seen falling, it goes down into its own dust: it shudders, then drops floor by floor behind its foot, faster and
 // faster, while the ruin comes up out of the cloud. After that, or if you were not there, only the ruin stands.
 const TWFALL = 46;
+function towerRise(s, lv, P, X, Y, a) { // the ruin, and the whole one climbing out of it
+  const k = a / TWFALL, up = Math.round((1 - (1 - k) * (1 - k)) * P.ay), h = Math.min(P.h, up + P.h - P.ay - Math.round(4 * (1 - k))), jx = a < TWFALL - 8 && (a >> 1) & 1 ? 1 : 0; twShadow(lv, X, Y); twPut(towerPic(s.team, lv, 4), X, Y);
+  if (h > 0) ctx.drawImage(P.c, 0, 0, P.w, h, (X - P.ax + jx) * 2, (Y - up) * 2, P.w * 2, h * 2);
+  if (paused) return; light(s.x, s.y - up, 130, TEAMRGB[s.team], 0.5 * k); if (a % 3 === 0) emit('dust', s.x, s.y + 14, 4, 3, { spd: 2, up: 0.6, life: 30, s: 7, jx: TWB[lv].r * 3 }); if (a % 4 === 0) emit('debris', s.x, s.y + 6, 8, 2, { spd: 1.6, up: 3, life: 30, s: 4, jx: TWB[lv].r * 2.6, c: TWR.stone[s.team][4] });
+}
 function drawFallen(s, t) {
   const lv = towerLv(s), X = Math.round(s.x / 2), Y = Math.round(s.y / 2), D = TWB[lv], mem = twMem(s);
-  if (mem.fell === undefined) mem.fell = mem.stood && !st.calm ? t : -1e9; // (a match picked up again, or a tower you never saw, has no memory of it standing)
+  if (mem.fell === undefined) mem.fell = t - mem.stood <= 12 && !st.calm ? t : -1e9; mem.ruin = t; // (it falls only for who was looking: not in a match picked up again, or when you come back to it later)
   const a = t - mem.fell; twShadow(lv, X, Y, true); twPut(towerPic(s.team, lv, 4), X, Y);
   if (a >= 0 && a < TWFALL) { const P = towerPic(s.team, lv, 3), k = Math.max(0, (a - 8) / (TWFALL - 8)), dn = Math.round(k * k * P.ay), h = P.ay + 6 - dn, jx = (a >> 1) & 1 ? 1 : -1;
     if (h > 0) ctx.drawImage(P.c, 0, 0, P.w, h, (X - P.ax + jx) * 2, (Y - P.ay + dn) * 2, P.w * 2, h * 2);
@@ -208,10 +217,10 @@ function drawFallen(s, t) {
     const h = gHash(s.id, i, 70), q = i * 0.7 + h * 0.5, d = D.r * (1.12 + 0.34 * gHash(s.id, i, 71)), w = 4 + (h * 4 | 0), v = lv && i % 4 === 1 ? Q : R, sx = X + Math.round(Math.cos(q) * d), sy = Y + Math.round(Math.sin(q) * d * TWSQ);
     pxBox(ctx, sx - 1, sy - 4, w + 2, 6, v[0]); pxBox(ctx, sx, sy - 3, w, 4, v[2]); pxBox(ctx, sx, sy - 3, w, 2, v[4]); pxBox(ctx, sx, sy - 3, w - 1, 1, v[5]); }
   ctx.globalAlpha = 0.8; fxFrame2('smoke', Math.floor(t / 6 + s.id * 5) % FXS.smoke.n, X * 2 + 4, Y * 2 - 14, lv === 2 ? 0.9 : 0.7); ctx.globalAlpha = 1;
+  if (lv === 3) { s.top = undefined; const n = Math.max(0, Math.ceil((s.back - S.t) / 60)); ptext(ctx, Math.floor(n / 60) + ':' + ('0' + n % 60).slice(-2), X * 2, Y * 2 - 46, TEAMC[s.team], 7, '#101624'); } // when it will stand again
 }
-// ----- what stands about a base: the braziers at its gate and the banners behind it -----
-// Until v136 a mask with flames in its mouth and a small flag, both from art packs. Now a stone bowl on a foot of the
-// yard's own stone, its fire painted here in its team's colours, and a long cloth with the yard's star on it.
+// ----- what stands about a base: the fire its guardians carry (js/guard.js) and the banners behind it -----
+// The fire is painted here in its team's colours, and the banner is a long cloth with the yard's star on it.
 const BZFIRE = [['#12307a', '#1f5cc0', '#3a96ee', '#7ed4ff', '#d8f8ff', '#ffffff'], ['#7a1c1c', '#c8401e', '#f07a24', '#ffb83c', '#ffe88a', '#fffbe0']], BZN = 12;
 // The fire, BZN frames that run round: a bed of heat with rounded licks climbing out of it, that narrow and break off.
 function bzFlame(team, f) {
@@ -233,10 +242,7 @@ function bnCloth(team, f) {
 }
 function drawDecor(d, t) {
   const X = Math.round(d.x / 2), Y = Math.round(d.y / 2), T = st.calm ? 0 : t, gu = st.calm ? 0 : twGust(d.x, d.y, t);
-  if (d.dec === 'tot') { // a brazier: the bowl, then the fire in it, fanned by a gust
-    twShadow(3, X, Y); twPut(towerPic(d.team, 3, 0), X, Y); const F = bzFlame(d.team, Math.floor(T / 4 + X) % BZN); twPut(F, X, Y - 20);
-    if (!paused) { const fl = 0.3 + 0.05 * Math.sin(t * 0.3 + d.y) + 0.12 * gu; light(d.x, d.y - 60, 92, d.team ? '255,150,60' : '90,200,255', fl); if (!st.calm && Math.random() < 0.03 + 0.12 * gu) emit('spark', d.x, d.y, 66, 1, { spd: 0.4, up: 1.6, life: 26, jx: 12, c: BZFIRE[d.team][3] }); }
-    return; }
+  if (d.dec === 'tot') return drawGuard(d, t); // a guardian with the fire between its horns (js/guard.js)
   // a banner: its mast on a stone foot, the cloth over it
   const M = ['#2c2330', '#46322c', '#61452f', '#805c38', '#a07846'], G = TWR.gold[0], St = TWR.stone[d.team];
   ctx.globalAlpha = 0.26; for (let i = 0; i < 26; i++) pxBox(ctx, X + 1 + Math.round(i * 0.33), Y + Math.round(i * 0.276), 3, 1, '#141a30'); pxBox(ctx, X - 4, Y + 2, 12, 2, '#141a30'); ctx.globalAlpha = 1;
@@ -248,7 +254,7 @@ function drawDecor(d, t) {
 }
 // Behind the VS screen: every picture a match can need (js/steady.js warmStart), one small job each.
 function towersWarm(add) {
-  const seenK = {}, cast = function (lv, g) { const k = lv + ':' + g; if (seenK['c' + k] || TWK['0:' + k] || TWK['1:' + k]) return; seenK['c' + k] = 1; for (let i = 1; i < TWCUT; i++) add(function () { if (!TWK['0:' + k] && !TWK['1:' + k]) towerSlice(lv, g); }); }; S.units.forEach(function (s) { if (!isStruct(s) || s.k === 'inhib') return; const lv = towerLv(s), k = s.team + ':' + lv; if (seenK[k]) return; seenK[k] = 1; add(function () { towerShade(lv); }); for (let g = 0; g < 5; g++) { cast(lv, g); add(function () { towerPic(s.team, lv, g); }); } });
-  const D = {}; DECOR.forEach(function (d) { const k = d.dec + d.team; if (D[k]) return; D[k] = 1; if (d.dec === 'tot') { add(function () { towerPic(d.team, 3, 0); towerShade(3); }); for (let f = 0; f < BZN; f++) add(function () { bzFlame(d.team, f); }); } else for (let f = 0; f < BNN; f++) add(function () { bnCloth(d.team, f); }); });
+  const seenK = {}, cast = function (lv, g) { const k = lv + ':' + g; if (seenK['c' + k] || TWK['0:' + k] || TWK['1:' + k]) return; seenK['c' + k] = 1; for (let i = 1; i < TWCUT; i++) add(function () { if (!TWK['0:' + k] && !TWK['1:' + k]) towerSlice(lv, g); }); }; S.units.forEach(function (s) { if (!isStruct(s)) return; const lv = towerLv(s), k = s.team + ':' + lv; if (seenK[k]) return; seenK[k] = 1; add(function () { towerShade(lv); }); for (let g = 0; g < 5; g++) { cast(lv, g); add(function () { towerPic(s.team, lv, g); }); } });
+  const D = {}; DECOR.forEach(function (d) { const k = d.dec + d.team; if (D[k]) return; D[k] = 1; if (d.dec === 'tot') { if (!d.team) guardWarm(add); for (let f = 0; f < BZN; f++) add(function () { bzFlame(d.team, f); }); } else for (let f = 0; f < BNN; f++) add(function () { bnCloth(d.team, f); }); });
 }
 if (typeof module !== 'undefined') module.exports = { towerPaint: towerPaint, TWB: TWB, TWR: TWR, TWM: TWM };

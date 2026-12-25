@@ -11,10 +11,10 @@
 //
 // FXS: what there is. n frames at fps, w x h art pixels at size 1 with the feet at (ax, ay); draw(B, f, s) paints frame f.
 const BLW = function (a) { return a.map(function (h) { return GRD.pk(GRD.hx(h)); }); };
-const BLP = { smoke: BLW(['#26232e', '#3f3b47', '#5d5963', '#7f7b83', '#a5a1a5', '#cbc7c6']), soot: BLW(['#1c1a24', '#2b2833', '#403c47', '#57525d', '#726d76', '#908b91']), dust: BLW(['#b39670', '#bfa27a', '#d0b58c', '#e2cba2', '#f0dfbd', '#fcf4df']), haze: BLW(['#4b4753', '#56525d', '#6c6872', '#86828a', '#a39fa3', '#c0bcbd']),
+const BLP = { smoke: BLW(['#26232e', '#3f3b47', '#5d5963', '#7f7b83', '#a5a1a5', '#cbc7c6']), soot: BLW(['#1c1a24', '#2b2833', '#403c47', '#57525d', '#726d76', '#908b91']), dust: BLW(['#8f7556', '#a68a68', '#bca17c', '#cdb592', '#dcc8a6', '#e8d8ba']), murk: BLW(['#33303b', '#413d49', '#55515c', '#6d6973', '#8a868c', '#a5a1a5']), haze: BLW(['#4b4753', '#56525d', '#6c6872', '#86828a', '#a39fa3', '#c0bcbd']),
   fire: BLW(['#fffdf0', '#fff0a6', '#ffd24e', '#fba02c', '#e8661f', '#b53a20', '#6e2626']), gold: BLW(['#5e3a10', '#a86a18', '#e2a02a', '#ffd34e', '#fff0a0', '#ffffff']), chip: BLW(['#2e2a35', '#565c69', '#8a8f96', '#c4c6c2']), tox: BLW(['#2c0f3c', '#5a1f78', '#8a38b4', '#b965dc', '#e0a0f6', '#fdf0ff']), clod: BLW(['#5a3d2c', '#8a6544', '#c9a26d', '#f1dfb0']) };
 // A frame to paint on: put a pixel, a ball of a cloud, and finish the cloud.
-function blast(w, h, ox, oy) {
+function blast(w, h, ox, oy, soft) {
   const D = new Uint32Array(w * h), Z = new Float32Array(w * h).fill(-1e9), V = new Float32Array(w * h), Q = new Float32Array(w * h), R = [], K = new Uint8Array(w * h);
   const B = { D: D, w: w, h: h,
     px: function (x, y, c) { x = Math.round(x) + ox; y = Math.round(y) + oy; if (x >= 0 && y >= 0 && x < w && y < h) D[y * w + x] = c; },
@@ -37,7 +37,24 @@ function blast(w, h, ox, oy) {
     // a chip of stone or an ember, sz pixels, lit on top
     chip: function (x, y, sz, c0, c1) { for (let j = 0; j < sz; j++) for (let i = 0; i < sz; i++) B.px(x + i, y + j, j === 0 && i < sz - 1 ? c1 : c0); }
   };
+  if (soft) vapour(B, D, w, h, ox, oy);
   return B;
+}
+// Smoke, mist and dust (v138). A blast's balls each keep a dark edge and a light of their own, which is right for a boiling
+// fireball and made smoke look like a heap of pebbles. As vapour they melt together: what is painted is the one body they
+// make, lit across the whole of it from the upper left, with no line on its sunny side and a deeper one in its shade, and it
+// thins into wisps from the rim in. The same ball() and end() as above, so a cloud is drawn either way.
+function vapour(B, D, w, h, ox, oy) {
+  const P = new Float32Array(w * h), A = new Float32Array(w * h), T = new Float32Array(w * h), M = new Float32Array(w * h), K = new Uint8Array(w * h), R = []; let sd0 = 1;
+  B.ball = function (x, y, r, zz, ramp, er, sd) {
+    if (r < 0.8 || er >= 1) return; const k = R.indexOf(ramp) < 0 ? R.push(ramp) - 1 : R.indexOf(ramp), q = r * 1.22; x += ox; y += oy; sd0 = sd;
+    for (let j = Math.max(0, Math.floor(y - q)); j <= Math.min(h - 1, y + q); j++) for (let i = Math.max(0, Math.floor(x - q)); i <= Math.min(w - 1, x + q); i++) { const dx = (i + 0.5 - x) / q, dy = (j + 0.5 - y) / q, d = dx * dx + dy * dy; if (d >= 1) continue; const v = (1 - d) * (1 - d), p = j * w + i; P[p] += v; A[p] += v * er; T[p] += v * r; if (v > M[p]) { M[p] = v; K[p] = k; } } };
+  B.end = function () { const on = new Uint8Array(w * h);
+    for (let y = 0, p = 0; y < h; y++) for (let x = 0; x < w; x++, p++) { if (P[p] < 0.02) continue; const er = A[p] / P[p], n = GRD.noise((x - ox) / 4.2 + 40, (y - oy) / 3.2 + 40, sd0) * 0.75 + GRD.noise((x - ox) / 1.9 + 60, (y - oy) / 1.6 + 60, sd0 + 9) * 0.25; if (Math.min(1, P[p]) * 1.15 > 0.12 + er * 1.2 * (0.2 + 1.5 * n) + (n - 0.5) * 0.14) on[p] = 1; }
+    for (let y = 0, p = 0; y < h; y++) for (let x = 0; x < w; x++, p++) { if (!on[p]) continue; const r = R[K[p]], s = Math.min(6, T[p] / P[p]), at = function (i, j) { return i < 0 || j < 0 || i >= w || j >= h ? 0 : P[j * w + i]; }, dk = Math.max(0.6, Math.sqrt(P[p]));
+      const gx = (at(x + 2, y) - at(x - 2, y)) * s / 4 / dk, gy = (at(x, y + 2) - at(x, y - 2)) * s / 4 / dk, lit = gx * 0.62 + gy * 0.78, nb = function (i, j) { return i >= 0 && j >= 0 && i < w && j < h && on[j * w + i]; }, dn = !nb(x + 1, y) || !nb(x, y + 1), up = !nb(x - 1, y) || !nb(x, y - 1);
+      let t = Math.max(1, Math.min(5, Math.round(3.05 + lit * 1.75 + (GRD.noise((x - ox) / 5 + 20, (y - oy) / 3.4 + 20, sd0 + 3) - 0.5) * 1.5))); if (dn && lit < 0.25) t = Math.max(0, t - 2); else if (up && lit > 0.1) t = Math.min(5, t + 1); D[p] = r[t]; }
+    P.fill(0); A.fill(0); T.fill(0); M.fill(0); };
 }
 const blR = function (i, k) { return gHash(i, k, 77); }; // a random number for ball i, kept from frame to frame
 const FXS = {
@@ -51,13 +68,13 @@ const FXS = {
         const heat = 1.22 - u * 0.36 - blR(i, 2) * 0.4 - q * 0.1; B.ball(x, y, r, (y + S2) * 0.5 + blR(i, 3) * 4, BLP.smoke, Math.max(0, (f - 7.5) / 7 + (blR(i, 4) - 0.5) * 0.3), 10 + i, Math.max(0, heat)); }
       B.end(); } } },
   // dust kicked up round someone's feet: a ring of puffs that rolls outward and tears
-  dust: { w: 84, h: 52, n: 11, fps: 20, ax: 42, ay: 32, draw: function (B, f, s) {
-    const go = 1 - Math.pow(1 - (f + 1) / 11, 2), S2 = 25 * s; for (let i = 0; i < 17; i++) { const a = i / 17 * 6.2832 + blR(i, 8) * 0.4, d = S2 * (0.3 + go * (0.7 + blR(i, 9) * 0.5)), r = S2 * (0.1 + 0.13 * blR(i, 10)) * (f < 2 ? 0.7 + f * 0.25 : 1.12 - f * 0.03);
+  dust: { soft: true, w: 84, h: 52, n: 11, fps: 20, ax: 42, ay: 32, draw: function (B, f, s) {
+    const go = 1 - Math.pow(1 - (f + 1) / 11, 2), S2 = 25 * s; for (let i = 0; i < 23; i++) { const a = i / 23 * 6.2832 + blR(i, 8) * 0.4, d = S2 * (0.42 + go * (0.66 + blR(i, 9) * 0.5)), r = S2 * (0.12 + 0.15 * blR(i, 10)) * (f < 3 ? 0.62 + f * 0.18 : 1.1 - f * 0.03);
       B.ball(Math.cos(a) * d, Math.sin(a) * d * 0.46 - r * 0.7 - go * 3 * s, r, Math.sin(a) * 9, BLP.dust, Math.max(0, (f - 2.5) / 8 + (blR(i, 11) - 0.5) * 0.25), 30 + i, 0); } B.end(); } },
-  // smoke over a ruin, for as long as it stands: puffs climbing, large and small by turns, drifting downwind and tearing.
-  // Over the loop each takes the place of the one two before it, so it runs on without a seam.
-  smoke: { w: 50, h: 92, n: 24, fps: 10, ax: 20, ay: 84, draw: function (B, f, s) {
-    for (let i = 0; i < 10; i++) { const g = (i + f / 12) / 10; if (g > 1) continue; const o = i & 1, x = Math.sin(g * 5 + 0.4) * 3.5 * s * (0.3 + g) + g * g * 13 * s + (o ? 1 : -1) * (1.2 + 4.5 * g) * s, r = (o ? 0.72 : 1) * (3.6 + 8.4 * Math.pow(g, 0.8)) * s; B.ball(x, -g * 72 * s, r, (o ? 3 : 0) - g * 24, g < 0.22 ? BLP.soot : BLP.haze, Math.max(0, g * 1.35 - 0.42), 51 + o, 0); } B.end(); } },
+  // smoke over a ruin, for as long as it stands: a plume that climbs, swells, leans downwind and thins to wisps. Each of its
+  // SMK clouds has a place in the loop and a side of its own, so it runs round without a seam.
+  smoke: { soft: true, w: 66, h: 98, n: 24, fps: 10, ax: 22, ay: 88, draw: function (B, f, s) {
+    const SMK = 19; for (let i = 0; i < SMK; i++) { const g = (i / SMK + f / 24) % 1, q = blR(i, 31) - 0.5, up = Math.pow(g, 0.86); B.ball((q * (4 + 17 * g) + Math.sin(g * 6 + 1) * 2.2 * g + g * g * 17) * s, -up * 74 * s, (3 + 7.6 * Math.pow(g, 0.62)) * (0.78 + 0.5 * blR(i, 32)) * s * (g < 0.06 ? g / 0.06 : 1), 0, g < 0.13 ? BLP.soot : g < 0.3 ? BLP.murk : BLP.haze, Math.max(0, g * 1.75 - 0.78 + (blR(i, 33) - 0.5) * 0.3), 51, 0); } B.end(); } },
   // a tower's shot going off, in its team's colours
   burst0: { w: 74, h: 64, n: 9, fps: 22, ax: 37, ay: 44, draw: function (B, f, s) { blBurst(B, f, s, 0); } },
   burst1: { w: 74, h: 64, n: 9, fps: 22, ax: 37, ay: 44, draw: function (B, f, s) { blBurst(B, f, s, 1); } },
@@ -95,7 +112,7 @@ function fxSz(s) { let b = FXSZ[0]; for (let i = 1; i < FXSZ.length; i++) if (Ma
 function fxAt(k, s0, f) {
   const s = fxSz(s0), key = k + s + '.' + f; let c = FXAT[key]; if (c) return c; const d = FXS[k], e = Math.max(s, 0.6), w = Math.ceil(d.w * e), h = Math.ceil(d.h * e);
   c = FXAT[key] = document.createElement('canvas'); c.width = w; c.height = h; c.ox = Math.round(d.ax * e); c.oy = Math.round(d.ay * e);
-  const B = blast(w, h, c.ox, c.oy); d.draw(B, f, s); const g = c.getContext('2d'), im = g.createImageData(w, h); new Uint32Array(im.data.buffer).set(B.D); g.putImageData(im, 0, 0); return c;
+  const B = blast(w, h, c.ox, c.oy, d.soft); d.draw(B, f, s); const g = c.getContext('2d'), im = g.createImageData(w, h); new Uint32Array(im.data.buffer).set(B.D); g.putImageData(im, 0, 0); return c;
 }
 // ----- puffs (v137) -----
 // The small clouds a fight is full of: dust off a step, the smoke after a flame, mist off ice and water. js/fx.js drew them
@@ -114,7 +131,7 @@ function puffRamp(c) {
 function puffPic(c, r, v) {
   const k = c + r + '.' + v; let p = PUFS[k]; if (p) return p; const n = Math.ceil(r * 1.75) * 2 + 2, h = n / 2, R = puffRamp(c);
   p = PUFS[k] = document.createElement('canvas'); p.width = n * PUFN; p.height = n; p.n = n; const g = p.getContext('2d'), sd = 60 + v * 7 + r;
-  for (let f = 0; f < PUFN; f++) { const t = f / (PUFN - 1), go = 0.7 + 0.3 * Math.sqrt(t), er = Math.max(0, (t - 0.22) * 1.25), B = blast(n, n, h, h), a = v ? 2.5 : 0.5;
+  for (let f = 0; f < PUFN; f++) { const t = f / (PUFN - 1), go = 0.7 + 0.3 * Math.sqrt(t), er = Math.max(0, (t - 0.22) * 1.25), B = blast(n, n, h, h, true), a = v ? 2.5 : 0.5;
     B.ball(0, 0, r * go, 0, R, er, sd); if (r > 2) { B.ball(Math.cos(a) * r * 0.72 * go, Math.sin(a) * r * 0.4 * go, r * 0.66 * go, 1.5, R, Math.min(1, er * 1.15), sd + 1); B.ball(-Math.cos(a) * r * 0.66 * go, r * 0.34 * go, r * 0.55 * go, 2.5, R, Math.min(1, er * 1.3), sd + 2); }
     B.end(); const im = g.createImageData(n, n); new Uint32Array(im.data.buffer).set(B.D); g.putImageData(im, f * n, 0); }
   return p;

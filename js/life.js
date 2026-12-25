@@ -219,7 +219,7 @@ function drawBoards(pushers) {
 }
 const SHARDC = [['#bfe0ff', '#5a92ee', '#2a4aa0'], ['#ffc8b4', '#ec5c48', '#90202e']];
 function crysShatter(e) {
-  if (!seen(e.x, e.y, 60)) return; const C = SHARDC[e.team === 1 ? 1 : 0], z = e.k === 'core' ? 132 : e.k === 'inhib' ? 56 : 95; // (where its crystal hangs: js/towers.js TWB)
+  if (!seen(e.x, e.y, 60)) return; const C = SHARDC[e.team === 1 ? 1 : 0], z = e.k === 'core' ? 132 : e.k === 'inhib' ? 68 : 95; // (where its crystal hangs: js/towers.js TWB)
   for (let i = 0; i < 3; i++) emit('debris', e.x, e.y, z, e.k === 'tow' ? 6 : 8, { spd: 4.6, up: 5.5, life: 60, s: 7 - i, c: C[i], jx: 16, jz: 20 });
   emit('spark', e.x, e.y, z, 10, { spd: 4, up: 3, life: 16 }); light(e.x, e.y - z, 220, e.team === 1 ? '255,120,100' : '120,180,255', 0.6);
 }
