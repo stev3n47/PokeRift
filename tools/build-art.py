@@ -31,7 +31,8 @@ def load(*parts):
 def save(im, name, q=None):
     p = os.path.join(OUT, name)
     if name.endswith('.webp'):
-        im.save(p, 'WEBP', quality=q or 86, method=6)
+        if q == 'lossless': im.save(p, 'WEBP', lossless=True, quality=100, method=6)  # every pixel as it is, a third of the PNG
+        else: im.save(p, 'WEBP', quality=q or 86, method=6)
     else:
         im.save(p, optimize=True)
     print('%-22s %5dx%-5d %7d bytes' % (name, im.width, im.height, os.path.getsize(p)))
@@ -174,4 +175,4 @@ for r, (name, fr) in enumerate(ARS):
     for i, f in enumerate(fr):
         ars.paste(f, (i * 100, r * 100))
     print('  arsenal', name, 'row', r, 'frames', len(fr), 'boxes', [f.getbbox() for f in fr[:3]], fr[-1].getbbox())
-save(ars, 'arsenal.png')
+save(ars, 'arsenal.webp', 'lossless')

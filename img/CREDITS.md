@@ -1,6 +1,6 @@
 # Image credits
 
-Every image in this folder, except `fx/`, `pfx/` and `moveicons.png`, comes from a free asset pack on itch.io. The files here are trimmed, scaled or recoloured copies, cut by `tools/build-art.py`, and they are here only as part of PokeRift.
+Every image in this folder, except `fx/`, `pfx/` and `moveicons.webp`, comes from a free asset pack on itch.io. The files here are trimmed, scaled or recoloured copies, cut by `tools/build-art.py`, and they are here only as part of PokeRift.
 
 They are not open for reuse. To use any of this art in something else, download the pack from its own page and follow that pack's licence.
 
@@ -15,8 +15,10 @@ They are not open for reuse. To use any of this art in something else, download 
 | `totems.png` | [Fire Totem (free)](https://creativekind.itch.io/fire-totem-free) | CreativeKind | The fire totems at each base's gate (blue flames for blue, the normal ones for red). Not used since v137 |
 | `banners.png` | [Free Fields Tileset for Tower Defense](https://free-game-assets.itch.io/free-fields-tileset-pixel-art-for-tower-defense) | Free Game Assets (craftpix.net) | The waving team banners behind each base (recoloured). Not used since v137 |
 | `ambient.png` | [Spire - Tileset 1](https://foozlecc.itch.io/spire-tileset-1) | Foozle (CC0) | Gusts of wind and falling leaves drifting across the map. Not used since v137 (drawn in code) |
-| `arsenal.png` | [Blazing Arsenal](https://tiny-world-king-master.itch.io/blazing-arsenal-fire-vfx-icon-pack) and [Tidal Arsenal](https://tiny-world-king-master.itch.io/tidal-arsenal-water-vfx-icon-pack) (free samples) | King Master | Fire and Water moves: the pillar of fire and the water geyser where an area move lands, and the bursts when a big shot hits |
-| `vfx.png` | [Pixel VFX Essentials](https://icemaan.itch.io/pixel-vfx-essentials) | IceMaan | Pixel-art hit sparks for each type (some recoloured), flames and smoke on burning towers, burning ground after big fire blasts, falling rocks, level-up arrows, heal crosses, KO stars, the recall flash and the orb pickup ring. Cut by `tools/build-vfx.py` |
+| `arsenal.webp` | [Blazing Arsenal](https://tiny-world-king-master.itch.io/blazing-arsenal-fire-vfx-icon-pack) and [Tidal Arsenal](https://tiny-world-king-master.itch.io/tidal-arsenal-water-vfx-icon-pack) (free samples) | King Master | Fire and Water moves: the pillar of fire and the water geyser where an area move lands, and the bursts when a big shot hits |
+| `vfx.webp` | [Pixel VFX Essentials](https://icemaan.itch.io/pixel-vfx-essentials) | IceMaan | Pixel-art hit sparks for each type (some recoloured), flames and smoke on burning towers, burning ground after big fire blasts, falling rocks, level-up arrows, heal crosses, KO stars, the recall flash and the orb pickup ring. Cut by `tools/build-vfx.py` |
+
+The PNG copies of `arsenal`, `vfx` and `moveicons` are the same pictures in the older, larger format; the game has not loaded them since v137.
 
 ## The maps (not pictures)
 
@@ -38,7 +40,7 @@ Baked by `tools/build-pixelfx.mjs` from [pixelfx](https://github.com/patch-gg/pi
 
 No text and none of pixelfx's own font (`gallery/fonts`, not under this licence) is used. Several of the effects adapt Sprite Fusion's open-source pixel art VFX (https://www.spritefusion.com/pixel-art-vfx), by Hugo Duprez, under the same licence. Unlike the packs above, this one may be reused under its licence:
 
-`moveicons.png` holds the 64 effects a move's button can show, one frame of each at 32 by 32 pixels, cut from the pictures above by `tools/build-moveicons.cjs` (so under the same licence); the fist over the punch is drawn by the tool.
+`moveicons.webp` holds the 64 effects a move's button can show, one frame of each at 32 by 32 pixels, cut from the pictures above by `tools/build-moveicons.cjs` (so under the same licence); the fist over the punch is drawn by the tool.
 
 ```
 MIT License
@@ -83,5 +85,5 @@ and for the `pixelfx*.png` (and `js/pixelfx.js`, which says where each frame is)
 ```
 node tools/build-pixelfx.mjs ../pixelfx
 oxipng -o 2 --strip safe img/pixelfx*.png
-node tools/build-moveicons.cjs   # moveicons.png, from those, through the game served on port 8788
+node tools/build-moveicons.cjs   # moveicons.webp, from those, through the game served on port 8788
 ```

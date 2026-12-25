@@ -23,6 +23,14 @@ const MA_EASE = {
 const maRec = {}, maImg = {}, maLive = [], maOff = {};
 let maLastT = -1;
 function maId(n) { return typeof XMOVES !== 'undefined' && XMOVES[n] ? '' : String(n || '').toLowerCase().replace(/[^a-z0-9]/g, ''); } // a crossover fighter's move (js/crossmoves.js) is drawn by js/main.js, not by a Pokémon move of the same name
+// js/moveanims.js is a fifteenth of the scripts' parsing and a tenth of their download, and the menu needs none of it: it is
+// fetched once the menu is up, or as a match starts (v137). Until it is in, a move plays without its nudges.
+let maGot = 0;
+function maFetch() {
+  const l = document.getElementById('madata'); if (maGot || !l || typeof SDX !== 'undefined') return; maGot = 1;
+  const s = document.createElement('script'); s.dataset.later = '1'; s.src = l.href; s.onload = function () { if (typeof S !== 'undefined' && S) maPreload(S); }; s.onerror = function () { maGot = 0; s.remove(); }; document.head.appendChild(s);
+}
+window.addEventListener('load', function () { setTimeout(maFetch, 1200); });
 function maHas(n) { return typeof SDX !== 'undefined' && !!SDX.moves[maId(n)]; }
 
 // --- recording: run Showdown's animation against stand-ins and keep what it asked for ---
@@ -40,8 +48,8 @@ function maColor(b) {
   const u = /fx\/([a-z0-9-]+)\./i.exec(b); return u ? MA_BGC[u[1]] || null : null;
 }
 function maRecord(n) {
-  const id = maId(n); if (id in maRec) return maRec[id];
-  const entry = typeof SDX !== 'undefined' && SDX.moves[id]; if (!entry) return (maRec[id] = null);
+  const id = maId(n); if (id in maRec) return maRec[id]; if (typeof SDX === 'undefined') return null; // not in yet: asked again
+  const entry = SDX.moves[id]; if (!entry) return (maRec[id] = null);
   const A = maSprite(false), D = maSprite(true), fx = [], bg = []; let shake = 0;
   const sc = {
     timeOffset: 0, acceleration: 1, animating: true, battle: { gen: 9, mySide: { x: 0, y: 0, z: 0 } },
@@ -95,8 +103,8 @@ function maPic(file) {
 }
 // Load the pictures a match's moves will need before they are first used.
 // A move js/main.js draws with pixelfx (js/movefx.js) needs none of its pictures, only how it moves the Pokémon.
-function maOwn(n) { return typeof mLook === 'function' && !!mLook(n); }
-function maPreload(S) { S.mons.forEach(function (u) { (u.mv || []).concat(u.ultMv ? [u.ultMv] : []).forEach(function (m) { const r = m && !maOwn(m.n) && maRecord(m.n); if (r) r.files.forEach(maPic); }); }); }
+function maOwn(n) { return typeof mLook === 'function' && !!mLook(n) && !mTintBad; } // (every one of the 937 has since v120; without, the page can't read pictures back: opened from disk)
+function maPreload(S) { maFetch(); S.mons.forEach(function (u) { (u.mv || []).concat(u.ultMv ? [u.ultMv] : []).forEach(function (m) { const r = m && !maOwn(m.n) && maRecord(m.n); if (r) r.files.forEach(maPic); }); }); }
 
 // --- playing ---
 // A cast starts the animation. Its clock is run up to twice as fast, and its start skipped, so the impact lands on time.
@@ -114,7 +122,7 @@ function maCast(e) {
   if (maLive.length >= MA_MAX) { const i = maLive.findIndex(function (a) { return a.u !== S.human; }); maLive.splice(i < 0 ? 0 : i, 1); }
   maLive.push({ rec: rec, u: u, tg: self ? null : (k === 'rain' || k === 'erupt' || k === 'nova' || k === 'cone' ? null : tg), self: self, ax: u.x, ay: u.y, tx: tx, ty: ty, fx: e.ax, fy: e.ay,
     t: t0, rate: rate, k: k, shot: k === 'shot' || k === 'multi' || k === 'hex', pid: 0, fixA: k === 'shot' || k === 'multi' || k === 'hex' || k === 'rain' || k === 'erupt',
-    lite: typeof mLite === 'function' && mLite(e.mn, e.k) }); // drawn with pixelfx: only its moves of the Pokémon and its shake are kept
+    own: maOwn(e.mn), lite: typeof mLite === 'function' && mLite(e.mn, e.k) }); // drawn with pixelfx: only its moves of the Pokémon and its shake are kept
 }
 function maShot(e) { for (let i = maLive.length - 1; i >= 0; i--) { const a = maLive[i]; if (a.u.id === e.id && a.shot && !a.pid) { a.pid = e.pid; a.ax = a.u.x; a.ay = a.u.y; return; } } }
 // A single shot that Showdown's animation follows is drawn faintly by the game (main.js), so the two do not double up.
@@ -199,7 +207,7 @@ function drawMoveAnims() {
       ctx.globalAlpha = 0.35 * b.op * env; ctx.fillStyle = gr; ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
     }
     for (let j = 0; j < r.fx.length; j++) {
-      const f = r.fx[j]; if (a.lite && !f.self) continue; const o = maFxAt(f, t); if (!o || o.op <= 0.01) continue;
+      const f = r.fx[j]; if ((a.lite || a.own) && !f.self) continue; /* own: Showdown's pictures aren't fetched to stand in for its effect's for the second those may take (v137) */ const o = maFxAt(f, t); if (!o || o.op <= 0.01) continue;
       const P = maMap(F, o.x, o.y, o.z), h = P.h + o.arc * (o.arcLen * MA_K * 0.35);
       if (f.self) { // a copy of the Pokémon itself, for after-images
         const v = f.self === 1 ? a.u : a.tg; const set = v && v.M && unitSet(v);

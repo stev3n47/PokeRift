@@ -66,7 +66,7 @@ function decodeBuf(b) { return new Promise(function (ok, no) { const p = AC.deco
 function oggGet(url) {
   if (OGG < 0 && oggTry) return oggTry.then(function () { return oggGet(url); }); // wait for the try's answer
   if (!OGG) return Promise.reject({ missing: true });
-  const p = getAsset(url).then(function (r) { return r.arrayBuffer(); }).then(decodeBuf).then(function (b) { OGG = oggOk = 1; return b; }, function (e) { if (e && e.bad && (OGG < 0 || (!oggOk && ++oggBad >= 2))) OGG = 0; throw e; });
+  const p = getAsset(url, true).then(function (r) { return r.arrayBuffer(); }).then(decodeBuf).then(function (b) { OGG = oggOk = 1; return b; }, function (e) { if (e && e.bad && (OGG < 0 || (!oggOk && ++oggBad >= 2))) OGG = 0; throw e; });
   if (OGG < 0) { const done = function () { oggTry = null; }; oggTry = p.then(done, done); }
   return p;
 }

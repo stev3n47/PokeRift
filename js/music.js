@@ -89,7 +89,7 @@ function musicGet(k, now) {
   if (mBuf[k]) { mUsed[k] = Date.now(); return mBuf[k]; }
   if (mLoad[k] || mFail[k] > Date.now() || (!now && Object.keys(mLoad).some(function (j) { return mLoad[j] === 1; })) || scBusy || scQ.length) return null;
   mLoad[k] = 1;
-  getAsset('music/' + k + '.mp3?v=' + MUSIC_V).then(function (r) { return r.arrayBuffer(); }).then(decodeBuf).then(function (b) { mBuf[k] = b; mDur[k] = b.duration; mUsed[k] = Date.now(); delete mLoad[k]; musicTrim(); },
+  getAsset('music/' + k + '.mp3?v=' + MUSIC_V, true).then(function (r) { return r.arrayBuffer(); }).then(decodeBuf).then(function (b) { mBuf[k] = b; mDur[k] = b.duration; mUsed[k] = Date.now(); delete mLoad[k]; musicTrim(); },
     function (e) { mLoad[k] = e && e.missing ? 2 : 0; if (!mLoad[k]) { delete mLoad[k]; mFail[k] = Date.now() + 30000; } }); // missing: not asked for again; else tried again in 30 s, or when the connection is back
   return null;
 }
