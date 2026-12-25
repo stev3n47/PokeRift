@@ -628,6 +628,9 @@ html{scroll-padding-top:calc(66px + env(safe-area-inset-top));scroll-padding-bot
 #tms.wide .tc.ult::after{content:'';position:absolute;right:-5px;top:-5px;width:8px;height:8px;background:#ffd23f;box-shadow:0 0 0 2px #0a0e1e;transform:rotate(45deg)}
 @media (orientation:landscape) and (max-height:320px){#tms{left:calc(12px + env(safe-area-inset-left));top:calc(132px + env(safe-area-inset-top))}}@media (orientation:landscape) and (max-height:460px){#battle.lefty.big #tms{left:calc(12px + env(safe-area-inset-left));top:calc(132px + env(safe-area-inset-top))}}
 @media (orientation:portrait) and (max-width:700px){#tms{left:calc(12px + env(safe-area-inset-left));top:calc(188px + env(safe-area-inset-top))}#battle:has(#banner:not(.hid)) #tms{visibility:hidden}}#battle.upgm:has(#toast:not(.hid)) #tms{visibility:hidden}
+/* where the shop button sits beside the pause button (the lowest screens; left-handed with bigger buttons) it covered your status
+   chips: they go past it. And there a banner and a long tip share one place: the banner goes first */
+@media (orientation:landscape) and (max-height:320px){#buffs{left:calc(174px + env(safe-area-inset-left));max-width:28vw}#battle:has(#banner:not(.hid)) #toast{visibility:hidden}}@media (orientation:landscape) and (max-height:460px){#battle.lefty.big #buffs{left:calc(174px + env(safe-area-inset-left));max-width:28vw}}
 /* held upright: the boss's line kept its place under the minimap while the KO feed was laid over it; the feed goes below it,
    and only its newest line stays while a banner is up */
 @media (orientation:portrait) and (max-width:700px){#feed{top:calc(86px + 13vw + env(safe-area-inset-top))}#battle.arena #boss{top:calc(130px + env(safe-area-inset-top))}#battle.arena #feed{top:calc(153px + env(safe-area-inset-top))}
