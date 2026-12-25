@@ -142,34 +142,46 @@ function footstep(g, h) {
 // ----- the world's quiet life -----
 // Beds that run on (the river, the air, the Stadium's crowd) and small voices now and then (a bird, a cricket, a bubble).
 // Five times a second (foleyInit), never by the frame: each bed's level goes toward what the place and the hour call for.
-// A fight turns all of it down by 12 dB within a second and lets it back over three; the pause, the results and the menu silence it, and
-// beds silent for two seconds are stopped, so they cost nothing.
-const BED = { bed: null, off: 0, wet: 0, side: 0, next: 0, cr: 0, lv: 0, buf: null, chirp: null };
-function ambOn() { return st.snd && st.world !== false && S && !S.over && !paused && AC && AC.state === 'running' && !document.hidden && $('vs').classList.contains('hid'); }
-function ambBeds() {
-  if (BED.bed) return BED.bed; const a = AC, sr = a.sampleRate;
-  if (!BED.buf) { const n = Math.round(sr * 2.7), b = a.createBuffer(1, n, sr), d = b.getChannelData(0), e = Math.round(sr * 0.05); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; for (let i = 0; i < e; i++) d[n - e + i] = d[n - e + i] * (1 - i / e) + d[i] * (i / e); BED.buf = b; }
-  const one = function (type, f, q, rate, lf, dep, fs) { // a noise through a filter, its level breathing slowly
-    const s = a.createBufferSource(), F = a.createBiquadFilter(), g = a.createGain(), l = a.createOscillator(), lg = a.createGain(), br = a.createGain(), p = a.createStereoPanner ? a.createStereoPanner() : a.createGain();
-    s.buffer = BED.buf; s.loop = true; s.playbackRate.value = rate; F.type = type; F.frequency.value = f; F.Q.value = q; g.gain.value = 0; br.gain.value = 1; l.frequency.value = lf; lg.gain.value = dep; l.connect(lg); lg.connect(br.gain);
-    if (fs) { const l2 = a.createGain(); l2.gain.value = fs; l.connect(l2); l2.connect(F.frequency); }
-    s.connect(F); F.connect(br); br.connect(g); g.connect(p); p.connect(bus('amb')); s.start(0, Math.random() * 2); l.start(); return { g: g.gain, p: p.pan || null, L: [s, l], n: p };
-  };
-  return BED.bed = { river: one('bandpass', 520, 0.7, 0.8, 0.31, 0.22, 90), rill: one('bandpass', 1900, 0.9, 1.1, 0.83, 0.4, 420), air: one('lowpass', 420, 0.5, 0.55, 0.07, 0.5, 160), leaf: one('bandpass', 3600, 0.6, 0.9, 0.11, 0.65, 500), crowd: one('bandpass', 720, 0.7, 0.7, 0.37, 0.18, 80), crowd2: one('bandpass', 1500, 0.9, 1.3, 1.1, 0.25, 160) };
+// A fight turns all of it down by 12 dB within a second and lets it back over three; the pause, the results and the menu
+// silence it, and beds silent for two seconds are stopped, so they cost nothing.
+// Each bed is a loop made once, off the main thread, from noises through filters that breathe slowly: running those filters
+// live took the audio thread 28 ms of every second (rendered on the test machine), the loops take 6.
+const BED = { on: null, off: 0, next: 0, cr: 0, buf: {} };
+// A bed's noises: filter, its frequency and width, the noise's speed, how fast and how deep its level breathes, how far that moves the filter, its share.
+const BEDS = {
+  river: [['bandpass', 520, 0.7, 0.8, 0.31, 0.22, 90, 1], ['bandpass', 1900, 0.9, 1.1, 0.83, 0.4, 420, 0.45]],
+  air: [['lowpass', 420, 0.5, 0.55, 0.17, 0.5, 160, 1], ['bandpass', 3600, 0.6, 0.9, 0.34, 0.65, 500, 0.3]],
+  crowd: [['bandpass', 720, 0.7, 0.7, 0.37, 0.18, 80, 1], ['bandpass', 1500, 0.9, 1.3, 1.1, 0.25, 160, 0.4]]
+};
+function bedBuf(k) {
+  if (BED.buf[k] !== undefined) return BED.buf[k]; BED.buf[k] = null; // null: on its way, or not to be had
+  const O = typeof OfflineAudioContext !== 'undefined' ? OfflineAudioContext : typeof webkitOfflineAudioContext !== 'undefined' ? webkitOfflineAudioContext : null; if (!O) return null;
+  try {
+    const sr = AC.sampleRate, n = Math.round(sr * 5.5), e = Math.round(sr * 0.5), a = new O(1, n + e, sr), N = Math.round(sr * 2.7), b = a.createBuffer(1, N, sr), d = b.getChannelData(0); for (let i = 0; i < N; i++) d[i] = Math.random() * 2 - 1;
+    BEDS[k].forEach(function (q) { const s = a.createBufferSource(), F = a.createBiquadFilter(), g = a.createGain(), l = a.createOscillator(), lg = a.createGain(), lf = a.createGain();
+      s.buffer = b; s.loop = true; s.playbackRate.value = q[3]; F.type = q[0]; F.frequency.value = q[1]; F.Q.value = q[2]; g.gain.value = q[7]; l.frequency.value = q[4]; lg.gain.value = q[5] * q[7]; lf.gain.value = q[6]; l.connect(lg); lg.connect(g.gain); l.connect(lf); lf.connect(F.frequency); s.connect(F); F.connect(g); g.connect(a.destination); s.start(); l.start(); });
+    a.oncomplete = function (ev) { const x = ev.renderedBuffer.getChannelData(0), o = AC.createBuffer(1, n, sr), y = o.getChannelData(0); y.set(x.subarray(0, n)); for (let i = 0; i < e; i++) { const t = i / e * 1.5708; y[i] = x[i] * Math.sin(t) + x[n + i] * Math.cos(t); } BED.buf[k] = o; }; // its end runs into its start
+    const p = a.startRendering(); if (p && p.catch) p.catch(function () { });
+  } catch (err) { }
+  return null;
 }
-function ambStop() { const B = BED.bed; BED.bed = null; if (B) for (const k in B) { try { B[k].L.forEach(function (x) { x.stop(); }); B[k].n.disconnect(); } catch (e) { } } }
+function ambOn() { return st.snd && st.world !== false && S && !S.over && !paused && AC && AC.state === 'running' && !document.hidden && $('vs').classList.contains('hid'); }
+// A bed playing, at level 0 to begin with; null while it is being made.
+function bedOn(k) {
+  const L = BED.on || (BED.on = {}); if (L[k]) return L[k]; const b = bedBuf(k); if (!b) return null; const a = AC, s = a.createBufferSource(), g = a.createGain(), p = k === 'river' && a.createStereoPanner ? a.createStereoPanner() : null;
+  s.buffer = b; s.loop = true; g.gain.value = 0; s.connect(g); if (p) { g.connect(p); p.connect(bus('amb')); } else g.connect(bus('amb')); s.start(0, Math.random() * 5); return L[k] = { g: g.gain, p: p ? p.pan : null, s: s, n: p || g };
+}
+function ambStop() { const B = BED.on; BED.on = null; if (B) for (const k in B) { try { B[k].s.stop(); B[k].n.disconnect(); } catch (e) { } } }
 // How near the river is (0 to 1) and which side: the ground sampled at eight points on three rings.
 function ambWater(x, y) { let n = 0, sx = 0; for (let r = 0; r < 3; r++) for (let i = 0; i < 8; i++) { const a = i * 0.7854 + r * 0.26, R = 70 + r * 120, c = Math.cos(a), k = terAt(x + c * R, y + Math.sin(a) * R); if (k === TE.DEEP || k === TE.SHAL || k === TE.FORD) { const w = 1 - r * 0.28; n += w; sx += c * w; } } return [Math.min(1, n / 5), n ? sx / n : 0]; }
 function ambTick() {
-  if (!AC) return; const on = ambOn();
-  if (!on) { if (BED.bed) { if (!BED.off++) for (const k in BED.bed) BED.bed[k].g.setTargetAtTime(0, AC.currentTime, 0.2); else if (BED.off > 10) { ambStop(); BED.off = 0; } } chanGone(); return; }
-  BED.off = 0; const B = ambBeds(), t = AC.currentTime, ar = MAP.id === 'arena', H = S.human, dk = typeof TODK === 'number' ? TODK : 0, q = 1 - 0.75 * FO.hot, W = ambWater(camX, camY), tr = foGround(H.x, H.y) === 'tall';
-  const go = function (b, v) { b.g.setTargetAtTime(v * q, t, 0.35); };
-  go(B.river, W[0] * 0.06); go(B.rill, W[0] * W[0] * 0.03); if (B.river.p) { B.river.p.setTargetAtTime(W[1] * 0.6, t, 0.4); B.rill.p.setTargetAtTime(W[1] * 0.8, t, 0.4); }
-  go(B.air, ar ? 0 : 0.023); go(B.leaf, ar ? 0 : tr ? 0.016 : 0.007); const c = ar ? Math.max(0, Math.min(1, cheer)) : 0; B.crowd.g.setTargetAtTime(ar ? (0.035 + c * 0.05) * (0.5 + 0.5 * q) : 0, t, 0.3); B.crowd2.g.setTargetAtTime(ar ? (0.012 + c * 0.034) * (0.5 + 0.5 * q) : 0, t, 0.3);
-  if (ar) return; const now = t;
-  if (now > BED.next) { BED.next = now + (dk < 0.5 ? 2.2 + Math.random() * 5.5 : 5 + Math.random() * 8); if (dk < 0.72 && FO.hot < 0.5) ambVoice(bird, 0.8); }
-  if (dk > 0.35 && now > BED.cr) { BED.cr = now + 0.75 + Math.random() * 1.1 / (0.4 + dk); if (FO.hot < 0.5) ambVoice(cricket, Math.min(1, (dk - 0.3) * 1.6)); }
+  if (!AC) return; const on = ambOn(), t = AC.currentTime;
+  if (!on) { if (BED.on) { if (!BED.off++) for (const k in BED.on) BED.on[k].g.setTargetAtTime(0, t, 0.2); else if (BED.off > 10) { ambStop(); BED.off = 0; } } chanGone(); return; }
+  BED.off = 0; const H = S.human, dk = typeof TODK === 'number' ? TODK : 0, q = 1 - 0.75 * FO.hot, go = function (k, v, pan) { const b = v > 0.002 || BED.on && BED.on[k] ? bedOn(k) : null; if (!b) return; b.g.setTargetAtTime(v, t, 0.35); if (b.p) b.p.setTargetAtTime(pan, t, 0.4); };
+  if (MAP.id === 'arena') { go('crowd', (0.025 + Math.max(0, Math.min(1, cheer)) * 0.038) * (0.5 + 0.5 * q)); return; } // the crowd's murmur swells with its cheer
+  const W = ambWater(camX, camY); go('river', W[0] * 0.062 * q, W[1] * 0.6); go('air', (foGround(H.x, H.y) === 'tall' ? 0.034 : 0.023) * q);
+  if (t > BED.next) { BED.next = t + (dk < 0.5 ? 2.2 + Math.random() * 5.5 : 5 + Math.random() * 8); if (dk < 0.72 && FO.hot < 0.5) ambVoice(bird, 0.8); }
+  if (dk > 0.35 && t > BED.cr) { BED.cr = t + 0.75 + Math.random() * 1.1 / (0.4 + dk); if (FO.hot < 0.5) ambVoice(cricket, Math.min(1, (dk - 0.3) * 1.6)); }
   if (W[0] > 0.35 && Math.random() < 0.09 && FO.hot < 0.5) ambVoice(bubble, W[0], W[1]);
 }
 function chanGone() { if (FO.rec && (!S || S.over || paused)) chanStop(); }
