@@ -41,3 +41,20 @@ test('no picture the game no longer uses is listed for download', function () {
   const h = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8'), rev = JSON.parse(/PR_REV = (\{[^}]*\})/.exec(h)[1]), all = fs.readdirSync(path.join(__dirname, '..', 'js')).map(src).join('') + fs.readFileSync(path.join(__dirname, '..', 'css', 'style.css'), 'utf8') + h.replace(/<script id="build">[^<]*<\/script>/, '');
   Object.keys(rev).forEach(function (f) { assert.ok(all.includes(f), f); });
 });
+// (v137) the towers are cast in code (js/towers.js), so their pictures can be checked without a canvas
+test('every tower is one whole picture on its foot, and damage only takes stone away', function () {
+  const v = vm.createContext({ Math: Math, console: console, WeakMap: WeakMap, module: { exports: {} } }); vm.runInContext(src('ground.js').replace(/^if \(typeof module.*$/m, '') + ';\n' + src('towers.js'), v); const T = v.module.exports, count = function (P) { let n = 0; for (let i = 0; i < P.m.length; i++) if (P.m[i]) n++; return n; };
+  T.TWB.forEach(function (D, lv) { let last = 1e9; for (let s = 0; s < (lv === 3 ? 1 : 5); s++) { const P = T.towerPaint(lv, s), at = function (x, y) { return P.m[y * P.w + x]; }, n = count(P), k = 'tower ' + lv + ' stage ' + s;
+    assert.strictEqual(P.m.length, P.w * P.h, k); assert.ok(P.ax > 0 && P.ax < P.w && P.ay > 0 && P.ay < P.h, k + ' stands inside its picture'); assert.ok(at(P.ax, P.ay), k + ' has stone at its foot');
+    for (let y = 0; y < P.h; y++) assert.ok(!at(0, y) && !at(P.w - 1, y), k + ' is not cut off at a side'); for (let x = 0; x < P.w; x++) assert.ok(!at(x, 0) && !at(x, P.h - 1), k + ' is not cut off above or below');
+    assert.ok(n <= last * 1.01, k + ': ' + n + ' after ' + last); last = n; } });
+  ['stone', 'tile', 'gold', 'dark', 'glow', 'moss'].forEach(function (k) { assert.ok(T.TWR[k].length >= 1, k); T.TWR[k].forEach(function (r) { assert.ok(r.length === 7 && r.every(function (q) { return /^#[0-9a-f]{6}$/.test(q); }), k + ' is seven tones'); }); });
+});
+test('every bridge is where the ground is boards', function () {
+  ['skirmish', 'rift'].forEach(function (id) { const D = vm.runInContext('decks', c)(G.MAPS[id]), t = ter[id]; assert.ok(D.length >= 1, id); D.forEach(function (d) { assert.strictEqual(name(t.T[Math.round(d.y) * t.W + Math.round(d.x)]), 'PLANK', id); }); });
+});
+// The page's scripts share one global scope: a const named twice stops the whole second file, and node --check cannot see it.
+test('no two scripts on the page declare the same top-level name', function () {
+  const h = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8'), at = {}, files = new Set(Array.from(h.matchAll(/src="js\/([^"?]+)/g)).map(function (m) { return m[1]; }));
+  assert.ok(files.size > 5); files.forEach(function (f) { src(f).split('\n').forEach(function (l) { const m = /^(?:const|let|class|function\*?) ([\w$]+)/.exec(l); if (m) { assert.ok(!at[m[1]] || at[m[1]] === f, m[1] + ' is in ' + at[m[1]] + ' and ' + f); at[m[1]] = f; } }); });
+});
