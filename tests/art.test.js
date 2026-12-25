@@ -143,8 +143,8 @@ function swWorld() {
     URL: URL, Promise: Promise, JSON: JSON, Response: { error: function () { return 'ERROR'; } }, setTimeout: function (f) { return setTimeout(f, 2); },
     fetch: function (r) { const u = r.url || r; W.fetched.push(u); if (W.hang) return new Promise(function () { }); return W.online ? Promise.resolve(res(u.split('?')[0] === 'https://x.test/PokeRift/' ? W.page : 'net:' + u)) : Promise.reject(new TypeError('offline')); } };
   vm.runInNewContext(src, ctx);
-  W.build = /const BUILD = '([0-9a-f]*)'/.exec(src)[1]; W.fx = JSON.parse(/FX = (\[[^\]]*\])/.exec(src)[1]); W.res = res;
-  W.ask = function (url, mode) { let p = null; on.fetch({ request: { method: 'GET', url: url, mode: mode || 'cors' }, respondWith: function (x) { p = x; } }); return p; };
+  W.build = /const BUILD = '([0-9a-f]*)'/.exec(src)[1]; W.res = res;
+  W.ask = function (url, mode) { let p = null; on.fetch({ request: { method: 'GET', url: url, mode: mode || 'cors' }, respondWith: function (x) { p = x; }, waitUntil: function () { } }); return p; };
   return W;
 }
 const tick = function (ms) { return new Promise(function (ok) { setTimeout(ok, ms || 5); }); };
@@ -172,7 +172,6 @@ test('the service worker: a restarted worker reads its own release\'s cache at o
   const W = swWorld(), cur = 'pokerift-app-' + W.build;
   W.stores[cur] = { 'https://x.test/PokeRift/js/main.js?v=9': W.res('kept main') }; W.online = false;
   assert.strictEqual((await W.ask('https://x.test/PokeRift/js/main.js?v=9')).body, 'kept main', 'the first request after a restart, offline');
-  assert.ok(W.fx.length > 40 && W.fx.indexOf('fireball.png') >= 0, 'sw.js lists the move animations\' pictures (tools/stamp.js)');
   // Installing: the page, its stamped scripts and the fonts (copied from an older release's cache when it has them); pictures
   // only when an older release kept them. The rest of the pictures come when the page asks for them (v117: fill), so the
   // install doesn't hold up the first match on a slow line.
@@ -183,9 +182,18 @@ test('the service worker: a restarted worker reads its own release\'s cache at o
   assert.ok(c['https://x.test/PokeRift/fonts/silkscreen-400.woff2'], 'and the fonts');
   assert.strictEqual(c['https://x.test/PokeRift/img/tiles.png?v=t2'].body, 'old copy', 'a stamped file kept by an older release is copied over');
   assert.ok(V.fetched.indexOf('https://x.test/PokeRift/img/tiles.png?v=t2') < 0, 'not downloaded again');
-  assert.ok(!V.fx.some(function (f) { return V.fetched.indexOf('https://x.test/PokeRift/img/fx/' + f) >= 0; }), 'no img/fx picture fetched while installing');
-  done = null; V.on.message({ data: { fill: 1 }, waitUntil: function (p) { done = p; } }); await done;
-  assert.ok(V.fx.every(function (f) { return c['https://x.test/PokeRift/img/fx/' + f]; }), 'every img/fx picture, once the page asks');
+  // Without an older release none is fetched until the page asks, and none at all of img/fx, which no move plays since v120
+  // (each has a look of its own: the test above).
+  const N = swWorld(), pic = 'https://x.test/PokeRift/img/tiles.png?v=t2', say = async function (X, d) { let p = null; X.on.message({ data: d, waitUntil: function (q) { p = q; } }); await p; };
+  N.on.install({ waitUntil: function (p) { done = p; } }); await done; const nc = N.stores['pokerift-app-' + N.build];
+  assert.ok(nc['https://x.test/PokeRift/js/game.js?v=2'] && !nc[pic], 'installed without the pictures');
+  await say(N, { hold: 1 }); assert.ok(!nc[pic], 'a match starting fetches nothing');
+  await say(N, { fill: 1 }); assert.ok(nc[pic], 'every picture the page names, once the page asks');
+  assert.ok(!N.fetched.some(function (u) { return u.indexOf('/img/fx/') > 0; }), 'and none of img/fx');
+  // (v137) what the page loaded before the worker looked after it is kept too; nothing from elsewhere is
+  const K = swWorld(); K.on.install({ waitUntil: function (p) { done = p; } }); await done; await say(K, { have: [pic, 'https://other.test/img/x.png?v=1', 7] });
+  const kc = K.stores['pokerift-app-' + K.build]; assert.ok(kc[pic], 'kept'); assert.ok(!K.fetched.some(function (u) { return String(u).indexOf('other.test') > 0; }), 'nothing from another site');
+  K.hang = true; assert.strictEqual((await Promise.race([K.ask('https://x.test/PokeRift/fonts/silkscreen-400.woff2'), tick(30)])).body, 'net:https://x.test/PokeRift/fonts/silkscreen-400.woff2', 'a kept font comes at once, whatever the connection');
 
   done = null; V.on.activate({ waitUntil: function (p) { done = p; } }); await done;
   assert.deepStrictEqual(Object.keys(V.stores), ['pokerift-app-' + V.build], 'activating sweeps older releases');

@@ -57,6 +57,7 @@ function getAsset(url, lo) {
 let netNoteAt = 0;
 function artUrl(u) { return u.indexOf(SC_BASE) === 0 || u.indexOf(SC_ALT) === 0; }
 function netNote(bad) {
+  if (bad && !KEPT) keptScan(); // which Pokémon this device keeps, for the CPU's picks (js/ahead.js)
   const n = $('netmsg'); if (!n) return;
   if (!bad) { if (!n.classList.contains('hid')) n.classList.add('hid'); return; }
   if (!n.classList.contains('hid') || Date.now() - netNoteAt < 60000) return;

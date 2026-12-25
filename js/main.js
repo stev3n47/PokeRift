@@ -276,6 +276,7 @@ function heroPlate(c, name, tag) {
 }
 let brawlers = null; // the few random Pokémon that show Brawl on the stage
 function drawPick() {
+  aheadSoon(); // the match this choice leads to is made ready (js/ahead.js)
   if (mode().brawl) { drawBrawl(); return; }
   const L = LBYDEX[st.pick.base], path = L.paths[clamp(st.pick.path, 0, L.paths.length - 1)], cls = classOf(path), box = $('pick');
   const t = heroPlate(CLS[cls].c, L.m.name, cls);
@@ -546,7 +547,7 @@ function startMatch(again, reroll) {
   audio(); artLoad(); lastSeen = {}; if (!liveElse()) dropMatch();
   const M = mode();
   let teams = again && (!M.brawl || reroll) ? lastTeams : null; // a Brawl draws new Pokémon every match
-  if (!teams || teams.blue.length !== M.size) { const n = M.size, taken = new Set(M.brawl ? [] : [st.pick.base]); const roles = M.rift ? (ROLES[n] || ROLES[5]) : null; teams = M.mode === 'survival' ? { blue: [st.pick].concat(cpuPicks(n - 1, taken)), red: [] } : M.brawl ? { blue: cpuPicks(n, taken), red: cpuPicks(n, taken) } : { blue: [st.pick].concat(cpuPicks(n - 1, taken, roles && roles.filter(function (r) { return r !== M.role; }))), red: cpuPicks(n, taken, roles) }; rolls = M.brawl ? 1 : 0; }
+  if (!teams || teams.blue.length !== M.size) { teams = !again && aheadTake(M) || drawTeams(M); rolls = M.brawl ? 1 : 0; } aheadStop(); // js/ahead.js: drawn on the menu, where their sheets are fetched
   lastTeams = teams;
   teams.blue[0] = Object.assign({}, teams.blue[0], { bi: lineOf(st.tr, teams.blue[0].base).bi || '' }); // the battle item chosen for the line
   S = newMatch({ blue: teams.blue, red: teams.red, human: 0, diff: st.diff, minutes: M.mins, map: M.map, role: M.role, mode: M.mode || '', brawl: !!M.brawl, mut: M.brawl ? todayMut() : '', seed: (Math.random() * 2e9) | 0 });
@@ -556,7 +557,7 @@ function startMatch(again, reroll) {
 // way back (v117). Capping the zoom for a moment snaps the page back to its normal size.
 function unzoom() { const vv = window.visualViewport, m = document.querySelector('meta[name=viewport]'); if (!vv || !m || vv.scale < 1.01) return; const c = m.content; m.content = c + ', maximum-scale=1'; setTimeout(function () { m.content = c; }, 400); }
 function beginMatch() {
-  unzoom(); artLoad(); hudBox = null; goalObs = null; broken = false; liveT = 0; held.lh = held.tw = held.mon = false; held.pickQ = null; hillBanT = -1e9; latchShow(); $('battle').classList.toggle('rift', rift(S)); $('battle').classList.toggle('arena', MAP.id === 'arena'); cheer = 0; $('battle').classList.toggle('jg', !!S.human.pet); // the jungler's Smite button
+  unzoom(); artLoad(); swSay({ hold: 1 }); hudBox = null; goalObs = null; broken = false; liveT = 0; held.lh = held.tw = held.mon = false; held.pickQ = null; hillBanT = -1e9; latchShow(); $('battle').classList.toggle('rift', rift(S)); $('battle').classList.toggle('arena', MAP.id === 'arena'); cheer = 0; $('battle').classList.toggle('jg', !!S.human.pet); // the jungler's Smite button
   { if (!hasOwn(BITEMS, S.human.bi)) S.human.bi = 'potion'; const B = BITEMS[S.human.bi], b = $('itb'); b.querySelector('.ic').innerHTML = BICON[S.human.bi] || ''; b.setAttribute('aria-label', B.n + '. ' + B.d + (kbTips() ? ' (' + K('t') + ')' : '')); b.title = B.n + ' (T)'; }
   look = lookOf(st.tr, S.human.path[0][0]);
   const keep = {}; S.mons.forEach(function (m) { m.path.forEach(function (e) { keep[e[0]] = 1; if (m === S.human && look.style) keep[scKey(e[0], look.style)] = 1; }); }); MINION.forEach(function (p) { p.forEach(function (d) { keep[d] = 1; }); }); wildSets().forEach(function (w) { keep[scKey(w[0], w[1])] = 1; }); scPrune(keep);
@@ -715,7 +716,11 @@ function forfeitSaved() {
 let voteDone = -1;
 function voteOpen() { return !!(S && !S.over && S.human && S.vote && S.vote.team === S.human.team && S.t - S.vote.t < 20 * 60 && voteDone !== S.vote.t); }
 function answerVote(yes) { if (!voteOpen()) return; voteDone = S.vote.t; $('vote').classList.add('hid'); blurIn('vote'); hc.vote = false; if (yes) held.ff = true; }
-function swFill() { try { if (navigator.serviceWorker) navigator.serviceWorker.ready.then(function (r) { if (r.active) r.active.postMessage({ fill: 1 }); }).catch(function () { }); } catch (e) { } }
+// Tells the service worker (sw.js) to fetch what it doesn't keep yet, or (hold) to leave the line to the match; have: the
+// pictures this page loaded before the worker looked after it, which it can keep without downloading them again (v137).
+function swSay(m) { try { if (navigator.serviceWorker) navigator.serviceWorker.ready.then(function (r) { if (r.active) r.active.postMessage(m); }).catch(function () { }); } catch (e) { } }
+function swHave() { try { return performance.getEntriesByType('resource').map(function (e) { return e.name; }).filter(function (u) { return /\/img\/[^?]+\?v=/.test(u); }); } catch (e) { return []; } }
+function swFill() { swSay(dataSaver() ? { have: swHave() } : { fill: 1, have: swHave() }); }
 // The menu needs none of a match's canvases: outlines, fx and light buffers, fog, half-size sheets and crossover tints (v117).
 function matchFree() { try { scSilClear(); xClear(); fxFree(); fogC.width = fogC.height = 0; fogKey = ''; for (const k in HALF) { HALF[k].width = HALF[k].height = 0; delete HALF[k]; } } catch (er) { } }
 function endMatch() { qEnd(); swFill(); liveMark(false); cancelAnimationFrame(raf); clearTimeout(vsT); vsInert(false); S = null; matchFree(); overUp = false; $('vs').classList.add('hid'); if (history.state && history.state.match) history.back(); $('battle').classList.add('hid'); $('menu').classList.remove('hid'); $('bar').classList.remove('hid'); drawPick(); drawResume(); }
@@ -3502,8 +3507,8 @@ function keepAll() {
 }
 function pwaInit() {
   // The worker keeps the pictures for offline play once the menu has been idle a while (or after a match), not while the
-  // first match's Pokémon are loading on a slow connection (v117).
-  if ('serviceWorker' in navigator && window.isSecureContext && location.protocol !== 'file:') { navigator.serviceWorker.register('sw.js').catch(function () { }); setTimeout(function () { if (!S) swFill(); }, 40000); }
+  // first match's Pokémon are loading on a slow connection (v117): a match starting tells it to stop (v137).
+  if ('serviceWorker' in navigator && window.isSecureContext && location.protocol !== 'file:') { const go = function () { navigator.serviceWorker.addEventListener('controllerchange', function () { swSay({ have: swHave() }); }); navigator.serviceWorker.register('sw.js').catch(function () { }); setTimeout(function () { if (!S) swFill(); }, 20000); }; if (document.readyState === 'complete') go(); else window.addEventListener('load', go); } // (v137) after the menu's own pictures, which its install used to push aside on a slow line
   window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); instEv = e; drawInstall(); });
   window.addEventListener('appinstalled', function () { instEv = null; drawInstall(); });
   $('instb').onclick = function () { if (!instEv) return; const e = instEv; instEv = null; e.prompt(); Promise.resolve(e.userChoice).then(drawInstall, drawInstall); };

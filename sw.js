@@ -5,9 +5,11 @@
 // - Files stamped by tools/stamp.js (?v=...) never change, so a kept copy is used at once; a new stamp of a file drops the
 //   older ones.
 // - On install it keeps the page, its stamped scripts and stylesheet and the fonts, and fails if it can't (the last complete
-//   release then stays). The pictures (the map and effect art in PR_REV, and the move animations' img/fx, FX below) are
-//   copied over from an earlier release, or fetched once the page asks (fill), so parts of the game not yet used are
-//   there offline too. A stamped file an earlier release already kept is copied over, not downloaded again.
+//   release then stays). The pictures (the map and effect art in PR_REV) are copied over from an earlier release, or
+//   fetched once the page asks (fill), so parts of the game not yet used are there offline too. A stamped file an earlier
+//   release already kept is copied over, not downloaded again. (Until v137 Showdown's img/fx pictures, 460 KB, were kept
+//   too, but since v120 every move has effects of its own, and no match on this site asks for one of them.)
+// - What the page loaded before the worker looked after it (its first visit) is kept from the browser's own cache (keep).
 // - The Pokémon art (sc/, and cross/ for the crossover fighters), the music (music/, since v57) and the sounds go through
 //   the page's own cache (js/assets.js getAsset), and version.json must always be fresh (index.html checks it for a newer
 //   release): those pass straight through.
@@ -15,7 +17,7 @@
 // Written by tools/stamp.js. Each release changes this line, so browsers install the worker again and it keeps the
 // release's files; its cache is named by the build, so a worker the browser stopped and started again (it does that to an
 // idle worker after about 30 s) knows its cache at once.
-const BUILD = '6176ec77', FX = ["alpha.png","angry.png","blackwisp.png","bluefireball.png","bottombite.png","caltrop.png","electroball.png","energyball.png","feather.png","fireball.png","fist.png","fist1.png","flareball.png","foot.png","gear.png","greenmetal1.png","greenmetal2.png","heart.png","hitmarker.png","iceball.png","impact.png","leaf1.png","leaf2.png","leftchop.png","leftclaw.png","leftslash.png","mistball.png","moon.png","mudwisp.png","omega.png","petal.png","pointer.png","poisoncaltrop.png","pokeball.png","purplewisp.png","rainbow.png","rightchop.png","rightclaw.png","rightslash.png","rock3.png","shadowball.png","shell.png","shine.png","stare.png","sword.png","topbite.png","ultra.png","waterwisp.png","web.png","wisp.png","z-symbol.png"];
+const BUILD = '6176ec77';
 const APP_PREFIX = 'pokerift-app-', CURRENT_APP = APP_PREFIX + BUILD, ROOT = new URL('./', self.location.href).href, NET_WAIT = 4000;
 function named(html) {
   const out = [];
@@ -42,12 +44,12 @@ function oldCopy(url) { return caches.match(url).catch(function () { return null
 self.addEventListener('install', function (e) {
   self.skipWaiting();
   e.waitUntil(caches.open(CURRENT_APP).then(function (c) {
-    return fetch(ROOT, { cache: 'no-store' }).then(function (r) {
+    return fetch(ROOT, { cache: 'no-cache' }).then(function (r) {
       if (!r.ok) throw new Error('page ' + r.status);
       return r.clone().text().then(function (html) {
         return c.put(ROOT, r).then(function () {
           const urls = named(html), core = urls.filter(function (u) { return !/\/img\//.test(u); }).concat(FONTS.map(function (f) { return ROOT + f; }));
-          const pics = urls.filter(function (u) { return /\/img\//.test(u); }).concat(FX.map(function (f) { return ROOT + 'img/fx/' + f; }));
+          const pics = urls.filter(function (u) { return /\/img\//.test(u); });
           return Promise.all(core.map(function (url) { // needed: copied from an earlier build or fetched, else the install fails
             return oldCopy(url).then(function (hit) { return hit ? c.put(url, hit) : fetch(url).then(function (x) { if (!x.ok) throw new Error(url + ' ' + x.status); return c.put(url, x); }); });
           })).then(function () { return Promise.all(pics.map(function (url) { return oldCopy(url).then(function (hit) { return hit ? c.put(url, hit) : null; }).catch(function () { }); })); });
@@ -56,17 +58,18 @@ self.addEventListener('install', function (e) {
     });
   }));
 });
-// The pictures the install didn't have: fetched once the page says the first match is under way or the menu is idle.
-let filling = null;
+// The pictures the install didn't have: fetched once the page says the menu is idle or a match is over, and left for later
+// when it says a match is starting (hold), so they never share a slow line with it (v137).
+let filling = null, held = false;
 function fill() {
-  if (filling) return filling;
+  held = false; if (filling) return filling;
   filling = caches.open(CURRENT_APP).then(function (c) {
     return c.match(ROOT).then(function (p) { return p ? p.text() : ''; }).then(function (html) {
-      const pics = named(html).filter(function (u) { return /\/img\//.test(u); }).concat(FX.map(function (f) { return ROOT + 'img/fx/' + f; }));
+      const pics = named(html).filter(function (u) { return /\/img\//.test(u); });
       pics.sort(function (a, b) { return /\/pfx\//.test(a) - /\/pfx\//.test(b); }); // the moves' effects last: a match asks for its own itself
       let i = 0;
       const next = function () {
-        if (i >= pics.length) return null; const url = pics[i++];
+        if (i >= pics.length || held) return null; const url = pics[i++];
         return c.match(url).then(function (hit) { return hit ? null : fetch(url, { priority: 'low' }).then(function (x) { return x.ok ? c.put(url, x) : null; }); }).catch(function () { }).then(next);
       };
       return Promise.all([next(), next()]);
@@ -74,7 +77,18 @@ function fill() {
   }).catch(function () { }).then(function () { filling = null; });
   return filling;
 }
-self.addEventListener('message', function (e) { if (e.data && e.data.fill) e.waitUntil(fill()); });
+// The pictures the page already has: put in the cache too, from the browser's own cache where they still are.
+function keep(have) {
+  return currentCache().then(function (c) {
+    return Promise.all(have.filter(function (u) { return typeof u === 'string' && u.indexOf(ROOT + 'img/') === 0; }).map(function (u) {
+      return c.match(u).then(function (hit) { return hit ? null : fetch(u, { cache: 'force-cache', priority: 'low' }).then(function (x) { return x.ok ? c.put(u, x) : null; }); }).catch(function () { });
+    }));
+  }).catch(function () { });
+}
+self.addEventListener('message', function (e) {
+  const d = e.data || {}; if (d.hold) held = true;
+  if (d.have || d.fill) e.waitUntil((d.have ? keep(d.have) : Promise.resolve()).then(function () { return d.fill ? fill() : null; }));
+});
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (names) {
     // Keep only the current build's cache; sweep every other pokerift-app-* so stale releases don't leak quota.
@@ -108,6 +122,14 @@ self.addEventListener('fetch', function (e) {
         return hit || fetch(r).then(function (x) { if (x.ok) { const y = x.clone(); drop(c, r.url).then(function () { return c.put(r, y); }).catch(function () { }); } return x; });
       });
     }));
+    return;
+  }
+  // The fonts never change under their names: the kept copy at once, looked at again in the background (v137: each visit's
+  // text waited a round trip for them, or up to NET_WAIT on a connection that hangs).
+  if (/^fonts\//.test(path)) {
+    const key = u.origin + u.pathname, kept = currentCache().then(function (c) { return c.match(key); });
+    e.respondWith(kept.then(function (hit) { return hit || netFirst(r, key); }));
+    e.waitUntil(kept.then(function (hit) { return hit ? fetch(r).then(function (x) { return x.ok ? currentCache().then(function (c) { return c.put(key, x); }) : null; }) : null; }).catch(function () { }));
     return;
   }
   e.respondWith(netFirst(r, r.mode === 'navigate' ? ROOT : u.origin + u.pathname)); // the page under one key, whatever its ?b= or ?sc=
