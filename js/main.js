@@ -802,7 +802,7 @@ const STK_LEAN = 1 / 1500; // the lean at a model's top, in art pixels, per art 
 // models sorted in the order they are drawn in
 function* stkShadowsG(c, g, more) { // more: props painted into the map, [y, model, x]
   const M = document.createElement('canvas'); M.width = c.width; M.height = c.height; const q = M.getContext('2d');
-  for (let i = 0; i < c.stk.length; i++) { const p = c.stk[i]; STK.shadow(q, p.m, p.ax, p.ay, 1); if (i % 1500 === 1499) yield; }
+  for (let i = 0; i < c.stk.length; i++) { const p = c.stk[i]; if (p.m.sh) STK.shadow(q, p.m, p.ax, p.ay, 1); if (i % 1500 === 1499) yield; }
   more.forEach(function (p) { STK.shadow(q, p[1], p[2], p[0], 1); });
   g.globalAlpha = 0.26; g.drawImage(M, 0, 0); g.globalAlpha = 1; c.stk.sort(function (a, b) { return a.y - b.y; });
   // v124: a grid of 256-unit cells, so a frame looks only at the props in the cells it can see (the Rift has 6,000)
@@ -811,14 +811,14 @@ function* stkShadowsG(c, g, more) { // more: props painted into the map, [y, mod
   c.stkGrid = { G: G, cols: cols, rows: rows, cells: cells };
 }
 function drawStk(p, t) {
-  const m = p.m; let tx = 0;
+  const m = p.m; let tx = p.ln || 0; // (a shard leans the way it grew)
   if (!st.calm) {
-    tx = (p.x - camX) * 0.5 * m.h * STK_LEAN + (p.ps || 0);
+    tx += (p.x - camX) * 0.5 * m.h * STK_LEAN + (p.ps || 0);
     if (m.sway) { const g = Math.sin(t * 0.035 - (p.x + p.y * 0.5) * 0.011), gust = g > 0.3 ? (g - 0.3) / 0.7 : 0; tx += m.sway * (gust * 2.2 + Math.sin(t * 0.021 + p.ph) * 0.6); }
     if (p.wob) { if (p.wd > 0) { if (!paused) p.wd--; } else { tx += p.wob * Math.sin(p.wv); if (!paused) { p.wv += 0.42; p.wob *= 0.94; if (Math.abs(p.wob) < 0.25) p.wob = 0; } } }
   }
   STK.draw(ctx, m, p.ax, p.ay, tx, 2);
-  if (m.glow && !paused) light(p.x, p.y - m.h, 46, m.glow, 0.2 + 0.08 * Math.sin(t * 0.05 + p.ph)); // a rune, a lantern
+  if ((m.glow || p.gl) && !paused) light(p.x, p.y - m.h, 46, m.glow || p.gl, 0.2 + 0.08 * Math.sin(t * 0.05 + p.ph)); // a rune, a lantern, a buff camp's shards
 }
 // A big hit's shock (quake) running out through the trees and bushes: each, as the front reaches it, sways away from
 // the hit and back, harder the nearer it stands, and a few of the trees shed leaves.
@@ -2212,6 +2212,7 @@ function drawAmbient() {
   }
   for (let i = AMB.length - 1; i >= 0; i--) {
     const p = AMB[i], d = AMBF[p.k], f = Math.floor(p.a * d.fps / 60); if (f >= d.n) { AMB.splice(i, 1); continue; }
+    if (p.k === 'wind') { gustPetals(p); if (!paused) { p.a++; p.x += p.vx; p.y += p.vy; } continue; } // js/life.js
     ctx.globalAlpha = d.al; ctx.drawImage(ART.amb, f * d.w, d.y, d.w, 32, Math.round(p.x / 2) * 2 - d.w, Math.round(p.y / 2) * 2 - 32, d.w * 2, 64);
     if (!paused) { p.a++; p.x += p.vx; p.y += p.vy; }
   }
@@ -2713,7 +2714,7 @@ function render() {
   { // only the part of the painted map in view: copying all of it costs a phone a millisecond or more a frame
     const kb = bg.width / MAP.W, x0 = Math.max(0, ix * 2 - 4), y0 = Math.max(0, iy * 2 - 4), x1 = Math.min(MAP.W, (ix + wv.width) * 2 + 4), y1 = Math.min(MAP.H, (iy + wv.height) * 2 + 4);
     if (x1 > x0 && y1 > y0) { ctx.drawImage(bg, x0 * kb, y0 * kb, (x1 - x0) * kb, (y1 - y0) * kb, x0, y0, x1 - x0, y1 - y0); drawTrees(t, x0, y0, x1, y1); drawCheer(t, x0, y0, x1, y1); if (bg.seats) { drawFlags(t); drawFlashes(); } } }
-  const lp = lifePushers(); drawCrests(t, ix, iy); drawReflect(t); drawWater(t, ix, iy); drawGlints(t); drawFloat(t, lp); drawPrints(t, lp); drawScars(t); drawShrines(t); drawPads(t); drawBerries(t); drawHill(t);
+  const lp = lifePushers(); drawCrests(t, ix, iy); drawReflect(t); drawWater(t, ix, iy); drawGlints(t); drawFloat(t, lp); drawPrints(t, lp); drawBoards(lp); drawScars(t); drawShrines(t); drawPads(t); drawBerries(t); drawHill(t);
   fxFrame(); if (!paused) { tickParts(); }
   drawLights();
   drawMeadow(t, ix, iy, lp); tickFlocks(t, lp); drawFlocks(t, 0);

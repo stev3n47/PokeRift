@@ -73,7 +73,7 @@ function towerPaint(lv, stage) {
     for (let z = Zt; z >= 0; z--) { const y = (g + z) / TWSQ; if (x * x + y * y > far[z] * far[z] || !solid(x, y, z)) continue;
       const p = hp, k = p[0], r = hr, a = ha, inn = hin, cut = hcut, fy = (g + z + 1) / TWSQ, wall = solid(x, y, z + 1), front = solid(x, fy, z), rim = !wall && !front, u = Math.cos(a) * (inn ? -1 : 1), face = wall || (z + 1 < p[2] && k !== 'slab' && k !== 'rail'); // face: a wall, though it leans back a little (its steps are not ledges)
       let mt = 'stone', t = 3; dep[i] = g + z;
-      if (k === 'floor' && D.coal) { const h = hash((sx >> 1) + 20, sy >> 1, 12); mt = h < 0.4 ? 'dark' : 'glow'; t = h < 0.4 ? 1 : h > 0.75 ? 4 : 2; }
+      if (k === 'floor' && D.coal) { const h = hash(Math.floor(sx / 3) + 20, Math.floor(sy / 2), 12); mt = h < 0.3 ? 'dark' : 'glow'; t = h < 0.3 ? 2 : h > 0.7 ? 4 : 3; }
       else if (k === 'floor') { mt = r < D.floor[1] * 0.42 ? 'tile' : 'stone'; t = r < D.floor[1] * 0.42 ? (r < D.floor[1] * 0.2 ? 5 : 4) : 2.5 + (hash(Math.floor((a / TAU + 1) * 8), r > D.floor[1] * 0.75 ? 1 : 0, 4) > 0.5 ? 0.5 : 0); }
       else if (k === 'slab') { const c = p[5], q = (a / TAU + 1) * c + (p[1] ? 0.5 : 0), id = Math.floor(q), ed = Math.min(q - id, 1 - q + id) * TAU * r / c, h = hash(id, p[1], 3); t = wall ? lamp(u) - 1.1 : 4.2 + (h < 0.3 ? -0.5 : h > 0.7 ? 0.5 : 0); if (rim) t += 0.9; if (ed < 0.55 && Math.abs(Math.sin(a)) > 0.12) t -= 1.5; if (noise2(x / 5 + 40, (g + z) / 4 + 40, 8) > 0.74) { mt = 'moss'; t = wall ? 2 : hash(x + 60, g + z + 60, 8) < 0.3 ? 5 : 4; } }
       else if (k === 'wall' || k === 'butt') { const ch = 5, zz = z - p[1], row = Math.floor(zz / ch), oz = zz - row * ch, c = Math.max(5, Math.round(TAU * (p[3] + p[4]) / 2 / (k === 'butt' ? 99 : 9))), q = (a / TAU + 1) * c + (row & 1) * 0.5, id = Math.floor(q), off = (q - id) * TAU * r / c, len = TAU * r / c, h = hash(id % c, row, 5), ub = k === 'butt' ? u : Math.cos(((id + 0.5 - (row & 1) * 0.5) / c - 1) * TAU);
@@ -210,12 +210,13 @@ function drawFallen(s, t) {
 // Until v136 a mask with flames in its mouth and a small flag, both from art packs. Now a stone bowl on a foot of the
 // yard's own stone, its fire painted here in its team's colours, and a long cloth with the yard's star on it.
 const BZFIRE = [['#12307a', '#1f5cc0', '#3a96ee', '#7ed4ff', '#d8f8ff', '#ffffff'], ['#7a1c1c', '#c8401e', '#f07a24', '#ffb83c', '#ffe88a', '#fffbe0']], BZN = 12;
-// The fire, BZN frames that run round: five tongues that lick up and lean, hottest low in the middle, their tips breaking off.
+// The fire, BZN frames that run round: a bed of heat with rounded licks climbing out of it, that narrow and break off.
 function bzFlame(team, f) {
   const k = 'f' + team + f; if (TWK[k]) return TWK[k]; const W = 23, H = 30, c = document.createElement('canvas'), g = c.getContext('2d'), C = BZFIRE[team], T = f / BZN * 6.283185; c.width = W; c.height = H;
-  const hot = function (x, y) { let v = 0; for (let i = 0; i < 5; i++) { const cx = 11 + (i - 2) * 3.7, h = (i === 2 ? 19 : i & 1 ? 15 : 9) + 4 * Math.sin(T * (1 + (i & 1)) + i * 2.1), u = (H - 2 - y) / h, bend = Math.sin(T + i * 1.7 - u * 2.6) * u * 2.4; if (u < 0 || u > 1) continue; const w = (i === 2 ? 5 : 3.9) * Math.pow(1 - u, 0.62) * (u < 0.15 ? 0.75 + u * 1.7 : 1), d = Math.abs(x - cx - bend) / Math.max(0.4, w); if (d < 1) v = Math.max(v, (1 - d) * (1.15 - u * 0.55) + (1 - u) * 0.28); } return v; };
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = hot(x, y); if (v <= 0.12) continue; g.fillStyle = C[v > 1.1 ? 5 : v > 0.88 ? 4 : v > 0.62 ? 3 : v > 0.4 ? 2 : v > 0.24 ? 1 : 0]; g.fillRect(x, y, 1, 1); }
-  for (let i = 0; i < 4; i++) { const p = ((f / BZN) + i * 0.27) % 1, y = Math.round(12 - p * 12), x = 11 + Math.round(Math.sin(i * 2.4 + p * 4) * (3 + p * 3)); if (p < 0.8) { g.fillStyle = C[p < 0.35 ? 4 : 3]; g.fillRect(x, y, 1, p < 0.3 ? 2 : 1); } } // sparks let go
+  const V = new Float32Array(W * H), ball = function (cx, cy, r, h) { for (let y = Math.max(0, Math.floor(cy - r)); y <= Math.min(H - 1, cy + r); y++) for (let x = Math.max(0, Math.floor(cx - r)); x <= Math.min(W - 1, cx + r); x++) { const q = Math.hypot(x - cx, (y - cy) * 0.86) / r; if (q < 1) V[y * W + x] = Math.max(V[y * W + x], (1 - q * q) * h); } };
+  for (let i = 0; i < 3; i++) ball(11 + (i - 1) * 4.2, 24.5 - (i === 1 ? 1.5 : 0) + 0.6 * Math.sin(T + i * 2), i === 1 ? 7 : 5, i === 1 ? 1.25 : 1); // the bed of it
+  for (let i = 0; i < 9; i++) { const p = (f / BZN + i * 0.377) % 1, sd = i % 3 - 1, e = 1 - p; ball(11 + sd * 4.4 * e + Math.sin(i * 2.4 + p * 5) * (1 + 1.6 * p), 24 - p * (sd ? 15 : 22), 5.4 * Math.pow(e, 0.75) + 0.7, 0.5 + 0.62 * e); } // licks that climb, narrow and let go
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = V[y * W + x]; if (v <= 0.06) continue; g.fillStyle = C[v > 1.02 ? 5 : v > 0.82 ? 4 : v > 0.56 ? 3 : v > 0.34 ? 2 : v > 0.17 ? 1 : 0]; g.fillRect(x, y, 1, 1); }
   return (TWK[k] = { c: c, w: W, h: H, ax: 11, ay: H - 2 });
 }
 const BNN = 16;

@@ -198,8 +198,8 @@ const STK = (function () {
     1: ['#2c0e18', '#5a1426', '#90202e', '#c8343a', '#ec5c48', '#ff8e72', '#ffc8b4', '#ffffff']
   };
   const CFR = 12, crys = {};
-  function crystal(team, r, H, a) {
-    const FS = 0.7, ri = r * Math.cos(Math.PI / 6), zb = Math.round(H * 0.3), zt = H - Math.round(H * 0.3), w = Math.ceil(r * 2) + 3, d = Math.ceil(r * 2 * FS) + 3, cx = w / 2, cy = d / 2;
+  function crystal(team, r, H, a, foot) { // foot: it grows out of the ground, so only its top end is a point
+    const FS = 0.7, ri = r * Math.cos(Math.PI / 6), zb = foot ? 0 : Math.round(H * 0.3), zt = H - Math.round(H * (foot ? 0.42 : 0.3)), w = Math.ceil(r * 2) + 3, d = Math.ceil(r * 2 * FS) + 3, cx = w / 2, cy = d / 2;
     const ramp = CRYS[team].map(function (c) { return [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)]; }), n0 = ramp.length - 1;
     const C = document.createElement('canvas'); C.width = w * H; C.height = d; const g = C.getContext('2d'), img = g.createImageData(w * H, d), px = img.data;
     const ca = Math.cos(a), sa = Math.sin(a), V = [0, Math.SQRT1_2, Math.SQRT1_2];
@@ -225,6 +225,7 @@ const STK = (function () {
   function crysSet(team, r, H) { const key = team + ':' + r + ':' + H; return crys[key] || (crys[key] = { f: [], team: team, r: r, H: H }); }
   function crysStep(q) { q.f.push(crystal(q.team, q.r, q.H, q.f.length / CFR * Math.PI / 3)); }
   function crystals(team, r, H) { const q = crysSet(team, r, H); while (q.f.length < CFR) crysStep(q); return q.f; }
+  function shard(team, r, H, i) { const k = 's' + team + ':' + r + ':' + H + ':' + i; return crys[k] || (crys[k] = crystal(team, r, H, i * Math.PI / 18, true)); } // one still, rooted crystal, turned one of six ways (v137)
   function crysFrame(team, r, H, i) { const q = crysSet(team, r, H); while (q.f.length <= i) crysStep(q); return q.f[i]; } // one frame, building only up to it (v128)
   // ----- the cache of stacked renders -----
   // The models are built in a fixed order (so each has the same id on every device), one at a time: all at once when a
@@ -282,6 +283,6 @@ const STK = (function () {
   }
   function shadow(g, m, X, Y, k) { k = k || 1; g.drawImage(m.sh, (X - Math.floor(m.ax) + m.sx0) * k, (Y - Math.floor(m.ay) + m.sy0) * k, m.sh.width * k, m.sh.height * k); }
   function clampI(v, n) { v = Math.round(v); return v < -n ? -n : v > n ? n : v; }
-  return { models: models, one: one, warm: warm, crystals: crystals, crysFrame: crysFrame, CFR: CFR, draw: draw, shadow: shadow, render: render, cache: cache, RAMPS: RAMPS, MAXT: MAXT };
+  return { models: models, one: one, warm: warm, crystals: crystals, crysFrame: crysFrame, shard: shard, CFR: CFR, draw: draw, shadow: shadow, render: render, cache: cache, RAMPS: RAMPS, MAXT: MAXT };
 })();
 if (typeof module !== 'undefined') module.exports = STK;

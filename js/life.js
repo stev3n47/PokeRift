@@ -185,9 +185,28 @@ function crysShots(t) {
   for (let i = 0; i < S.proj.length; i++) { const p = S.proj[i]; if (!p.tower || TSHOT.has(p)) continue; TSHOT.add(p); const s = p.src; if (s && isStruct(s) && seen(s.x, s.y, 60)) s.crF = t; }
 }
 function crysFlare(s, t) { return s.crF === undefined || st.calm ? 0 : clamp(1 - (t - s.crF) / 16, 0, 1); }
+// (v137) a gust carries a few petals over the grass, tumbling, each with its shadow under it. It was a white curl from an
+// art pack, a thin see-through line that read as a scratch on the lawn.
+const PETALC = [['#ffd0dc', '#e888a8'], ['#fff4d8', '#e0b868'], ['#d8f0a0', '#80b848']];
+function gustPetals(p) {
+  const C = PETALC[(p.vx * 977 | 0) % 3];
+  for (let i = 0; i < 9; i++) { const h = gHash(i, p.vx * 977 | 0, 3), k = p.a - i * 2 - (h * 14 | 0); if (k < 0 || k > 62) continue; const X = Math.round((p.x - h * 70 + k * (2.2 + h)) / 2), up = 9 + 8 * Math.sin(k * 0.085 + i * 0.9) * (1 - k / 90), Y = Math.round((p.y + (i * 37 % 41) - 20) / 2 + Math.sin(k * 0.06 + i) * 3), f = (k >> 2) + i & 3;
+    pxBox(ctx, X, Y + 3, 2, 1, 'rgba(20,40,40,.28)'); const y = Y - Math.round(up); pxBox(ctx, X, y, f === 1 ? 1 : 2 + (i & 1), f === 3 ? 1 : 2, C[0]); if (f !== 3) pxBox(ctx, X + (f === 2 ? 1 : 0), y + 1, 1, 1, C[1]); }
+}
+// (v137) a bridge's boards give a little under whoever walks on them: the board underfoot lies in the shade of the ones
+// beside it, its seams open, and stepping on to the next knocks dust out from between. The boards are where GRD.paint laid them.
+const BRDS = new WeakMap();
+function drawBoards(pushers) {
+  if (st.calm || !bg || !bg.deck || !bg.deck.length) return; const rift = !!MAP.river, pw = rift ? 7 : 6;
+  for (let i = 0; i < pushers.length; i++) { const u = pushers[i]; if (groundAt(u.x, u.y) !== 'wood') { BRDS.delete(u); continue; }
+    const X = Math.round(u.x / 2), Y = Math.round(u.y / 2), big = (u.r || 14) > 18, L = big ? 24 : 18, p = Math.floor((rift ? X - Y + 8192 : X) / pw), old = BRDS.get(u);
+    if (old !== p) { BRDS.set(u, p); if (old !== undefined && !paused) emit('dust', u.x, u.y + 2, 0, big ? 3 : 1, { spd: 0.9, life: 16, s: big ? 4 : 3, jx: 8, c: '#d9ad74' }); }
+    for (let k = big ? -1 : 0; k <= (big ? 1 : 0); k++) for (let y = Y - L; y <= Y + L; y++) { if (rift && Math.abs(y - Y) > L * 0.6) continue; const x = (rift ? (p + k) * pw - 8192 + y : (p + k) * pw), end = !rift && (y === Y - L || y === Y + L);
+      if (groundAt(x * 2 + 6, y * 2) !== 'wood') continue; pxBox(ctx, x, y, pw, 1, end ? 'rgba(68,41,28,.6)' : 'rgba(68,41,28,.34)'); pxBox(ctx, x, y, 2, 1, 'rgba(48,26,18,.6)'); pxBox(ctx, x + pw, y, 1, 1, 'rgba(48,26,18,.75)'); } }
+}
 const SHARDC = [['#bfe0ff', '#5a92ee', '#2a4aa0'], ['#ffc8b4', '#ec5c48', '#90202e']];
 function crysShatter(e) {
-  if (!seen(e.x, e.y, 60)) return; const C = SHARDC[e.team === 1 ? 1 : 0], z = e.k === 'core' ? 80 : e.k === 'inhib' ? 56 : 96;
+  if (!seen(e.x, e.y, 60)) return; const C = SHARDC[e.team === 1 ? 1 : 0], z = e.k === 'core' ? 132 : e.k === 'inhib' ? 56 : 95; // (where its crystal hangs: js/towers.js TWB)
   for (let i = 0; i < 3; i++) emit('debris', e.x, e.y, z, e.k === 'tow' ? 6 : 8, { spd: 4.6, up: 5.5, life: 60, s: 7 - i, c: C[i], jx: 16, jz: 20 });
   emit('spark', e.x, e.y, z, 10, { spd: 4, up: 3, life: 16 }); light(e.x, e.y - z, 220, e.team === 1 ? '255,120,100' : '120,180,255', 0.6);
 }
