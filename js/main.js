@@ -737,7 +737,7 @@ const ART = {};
   im.onload = function () { im.ok = true; };
   im.f = s.split(':')[1];
 });
-// The battle's 3 pictures (0.1 MB; the towers, braziers and banners are built in js/towers.js since v137) wait until the menu's own portraits have loaded, so they don't hold the menu up on a
+// The battle's 2 pictures (0.1 MB; the towers, braziers and banners are built in js/towers.js since v137) wait until the menu's own portraits have loaded, so they don't hold the menu up on a
 // slow connection (v115: they started at boot, and the menu's portraits came 1.6 s later on Fast 3G); a match started
 // before then asks for them at once.
 let artGo = false;
