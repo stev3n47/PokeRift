@@ -4,7 +4,7 @@
 // current one. At most once a minute, so a tab that was sent back to an old page later still recovers, and nothing can loop.
 if (!window.PR_BUILD && location.protocol !== 'file:') { try { if (Date.now() - (+sessionStorage.getItem('pr-old') || 0) > 60000) { sessionStorage.setItem('pr-old', String(Date.now())); location.replace(location.pathname + '?b=' + Date.now().toString(36)); } } catch (e) { } }
 const SAVE = 'pokerift-v1';
-let st = { pick: null, map: 'skirmish', smode: '', size: 3, rsize: 5, role: 'mid', diff: 'normal', mins: 10, rmins: 15, snd: true, vib: true, agfx: true, quiet: false, cries: true, music: true, mquiet: false, shake: true, left: false, weak: false, big: false, thin: false, calm: false, abuy: true, stack: true, tod: true, seen: false, rec: { w: 0, l: 0, d: 0 }, tr: null };
+let st = { pick: null, map: 'skirmish', smode: '', size: 3, rsize: 5, role: 'mid', diff: 'normal', mins: 10, rmins: 15, snd: true, vib: true, agfx: true, quiet: false, cries: true, world: true, music: true, mquiet: false, shake: true, left: false, weak: false, big: false, thin: false, calm: false, abuy: true, stack: true, tod: true, seen: false, rec: { w: 0, l: 0, d: 0 }, tr: null };
 try { if (!localStorage.getItem(SAVE)) { st.diff = 'easy'; st.easyStart = true; } } catch (e) { } // a new player starts on Easy
 try { const raw = localStorage.getItem(SAVE); let o = null; try { o = JSON.parse(raw || 'null'); } catch (e) { try { localStorage.setItem(SAVE + '-bad', raw); } catch (e2) { } } if (o && typeof o === 'object') st = Object.assign(st, o); } catch (e) { } // a save that can't be read is kept aside, never just overwritten
 // Respect the OS-level reduced-motion preference: while it is set, calm mode is on (no shake, dimmer impact-reactions)
@@ -111,7 +111,7 @@ function buildMenu() {
   $('tipsb').onclick = function () { st.seen = false; st.seenRift = false; st.seenM = {}; delete st.hints; save(); /* the in-match tips too (v117) */ $('tipsb').textContent = 'Tips will show at your next match'; };
   $('bakb').onclick = function () { swapSheet('settings', 'backup'); bkReset(); }; buildBackup();
   $('howx').onclick = function () { closeSheet('how'); }; $('credx').onclick = function () { closeSheet('credits'); };
-  setPills($('setrow')); setPills($('ppills')); keyRows(); musicInit();
+  setPills($('setrow')); setPills($('ppills')); keyRows(); musicInit(); foleyInit();
   filter(); drawPick();
 }
 // The version (tools/stamp.js numbers each release): shown in Settings and the pause menu. Opening Settings checks
@@ -227,7 +227,7 @@ window.addEventListener('keydown', function (e) { // the next key pressed after 
 // Sound, music, shake, handedness and targeting: switches in Settings and in the pause menu, which redraw each other.
 const pills = [];
 function setPills(row) {
-  [['snd', 'Sound'], ['quiet', 'Quieter sound', 'Half the volume'], ['cries', 'Pokémon cries'], ['music', 'Music', 'Original music by Marllon Silva (xDeviruchi)'], ['mquiet', 'Quieter music', 'Half the music\'s volume'], ['shake', 'Screen shake'], ['vib', 'Vibration', 'Big hits, KOs and your Ultimate, on an Android phone or a controller'], ['left', 'Left-handed controls', 'Stick on the right, buttons on the left'], ['weak', 'Attack the weakest Pokémon', 'Instead of the nearest one in reach'],
+  [['snd', 'Sound'], ['quiet', 'Quieter sound', 'Half the volume'], ['cries', 'Pokémon cries'], ['world', 'World sounds', 'Footsteps, the river, birds and crickets, and the Stadium\'s crowd'], ['music', 'Music', 'Original music by Marllon Silva (xDeviruchi)'], ['mquiet', 'Quieter music', 'Half the music\'s volume'], ['shake', 'Screen shake'], ['vib', 'Vibration', 'Big hits, KOs, launch pads and your Ultimate, on an Android phone or a controller'], ['left', 'Left-handed controls', 'Stick on the right, buttons on the left'], ['weak', 'Attack the weakest Pokémon', 'Instead of the nearest one in reach'],
     ['big', 'Bigger buttons', 'Larger battle buttons, for big thumbs or a tablet'], ['thin', 'See-through buttons', 'See more of the battle behind them'], ['stack', '3D trees, rocks and crystals', 'Trees, bushes and stones built in layers that lean as the camera moves and sway in the wind, and the towers\' crystals turning'], ['agfx', 'Automatic graphics', 'If your device can\'t hold 60 frames a second, the finest decoration (reflections, light shafts, waves) is left out until it can'], ['tod', 'Time of day', 'Matches on the Rift and Skirmish run from day into the evening: the light warms, then dims, and the lanterns and fireflies come out'], ['calm', 'Fewer effects', 'Fewer particles, and no slow motion, colour washes, Ultimate flashes, swaying trees or shaking ground'], ['auto', 'Auto-attack', 'Attack what is in reach without holding a button; the minion and tower buttons (Z, X) switch on and off'], ['abuy', 'Buy items for me', 'In a match, buy the next held item of your build whenever you can shop and have the coins']].forEach(function (d) {
     const key = d[0], b = el('button', 'sw'); b.type = 'button'; b.setAttribute('role', 'switch');
     const tx = el('span', 'swt'); tx.appendChild(el('b', '', d[1])); if (d[2]) tx.appendChild(el('small', '', d[2])); b.appendChild(tx); b.appendChild(el('i', 'swk'));
@@ -939,7 +939,7 @@ function playerInput() {
 }
 const WK = { x: 0, y: 0, r: 0, way: null }; // where the walk to a target last found its path (game.js route)
 const MOBK = { dash: 1, leap: 1, blink: 1, air: 1, burrow: 1 };
-function press(s, aim) { const Q = held.casts, o = Q.find(function (x) { return x.s === s; }); if (o) { if (aim) o.aim = aim; return; } if (Q.length >= 2) Q.pop(); Q.push({ s: s, t: 30, aim: aim }); if (Q.length > 1) Q[1].t = 60; }
+function press(s, aim) { foNo(s); const Q = held.casts, o = Q.find(function (x) { return x.s === s; }); if (o) { if (aim) o.aim = aim; return; } if (Q.length >= 2) Q.pop(); Q.push({ s: s, t: 30, aim: aim }); if (Q.length > 1) Q[1].t = 60; }
 // Move buttons: a tap casts on release, aimed at the nearest enemy. Dragging aims instead, from wherever the thumb went down:
 // past AIM_DZ pixels an arrow or circle on the map shows where the move will go, and letting go casts it there. How far you
 // drag is how far a move that lands on a spot goes, and full reach is never further than the screen lets you drag in that
@@ -1245,9 +1245,9 @@ function drainEvents() {
   sfxN = 0; const H = S.human;
   for (let i = 0; i < S.ev.length; i++) {
     const e = S.ev[i], vis = e.x === undefined || (seen(e.x, e.y) && !fogged(e.x, e.y));
-    PAN = e.x === undefined ? 0 : clamp((e.x - camX) * zoom / (vw / 2), -1, 1) * 0.6;
+    evSpot(e, H); foEvent(e, H); // where it is and how much it concerns you, and the cues of js/foley.js
     switch (e.t) {
-      case 'snd': if (vis && e.n === 'dash' && e.id !== undefined) xEvent(e); if (vis && seen(e.x, e.y, 0)) { if (!msndPlay(e.mn, e.n)) sfx(e.n, e.ty); } break;
+      case 'snd': if (vis && e.n === 'dash' && e.id !== undefined) xEvent(e); if (vis && SV && seen(e.x, e.y, 0)) { if (!msndPlay(e.mn, e.n)) sfx(e.n, e.ty); } break;
       case 'burst': if (vis) { const xb = !!e.mn && xEvent(e); burstParts(e.ty < 0 ? 0 : e.ty, e.x, e.y - 18, xb ? Math.ceil(e.n / 3) : e.n); if (!xb) hitSpark(e.ty, e.x, e.y - 18, e.n <= 3); } break; // xb: a crossover fighter's blow, drawn as its own
       case 'impact': { IMPS.push({ x: e.x, y: e.y, vx: e.vx, vy: e.vy, t: S.t }); if (IMPS.length > 16) IMPS.shift(); maImpact(e); scarEvent(e); const xi = vis && xEvent(e); if (vis && e.tw) spr('burst' + (e.tw - 1), e.x, e.y + 22, 0.62); if (vis && e.big && !maHas(e.mn) && !xi && (e.ty === T_FIRE || e.ty === T_WATER)) spr(e.ty === T_FIRE ? 'fburst' : 'wburst', e.x, e.y + 4, 2); if (vis && !e.tw && !e.miss && !xi) hitSpark(e.ty, e.x, e.y - 4, e.small); if (vis) impactFx({ x: e.x, y: e.y, ty: e.ty < 0 ? 0 : e.ty, vx: e.vx, vy: e.vy, big: e.big, quiet: (e.small && !e.tw) || !seen(e.x, e.y, 0), lite: maHas(e.mn) || xi, mn: e.miss ? '' : e.mn });
         if (vis && e.big && !e.miss && seen(e.x, e.y, 0)) { if (cheer < 0.45) cheerX = e.x; cheer = Math.max(cheer, 0.45); } /* the arena's crowd jumps up */
@@ -1282,7 +1282,7 @@ function drainEvents() {
       case 'wave': crest('WAVE ' + e.n, e.boss ? '#ff8a8a' : '#ffd23f', 90, 1, 0, 44); sfx(e.boss ? 'bad' : 'tick'); break;
       case 'hill': sfx(e.own === H.team ? 'good' : e.own === 2 ? 'tick' : 'bad'); break;
       case 'berry': { const eu = unitById(e.id); if (eu) eu.eatAt = S.t; if (vis && !(eu && seen(eu.x, eu.y) && pfxAdd('heal', eu.x, eu.y, { id: eu.id, s: unitPx(eu) / 2 }))) { spr('v_heal', e.x, e.y - 24, 1.6); emit('magic', e.x, e.y, 16, 10, { spd: 1.4, up: 1, life: 20, s: 4, jx: 20, ty: T_GRASS, c: '#ffd86a' }); } } if (e.id === H.id) sfx('heal'); break;
-      case 'pad': padThrow(e.x, e.y); if (vis) { emit('wind', e.x, e.y, 2, 10, { spd: 2.4, up: 1.6, life: 16, jx: 20 }); spr('dust', e.x, e.y + 8, 0.8); } if (e.id === H.id) sfx('dash'); break;
+      case 'pad': padThrow(e.x, e.y); if (vis) { emit('wind', e.x, e.y, 2, 10, { spd: 2.4, up: 1.6, life: 16, jx: 20 }); spr('dust', e.x, e.y + 8, 0.8); } break;
       case 'land': if (vis) { const lu = unitById(e.id); if (!pfxAdd('land', e.x, e.y, { s: lu ? unitPx(lu) / 2 : 1 })) emit('dust', e.x, e.y + 2, 2, 8, { spd: 1.6, up: 0.4, life: 20, s: 5 }); } break; // off a launch pad
       case 'ram': if (seen(e.x, e.y)) { spr('dust', e.x, e.y + 16, 1.7); spr('boom', e.x, e.y + 14, 1.7); for (let i = 0; i < 2; i++) emit('debris', e.x, e.y + 4, 30, 9, { spd: 3.2, up: 4.5, life: 36, s: 4.5, jx: 50, c: OBC[i] }); novaFx({ x: e.x, y: e.y, r: 170, ty: 5, ult: true }); trauma = Math.min(1, trauma + 0.6); } sfx(e.team === H.team ? 'good' : 'bad'); break;
       case 'aid': { const a = unitById(e.to); if (a && !a.dead && seen(a.x, a.y)) { spr('v_heal', a.x + (Math.random() - 0.5) * 12, a.y - 34, 1.6); } break; }
@@ -1307,15 +1307,15 @@ function drainEvents() {
       case 'ultgo': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { cheer = Math.max(cheer, 0.8); cheerX = u.x; if (MAP.id === 'arena') { sfx('stir'); flashes(40, cheerX); } cry(u.M.dex, 1, 0.5); trauma = Math.min(1, trauma + 0.2); if (u.ultMv && !st.calm) cutin(u); } break; }
       case 'ko': dieFx(e); cheer = 1; { const ku = unitById(e.id); if (ku) cheerX = ku.x; } if (MAP.id === 'arena') { sfx('crowd'); flashes(90, cheerX); } if (e.first) { const k = unitById(e.by); if (k) banner('First KO!', k.team === H.team ? '#8fd0ff' : '#ff8a8a', { d: k === H ? 'By you' : 'By ' + (k.team === H.team ? 'your teammate ' : '') + k.M.name, i: 'ko' }); }
         koCall(e);
-        if (seen(e.x, e.y)) { sfx('ko'); spr('v_crit', e.x, e.y - 22, 2); emit('spark', e.x, e.y, 14, 16, { spd: 4, up: 3, life: 18 }); stopT = Math.max(stopT, 3); } if (e.id === H.id) trauma = Math.min(1, trauma + 0.5);
+        koCue(e, H); if (seen(e.x, e.y)) { spr('v_crit', e.x, e.y - 22, 2); emit('spark', e.x, e.y, 14, 16, { spd: 4, up: 3, life: 18 }); stopT = Math.max(stopT, 3); } if (e.id === H.id) trauma = Math.min(1, trauma + 0.5);
         if (e.id === H.id || e.by === H.id) { stopT = Math.max(stopT, 6); slowT = 30; } break; // your KOs and your falls play in slow motion
       case 'jolt': stopT = Math.max(stopT, e.n); break;
       case 'orbs': if (vis) emit('spark', e.x, e.y, 14, 8, { spd: 2.4, up: 2, life: 14, ty: 0 }); break;
       case 'orb': if (e.id === H.id) { sfx('pick'); spr('v_ping', H.x, H.y - 26, 2); } else if (vis && seen(e.x, e.y, 0)) emit('spark', e.x, e.y, 10, 3, { spd: 1.4, up: 1.4, life: 10 }); break;
-      case 'buff': sfx(e.team === H.team ? 'evo' : 'bad'); break;
-      case 'legend': sfx(e.team === H.team ? 'evo' : 'bad'); trauma = Math.min(1, trauma + 0.3); break;
+      case 'buff': sfx(e.team === H.team ? 'boon' : 'bad'); break;
+      case 'legend': sfx(e.team === H.team ? 'boon' : 'bad'); trauma = Math.min(1, trauma + 0.3); break;
       case 'loot': if (seen(e.x, e.y)) { emit('spark', e.x, e.y, 14, 10, { spd: 2.6, up: 2.4, life: 14, c: '#ffd23f' }); if (e.id === H.id) sfx('pick'); } break;
-      case 'campbuff': if (e.id === H.id) sfx('evo'); break;
+      case 'campbuff': if (e.id === H.id) sfx('boon'); break;
       case 'item': if (e.k === 'potion') { const eu = unitById(e.id); if (eu) eu.eatAt = S.t; } if (vis) { const k = e.k, hu = k === 'potion' || k === 'fullheal' ? unitById(e.id) : null, c = k === 'potion' || k === 'fullheal' ? '#a8ffb8' : k === 'xattack' ? '#ffb090' : k === 'xdefense' ? '#c8f0ff' : '#cfe8ff';
         if (!(hu && pfxAdd('heal', hu.x, hu.y, { id: hu.id, s: unitPx(hu) / 2 }))) emit('magic', e.x, e.y, 20, 12, { spd: 1.6, up: 1.2, life: 22, s: 4, jx: 20, ty: k === 'xattack' ? T_FIRE : k === 'xspeed' || k === 'balloon' ? 2 : k === 'xdefense' ? T_ICE : T_GRASS, c: c });
         sfx(k === 'balloon' ? 'dash' : k === 'xspeed' ? 'swap' : k === 'xattack' ? 'charge' : k === 'xdefense' ? 'block' : 'heal'); } break;
@@ -1323,14 +1323,14 @@ function drainEvents() {
       case 'pet': if (e.id === H.id) { sfx('evo'); banner(e.st === 2 ? 'Your companion is fully grown' : 'Your companion grew', '#c8ff7a', { d: e.st === 2 ? 'Smite now hits enemy Pokémon and slows them' : 'You deal more to wild Pokémon and take less', i: 'up' }); } break;
       case 'ping': if (e.team === H.team) { sfx('pick'); const u = unitById(e.id); toast((e.id === H.id ? 'You' : u ? u.M.name : 'Ally') + ': ' + e.s); } break;
       case 'score': if (seen(e.x, e.y)) { scoreFx(e.x, e.y, e.team); sfx('score'); const u = unitById(e.id); if (u) spr('coins', u.x, u.y - 24, 1.3); } if (e.id === H.id) banner('Scored ' + e.pts + '!', '#8fe3ff', { d: e.bon ? 'With a bounty of +' + e.bon : '', i: 'gem' }); else if (e.bon && e.team !== H.team) banner('Red claimed a bounty', '#ff8a8a', { d: '+' + e.bon + ' points', i: 'gem' }); break;
-      case 'struct': scarEvent(e); crysShatter(e); if (seen(e.x, e.y) || e.k === 'core') { spr('dust', e.x, e.y + 16, e.k === 'core' ? 2.2 : 1.7); spr('boom', e.x, e.y + 14, e.k === 'core' ? 2.2 : 1.7); for (let i = 0; i < 3; i++) emit('debris', e.x, e.y + 4, 40, 9, { spd: 3.4, up: 5, life: 42, s: 4.5, jx: 60, c: OBC[i] }); novaFx({ x: e.x, y: e.y, r: e.k === 'core' ? 260 : 190, ty: e.team ? 9 : 10, ult: e.k === 'core', dim: 1 }); /* a tower is rubble and dust, not an Ultimate's pillar of light */ trauma = 1; stopT = Math.max(stopT, 6); slowT = 24; } sfx('fall'); sfx(e.team === H.team ? 'bad' : 'good'); break;
+      case 'struct': scarEvent(e); crysShatter(e); if (seen(e.x, e.y) || e.k === 'core') { spr('dust', e.x, e.y + 16, e.k === 'core' ? 2.2 : 1.7); spr('boom', e.x, e.y + 14, e.k === 'core' ? 2.2 : 1.7); for (let i = 0; i < 3; i++) emit('debris', e.x, e.y + 4, 40, 9, { spd: 3.4, up: 5, life: 42, s: 4.5, jx: 60, c: OBC[i] }); novaFx({ x: e.x, y: e.y, r: e.k === 'core' ? 260 : 190, ty: e.team ? 9 : 10, ult: e.k === 'core', dim: 1 }); /* a tower is rubble and dust, not an Ultimate's pillar of light */ trauma = 1; stopT = Math.max(stopT, 6); slowT = 24; } musicDip(0.45, 1); sfx('fall'); sfx(e.team === H.team ? 'bad' : 'good'); break;
       case 'banner': if (/holds the hill$/.test(e.s)) { if (S.t - hillBanT < 20 * 60) break; hillBanT = S.t; } banner(e.s, e.c, e); break; // the hill changed hands every 11 s: a banner at most every 20 s, the line under the score says the rest (v117)
       case 'recalled': case 'spawn': { const u = unitById(e.id); // a puff where it left from, and a beam of its team's colour writes it in at home
         if (u && e.t === 'recalled' && u.rcT !== undefined && S.t - u.rcT < 6 && seen(u.rcX, u.rcY) && !fogged(u.rcX, u.rcY)) pfxAdd('poof', u.rcX, u.rcY, { s: unitPx(u) / 2 });
         if (u && seen(u.x, u.y)) { if (pfxAdd(u.team === 1 ? 'beam1' : 'beam0', u.x, u.y, { id: u.id, s: unitPx(u) / 2 })) u.beamIn = S.t; else { spr('dust', u.x, u.y + 10, 0.7); spr('sparkle', u.x, u.y + 6, 0.9); } } if (u === H) { if (look.trail) trailFx(look.trail, u.x, u.y, 16, 3, S.t); if (look.style === 'shiny') spr('sparkle', u.x, u.y - 10, 1.2); } } if (e.t === 'recalled' && e.id === H.id) { camX = H.x; camY = H.y; } break;
     }
   }
-  S.ev.length = 0; PAN = 0;
+  S.ev.length = 0; spot();
 }
 // KO streaks: a Pokémon's KOs less than 10 s apart make a Double, Triple, Quadra or Penta KO; the last Pokémon of a
 // team of three or more going down is an Ace (a team wipe, for the team it happens to).
@@ -2904,7 +2904,8 @@ function cues(H) {
   if (paused || S.over) return;
   const ready = !!(H.ultOn && H.ult >= 100 && !H.dead); if (hc.ultR !== ready) { if (ready && hc.ultR !== undefined) sfx('ready'); hc.ultR = ready; }
   let lock = 0; if (!H.dead) for (let i = 0; i < S.structs.length; i++) { const s = S.structs[i]; if (!s.dead && s.team !== H.team && s.tgt === H.id) lock = s.id; } if (hc.lock !== lock) { if (lock) sfx('lock'); hc.lock = lock; }
-  if (!H.dead && H.hp < H.mhp * 0.25 && S.t >= beatAt) { sfx('beat'); beatAt = S.t + 54; }
+  const low = !H.dead && H.hp < H.mhp * 0.25; if (low ? S.t >= beatAt : H.hp > H.mhp * 0.35) { foBeat(H, low); if (low) beatAt = S.t + 54; }
+  foFrame(H);
 }
 function hint(k, s) { const c = st.hints || (st.hints = {}), n = c[k] | 0; if (n >= 3) return false; c[k] = n + 1; hintAt = S.t + 25 * 60; toast('Tip: ' + s, 280); save(); return true; }
 function hints(H) {

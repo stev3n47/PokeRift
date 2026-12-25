@@ -73,7 +73,7 @@ function musicLoop(k) { const T = TRACKS[k]; return T.l ? [(T.s + MUSIC_IN) / MU
 // MU: the track playing { k, s (its source), g (its level), t0 (when its second 0 was) }. A track fades out over a second
 // and a new one fades in over the same second; one left within 90 s picks up where it was. Paused, the music is muffled;
 // while the player's Pokémon is knocked out, a little less so.
-let MU = null, mIn = null, mOut = null, mMood = '', mHoldK = '', mHoldT = 0, mWarm = 0, mSoon = '', mEndNo = 0;
+let MU = null, mIn = null, mOut = null, mMood = '', mHoldK = '', mHoldT = 0, mHoldL = 0, mWarm = 0, mSoon = '', mEndNo = 0;
 const mBuf = {}, mLoad = {}, mUsed = {}, mLeft = {}, mTurn = {};
 function musicLevel() { return 0.42 * (st.mquiet ? 0.5 : 1); }
 function musicOn() { return !!(st.snd && st.music !== false); }
@@ -135,12 +135,13 @@ function musicStop(m, fade) {
   try { m.g.gain.cancelScheduledValues(now); m.g.gain.setValueAtTime(m.g.gain.value, now); m.g.gain.linearRampToValueAtTime(0, now + fade); m.s.stop(now + fade + 0.05); } catch (e) { }
 }
 // A boss fight outranks the last stretch, which outranks the rest of a match. Either holds for 8 s after it stops
-// applying, so a lull in a fight doesn't flip the music back and forth.
+// applying, so a lull in a fight doesn't flip the music back and forth; 20 s before the everyday music comes back (v137):
+// in a Skirmish, whose lane runs past the bosses, it changed 17 times in ten minutes, and 6 of those tracks lasted under 15 s.
 const MUSIC_RANK = { early: 1, battle: 1, final: 2, boss: 3 };
 function musicHold(mood, now) {
-  const R = MUSIC_RANK; if (!R[mood]) { mHoldT = 0; return mood; }
-  if (now < mHoldT && R[mHoldK] > R[mood]) return mHoldK;
-  if (R[mood] > 1) { mHoldK = mood; mHoldT = now + 8000; }
+  const R = MUSIC_RANK; if (!R[mood]) { mHoldT = mHoldL = 0; return mood; }
+  if (now < (R[mood] === 1 ? mHoldL : mHoldT) && R[mHoldK] > R[mood]) return mHoldK;
+  if (R[mood] > 1) { mHoldK = mood; mHoldT = now + 8000; mHoldL = now + 20000; }
   return mood;
 }
 // The last stretch begins on the clock (musicFinal's time rule) unless something else brings it first, so its track is

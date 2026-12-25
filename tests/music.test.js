@@ -74,6 +74,12 @@ test('a boss fight or the last stretch holds for 8 s, a boss fight outranks the 
   assert.strictEqual(hold('win', 13000), 'win'); assert.strictEqual(hold('battle', 13100), 'battle', 'the end clears the hold');
 });
 
+test('the everyday music waits 20 s after a boss fight, so short gaps between them don\'t flip it (v137)', function () {
+  const G = load(FILES), hold = G.get('musicHold');
+  hold('boss', 0); assert.strictEqual(hold('battle', 19999), 'boss'); assert.strictEqual(hold('battle', 20001), 'battle');
+  hold('final', 30000); assert.strictEqual(hold('early', 45000), 'final'); assert.strictEqual(hold('menu', 45100), 'menu'); assert.strictEqual(hold('early', 45200), 'early', 'the menu clears it');
+});
+
 test('fetching ahead stays within the music budget: nothing fetched ahead is dropped and decoded again', function () {
   const G = load(FILES), N = G.get('MUSIC_NEXT'), M = G.get('MOODS'), MAX = G.get('MUSIC_MAX'), len = G.get('musicLen'), fits = G.get('musicFits'), trim = G.get('musicTrim'), mBuf = G.get('mBuf');
   const files = { battle1: 73.9, battle2: 64.4, calamity: 96.7, decisive: 108.2, defeat: 7.9, forest: 86.3, town: 98.1, victory: 41.0, winds: 67.2 };
