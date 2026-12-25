@@ -6,7 +6,7 @@
 // How loud things are to you: evSpot() sets the level, the pan and a little pitch for each event before main.js plays it.
 // What you do and what is done to you is at full level; anyone else's is 3 dB down beside you and 8 dB at the screen's edge,
 // so in a five-a-side fight your own blows come through.
-const FO = { S: null, pid: {}, rep: {}, w: 0, wk: 0, tk: 0, tt: 0, tw: 0, hot: 0, hitAt: 0, takeAt: 0, st: 0, x: 0, y: 0, ft: 0, wet: 0, tall: false, cds: [0, 0], bi: 0, coin: 0, coinAt: 0, low: {}, lowAt: -1e9, beats: 0, noAt: 0, rec: null, bn: undefined, px: 0, py: 0 };
+const FO = { S: null, pid: {}, rep: {}, w: 0, wk: 0, tk: 0, tt: 0, tw: 0, hot: 0, hitAt: 0, takeAt: 0, st: 0, x: 0, y: 0, ft: 0, wet: 0, tall: false, cds: [0, 0], bi: 0, coin: 0, coinAt: 0, low: {}, lowAt: -1e9, beats: 0, noAt: 0, rec: null, run: 0, gr: '', bn: undefined, px: 0, py: 0 };
 function foNew() { FO.S = S; FO.pid = {}; FO.rep = {}; FO.w = FO.tw = FO.hot = FO.st = 0; const H = S.human; FO.x = H.x; FO.y = H.y; FO.cds = [H.cds[0], H.cds[1]]; FO.bi = H.biCd; FO.coin = H.coin; FO.low = {}; FO.lowAt = S.t; FO.beats = 0; FO.bn = undefined; chanStop(); }
 // The same sound again within a third of a second (a zone's blast 12 times a second, a volley landing) is a texture, not
 // a row of blows: each repeat is quieter, down to a quarter, and one in the same instant is left out.
@@ -83,7 +83,8 @@ function koCue(e, H) {
 // ----- cues for your own Pokémon, once a frame (main.js cues) -----
 function foFrame(H) {
   if (FO.S !== S) foNew(); foBlows();
-  if (H.basicN !== FO.bn) { if (H.range > 100 && FO.bn !== undefined && !H.dead) { spot(0, 1, 0.94 + Math.random() * 0.12); snd(loose, H.ty[0], H.basicN % 3 === 0); spot(); } FO.bn = H.basicN; } // a ranged basic attack left without a sound if (FO.hot > 0) FO.hot = Math.max(0, FO.hot - 0.006);
+  if (H.basicN !== FO.bn) { if (H.range > 100 && FO.bn !== undefined && !H.dead) { spot(0, 1, 0.94 + Math.random() * 0.12); snd(loose, H.ty[0], H.basicN % 3 === 0); spot(); } FO.bn = H.basicN; } // a ranged basic attack left without a sound
+  if (FO.hot > 0) FO.hot = Math.max(0, FO.hot - 0.006);
   // a move is back: a soft wooden tick, one pitch for each button. Only moves worth waiting for (5 s or more).
   for (let i = 0; i < 2; i++) { const c = H.cds[i]; if (c <= 0 && FO.cds[i] > 0 && !H.dead && H.mv[i] && H.mv[i].q.cd >= 300) snd(tock, i); FO.cds[i] = c; }
   if (!(H.biCd > 0) && FO.bi > 0 && !H.dead) snd(tock, 2); FO.bi = H.biCd;
@@ -116,14 +117,16 @@ function chanGo(k) {
 }
 function chanStop() { const r = FO.rec; FO.rec = null; if (!r || !AC) return; try { const t = AC.currentTime; r.g.gain.cancelScheduledValues(t); r.g.gain.setTargetAtTime(0, t, 0.04); r.L.forEach(function (x) { x.stop(t + 0.3); }); } catch (e) { } }
 // ----- footsteps -----
-// Yours only, by the ground under you and your size, quiet enough to vanish in a fight. What flies or hovers has no feet.
+// Yours only, by the ground under you and your size, quiet enough to vanish in a fight. You walk for two thirds of a match,
+// so they are clearest as you set off and for a step or two on new ground, then settle to half that; the left foot is a
+// little softer and lower than the right. What flies or hovers has no feet.
 function foGround(x, y) { const k = terAt(x, y); return k === TE.TALL || k === TE.LEAF ? 'tall' : groundAt(x, y); }
 function steps(H) {
   const dx = H.x - FO.x, dy = H.y - FO.y, d = Math.hypot(dx, dy); FO.x = H.x; FO.y = H.y;
-  if (H.dead || H.air || H.dash || d > 14 || !H.moving || st.world === false) { FO.st = 14; return; }
-  const h = H.M.h || 8, L = clamp(26 + h * 0.5, 28, 50); FO.st += d; if (FO.st < L) return; FO.st -= L; FO.ft = 1 - FO.ft;
-  const g = foGround(H.x, H.y), fly = H.M.lo === 'f' || H.M.lo === 'h'; if (fly && g !== 'tall') return;
-  spot(FO.ft ? 0.07 : -0.07, (fly ? 0.6 : 1) * (1 - FO.hot * 0.55), 0.92 + Math.random() * 0.16); snd(footstep, g, h); spot();
+  if (H.dead || H.air || H.dash || d > 14 || !H.moving || st.world === false) { FO.st = 14; if (!H.moving) FO.run = 0; return; }
+  const h = H.M.h || 8, L = clamp(30 + h * 0.8, 32, 64); FO.st += d; if (FO.st < L) return; FO.st -= L; FO.ft = 1 - FO.ft;
+  const g = foGround(H.x, H.y), fly = H.M.lo === 'f' || H.M.lo === 'h'; FO.run = g !== FO.gr ? Math.min(FO.run, 4) : FO.run + 1; FO.gr = g; if (fly && g !== 'tall') return;
+  spot(FO.ft ? 0.07 : -0.07, (fly ? 0.6 : 1) * (FO.ft ? 1 : 0.82) * clamp(1.3 - FO.run * 0.08, 0.5, 1) * (1 - FO.hot * 0.55), (FO.ft ? 1 : 0.94) * (0.94 + Math.random() * 0.12)); snd(footstep, g, h); spot();
 }
 function footstep(g, h) {
   const w = Math.min(1, h / 22), v = 0.1 + w * 0.03;
@@ -134,7 +137,7 @@ function footstep(g, h) {
   else if (g === 'wood') { tn(235, 175, 0.07, 'triangle', v * 1.3); tn(560, 470, 0.035, 'sine', v * 0.6); nz(0.02, v * 0.8, 'lowpass', 1800, 700, 0.7); }
   else if (g === 'dirt') { nz(0.05, v * 1.9, 'bandpass', 900, 350, 0.7); tn(170, 95, 0.055, 'triangle', v * 1.2); }
   else { nz(0.07, v * 1.5, 'bandpass', 1600, 800, 0.7); tn(150, 90, 0.055, 'triangle', v); } // grass and turf: soft, a little blade in it
-  if (w > 0.6 && g !== 'water') tn(105, 48, 0.09, 'sine', v * 0.9 * w);
+  if (w > 0.6 && g !== 'water') tn(105, 48, 0.09, 'sine', v * 0.6 * w);
 }
 // ----- the world's quiet life -----
 // Beds that run on (the river, the air, the Stadium's crowd) and small voices now and then (a bird, a cricket, a bubble).
@@ -163,7 +166,7 @@ function ambTick() {
   BED.off = 0; const B = ambBeds(), t = AC.currentTime, ar = MAP.id === 'arena', H = S.human, dk = typeof TODK === 'number' ? TODK : 0, q = 1 - 0.75 * FO.hot, W = ambWater(camX, camY), tr = foGround(H.x, H.y) === 'tall';
   const go = function (b, v) { b.g.setTargetAtTime(v * q, t, 0.35); };
   go(B.river, W[0] * 0.06); go(B.rill, W[0] * W[0] * 0.03); if (B.river.p) { B.river.p.setTargetAtTime(W[1] * 0.6, t, 0.4); B.rill.p.setTargetAtTime(W[1] * 0.8, t, 0.4); }
-  go(B.air, ar ? 0 : 0.036); go(B.leaf, ar ? 0 : tr ? 0.016 : 0.007); const c = ar ? Math.max(0, Math.min(1, cheer)) : 0; B.crowd.g.setTargetAtTime(ar ? (0.035 + c * 0.05) * (0.5 + 0.5 * q) : 0, t, 0.3); B.crowd2.g.setTargetAtTime(ar ? (0.012 + c * 0.034) * (0.5 + 0.5 * q) : 0, t, 0.3);
+  go(B.air, ar ? 0 : 0.023); go(B.leaf, ar ? 0 : tr ? 0.016 : 0.007); const c = ar ? Math.max(0, Math.min(1, cheer)) : 0; B.crowd.g.setTargetAtTime(ar ? (0.035 + c * 0.05) * (0.5 + 0.5 * q) : 0, t, 0.3); B.crowd2.g.setTargetAtTime(ar ? (0.012 + c * 0.034) * (0.5 + 0.5 * q) : 0, t, 0.3);
   if (ar) return; const now = t;
   if (now > BED.next) { BED.next = now + (dk < 0.5 ? 2.2 + Math.random() * 5.5 : 5 + Math.random() * 8); if (dk < 0.72 && FO.hot < 0.5) ambVoice(bird, 0.8); }
   if (dk > 0.35 && now > BED.cr) { BED.cr = now + 0.75 + Math.random() * 1.1 / (0.4 + dk); if (FO.hot < 0.5) ambVoice(cricket, Math.min(1, (dk - 0.3) * 1.6)); }

@@ -57,6 +57,12 @@ test('a match sounds and is not changed by it: the same end with the world\'s so
   assert.strictEqual(run(true), run(false));
 });
 
+test('a fight turns the world down, and it comes back within three seconds', function () {
+  const G = page(), S = G.newMatch({ map: 'skirmish', minutes: 10, blue: [{ base: 4 }], red: [{ base: 1 }], human: 0, seed: 2 }); G.get('(function (s) { S = s; MAP = s.map; })')(S); const FO = G.get('FO'), ev = G.get('foEvent'), fr = G.get('foFrame'), H = S.human;
+  fr(H); S.t = 100; ev({ t: 'txt', x: H.x, y: H.y, s: '80', c: '#ffffff', id: S.mons[1].id, me: 1 }, H); fr(H); assert.ok(FO.hot > 0.9); for (let i = 0; i < 180; i++) { S.t++; fr(H); } assert.strictEqual(FO.hot, 0);
+  ev({ t: 'txt', x: H.x, y: H.y, s: '80', c: '#ffffff', id: S.mons[1].id, me: 0 }, H); S.t++; fr(H); assert.strictEqual(FO.hot, 0, 'someone else\'s blow');
+});
+
 test('the menus: which sound a button makes', function () {
   const G = page(), kind = G.get('uiKind'), el = function (o) { const c = (o.cls || '').split(' '), a = o.a || {}; return { id: o.id || '', disabled: !!o.off, getAttribute: function (k) { return a[k] === undefined ? null : a[k]; }, classList: { contains: function (k) { return c.indexOf(k) >= 0; } }, closest: function (s) { return (o.in || []).indexOf(s) >= 0 ? {} : null; } }; };
   assert.strictEqual(kind(el({ id: 'go' })), 'go'); assert.strictEqual(kind(el({ id: 'setx' })), 'back'); assert.strictEqual(kind(el({ cls: 'card' })), 'open');
