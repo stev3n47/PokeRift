@@ -184,10 +184,9 @@ function towerSmoke(s, lv, t) {
   if (ART.vfx.ok) { // a column of smoke, two once it burns, and flames licking the stone
     ctx.imageSmoothingEnabled = false;
     if (stage === 3) [[-R * 0.55, zt * 0.5, 0], [R * 0.6, zt * 0.62, 7]].forEach(function (q) { fxFrame2('v_flame', (Math.floor(t / 4) + q[2] + s.id) % 16, x + q[0], y - q[1] + 14, 2); });
-    for (let i = 0; i < pl.length; i++) { ctx.globalAlpha = stage === 3 ? 0.85 : 0.7; fxFrame2('v_smoke', (Math.floor(t / 5) + i * 7 + s.id * 3) % 16, x + pl[i][0], y - pl[i][1], 2); }
+    for (let i = 0; i < pl.length; i++) fxFrame2('smoke', (Math.floor(t / 6) + i * 9 + s.id * 5) % FXS.smoke.n, x + pl[i][0], y - pl[i][1], stage === 3 && !i ? 0.9 : 0.7); // the ruin's own painted smoke (js/blast.js)
     ctx.globalAlpha = 1;
   }
-  if (!paused && vis) for (let i = 0; i < pl.length; i++) if (Math.random() < (stage === 3 ? 0.14 : 0.08)) emit('smoke', x + pl[i][0] + (Math.random() - 0.5) * 8, y + 2, pl[i][1] + 50, 1, { spd: 0.15, up: 0.9, life: 60, s: stage === 3 ? 15 : 12, vx: 0.2 });
   if (stage === 3) { // it burns: embers and a flickering glow
     const fx = x + Math.sin(t * 0.07 + s.id) * 12, fz = zt * 0.7;
     light(x, y - fz, 70, '255,120,40', 0.22 + 0.08 * Math.sin(t * 0.4) + 0.05 * Math.random());

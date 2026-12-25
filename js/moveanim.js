@@ -172,11 +172,16 @@ function maSprAt(q, base, t) {
   }
   return p;
 }
-function maNudge(F, q, base, t, id) {
-  if (!id || !q.length) return;
+// How far, in world units, it carries the caster and the one it hits. The ring and shadow under a body stay where the game
+// has it, so it must not stray far or long (v137: before, up to 40 each way for the whole animation, so a fighter was drawn
+// on top of its foe for up to a second after the blow). A move that the game itself carries the Pokémon through (MA_MOVES)
+// adds only a small hop, and one that strikes from afar a lean. All of it is over MA_BACK ms after the hit.
+const MA_LUNGE = 24, MA_LEAN = 10, MA_FLINCH = 12, MA_BACK = 170, MA_MOVES = { dash: 1, leap: 1, air: 1, burrow: 1, blink: 1, flurry: 1 };
+function maNudge(F, q, base, t, id, max, env) {
+  if (!id || !q.length || env <= 0) return;
   const p = maSprAt(q, base, t), P = maMap(F, p.x, p.y, p.z), B = maMap(F, base.x, base.y, base.z);
-  let dx = P.x - B.x, dy = P.y - B.y; const l = Math.hypot(dx, dy); if (l > 40) { dx *= 40 / l; dy *= 40 / l; }
-  maOff[id] = { x: dx, y: dy, h: clamp(P.h - B.h, -30, 40), a: clamp(p.opacity, 0.3, 1) };
+  let dx = P.x - B.x, dy = P.y - B.y; const l = Math.hypot(dx, dy); const k = l > max ? max / l * env : env;
+  maOff[id] = { x: Math.round(dx * k / 2) * 2, y: Math.round(dy * k / 2) * 2, h: Math.round(clamp(P.h - B.h, -6, max > MA_LEAN ? 16 : 8) * env / 2) * 2, a: 1 - (1 - clamp(p.opacity, 0.3, 1)) * env };
 }
 // Each frame: advance the clocks, nudge the Pokémon, and draw every effect.
 function drawMoveAnims() {
@@ -207,7 +212,7 @@ function drawMoveAnims() {
       ctx.globalAlpha = 0.35 * b.op * env; ctx.fillStyle = gr; ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
     }
     for (let j = 0; j < r.fx.length; j++) {
-      const f = r.fx[j]; if ((a.lite || a.own) && !f.self) continue; /* own: Showdown's pictures aren't fetched to stand in for its effect's for the second those may take (v137) */ const o = maFxAt(f, t); if (!o || o.op <= 0.01) continue;
+      const f = r.fx[j]; if (f.self ? f.self === 1 && MA_MOVES[a.k] : a.lite || a.own) continue; /* a move the game carries it through leaves its own after-images (main.js), behind it: these ran ahead. own: Showdown's pictures aren't fetched to stand in for its effect's for the second those may take (v137) */ const o = maFxAt(f, t); if (!o || o.op <= 0.01) continue;
       const P = maMap(F, o.x, o.y, o.z), h = P.h + o.arc * (o.arcLen * MA_K * 0.35);
       if (f.self) { // a copy of the Pokémon itself, for after-images
         const v = f.self === 1 ? a.u : a.tg; const set = v && v.M && unitSet(v);
@@ -219,8 +224,9 @@ function drawMoveAnims() {
       ctx.globalAlpha = Math.min(1, o.op); const dw = Math.max(2, Math.round(w / 2) * 2), dh = Math.max(2, Math.round(hh / 2) * 2);
       ctx.drawImage(maPx(f.url, im), Math.round((P.x - dw / 2) / 2) * 2, Math.round((P.y - MA_Y0 - h - dh / 2 + f.oy * o.ys * MA_SIZE) / 2) * 2, dw, dh);
     }
-    maNudge(F, r.A, { x: 0, y: 0, z: 0, opacity: 1 }, t, a.u.id);
-    if (a.tg) maNudge(F, r.D, { x: 0, y: 0, z: 200, opacity: 1 }, t, a.tg.id);
+    const env = clamp(1 - (t - r.hit - 60) / MA_BACK, 0, 1);
+    maNudge(F, r.A, { x: 0, y: 0, z: 0, opacity: 1 }, t, a.u.id, MA_MOVES[a.k] ? 0 : a.k === 'melee' || a.k === 'nova' ? MA_LUNGE : MA_LEAN, env);
+    if (a.tg && a.tg !== a.u) maNudge(F, r.D, { x: 0, y: 0, z: 200, opacity: 1 }, t, a.tg.id, MA_FLINCH, clamp(1 - (t - r.hit - 200) / MA_BACK, 0, 1));
   }
   ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = false;
 }

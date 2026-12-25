@@ -1297,7 +1297,7 @@ function drainEvents() {
       case 'lvl': { const u = unitById(e.id); if (u && u.k === 'mon' && pfxOk()) mPreMoves(u); if (u && u.k === 'mon' && seen(u.x, u.y) && !hidden(S, H.team, u) && !(u === H && pfxAdd('lvlup', u.x, u.y, { id: u.id, s: unitPx(u) / 2 }))) { spr('sparkle', u.x, u.y + 8, 0.9); spr('v_lvlup', u.x, u.y - 6, 2); } } // yours: a pillar of light (the toast says the level)
         if (e.id === H.id) { sfx('lvl'); toast('Level ' + e.lvl + (UNLOCK[e.lvl] === 'b' ? ': move 2 learned' : UNLOCK[e.lvl] === 'ult' ? ': ultimate unlocked' : '')); } break;
       case 'unlock': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { spr('v_crit', u.x, u.y - 22, 1.6); spr('sparkle', u.x, u.y - 10, 1.2); emit('magic', u.x, u.y, 14, 18, { spd: 2, up: 2.4, life: 24, s: 4, jx: 24, ty: 17 }); } if (e.id === H.id) sfx('evo'); break; } // ult unlocked: a silent moment before; now a sparkle and a cry
-      case 'rebuilt': { const s = unitById(e.id); if (s && seen(s.x, s.y)) { spr('v_tele', s.x, s.y + 4, 1.8); emit('spark', s.x, s.y, 20, 14, { spd: 3, up: 3, life: 22 }); } sfx(e.team === H.team ? 'good' : 'tick'); break; } // an inhibitor rebuilds: a little sparkle and a note
+      case 'rebuilt': { const s = unitById(e.id); if (s && seen(s.x, s.y)) { spr('sparkle', s.x, s.y + 8, 1.3); spr('dust', s.x, s.y + 12, 1.3); emit('spark', s.x, s.y, 20, 14, { spd: 3, up: 3, life: 22 }); } sfx(e.team === H.team ? 'good' : 'tick'); break; } // an inhibitor rebuilds: a little sparkle and a note
       case 'evo': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { evoFx(u.x, u.y); spr('sparkle', u.x, u.y + 10, 1.4); if (e.heal > 0 && texts.length < 70) texts.push({ x: u.x, y: u.y - 40, s: '+' + e.heal, c: '#8ff0a8', big: true, life: 50 }); /* evolving heals 30% (v118) */ cry(e.to, 1, 0.45); } scGet(e.to, true); if (e.id === H.id) { if (look.style) scGet(e.to, true, look.style); sfx('evo'); banner(BYDEX[e.to].name + '!', '#ffffff', { d: BYDEX[e.from].name + ' evolved', i: 'evo', big: 1 }); pset($('mep'), e.to); $('mep').dataset.dex = e.to; } break; }
       case 'upg': { const u = unitById(e.id); if (u && pfxOk()) mPreMoves(u); } if (e.id === H.id) toast((e.keep ? 'Kept: ' : 'New move: ') + e.n); break;
       case 'buy': if (e.id === H.id) { sfx('buy'); const au = shopAuto === e.k; shopAuto = '';
@@ -1327,7 +1327,7 @@ function drainEvents() {
       case 'banner': if (/holds the hill$/.test(e.s)) { if (S.t - hillBanT < 20 * 60) break; hillBanT = S.t; } banner(e.s, e.c, e); break; // the hill changed hands every 11 s: a banner at most every 20 s, the line under the score says the rest (v117)
       case 'recalled': case 'spawn': { const u = unitById(e.id); // a puff where it left from, and a beam of its team's colour writes it in at home
         if (u && e.t === 'recalled' && u.rcT !== undefined && S.t - u.rcT < 6 && seen(u.rcX, u.rcY) && !fogged(u.rcX, u.rcY)) pfxAdd('poof', u.rcX, u.rcY, { s: unitPx(u) / 2 });
-        if (u && seen(u.x, u.y)) { if (pfxAdd(u.team === 1 ? 'beam1' : 'beam0', u.x, u.y, { id: u.id, s: unitPx(u) / 2 })) u.beamIn = S.t; else { spr('dust', u.x, u.y + 10, 0.7); spr('v_tele', u.x, u.y - 18, 2); } } if (u === H) { if (look.trail) trailFx(look.trail, u.x, u.y, 16, 3, S.t); if (look.style === 'shiny') spr('sparkle', u.x, u.y - 10, 1.2); } } if (e.t === 'recalled' && e.id === H.id) { camX = H.x; camY = H.y; } break;
+        if (u && seen(u.x, u.y)) { if (pfxAdd(u.team === 1 ? 'beam1' : 'beam0', u.x, u.y, { id: u.id, s: unitPx(u) / 2 })) u.beamIn = S.t; else { spr('dust', u.x, u.y + 10, 0.7); spr('sparkle', u.x, u.y + 6, 0.9); } } if (u === H) { if (look.trail) trailFx(look.trail, u.x, u.y, 16, 3, S.t); if (look.style === 'shiny') spr('sparkle', u.x, u.y - 10, 1.2); } } if (e.t === 'recalled' && e.id === H.id) { camX = H.x; camY = H.y; } break;
     }
   }
   S.ev.length = 0; PAN = 0;
@@ -1485,10 +1485,6 @@ function gazeFind(u, t) {
 }
 // Rings and target circles in whole art pixels (pixel.js). w: line width in world units; dash: [on, off, shift].
 function ring(x, y, r, col, w, dash, a) { ctx.globalAlpha = a === undefined ? 1 : a; ctx.fillStyle = col; pxCircle(ctx, x, y, r, w >= 3 ? 2 : 1, dash); ctx.globalAlpha = 1; }
-function reticle(x, y, r, k, foe, col) {
-  const R = Math.round(r / 2), c = foe ? '#ff4040' : '#8fd0ff'; ctx.globalAlpha = 0.08 + 0.16 * k; ctx.fillStyle = col; pxOval(ctx, x, y, R, R); ctx.globalAlpha = 1;
-  ring(x, y, r, c, 2, foe ? null : [8, 6, S.t * 0.5], 0.9); ring(x, y, r * k, c, 2, null, 0.9);
-}
 // World units per sprite pixel: a Pokémon is drawn at its own size in the Sprite Collab (one sprite pixel to one art pixel),
 // and the jungle boss at twice that. (An evolution borrowing its previous stage's sprites has them enlarged on loading: assets.js.)
 function unitPx(u) { return u.boss || u.ram || u.hb ? 4 : 2; }
@@ -1531,18 +1527,10 @@ function drawDying(d, t) { const e = t - d.t0, T = d.T || DIE_T, k = e / T, F = 
   if (F) { const f = Math.max(0, (e - F.tot) / (T - F.tot)); ctx.globalAlpha = 1 - f * f; scDraw(ctx, d.set, 'Faint', e, d.row, d.x, d.y + 2, d.px, e < 5 ? 'rgba(255,255,255,.75)' : null); }
   else { ctx.globalAlpha = 1 - k * k; scDraw(ctx, d.set, 'Hurt', Math.min(e, 20), d.row, d.x, d.y + 2 + Math.round(k * 10 / 2) * 2, d.px, k < 0.2 ? 'rgba(255,255,255,.75)' : null); }
   ctx.restore(); ctx.globalAlpha = 1; }
-// A line move's warning, as wide as what it really hits (v115: before, a 2-pixel dashed line, narrower than the move):
-// a band in the move's colour from a to b along (ax, ay), half as wide as hw, with its edges in the warning colour.
-function laneTele(x, y, ax, ay, a, b, hw, k, tc, warn, ult) {
-  const px = -ay * hw, py = ax * hw, x0 = x + ax * a, y0 = y + ay * a, x1 = x + ax * b, y1 = y + ay * b;
-  ctx.globalAlpha = (ult ? 0.16 : 0.1) + 0.2 * k; ctx.fillStyle = tc; ctx.beginPath(); ctx.moveTo(x0 + px, y0 + py); ctx.lineTo(x1 + px, y1 + py); ctx.lineTo(x1 - px, y1 - py); ctx.lineTo(x0 - px, y0 - py); ctx.closePath(); ctx.fill();
-  ctx.globalAlpha = 0.35 + 0.5 * k; ctx.fillStyle = warn; pxLine(ctx, x0 + px, y0 + py, x1 + px, y1 + py, 1, ult ? null : [8, 6]); pxLine(ctx, x0 - px, y0 - py, x1 - px, y1 - py, 1, ult ? null : [8, 6]);
-  if (ult) pxLine(ctx, x1 + px, y1 + py, x1 - px, y1 - py, 1); ctx.globalAlpha = 1;
-}
 function drawUnit(u, t) {
   const A = u.air, x = Math.round(u.x / 2) * 2, y = Math.round(u.y / 2) * 2, foe = u.team !== 0, H = S.human;
   let z = 0, under = false; // under: dug into the ground
-  if (A) { const k = A.t / A.T; if (A.k === 'leap') z = 190 * k * (1 - k); else if (A.k === 'pad') z = 320 * k * (1 - k); else if (A.k === 'air') z = k < 0.25 ? 80 * k / 0.25 : k > 0.8 ? 80 * (1 - k) / 0.2 : 80; else under = A.t > 8 && A.t < A.T - 6; reticle(A.tx, A.ty, A.r || 34, k, foe, A.mv ? TCOL[A.mv.t] : TEAMC[u.team]); }
+  if (A) { const k = A.t / A.T; if (A.k === 'leap') z = 190 * k * (1 - k); else if (A.k === 'pad') z = 320 * k * (1 - k); else if (A.k === 'air') z = k < 0.25 ? 80 * k / 0.25 : k > 0.8 ? 80 * (1 - k) / 0.2 : 80; else under = A.t > 8 && A.t < A.T - 6; }
   if (under) { gA.fillStyle = '#6a5030'; gA.globalAlpha = 0.85; pxOval(gA, x, y + 3, 10 + Math.round(Math.sin(t * 0.5)), 4); gA.globalAlpha = 1; if (!paused) emit('debris', x, y, 2, 1, { spd: 1.6, up: 2.6, life: 20, s: 3, jx: 20, c: '#8a6a44' }); return; }
   const set = unitSet(u), px = 2, time = animOf(u, t, set);
   // a shadow as wide as the body, and under a Pokémon a ring in its team's colour (yellow for you)
@@ -1567,22 +1555,9 @@ function drawUnit(u, t) {
     if (u.rbT > t) { ctx.globalAlpha = 0.5 + 0.3 * Math.sin(t * 0.4); ctx.fillStyle = '#ff6a4a'; pxRing(ctx, x, y + 2, rx + 1, ry + 1); } // burning from a red buff
     ctx.globalAlpha = 1; }
   else if (u.k === 'min') { ctx.globalAlpha = 0.55; ctx.fillStyle = TEAMC[u.team]; pxRing(ctx, x, y + 2, rx + 1, ry + 1); ctx.globalAlpha = 1; }
-  // telegraphs for a move being wound up
-  if (u.cast) { const C = u.cast, mv = C.mv, q = mv.q, k = 1 - C.t / C.t0, tc = xCol(mv), warn = foe ? '#ff4040' : '#8fd0ff', an = Math.atan2(C.ay, C.ax);
-    if (mv.k === 'nova' || mv.k === 'rally') reticle(x, y, q.r, k, foe, tc);
-    else if (mv.k === 'cone') { ctx.globalAlpha = 0.14 + 0.2 * k; ctx.fillStyle = tc; ctx.beginPath(); ctx.moveTo(x, y - 10); ctx.arc(x, y - 10, q.range, an - q.half, an + q.half); ctx.closePath(); ctx.fill();
-      ctx.globalAlpha = 0.9; ctx.fillStyle = warn; [an - q.half, an + q.half].forEach(function (b) { pxLine(ctx, x, y - 10, x + Math.cos(b) * q.range, y - 10 + Math.sin(b) * q.range); }); pxCircle(ctx, x, y - 10, q.range, 1, null, an - q.half, an + q.half); }
-    else if (mv.k === 'beam') laneTele(x, y - 12, C.ax, C.ay, 0, q.len, q.w + 8, k, tc, warn, mv.ult);
-    else if (mv.k === 'erupt') laneTele(x, y, C.ax, C.ay, Math.max(0, 60 - q.r), 60 + (q.n - 1) * 64 + q.r, q.r, k, tc, warn, mv.ult);
-    else if (mv.k === 'dash') laneTele(x, y, C.ax, C.ay, 0, q.spd * q.t, (u.r || 20) + 6, k, tc, warn, mv.ult);
-    else if (mv.ult && (mv.k === 'shot' || mv.k === 'hex' || mv.k === 'hook')) laneTele(x, y - 14, C.ax, C.ay, 0, Math.min(900, q.spd * q.life), q.r + 12, k, tc, warn, true);
-    else if (mv.ult && (mv.k === 'multi' || mv.k === 'flurry' || mv.k === 'melee')) { const R = mv.k === 'multi' ? Math.min(900, q.spd * q.life) : q.range, h = mv.k === 'multi' ? (q.count - 1) / 2 * 0.17 + 0.08 : q.arc;
-      ctx.globalAlpha = 0.14 + 0.2 * k; ctx.fillStyle = tc; ctx.beginPath(); ctx.moveTo(x, y - 10); ctx.arc(x, y - 10, R, an - h, an + h); ctx.closePath(); ctx.fill();
-      ctx.globalAlpha = 0.9; ctx.fillStyle = warn; [an - h, an + h].forEach(function (b) { pxLine(ctx, x, y - 10, x + Math.cos(b) * R, y - 10 + Math.sin(b) * R); }); pxCircle(ctx, x, y - 10, R, 1, null, an - h, an + h); }
-    else if (mv.k === 'rain') reticle(C.tx, C.ty, 130, k, foe, tc);
-    else if (mv.k === 'wall') { let tx = C.tx, ty = C.ty; const d = Math.hypot(tx - x, ty - y); if (d > q.reach) { tx = x + (tx - x) / d * q.reach; ty = y + (ty - y) / d * q.reach; } ctx.globalAlpha = 0.3 + 0.5 * k; ctx.fillStyle = warn; const h = (q.n - 1) / 2 * q.gap + q.r; pxLine(ctx, tx - C.ay * h, ty + C.ax * h, tx + C.ay * h, ty - C.ax * h, 3, [8, 6]); }
-    else if (mv.k === 'leap' || mv.k === 'air' || mv.k === 'burrow' || mv.k === 'blink') { let tx = C.tx, ty = C.ty; const d = Math.hypot(tx - x, ty - y); if (d > q.reach) { tx = x + (tx - x) / d * q.reach; ty = y + (ty - y) / d * q.reach; } reticle(tx, ty, q.r, k, foe, tc); }
-    const R = Math.round((4 + k * (mv.ult ? 14 : 8)) / 2); ctx.globalAlpha = 0.35 + 0.4 * k; ctx.fillStyle = tc; pxOval(ctx, x + C.ax * 16, y - 14 + C.ay * 16, R, R); ctx.globalAlpha = 1;
+  // a move being wound up: its power gathering in front of the caster (where it will hurt is on the ground: js/warn.js)
+  if (u.cast) { const C = u.cast, mv = C.mv, k = 1 - C.t / C.t0, tc = xCol(mv);
+    if (!pfxs.some(function (p) { return p.id === u.id && p.k === 'charge'; })) { const bx = x + C.ax * 16, by = y - 14 + C.ay * 16, n = 3 + k * (mv.ult ? 11 : 6) + ((t >> 1) & 1); gA.fillStyle = TDK[mv.t]; disc(gA, bx, by, n + 2); gA.fillStyle = tc; disc(gA, bx, by, n); gA.fillStyle = TLT[mv.t]; disc(gA, bx - 1, by - 1, n * 0.6); if (n > 5) { gL.fillStyle = '#ffffff'; disc(gL, bx, by, n * 0.34); } } // a bead of it, swelling and beating
     if (!paused && mv.ult) light(x, y, 60 + k * 80, '255,210,63', 0.2 + 0.3 * k);
     // Pre-hit windup: type-colored motes orbit inward toward the caster during the charge, speeding up as the cast completes.
     // The caster gets a soft type-colored glow on the light layer so you can feel the energy gathering before the move.
@@ -1596,7 +1571,7 @@ function drawUnit(u, t) {
     const bx = rx + 5 + ((t >> 4) & 1), by = ry + 3 + ((t >> 4) & 1), X = Math.round(x / 2), Y = Math.round(y / 2) + 1;
     ctx.globalAlpha = 0.95; [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (c) { const cx = X + c[0] * bx, cy = Y + c[1] * by; pxBox(ctx, c[0] < 0 ? cx : cx - 2, cy, 3, 1, '#ff3b3b'); pxBox(ctx, cx, c[1] < 0 ? cy : cy - 2, 1, 3, '#ff3b3b'); }); ctx.globalAlpha = 1; }
   // a hit flashes the sprite: first few frames a pure white silhouette like pokearena, then a decaying tint
-  const frozen = u.sts && u.sts[3] > 0, wash = u.flash > 8 ? '#ffffff' : u.flash > 5 ? 'rgba(255,255,255,.72)' : u.flash > 1 ? 'rgba(255,255,255,.4)' : frozen ? 'rgba(170,220,250,.7)' : u.power > 0 && (t >> 3) % 2 ? 'rgba(255,90,60,.3)' : null;
+  const frozen = u.sts && u.sts[3] > 0, wash = hitWash(u, t) || (frozen ? 'rgba(170,220,250,.7)' : u.power > 0 && (t >> 3) % 2 ? 'rgba(255,90,60,.3)' : null);
   if (set) {
     let lx = 0, ly = 0; if (u.an === 'Attack' && !A && !u.dash && (u.once || u.wu)) { const e = t - u.at0, b = Math.max(0, 1 - Math.max(0, e - HOLD) / 9), o = u.wu ? -5 * u.wu : 12 * b * b; lx = (u.lfx || 0) * o; ly = (u.lfy || 0) * o * 0.8; } // drawn back, then thrown at what it struck and held there
     sqStep(u, t);
@@ -1675,7 +1650,8 @@ function drawUnit(u, t) {
     if ((u.haste > 0 || u.hg > S.t) && u.moving && t % 2 === 0) emit('wind', x - u.fx * 14, y, 4 + Math.random() * 26, 1, { dir: Math.atan2(-u.fy, -u.fx), arc: 0.2, spd: 3, life: 9 });
     if (u.dash && u.dash.mv) { const dt2 = u.dash.mv.t; for (let q = 0; q < 3; q++) trail(PKIND[TSTY[dt2]], dt2, x + (Math.random() - 0.5) * 22, y, 6 + Math.random() * 26, u.dash.dx * 4, u.dash.dy * 4); }
     else if (u.dash) emit('wind', x - u.dash.dx * 2, y, 4 + Math.random() * 24, 2, { dir: Math.atan2(-u.dash.dy, -u.dash.dx), arc: 0.5, spd: 2.5, life: 10 });
-    else if (u.moving && u.k === 'mon' && t % 10 === 0 && u.M.lo !== 'f' && u.M.lo !== 'h') emit('dust', x - u.fx * 6, y + 4, 0, 1, { spd: 0.3, up: 0.15, life: 14, s: 3 });
+    if (set && (u.k === 'mon' || u.k === 'wild')) stepFx(u, x, y, t, rx, set); // js/weight.js
+    if (u.dash && u.dash.mv && u.dash.mv.k === 'dash') rushFx(u, x, y, t, rx);
     if (u.ram && u.moving && t % 2 === 0) emit('dust', x - u.fx * 22, y + 4, 2, 2, { spd: 1.2, up: 0.6, life: 18, s: 5, jx: 20, dir: Math.atan2(-u.fy, -u.fx), arc: 0.6 });
     if (u === H && !u.dead) { if (look.style) styleFx(look.style, x, y, t); if (look.trail && (u.moving || u.recall) && t % 2 === 0) trailFx(look.trail, x - u.fx * 10, y, 2, u.recall ? 2 : 1, t); }
   }
@@ -1697,13 +1673,13 @@ Object.assign(FXS, { // fire and water spells (arsenal.webp, pixel art)
   FXS['v_' + v[0]] = { im: 'vfx', y: v[1] * 32, w: 32, h: 32, n: v[2], fps: v[3], ax: v[4] || 16, ay: v[5] || 16 };
 });
 // The hit spark for each type (normal, fighting, flying, poison, ground, rock, bug, ghost, steel, fire, water, grass, electric, psychic, ice, dragon, dark, fairy).
-const VHIT = ['v_hit', 'v_punch', 'v_pierce', 'v_poison', 'v_thud', 'v_heavy', 'v_slash', 'v_hghost', 'v_parry', 'v_fire', 'v_hwater', 'v_hgrass', 'v_shock', 'v_hpsy', 'v_ice', 'v_hdragon', 'v_hdark', 'v_hfairy'];
-function hitSpark(ty, x, y, weak) { if (seen(x, y, 0)) spr(weak ? 'v_weak' : VHIT[ty < 0 || ty === undefined ? 0 : ty], x + (Math.random() - 0.5) * 12, y + (Math.random() - 0.5) * 10, 2); }
+const VHIT = ['v_hit', 'v_punch', 'v_pierce', 'toxhit', 'clods', 'v_heavy', 'v_slash', 'v_hghost', 'v_parry', 'v_fire', 'v_hwater', 'v_hgrass', 'v_shock', 'v_hpsy', 'v_ice', 'v_hdragon', 'v_hdark', 'v_hfairy'];
+function hitSpark(ty, x, y, weak) { if (seen(x, y, 0)) spr(weak ? 'v_weak' : VHIT[ty < 0 || ty === undefined ? 0 : ty], x + (Math.random() - 0.5) * 12, y + (Math.random() - 0.5) * 10, 2, 0.9); }
 const sprites = [];
 // The pixel ones are always drawn at 2, one of their pixels to one art pixel (v133: at 1.6 or 3 their pixels came out
 // uneven): a bigger one is more of them, going off one after another round the first.
-function spr(k, x, y, s) {
-  const d = FXS[k]; if ((d.im && !ART[d.im].ok) || sprites.length >= 80) return;
+function spr(k, x, y, s, s2) { // s2: its size if it is one painted in code (js/blast.js)
+  const d = FXS[k]; if (s2 && !d.im) s = s2; if ((d.im && !ART[d.im].ok) || sprites.length >= 80) return;
   if (d.im === 'vfx') { if (s >= 3) for (let i = 0; i < (s >= 4 ? 4 : 2); i++) { const l = i & 1 ? 1 : -1; sprites.push({ k: k, x: x + l * (i < 2 ? 24 : 12), y: y + (i < 2 ? 8 : -20), s: 2, a: -4 * (i + 1) }); } s = 2; }
   sprites.push({ k: k, x: x, y: y, s: s || 1, a: 0 });
 }
@@ -1743,7 +1719,7 @@ function pfxList(list, t) {
   for (let i = pfxs.length - 1; i >= 0; i--) { const p = pfxs[i]; p.f = pfxFrame(p.k, p.t0, t);
     if ((p.T ? t - p.t0 >= p.T : p.f >= PFX[p.k].n) || t < p.t0) { pfxs.splice(i, 1); continue; }
     if (p.T) p.a = Math.min(1, (p.T - (t - p.t0)) / 10);
-    if (p.id !== undefined) { const u = unitById(p.id); if (!u || u.dead) { pfxs.splice(i, 1); continue; } if (hidden(S, S.human.team, u)) continue; p.x = u.x; p.y = u.y; }
+    if (p.id !== undefined) { const u = unitById(p.id); if (!u || u.dead) { pfxs.splice(i, 1); continue; } if (p.k === 'charge' && p.T && u.cast) p.c = 1; else if (p.c) { p.c = 0; p.T = Math.min(p.T, t - p.t0 + 4); } /* what it gathered is spent as the move goes off */ if (hidden(S, S.human.team, u)) continue; p.x = u.x; p.y = u.y; }
     if (seen(p.x, p.y, 160) && !fogged(p.x, p.y)) list.push({ pb: p, y: p.y - 0.5 }, { pf: p, y: p.y + 0.5 });
   }
 }
@@ -1932,7 +1908,7 @@ function mArea(R, x, y, r) {
   const q = PFX[R.k].f || PFX[R.k].l;
   if (R.k === 'wave') { const s = clamp(r / 230, 0.45, 1.3); mAt(R, x + r * 0.3, y, { s: s }); return mAt(R, x - r * 0.3, y, { s: s, fl: true }); }
   if (M_LINE[R.k]) { const s = clamp(r / ((q[2] - q[5]) * 2), 0.4, 1.4); mAt(R, x, y + 2, { s: s }); return mAt(R, x, y - 2, { s: s, fl: true }); }
-  const ok = mAt(R, x, y, { s: xSize(R.k, r) }); if (R.and && mReady(R.and)) mAt(R.and, x, y + 1, { s: xSize(R.and.k, r * 0.6) }); // and one more at its heart
+  const ok = mAt(R, x, y, { s: xSize(R.k, r), la: 0.35 }); /* spread as wide as a blast its light hid everyone in it for a fifth of a second (v137) */ if (R.and && mReady(R.and)) mAt(R.and, x, y + 1, { s: xSize(R.and.k, r * 0.6) }); // and one more at its heart
   return ok;
 }
 // What each kind of event plays for a Pokémon move: as xEvent for a crossover fighter's (it hands these on).
@@ -1955,7 +1931,8 @@ function mEvent(e) {
       const R = (e.zone && mRole(e.mn, 'zone')) || ((m.k === 'leap' || m.k === 'air' || m.k === 'burrow') && mRole(e.mn, 'land')) || mRole(e.mn, 'area'); if (!R) return false;
       return mArea(R, e.x, e.y, e.r); }
     case 'spray': { const R = mRole(e.mn, 'cone'); if (!R) return false; const q = PFX[R.k].f || PFX[R.k].l, fx = Math.cos(e.a), fy = Math.sin(e.a);
-      if (M_NOZ[R.k]) return mAt(R, e.x + fx * 14, e.y + fy * 14, { a: e.a, s: clamp(e.r / ((q[2] - q[5]) * 2), 0.5, 1.5), h: 12, T: 40 });
+      if (M_NOZ[R.k]) { const s = clamp(e.r / ((q[2] - q[5]) * 2), 0.5, 1.5); // as wide as it hurts (v137): one jet down the middle, and one along each side
+        if (e.h > 0.25 && !st.calm) [-0.62, 0.62].forEach(function (d) { const b = e.a + e.h * d; mAt(R, e.x + Math.cos(b) * 12, e.y + Math.sin(b) * 12, { a: b, s: s * 0.82, h: 12, T: 26 }); }); return mAt(R, e.x + fx * 14, e.y + fy * 14, { a: e.a, s: s, h: 12, T: 32 }); }
       if (M_LINE[R.k]) return mAt(R, e.x + fx * 10, e.y + fy * 8, { fl: fx < 0, s: clamp(e.r / ((q[2] - q[5]) * 2), 0.4, 1.4) });
       if (R.k === 'wave') return mAt(R, e.x + fx * e.r * 0.7, e.y + fy * e.r * 0.55, { fl: fx < 0, s: clamp(e.r / 300, 0.45, 1.2) });
       if (M_CARRY[R.k] !== undefined) return mAt(R, e.x + fx * e.r * 0.3, e.y + fy * e.r * 0.2, { fl: fx < 0, s: clamp(e.r / ((q[2] - q[5]) * 2.2), 0.6, 1.6) });
@@ -1965,6 +1942,7 @@ function mEvent(e) {
       if (e.k === 'beam' || (u.cast && u.cast.s === 2)) { const C = { k: 'charge', pal: L.pal }; return mReady(C) && mAt(C, u.x, u.y, { id: u.id, fl: e.ax < 0, T: e.w + 6 }); } // gathering itself for a beam or an ultimate
       return false; }
     case 'snd': { const u = unitById(e.id), R = u && u.dash && mRole(e.mn, 'dash'); if (!R) return false; // worn through a dash
+      if (R.k === 'charge') return true; // a rush of its own type's colour (js/weight.js rushFx)
       if (M_CARRY[R.k] !== undefined) return mAt(R, u.x, u.y, { id: u.id, fl: u.dash.dx < 0, s: u.dash.mv.ult ? 1 : 0.85 });
       return mAt(R, u.x, u.y, { id: u.id, fl: u.dash.dx < 0, s: unitPx(u) / 2, T: PFX[R.k].loop ? u.dash.t + 6 : 0 }); }
     case 'blink': { const C = { k: 'warpout', pal: L.pal }; if (!mReady(C)) return false; mAt(C, e.x, e.y); return mAt({ k: 'warpin', pal: L.pal }, e.tx, e.ty); }
@@ -2144,9 +2122,9 @@ function quake(x, y, r, big) {
   mdRing(x, y, r * 1.2 + 40, big ? 2.6 : 1.7);
   stkShake(x, y, r, big);
   const gk = groundAt(x, y); if (gk === 'water') return; const B = GBITS[gk];
-  emit('dust', x, y, 2, big ? 12 : 7, { spd: big ? 3 : 2.2, life: 28, s: 6, jx: 18, c: gk === 'turf' || gk === 'grass' ? '#d8e4c0' : B[0] });
+  for (let i = 0, n = big ? 12 : 8; i < n; i++) { const a = i / n * 6.2832 + 0.3; emit('dust', x + Math.cos(a) * 20, y + 4 + Math.sin(a) * 11, 0, 1, { dir: a, arc: 0.2, spd: big ? 3.2 : 2.4, life: 26, s: big ? 6 : 4.8, c: gk }); } // rolling out from round its feet, so it never hides who was hit
   emit('debris', x, y, 4, big ? 8 : 4, { spd: 2.2, up: 2.6, life: 24, s: 2.5, jx: 10, c: B[1] });
-  if (big) for (let i = 0; i < 10; i++) { const a = i / 10 * 6.2832, px = x + Math.cos(a) * r * 0.55, py = y + Math.sin(a) * r * 0.4, g2 = groundAt(px, py); if (g2 !== 'water') emit('dust', px, py, 2, 1, { dir: a, arc: 0.3, spd: 2.4, life: 22, s: 5, delay: 6, c: g2 === 'turf' || g2 === 'grass' ? '#d8e4c0' : GBITS[g2][0] }); }
+  if (big) for (let i = 0; i < 10; i++) { const a = i / 10 * 6.2832, px = x + Math.cos(a) * r * 0.55, py = y + Math.sin(a) * r * 0.4, g2 = groundAt(px, py); if (g2 !== 'water') emit('dust', px, py, 2, 1, { dir: a, arc: 0.3, spd: 2.4, life: 22, s: 5, delay: 6, c: g2 }); }
 }
 function drawPrints(t, pushers) {
   if (!MAP.river && !MAP.deep) return;
@@ -2650,7 +2628,7 @@ function drawOrbs(t) {
     light(o.x, o.y - z, 34, '143,227,255', 0.22);
   }
 }
-function drawZone(z) { const k = 1 - z.t / z.t0, foe = z.team !== 0; reticle(z.x, z.y, z.r, k, foe, TCOL[z.mv.t]); if (z.k === 'rain' && k > 0.4) { const h = (1 - k) * 260; gL.fillStyle = TLT[z.mv.t]; disc(gL, z.x, z.y - h, 8); gA.fillStyle = TCOL[z.mv.t]; disc(gA, z.x, z.y - h, 11); } }
+function drawZone(z) { const k = 1 - z.t / z.t0; if (z.k === 'rain' && k > 0.4) { const h = (1 - k) * 260; gL.fillStyle = TLT[z.mv.t]; disc(gL, z.x, z.y - h, 8); gA.fillStyle = TCOL[z.mv.t]; disc(gA, z.x, z.y - h, 11); } } // what falls; where it lands is js/warn.js's
 const CAM_MG = 90;
 // The forest past the map's edges: a tile of treetops repeated in world space, one tile pixel to an art pixel.
 let edgePat = null, edgeArena = null;
@@ -2746,6 +2724,7 @@ function render() {
   if (bg.grow) for (let i = 0, n = list.length; i < n; i++) { const u = list[i]; if (u.dead || u.air || u.dec || u.vox || u.rk || u.dy || u.pb || u.pf || isStruct(u) || u.top === undefined || terAt(u.x, u.y) !== TE.TALL) continue; // the grass in front of a Pokémon standing in it, drawn over its feet
     list.push({ gf: 1, x: u.x, y: u.y + 1, y0: u.y, w: Math.max(30, (u.r || 14) * 2.6) }); }
   list.sort(function (a, b) { return a.y - b.y; });
+  drawWarns(); // where the next blows will land, on the ground under everyone (js/warn.js)
   meGhost = null; let iMe = -1;
   for (let i = 0; i < list.length; i++) { const u = list[i]; if (u === H) iMe = i; if (u.vox) drawStk(u, t); else if (u.gf) mdFront(u.x, u.y0, u.w); else if (u.pb || u.pf) pfxItem(u); else if (u.dy) drawDying(u, t); else if (u.rk) drawRock(u); else if (u.dec) drawDecor(u, t); else if (isStruct(u)) drawStruct(u, t); else drawUnit(u, t); }
   if (meGhost && iMe >= 0) for (let i = iMe + 1; i < list.length; i++) { const u = list[i]; if (u.pb || u.pf || u.gf) continue; const big = isStruct(u) || u.dec || u.vox, dx = Math.abs(u.x - H.x), dy = u.y - H.y; // something drawn over you
