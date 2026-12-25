@@ -103,8 +103,8 @@ function allyLow(H) {
     if (m.dead || f > 0.5) { FO.low[m.id] = 0; continue; }
     if (f < 0.3 && !FO.low[m.id] && !H.dead && S.t - m.lastHurt < 60 && S.t - FO.lowAt > 480 && Math.hypot(m.x - H.x, m.y - H.y) < 900) { FO.low[m.id] = 1; FO.lowAt = S.t; spot(clamp((m.x - camX) * zoom / (vw / 2), -1, 1) * 0.8, 1, 1); snd(function () { [0, 0.13].forEach(function (d) { tn(988, 932, 0.1, 'triangle', 0.075, d); tn(494, 466, 0.1, 'triangle', 0.05, d); }); }); spot(); } }
 }
-// A move pressed while it is still recharging: a dull double knock, so the press was heard (main.js press).
-function foNo(s) { const H = S && S.human; if (!H || H.dead || paused || S.over) return; if (s === 2 ? H.ultOn && H.ult >= 100 : !H.mv[s] || !(H.cds[s] > 34)) return; const n = performance.now(); if (n - FO.noAt < 180) return; FO.noAt = n; snd(function () { tn(196, 165, 0.05, 'triangle', 0.13); tn(185, 147, 0.07, 'triangle', 0.13, 0.07); }); }
+// A press that cannot work (js/hud.js pressNo): a dull double knock, so it was heard.
+function foNo() { const n = performance.now(); if (n - FO.noAt < 180) return; FO.noAt = n; snd(function () { tn(196, 165, 0.05, 'triangle', 0.13); tn(185, 147, 0.07, 'triangle', 0.13, 0.07); }); }
 // The heartbeat below 25% health is loud at first and settles, so a long fight at low health isn't a drum.
 function foBeat(H, low) { if (!low) { FO.beats = 0; return; } spot(0, [1, 1, 0.85, 0.7, 0.6][Math.min(4, FO.beats++)], 1); sfx('beat'); spot(); }
 // ----- channels: going home and scoring, a rising hum that stops when you do -----
