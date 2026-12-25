@@ -765,3 +765,35 @@ test('defending: the nearest CPU goes back when a loaded enemy walks at an empty
   r.energy = 3; assert.strictEqual(X.get('raider')(S, 0, f), null, 'nothing much to bank'); r.energy = 30; r.fx = 1; assert.strictEqual(X.get('raider')(S, 0, f), null, 'walking away');
   r.fx = -1; X.put(b, f.x - 200, 500, 1); assert.strictEqual(X.get('raider')(S, 0, f), null, 'somebody stands there already');
 });
+
+// v137: CPUs that stop where they meant to, slide round what they walk into, and stand by a choice
+test('v137: whoever walks at a lantern, a standing stone or a tower slides round it, dead on or a little to either side', function () {
+  const X = stage(), G = X.G, S = X.S, u = X.rng, MAP = G.get('MAP'), move = G.get('moveUnit'); X.only(u); u.air = null;
+  const tw = X.tower(0), so = MAP.solid[0]; assert.ok(so, 'Skirmish has solid props');
+  [tw, so].forEach(function (o) { [0, 1].forEach(function (odd) { [-3, -0.4, 0, 0.4, 3].forEach(function (off) { [-0.1, -0.05, 0, 0.05, 0.1].forEach(function (tilt) {
+    u.id = 1000 + odd; const D = o.r + u.r + 30, sp = 2.5; u.x = o.x - D; u.y = o.y + off; let t = 0;
+    for (; t < 240 && u.x < o.x + o.r; t++) { move(S, u, Math.cos(tilt) * sp, Math.sin(tilt) * sp); assert.ok(Math.hypot(u.x - o.x, u.y - o.y) >= o.r + u.r - 0.6, 'never inside it'); }
+    assert.ok(t < 240, 'past it: ' + [o === tw ? 'tower' : 'prop', odd, off, tilt].join(' ') + ', stuck at ' + (u.x - o.x).toFixed(1));
+  }); }); }); });
+});
+test('v137: a CPU stops where it was going, between its thinks too', function () {
+  const X = stage(), u = X.rng, ai = X.get('aiInput0'); X.only(u); X.put(u, 1000, 500, 1); u.ai.mode = 'lane'; X.think(u);
+  assert.ok(Math.hypot(u.ai.inp.mx, u.ai.inp.my) > 0.5 && u.ai.to, 'it sets off, and knows where to');
+  u.ai.think = 9; const keep = ai(X.S, u); assert.ok(Math.hypot(keep.mx, keep.my) > 0.5, 'on its way it walks on');
+  const to = u.ai.to; X.put(u, to.x - 5, to.y); u.ai.think = 9; const got = ai(X.S, u); assert.strictEqual(got.mx, 0); assert.strictEqual(got.my, 0, 'there, it stands');
+  X.think(u); u.ai.D = Object.assign({}, u.ai.D, { halt: 0 }); X.put(u, 1000, 500); X.think(u); assert.strictEqual(u.ai.to, null, 'switched off');
+});
+test('v137: a CPU that has just given ground holds there while the same enemies are about, and goes on when they are not', function () {
+  const X = stage(), u = X.mel, R = X.red; X.only(u, R[0], R[1], R[2]); X.put(u, 1800, 500, 1); X.minion(0, 1900);
+  X.put(R[0], 2330, 440, 1); X.put(R[1], 2340, 500, 1); X.put(R[2], 2330, 560, 1);
+  assert.ok(X.think(u).mx < 0); assert.strictEqual(u.ai.why, 'outnumbered'); X.S.t += 20;
+  R.forEach(function (m) { m.x += 80; }); // a hair out of reach of the rule that sent it back
+  const inp = X.think(u); assert.ok(inp.mx <= 0.01, 'it does not turn straight round (' + u.ai.why + ' ' + inp.mx + ')');
+  X.only(u, R[0]); assert.ok(X.think(u).mx > 0.5, 'one left of three: on it goes');
+});
+test('v137 King of the hill: two even teams by the ring fight, on Easy too', function () {
+  const G = load(), pick = picker(4), b = [], r = []; for (let i = 0; i < 3; i++) { b.push(pick(G)); r.push(pick(G)); }
+  const S = G.newMatch({ blue: b, red: r, human: -1, minutes: 10, mode: 'hill', diff: 'easy', seed: 7004 }); let last = 0, worst = 0;
+  while (!S.over && S.t < 1.5 * 3600) { G.step(S, {}); S.ev.length = 0; if (S.mons.some(function (m) { return !m.dead && m.ai && m.ai.why === 'fight'; })) last = S.t; worst = Math.max(worst, S.t - last); }
+  assert.ok(worst < 40 * 60, 'the longest time with nobody fighting: ' + (worst / 60).toFixed(0) + ' s');
+});

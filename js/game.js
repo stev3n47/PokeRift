@@ -1585,7 +1585,7 @@ function settle(S, u, dx, dy) {
   if (!u.air) { solidPush(u, dx, dy); if (S.rocks && S.rocks.length) rockPush(S, u); if (MAP.walls) wallPush(MAP.walls, u); }
   u.x = clamp(u.x, 30, MAP.W - 30); u.y = clamp(u.y, 46, MAP.H - 30);
 }
-// Keeps a unit out of the solid props: fire totems, lanterns, the dens' standing stones (js/maps.js buildProps).
+// Keeps a unit out of the solid props: braziers, lanterns, the dens' standing stones (js/maps.js buildProps).
 function solidPush(u, dx, dy) { const P = MAP.solid; if (P) for (let i = 0; i < P.length; i++) roundOff(u, P[i], dx, dy); }
 // Out of one round obstacle, sliding round it. Pushed straight back the way it came (dead on its middle) a unit walking on
 // would stay pinned, so whoever walks at the middle half of one slips to the side it is already on by SLIP of its step,

@@ -248,7 +248,7 @@ function drawDecor(d, t) {
 }
 // Behind the VS screen: every picture a match can need (js/steady.js warmStart), one small job each.
 function towersWarm(add) {
-  const seenK = {}, cast = function (lv, g) { const k = lv + ':' + g; if (seenK[k] || TWK['0:' + k] || TWK['1:' + k]) return; seenK[k] = 1; for (let i = 1; i < TWCUT; i++) add(function () { if (!TWK['0:' + k] && !TWK['1:' + k]) towerSlice(lv, g); }); }; S.units.forEach(function (s) { if (!isStruct(s) || s.k === 'inhib') return; const lv = towerLv(s), k = s.team + ':' + lv; if (seenK[k]) return; seenK[k] = 1; add(function () { towerShade(lv); }); for (let g = 0; g < 5; g++) { cast(lv, g); add(function () { towerPic(s.team, lv, g); }); } });
+  const seenK = {}, cast = function (lv, g) { const k = lv + ':' + g; if (seenK['c' + k] || TWK['0:' + k] || TWK['1:' + k]) return; seenK['c' + k] = 1; for (let i = 1; i < TWCUT; i++) add(function () { if (!TWK['0:' + k] && !TWK['1:' + k]) towerSlice(lv, g); }); }; S.units.forEach(function (s) { if (!isStruct(s) || s.k === 'inhib') return; const lv = towerLv(s), k = s.team + ':' + lv; if (seenK[k]) return; seenK[k] = 1; add(function () { towerShade(lv); }); for (let g = 0; g < 5; g++) { cast(lv, g); add(function () { towerPic(s.team, lv, g); }); } });
   const D = {}; DECOR.forEach(function (d) { const k = d.dec + d.team; if (D[k]) return; D[k] = 1; if (d.dec === 'tot') { add(function () { towerPic(d.team, 3, 0); towerShade(3); }); for (let f = 0; f < BZN; f++) add(function () { bzFlame(d.team, f); }); } else for (let f = 0; f < BNN; f++) add(function () { bnCloth(d.team, f); }); });
 }
 if (typeof module !== 'undefined') module.exports = { towerPaint: towerPaint, TWB: TWB, TWR: TWR, TWM: TWM };

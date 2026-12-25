@@ -92,15 +92,15 @@ function buildMap(m) {
   return m;
 }
 // The base decorations and the boss dens' standing stones, placed here so the art draws them where the simulation keeps
-// Pokémon out of them (solid: circles nobody walks through; game.js solidPush). dec: 'tot' fire totem, 'ban' banner,
+// Pokémon out of them (solid: circles nobody walks through; game.js solidPush). dec: 'tot' brazier (a fire totem until v136), 'ban' banner,
 // 'lan' lantern, 'rune' standing stone.
 function buildProps(m) {
   const D = m.decor = [], add = function (dec, team, x, y, r) { D.push({ dec: dec, team: team, x: x, y: y, r: r || 0 }); };
   if (m.field) { /* the Stadium: an empty field, nothing in the way */ }
-  else if (!m.river) { // Skirmish: totems either side of each base's way out along the lane, banners behind, lanterns by each core
+  else if (!m.river) { // Skirmish: braziers either side of each base's way out along the lane, banners behind, lanterns by each core
     [0, 1].forEach(function (t) { const sx = m.bases[t].x, dir = t ? -1 : 1; [-1, 1].forEach(function (s) { add('tot', t, sx + dir * 140, m.LY + s * (s < 0 ? 158 : 182), 24); add('ban', t, sx - dir * 66, m.LY + s * (s < 0 ? 150 : 176)); }); });
     m.structDefs[0].forEach(function (d) { if (d.k !== 'core') return; [d.x, m.W - d.x].forEach(function (x) { add('lan', -1, x, m.LY - 156, 10); add('lan', -1, x, m.LY + 176, 10); }); });
-  } else { // the Rift: totems either side of each base's way out towards the middle, banners behind; lanterns off the nexus's roads
+  } else { // the Rift: braziers either side of each base's way out towards the middle, banners behind; lanterns off the nexus's roads
     [0, 1].forEach(function (t) { const b = m.bases[t], l = Math.hypot(m.W / 2 - b.x, m.H / 2 - b.y), ux = (m.W / 2 - b.x) / l, uy = (m.H / 2 - b.y) / l;
       [-1, 1].forEach(function (s) { add('tot', t, b.x + ux * 150 - uy * s * 150, b.y + uy * 150 + ux * s * 150, 24); add('ban', t, b.x - ux * 120 - uy * s * 110, b.y - uy * 120 + ux * s * 110); }); });
     m.structDefs[0].forEach(function (d) { if (d.k !== 'core') return; [[80, 160], [-160, -80]].forEach(function (o) { const p = m.turn(d.x + o[0], d.y + o[1]); add('lan', -1, d.x + o[0], d.y + o[1], 10); add('lan', -1, p.x, p.y, 10); }); });

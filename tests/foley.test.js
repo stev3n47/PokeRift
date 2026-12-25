@@ -9,7 +9,7 @@ var st = { snd: true, cries: true, world: true }, camX = 0, camY = 0, zoom = 1, 
 var srcParam = function (n, d) { return d; }, seen = function () { return true; }, fogged = function () { return false; }, unitById = function (id) { return S.units.find(function (u) { return u.id === id; }); }, buzz = function () { }, TERR = 3, terAt = function () { return TERR; }, groundAt = function () { return ['water', 'water', 'sand', 'grass', 'grass', 'grass', 'stone', 'dirt', 'stone', 'wood', 'grass', 'water', 'stone'][TERR]; };
 var document = { hidden: false, createElement: function () { return { canPlayType: function () { return 'probably'; } }; } }, $ = function () { return { classList: { contains: function () { return true; } } }; }, performance = { now: function () { return Date.now(); } };
 var MADE = [], par = function (v) { return { value: v, ev: [], setValueAtTime: function (x, t) { this.ev.push([t, x]); return this; }, linearRampToValueAtTime: function (x, t) { this.ev.push([t, x]); return this; }, exponentialRampToValueAtTime: function (x, t) { if (!(x > 0)) throw new Error('an exponential ramp to ' + x); this.ev.push([t, x]); return this; }, setTargetAtTime: function () { return this; }, cancelScheduledValues: function () { return this; } }; };
-var node = function (k) { const n = { k: k, to: [], connect: function (x) { this.to.push(x); return x; }, disconnect: function () { }, start: function (t) { this.t0 = t || 0; }, stop: function (t) { this.t1 = t; }, gain: par(1), frequency: par(350), Q: par(1), pan: par(0), playbackRate: par(1), threshold: par(0), knee: par(0), ratio: par(0), attack: par(0), release: par(0) }; MADE.push(n); return n; };
+var node = function (k) { const n = { k: k, to: [], connect: function (x) { this.to.push(x); return x; }, disconnect: function () { }, start: function (t) { this.t0 = t || 0; }, stop: function (t) { if (this.t0 === undefined) throw new Error('InvalidStateError: stop before start'); this.t1 = t; }, gain: par(1), frequency: par(350), Q: par(1), pan: par(0), playbackRate: par(1), threshold: par(0), knee: par(0), ratio: par(0), attack: par(0), release: par(0) }; MADE.push(n); return n; };
 var FAKE = { state: 'running', currentTime: 1, sampleRate: 8000, destination: {}, createBuffer: function (c, n, sr) { const d = new Float32Array(n); return { length: n, sampleRate: sr, duration: n / sr, numberOfChannels: 1, getChannelData: function () { return d; } }; } };
 ['Oscillator', 'Gain', 'BufferSource', 'BiquadFilter', 'StereoPanner', 'DynamicsCompressor'].forEach(function (k) { FAKE['create' + k] = function () { return node(k); }; });
 0`;
@@ -29,6 +29,12 @@ test('a voice that starts late is silent until it does: one sample at full level
   assert.ok(late > 30, 'late voices looked at: ' + late);
 });
 
+test('a move\'s sample is played however long it is, and a long one is let go in time', function () {
+  const G = page(); G.get('MSND.Tackle = [0, 0]; 0');
+  [0.4, 0.9, 1.5, 4].forEach(function (dur) { ['hit', 'pew'].forEach(function (n) {
+    G.get('msnd[0] = { b: { duration: ' + dur + ' }, v: 1, on: 0, hit: 0.05 }; sfxN = 0; MADE.length = 0; 0'); assert.strictEqual(G.get('msndPlay("Tackle", "' + n + '")'), true);
+    const s = G.get('MADE').filter(function (q) { return q.k === 'BufferSource'; }); assert.strictEqual(s.length, 1); assert.ok(s[0].t0 >= 1 && s[0].to.length, n + ' of ' + dur + ' s is heard'); assert.strictEqual(s[0].t1 !== undefined, dur > (n === 'hit' ? 1 : 1.85), n + ' of ' + dur + ' s: cut short only when long'); }); });
+});
 test('a move\'s sample: brought near one level, and a landing one starts at its hit', function () {
   const G = page(), info = G.get('smpInfo'), sr = 8000;
   const buf = function (vol, lead, slow) { const n = sr, d = new Float32Array(n); for (let i = Math.round(lead * sr); i < n; i++) { const t = i / sr - lead; d[i] = vol * Math.sin(i * 0.9) * (t < slow ? 0.12 : 1); } return { sampleRate: sr, length: n, duration: 1, numberOfChannels: 1, getChannelData: function () { return d; } }; };

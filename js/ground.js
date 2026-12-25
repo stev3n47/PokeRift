@@ -86,6 +86,8 @@ const GRD = (function () {
   }
   // a base's yard: stones laid in rings about its middle (dx, dy), one id a stone
   function ring(dx, dy) { const r = Math.hypot(dx, dy), k = Math.floor(r / 7), n = Math.max(1, Math.round(6.2832 * (k + 0.5) * 7 / 10)); return k * 512 + Math.floor((Math.atan2(dy, dx) / 6.2832 + 0.5 + (k & 1) * 0.5 / n) * n) % n; }
+  // the same for the pixel x, y of a yard, worked out once: each stone looks at its neighbours for its edges
+  function ringAt(Y, x, y) { if (!Y.rg) { Y.rn = 2 * Math.ceil(Y.r) + 20; Y.rx = Math.floor(Y.x - Y.r) - 9; Y.ry = Math.floor(Y.y - Y.r) - 9; Y.rg = new Int32Array(Y.rn * Y.rn).fill(-1); } const i = x - Y.rx, j = y - Y.ry; if (i < 0 || j < 0 || i >= Y.rn || j >= Y.rn) return ring(x - Y.x, y - Y.y); const k = j * Y.rn + i, v = Y.rg[k]; return v >= 0 ? v : (Y.rg[k] = ring(x - Y.x, y - Y.y)); }
   // ----- the painter -----
   // o: W, H, T (the ground, one byte a pixel), E (how far in from its own edge a pixel lies, for the water and the roads),
   // yards [{x, y, r, t}], side(x, y) (whose half: 0 or 1), g (the canvas to paint on). Paints 48 rows at a time, resting every 16. P, if given
@@ -118,11 +120,11 @@ const GRD = (function () {
               const e = E[r + x] + (C[x] - 0.5) * 9; n = m > 0.64 ? 3.5 : m < 0.36 ? 2.5 : 3; if (e > 17) n += e < 20 ? -0.5 : 0.5; const h = H(x, y, 9); if (h < 0.025) n -= 1; else if (h > 0.985) n += 0.5; if (fs(x * 0.31 + y * 0.12 + m * 9) > 0.985) n -= 0.5; }
             else if (t === TE.ROCK) { plate(x, y); const v = PL[0], h = PL[1], b = PL[2]; plate(x - 1, y - 1); n = v < 1.1 ? 1 : PL[0] < 1.1 ? 4 : v < 2.2 && b ? 2.5 : h < 0.3 ? 2.5 : h > 0.75 ? 3.5 : 3; }
             else if (t === TE.YARD) { let Y = o.yards[0], bd = 1e9; for (let i = 0; i < o.yards.length; i++) { const q = o.yards[i], ex = x - q.x, ey = y - q.y; if (ex > q.r + 6 || ex < -q.r - 6 || ey > q.r + 6 || ey < -q.r - 6) continue; const v = Math.sqrt(ex * ex + ey * ey) - q.r; if (v < bd && (!q.p || v < 6)) { bd = v; Y = q; } } // the yard it lies in; two may touch
-              const dx = x - Y.x, dy = y - Y.y, q = ring(dx, dy), rr = Math.hypot(dx, dy), h = H(q, Y.t, 41), b = h < 0.3 ? 2.5 : h > 0.75 ? 3.5 : 3; ramp = Y.t ? R.red : R.blue;
-              n = ring(dx + 1, dy) !== q || ring(dx, dy + 1) !== q ? 1.5 : ring(dx - 1, dy) !== q || ring(dx, dy - 1) !== q ? b + 0.5 : b;
+              const dx = x - Y.x, dy = y - Y.y, q = ringAt(Y, x, y), rr = Math.hypot(dx, dy), h = H(q, Y.t, 41), b = h < 0.3 ? 2.5 : h > 0.75 ? 3.5 : 3; ramp = Y.t ? R.red : R.blue;
+              n = ringAt(Y, x + 1, y) !== q || ringAt(Y, x, y + 1) !== q ? 1.5 : ringAt(Y, x - 1, y) !== q || ringAt(Y, x, y - 1) !== q ? b + 0.5 : b;
               const ax = Math.abs(dx), ay = Math.abs(dy), dg = Math.abs(dx - dy) * 0.7071, dh = Math.abs(dx + dy) * 0.7071, s1 = ax / 27 + ay / 7 < 1 || ax / 7 + ay / 27 < 1, s2 = dg / 19 + dh / 5.5 < 1 || dg / 5.5 + dh / 19 < 1;
               if (Y.p) { // a tower's place: one thin ring of its team's colour, and stones gone from the rim where the road's earth shows
-                if (rr > Y.r - 13 && rr < Y.r - 9) { ramp = R.ink[Y.t]; n = rr < Y.r - 12 ? 1 : n - 0.5; } else if (rr > Y.r - 9 && h > 0.86 - Math.max(0, rr - Y.r + 7) * 0.04) { ramp = R.dirt; n = ring(dx, dy - 1) !== q || ring(dx - 1, dy) !== q ? 1.5 : 2.5; }
+                if (rr > Y.r - 13 && rr < Y.r - 9) { ramp = R.ink[Y.t]; n = rr < Y.r - 12 ? 1 : n - 0.5; } else if (rr > Y.r - 9 && h > 0.86 - Math.max(0, rr - Y.r + 7) * 0.04) { ramp = R.dirt; n = ringAt(Y, x, y - 1) !== q || ringAt(Y, x - 1, y) !== q ? 1.5 : 2.5; }
                 if (up !== TE.YARD || lf !== TE.YARD) n = Math.min(5, n + 1); else if (dn !== TE.YARD || rt !== TE.YARD) n = 0.5; }
               else { if (rr > 33 && rr < 40) { ramp = R.ink[Y.t]; n = rr < 34 || rr > 39 ? 1 : n; } else if (s1 || s2) { ramp = R.ink[Y.t]; const sd = s1 ? (ax > ay ? dy * dx : -dy * dx) : (dg > dh ? (dx - dy) * (dx + dy) : -(dx - dy) * (dx + dy)); n = rr < 5 ? 5 : sd > 0 ? 2 : 4; } // each point lit on one side, shaded on the other
               if (rr > Y.r - 9) n = rr > Y.r - 2 ? 0.5 : rr > Y.r - 3 ? 5 : n + 0.5; else if (rr > Y.r - 10) n = 1; } } // a kerb round it

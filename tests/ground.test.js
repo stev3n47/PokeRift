@@ -50,6 +50,12 @@ test('every tower is one whole picture on its foot, and damage only takes stone 
     assert.ok(n <= last * 1.01, k + ': ' + n + ' after ' + last); last = n; } });
   ['stone', 'tile', 'gold', 'dark', 'glow', 'moss'].forEach(function (k) { assert.ok(T.TWR[k].length >= 1, k); T.TWR[k].forEach(function (r) { assert.ok(r.length === 7 && r.every(function (q) { return /^#[0-9a-f]{6}$/.test(q); }), k + ' is seven tones'); }); });
 });
+test('every tower a match can show, at every stage of damage and as a ruin, is painted before the match', function () {
+  const v = vm.createContext({ Math: Math, console: console, WeakMap: WeakMap, module: { exports: {} } }); vm.runInContext(src('ground.js').replace(/^if \(typeof module.*$/m, '') + ';\n' + src('towers.js'), v);
+  v.S = { units: [0, 1].flatMap(function (t) { return [{ k: 'tow', team: t, o: 0 }, { k: 'tow', team: t, o: 1 }, { k: 'core', team: t }]; }) }; v.DECOR = []; v.isStruct = function () { return true; }; v.got = {}; v.jobs = [];
+  vm.runInContext('towerPic = function (t, lv, g) { got[t + ":" + lv + ":" + g] = 1; }; towerShade = towerSlice = function () { }; towersWarm(function (f) { jobs.push(f); }); jobs.forEach(function (f) { f(); });', v);
+  assert.strictEqual(Object.keys(v.got).length, 30, Object.keys(v.got).join(' ')); // two teams, three kinds, whole to ruin
+});
 test('every bridge is where the ground is boards', function () {
   ['skirmish', 'rift'].forEach(function (id) { const D = vm.runInContext('decks', c)(G.MAPS[id]), t = ter[id]; assert.ok(D.length >= 1, id); D.forEach(function (d) { assert.strictEqual(name(t.T[Math.round(d.y) * t.W + Math.round(d.x)]), 'PLANK', id); }); });
 });

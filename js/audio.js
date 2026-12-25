@@ -128,8 +128,9 @@ function msndPlay(mn, n) {
   const b = msnd[f]; if (b === undefined && OGG) { msndQ.push(f); msndPump(); } if (!b) return false;
   sfxN++; try { const s = AC.createBufferSource(), g = AC.createGain(), t = AC.currentTime, h = n === 'hit' || n === 'heavy', at = h ? b.hit : b.on, v = b.v * (h ? 0.1 : 0.13), len = h ? 0.8 : 1.7; s.buffer = b.b; s.playbackRate.value = VAR;
     if (at > 0) { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + 0.005); } else g.gain.setValueAtTime(v, t);
+    s.connect(g); out(g); s.start(t, at); // before its stop is set: the other way round throws
     if (b.b.duration - at > len + 0.15) { g.gain.setValueAtTime(v, t + len - 0.25); g.gain.linearRampToValueAtTime(0.0001, t + len); s.stop(t + len + 0.02); } // a blow's long tail is let go: in a fight they piled up into a wash
-    s.connect(g); out(g); s.start(t, at); } catch (e) { } return true;
+  } catch (e) { } return true;
 }
 // Levels (v117), measured through the mixer against the battle music: the loud cues (boom, heavy, KO, evolution, fall,
 // win) were 4-7 dB over it and now about 3; the small ones that tell you something (a basic attack, a shot, a dash, a tower

@@ -21,7 +21,9 @@ test('fx: effects queue up to the frame budget and no further', function () {
 function px() {
   const c = vm.createContext({ Math: Math, console: console, R: [] });
   ['pixel.js', 'fx.js'].forEach(function (f) { vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), c, { filename: f }); });
-  vm.runInContext('const G = { fillStyle: "", fillRect: function (x, y, w, h) { R.push([x, y, w, h, this.fillStyle]); }, beginPath: function () { }, fill: function () { } }; G.rect = G.fillRect;', c);
+  vm.runInContext('const G = { fillStyle: "", fillRect: function (x, y, w, h) { R.push([x, y, w, h, this.fillStyle]); }, beginPath: function () { }, fill: function () { } }; G.rect = G.fillRect;' +
+    // a picture written pixel by pixel counts as a box for every pixel in it
+    'G.createImageData = function (w, h) { return { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }; }; G.putImageData = function (im, x0, y0) { new Uint32Array(im.data.buffer).forEach(function (v, i) { if (v) R.push([x0 + i % im.width, y0 + Math.floor(i / im.width), 1, 1, v]); }); };', c);
   return function (src) { return vm.runInContext('R.length = 0; ' + src + '; R.slice()', c); };
 }
 

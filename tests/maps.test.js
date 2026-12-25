@@ -115,7 +115,7 @@ test('skirmish: walking off the bridge into the river stops at the bank; the for
   assert.ok(u.x > M.RX + 100, 'crossed the ford: ' + u.x);
 });
 
-test('props stand in the way: no Pokémon ends a step inside a totem, lantern or standing stone', function () {
+test('props stand in the way: no Pokémon ends a step inside a brazier, lantern or standing stone', function () {
   ['skirmish', 'rift'].forEach(function (map) {
     const G = load(), S = G.newMatch({ blue: [{ base: 1 }], red: [{ base: 4 }], human: -1, minutes: 5, seed: 3, map: map }), M = S.map, moveUnit = G.get('moveUnit');
     assert.ok(M.solid && M.solid.length >= 4, map + ' has solid props');
