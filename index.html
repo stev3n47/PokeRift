@@ -59,7 +59,7 @@
   var s = null; try { s = JSON.parse(localStorage.getItem('pokerift-v1') || 'null'); } catch (e) { }
   var m = s && s.map === 'rift' ? 'rift' : s && s.map === 'skirmish' && (s.smode === 'duel' || s.smode === 'hill') ? 'arena' : 'skirmish', f = 'stage-' + m + '.webp', im = window.PR_STAGE = new Image();
   im.fetchPriority = 'low'; im.src = 'img/' + f + (window.PR_REV && PR_REV[f] ? '?v=' + PR_REV[f] : '');
-  if (!s && window.fetch) ['AnimData.xml', 'Walk-Anim.png', 'Idle-Anim.png', 'Attack-Anim.png', 'Charge-Anim.png', 'Hurt-Anim.png'].forEach(function (n) { fetch('sc/sprite/0004/' + n, { priority: 'low' }).then(function (x) { return x.blob(); }).catch(function () { }); });
+  if (!s && window.fetch && !(navigator.serviceWorker && navigator.serviceWorker.controller)) ['AnimData.xml', 'Walk-Anim.png', 'Idle-Anim.png', 'Attack-Anim.png', 'Charge-Anim.png', 'Hurt-Anim.png'].forEach(function (n) { fetch('sc/sprite/0004/' + n, { priority: 'low' }).then(function (x) { return x.blob(); }).catch(function () { }); });
 })();
 </script>
 <!-- after the scripts above, which would wait for it (v137) -->
@@ -77,18 +77,20 @@
 <div id="boot" role="status"><b>PokeRift</b><canvas aria-hidden="true"></canvas><span>Loading</span></div>
 <script>
 // While the scripts come in (v137: the menu's bare frame stood there for seconds with a Play button that did nothing): a
-// little lane, and your minions march along it to the red tower as each script arrives. It shows only once loading has
+// little lane, and your minions march along it to the red tower as the scripts arrive. It shows only once loading has
 // taken 0.3 s, so a kept game never flashes it, and it goes as soon as the menu is ready.
 (function () {
-  var B = document.getElementById('boot'), c = B.children[1], g = c.getContext('2d'), W = 120, H = 44, z = Math.max(2, Math.min(4, Math.floor(innerWidth * 0.92 / W))), got = 0, p = 0, t = 0, over = 0, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var B = document.getElementById('boot'), c = B.children[1], g = c.getContext('2d'), W = 120, H = 44, z = Math.max(2, Math.min(4, Math.floor(innerWidth * 0.92 / W))), got = 0, p = 0, t = 0, clock = 0, was = 0, look = 0, over = 0, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   c.width = W; c.height = H; c.style.width = W * z + 'px'; c.style.height = H * z + 'px';
   function w(s) { return /\/main\.js/.test(s) ? 27 : /\/game\.js/.test(s) ? 19 : /\/data\.js/.test(s) ? 7 : 1.7; } // each script's share of the download
   function R(col, x, y, a, b) { g.fillStyle = col; g.fillRect(x, y, a, b); }
   function tower(x, team, hit) {
-    var a = team ? '#ff5a5a' : '#4aa8ff', b = team ? '#ffc8b8' : '#c8e8ff'; R('#101624', x - 5, 9, 11, 19); R('#101624', x - 6, 24, 13, 5); R('#8a93a8', x - 4, 12, 9, 15); R('#b8c0d0', x - 4, 12, 4, 15); R('#5c6478', x + 3, 12, 2, 15); R('#b8c0d0', x - 5, 25, 11, 3); R('#5c6478', x + 3, 25, 3, 3); R(a, x - 1, 17, 3, 5); R(b, x - 1, 17, 1, 2);
-    R('#101624', x - 3, 1, 7, 9); R(hit ? '#ffffff' : a, x - 2, 3, 5, 5); R(hit ? '#ffffff' : a, x - 1, 2, 3, 7); R(b, x - 1, 3, 1, (t >> 3) % 6 ? 3 : 5);
+    var a = team ? '#ff5a5a' : '#4aa8ff', b = team ? '#ffc8b8' : '#c8e8ff', d = team ? '#b83048' : '#2a6ac8', o = '#060810'; R(o, x - 6, 10, 13, 5); R(o, x - 5, 14, 11, 12); R(o, x - 7, 23, 15, 6);
+    R('#8a93a8', x - 4, 14, 9, 10); R('#b8c0d0', x - 4, 14, 3, 10); R('#5c6478', x + 3, 14, 2, 10); R('#8a93a8', x - 5, 11, 11, 3); R('#dfe6f0', x - 5, 11, 11, 1); R('#b8c0d0', x - 6, 24, 13, 4); R('#dfe6f0', x - 6, 24, 13, 1); R('#5c6478', x + 4, 25, 3, 3); R(d, x - 1, 16, 3, 5); R(a, x - 1, 16, 2, 4);
+    R(o, x - 4, 2, 9, 9); R(o, x - 2, 0, 5, 3); R('#8a93a8', x - 3, 8, 7, 3); R('#b8c0d0', x - 3, 8, 2, 3); R(hit ? '#ffffff' : d, x - 2, 2, 5, 7); R(hit ? '#ffffff' : a, x - 2, 3, 4, 5); R(hit ? '#ffffff' : a, x - 1, 1, 3, 8); R(b, x - 1, 2, 1, (t >> 3) % 6 ? 3 : 6);
   }
-  function tree(x, y) { R('#101624', x - 4, y - 9, 9, 8); R('#5a3a2a', x - 1, y - 2, 3, 3); R('#2f7a3a', x - 3, y - 8, 7, 6); R('#4a9c46', x - 3, y - 8, 5, 3); R('#8ad068', x - 2, y - 8, 2, 1); }
+  function tree(x, y) { R('#060810', x - 5, y - 11, 11, 9); R('#060810', x - 4, y - 12, 9, 11); R('#5a3a2a', x - 1, y - 2, 3, 3); R('#1f5a34', x - 4, y - 10, 9, 7); R('#2f7a3a', x - 4, y - 11, 8, 7); R('#4a9c46', x - 3, y - 11, 6, 4); R('#8ad068', x - 2, y - 11, 3, 1); R('#8ad068', x - 3, y - 9, 1, 1); }
+  function mon(x, y, c, l, up) { R('#060810', x - 4, y - 7, 8, 7); R('#060810', x - 3, y - 8, 6, 9); R(c, x - 3, y - 6, 6, 5); R(c, x - 2, y - 7, 4, 1); R(l, x - 2, y - 7, 3, 2); R('#060810', x + 1, y - 5, 1, 2); R(c, x - 3 + up, y - 1, 2, 1); R(c, x + 1 - up, y - 1, 2, 1); } // a minion: three pixels of eye and feet are enough
   function draw() {
     var i, x, n; g.clearRect(0, 0, W, H);
     R('#101624', 1, 21, 118, 17); R('#101624', 3, 38, 114, 2); R('#101624', 8, 40, 104, 2); // the slab of ground, cut out of its world
@@ -97,14 +99,15 @@
     R('#d8b878', 2, 26, 116, 5); R('#b8935a', 2, 30, 116, 1); R('#ecd498', 2, 26, 116, 1); for (i = 0; i < 10; i++) R('#b8935a', 9 + (i * 41) % 104, 27 + i % 3, 2, 1); // the lane
     R('#3a7cc8', 55, 22, 11, 11); R('#4a9ae0', 56, 22, 9, 16); for (i = 0; i < 5; i++) R('#a8e0ff', 57 + (i * 3) % 7, 22 + ((t >> 2) + i * 5) % 16, 1, 2); R('#e8f8ff', 56, 38 + (t >> 3) % 2, 9, 1); // the river, over the edge
     R('#101624', 53, 25, 15, 7); R('#a87848', 54, 26, 13, 4); R('#805830', 54, 30, 13, 1); for (i = 0; i < 4; i++) R('#805830', 57 + i * 3, 26, 1, 4); // its bridge
-    tree(30, 25); tree(39, 24); tree(48, 26); tree(74, 25); tree(84, 24); tree(92, 26); tower(12, 0); tower(108, 1, p > 0.97 && (t >> 2) % 2);
-    for (i = 3; i >= 0; i--) { x = Math.round(18 + p * 80 - i * 6); if (x < 16) continue; n = still ? 0 : [0, 1, 2, 1][((t >> 2) + i) % 4]; R('rgba(16,22,36,.35)', x - 1, 30, 4, 1); R('#101624', x - 2, 25 - n, 6, 5); R(i ? '#4aa8ff' : '#ffd23f', x - 1, 26 - n, 4, 3); R(i ? '#c8e8ff' : '#fff3a0', x - 1, 26 - n, 2, 1); R('#101624', x + 2, 27 - n, 1, 1); }
+    tree(27, 24); tree(48, 24); tree(37, 23); tree(73, 24); tree(94, 24); tree(83, 23); tower(12, 0); tower(107, 1, p > 0.9 && (t >> 2) % 2);
+    for (i = 3; i >= 0; i--) { x = Math.round(24 + p * 72 - i * 9); if (x < 14) continue; n = still ? 0 : (t >> 3) + i; R('#8a6a42', x - 3, 31, 7, 1); mon(x, 31 - n % 2, i ? '#4aa8ff' : '#ffb02e', i ? '#c8e8ff' : '#fff3a0', n % 2); } // you lead
   }
   function all() { var a = document.querySelectorAll('script[defer]'), n = 0; for (var i = 0; i < a.length; i++) n += w(a[i].src); return n || 1; }
-  document.addEventListener('load', function (e) { if (e.target.tagName === 'SCRIPT' && e.target.defer) got += w(e.target.src); }, true);
-  function tick() {
-    if (over) return; t++; var A = all(), q = got / A, up = Math.min(0.985, q + (1 - q) * 0.22); // on to what has arrived, then slowly some way past it, so it never stands still
-    p += q > p ? (q - p) * 0.12 : (up - p) * 0.004; draw(); requestAnimationFrame(tick);
+  function here() { var n = 0, a = performance.getEntriesByType('resource'); for (var i = 0; i < a.length; i++) if (/\/js\/\w+\.js/.test(a[i].name) && a[i].responseEnd) n += w(a[i].name); return n; } // arrived, though not run yet
+  function tick(now) {
+    if (over) return; var dt = Math.min(200, now - was || 16); was = now; clock += dt; t = clock / 16 | 0; if (t > look) { look = t + 8; got = Math.min(1, here() / all()); }
+    var up = Math.min(0.97, got + (1 - got) * 0.3); // on to what has arrived, then more slowly some way past it, so it never stands still
+    p += got > p ? (got - p) * (1 - Math.exp(-dt / 160)) : (up - p) * (1 - Math.exp(-dt / 3000)); draw(); requestAnimationFrame(tick);
   }
   draw(); requestAnimationFrame(tick);
   var late = setTimeout(function () { B.lastChild.textContent = 'Still loading: the connection is slow'; }, 12000);

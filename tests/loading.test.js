@@ -45,6 +45,19 @@ test('offline, the CPU\'s Pokémon are those this device keeps, as far as they g
   const few = keptTeams(T, lines, kept(3), 1, rand); assert.strictEqual(few.blue.length, 3); assert.strictEqual(few.red.length, 3); assert.strictEqual(few.blue.concat(few.red).slice(1).filter(function (p) { return p.base <= 3; }).length, 3, 'only as many as there are');
 });
 
+test('the teams made ready on the menu: remembered per choice until played, and only taken when they fit it', function () {
+  const store = {}, c = { module: { exports: {} }, st: { pick: { base: 4, path: 1 } }, LBYDEX: {}, S: null, clearTimeout: clearTimeout, setTimeout: function () { }, localStorage: { getItem: function (k) { return store[k] || null; }, setItem: function (k, v) { store[k] = v; } } };
+  for (let i = 1; i <= 9; i++) c.LBYDEX[i] = { m: { dex: i }, paths: [[[i, 1]], [[i, 1]]] };
+  vm.runInNewContext(read('js/ahead.js') + '\nthis.put = function (k, T) { AHEAD = { key: k, teams: T }; };', c); const P = function (b) { return { base: b, path: 0 }; }, M = { map: 'skirmish', size: 2 };
+  const T = function () { return { blue: [P(1), P(2)], red: [P(3), P(5)] }; };
+  c.aheadKeep(c.aheadKey(M), T()); assert.strictEqual(c.aheadKept()[c.aheadKey(M)].red[1].base, 5);
+  c.put(c.aheadKey(M), T()); const got = c.aheadTake(M); assert.strictEqual(got.blue[0], c.st.pick, 'with your Pokémon as chosen now'); assert.strictEqual(got.red[0].base, 3); assert.deepStrictEqual(Object.keys(c.aheadKept()), [], 'played: forgotten'); assert.strictEqual(c.aheadTake(M), null, 'and given once');
+  c.put(c.aheadKey(M), T()); assert.strictEqual(c.aheadTake({ map: 'skirmish', size: 3 }), null, 'another choice');
+  c.st.pick = P(3); c.put(c.aheadKey(M), T()); assert.strictEqual(c.aheadTake(M), null, 'never two of one line');
+  assert.ok(!c.aheadFits({ blue: [P(1), P(77)], red: [P(3), P(5)] }, M) && !c.aheadFits({ blue: 'x', red: [] }, M) && !c.aheadFits(null, M), 'a damaged or outdated copy is passed over');
+  assert.ok(c.aheadFits({ blue: [P(1), P(2)], red: [] }, { map: 'skirmish', mode: 'survival', size: 2 }));
+});
+
 test('tools/stamp.js lists a picture only when its own name is used', function () {
   const names = require('../tools/stamp.js').names;
   assert.ok(names("vfx: 'vfx.webp'", 'vfx.webp') && names("'tw:towers-px.webp'", 'towers-px.webp') && names('url(img/maps.webp)', 'maps.webp') && names('href="img/favicon-32.png"', 'favicon-32.png') && names("{s:'pfx/acid.webp'}", 'pfx/acid.webp'));

@@ -18,7 +18,7 @@
 // release's files; its cache is named by the build, so a worker the browser stopped and started again (it does that to an
 // idle worker after about 30 s) knows its cache at once.
 const BUILD = '6176ec77';
-const APP_PREFIX = 'pokerift-app-', CURRENT_APP = APP_PREFIX + BUILD, ROOT = new URL('./', self.location.href).href, NET_WAIT = 4000;
+const APP_PREFIX = 'pokerift-app-', CURRENT_APP = APP_PREFIX + BUILD, ROOT = new URL('./', self.location.href).href, NET_WAIT = 2500; // (v137: 4 s of blank screen before; a page kept from an older release looks for the newer one itself, index.html)
 function named(html) {
   const out = [];
   html.replace(/(?:src|href)="([^"]+\?v=[^"]+)"/g, function (m, u) { out.push(u); return m; });
@@ -60,16 +60,18 @@ self.addEventListener('install', function (e) {
 });
 // The pictures the install didn't have: fetched once the page says the menu is idle or a match is over, and left for later
 // when it says a match is starting (hold), so they never share a slow line with it (v137).
+// lite (the browser's data saver): the maps' art only, 0.4 MB of 2.8; the moves' effects are kept as they are played.
 let filling = null, held = false;
-function fill() {
+function pics(c) { return c.match(ROOT).then(function (p) { return p ? p.text() : ''; }).then(function (html) { return named(html).filter(function (u) { return /\/img\//.test(u); }); }); }
+function fill(lite) {
   held = false; if (filling) return filling;
   filling = caches.open(CURRENT_APP).then(function (c) {
-    return c.match(ROOT).then(function (p) { return p ? p.text() : ''; }).then(function (html) {
-      const pics = named(html).filter(function (u) { return /\/img\//.test(u); });
-      pics.sort(function (a, b) { return /\/pfx\//.test(a) - /\/pfx\//.test(b); }); // the moves' effects last: a match asks for its own itself
+    return pics(c).then(function (ps) {
+      if (lite) ps = ps.filter(function (u) { return !/\/pfx\//.test(u); });
+      ps.sort(function (a, b) { return /\/pfx\//.test(a) - /\/pfx\//.test(b); }); // the moves' effects last: a match asks for its own itself
       let i = 0;
       const next = function () {
-        if (i >= pics.length || held) return null; const url = pics[i++];
+        if (i >= ps.length || held) return null; const url = ps[i++];
         return c.match(url).then(function (hit) { return hit ? null : fetch(url, { priority: 'low' }).then(function (x) { return x.ok ? c.put(url, x) : null; }); }).catch(function () { }).then(next);
       };
       return Promise.all([next(), next()]);
@@ -77,17 +79,20 @@ function fill() {
   }).catch(function () { }).then(function () { filling = null; });
   return filling;
 }
-// The pictures the page already has: put in the cache too, from the browser's own cache where they still are.
+// The pictures the page already has: put in the cache too, from the browser's own cache where they still are. Only those this
+// release names: a page of an older one may still be open.
 function keep(have) {
   return currentCache().then(function (c) {
-    return Promise.all(have.filter(function (u) { return typeof u === 'string' && u.indexOf(ROOT + 'img/') === 0; }).map(function (u) {
-      return c.match(u).then(function (hit) { return hit ? null : fetch(u, { cache: 'force-cache', priority: 'low' }).then(function (x) { return x.ok ? c.put(u, x) : null; }); }).catch(function () { });
-    }));
+    return pics(c).then(function (ps) {
+      return Promise.all(ps.filter(function (u) { return have.indexOf(u) >= 0; }).map(function (u) {
+        return c.match(u).then(function (hit) { return hit ? null : fetch(u, { cache: 'force-cache', priority: 'low' }).then(function (x) { return x.ok ? c.put(u, x) : null; }); }).catch(function () { });
+      }));
+    });
   }).catch(function () { });
 }
 self.addEventListener('message', function (e) {
   const d = e.data || {}; if (d.hold) held = true;
-  if (d.have || d.fill) e.waitUntil((d.have ? keep(d.have) : Promise.resolve()).then(function () { return d.fill ? fill() : null; }));
+  if (d.have || d.fill) e.waitUntil((d.have ? keep(d.have) : Promise.resolve()).then(function () { return d.fill ? fill(d.lite) : null; }));
 });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (names) {

@@ -28,7 +28,7 @@ function maId(n) { return typeof XMOVES !== 'undefined' && XMOVES[n] ? '' : Stri
 let maGot = 0;
 function maFetch() {
   const l = document.getElementById('madata'); if (maGot || !l || typeof SDX !== 'undefined') return; maGot = 1;
-  const s = document.createElement('script'); s.dataset.later = '1'; s.src = l.href; s.onload = function () { if (S) maPreload(S); }; s.onerror = function () { maGot = 0; s.remove(); }; document.head.appendChild(s);
+  const s = document.createElement('script'); s.dataset.later = '1'; s.src = l.href; s.onload = function () { if (typeof S !== 'undefined' && S) maPreload(S); }; s.onerror = function () { maGot = 0; s.remove(); }; document.head.appendChild(s);
 }
 window.addEventListener('load', function () { setTimeout(maFetch, 1200); });
 function maHas(n) { return typeof SDX !== 'undefined' && !!SDX.moves[maId(n)]; }

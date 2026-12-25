@@ -720,7 +720,7 @@ function answerVote(yes) { if (!voteOpen()) return; voteDone = S.vote.t; $('vote
 // pictures this page loaded before the worker looked after it, which it can keep without downloading them again (v137).
 function swSay(m) { try { if (navigator.serviceWorker) navigator.serviceWorker.ready.then(function (r) { if (r.active) r.active.postMessage(m); }).catch(function () { }); } catch (e) { } }
 function swHave() { try { return performance.getEntriesByType('resource').map(function (e) { return e.name; }).filter(function (u) { return /\/img\/[^?]+\?v=/.test(u); }); } catch (e) { return []; } }
-function swFill() { swSay(dataSaver() ? { have: swHave() } : { fill: 1, have: swHave() }); }
+function swFill() { swSay({ fill: 1, lite: dataSaver(), have: swHave() }); }
 // The menu needs none of a match's canvases: outlines, fx and light buffers, fog, half-size sheets and crossover tints (v117).
 function matchFree() { try { scSilClear(); xClear(); fxFree(); fogC.width = fogC.height = 0; fogKey = ''; for (const k in HALF) { HALF[k].width = HALF[k].height = 0; delete HALF[k]; } } catch (er) { } }
 function endMatch() { qEnd(); swFill(); liveMark(false); cancelAnimationFrame(raf); clearTimeout(vsT); vsInert(false); S = null; matchFree(); overUp = false; $('vs').classList.add('hid'); if (history.state && history.state.match) history.back(); $('battle').classList.add('hid'); $('menu').classList.remove('hid'); $('bar').classList.remove('hid'); drawPick(); drawResume(); }

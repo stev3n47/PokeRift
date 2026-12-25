@@ -191,8 +191,8 @@ test('the service worker: a restarted worker reads its own release\'s cache at o
   await say(N, { fill: 1 }); assert.ok(nc[pic], 'every picture the page names, once the page asks');
   assert.ok(!N.fetched.some(function (u) { return u.indexOf('/img/fx/') > 0; }), 'and none of img/fx');
   // (v137) what the page loaded before the worker looked after it is kept too; nothing from elsewhere is
-  const K = swWorld(); K.on.install({ waitUntil: function (p) { done = p; } }); await done; await say(K, { have: [pic, 'https://other.test/img/x.png?v=1', 7] });
-  const kc = K.stores['pokerift-app-' + K.build]; assert.ok(kc[pic], 'kept'); assert.ok(!K.fetched.some(function (u) { return String(u).indexOf('other.test') > 0; }), 'nothing from another site');
+  const K = swWorld(); K.on.install({ waitUntil: function (p) { done = p; } }); await done; await say(K, { have: [pic, 'https://other.test/img/x.png?v=1', 'https://x.test/PokeRift/img/tiles.png?v=t1', 7] });
+  const kc = K.stores['pokerift-app-' + K.build]; assert.ok(kc[pic], 'kept'); assert.ok(!K.fetched.some(function (u) { return String(u).indexOf('other.test') > 0; }), 'nothing from another site'); assert.ok(!kc['https://x.test/PokeRift/img/tiles.png?v=t1'], 'nor another release\'s');
   K.hang = true; assert.strictEqual((await Promise.race([K.ask('https://x.test/PokeRift/fonts/silkscreen-400.woff2'), tick(30)])).body, 'net:https://x.test/PokeRift/fonts/silkscreen-400.woff2', 'a kept font comes at once, whatever the connection');
 
   done = null; V.on.activate({ waitUntil: function (p) { done = p; } }); await done;

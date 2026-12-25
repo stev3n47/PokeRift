@@ -11,9 +11,18 @@ const AHEAD_PFX = ['hit', 'charge', 'land', 'crit', 'heal', 'poof', 'lvlup', 'be
 let AHEAD = null, aheadT = 0, aheadN = 0, aheadQ = [], aheadB = 0;
 // The choice the teams are drawn for. Your own Pokémon isn't part of it: trying another keeps the rest of the match.
 function aheadKey(M) { return [M.map, M.mode || '', M.size, M.role || '', M.brawl ? 'brawl' : ''].join('|'); }
-function aheadTake(M) { // the teams drawn for this choice, yours put in as chosen now; null: none, or one of them is of your line
-  const A = AHEAD; aheadStop(); if (!A || A.key !== aheadKey(M)) return null; if (M.brawl) return A.teams;
-  A.teams.blue[0] = st.pick; return A.teams.blue.slice(1).concat(A.teams.red).some(function (p) { return p.base === st.pick.base; }) ? null : A.teams;
+// Teams drawn but not played are remembered per choice, so opening the menu again fetches nothing new and, offline, the
+// match that was made ready is the one you get.
+const AHEAD_KEY = 'pokerift-ahead';
+function aheadKept() { try { return JSON.parse(localStorage.getItem(AHEAD_KEY)) || {}; } catch (e) { return {}; } }
+function aheadKeep(key, T) { try { const K = aheadKept(); if (T) K[key] = T; else delete K[key]; localStorage.setItem(AHEAD_KEY, JSON.stringify(K)); } catch (e) { } }
+function aheadFits(T, M) { // the right sizes, lines that exist, none of them yours
+  const ok = function (a, n) { return Array.isArray(a) && a.length === n && a.every(function (p) { const L = p && LBYDEX[p.base]; return !!L && !!L.paths[p.path]; }); };
+  if (!T || !ok(T.blue, M.size) || !ok(T.red, M.mode === 'survival' ? 0 : M.size)) return false; if (M.brawl) return true;
+  T.blue[0] = st.pick; return !T.blue.slice(1).concat(T.red).some(function (p) { return p.base === st.pick.base; });
+}
+function aheadTake(M) { // the teams drawn for this choice, or null
+  const A = AHEAD, key = aheadKey(M); aheadStop(); if (!A || A.key !== key || !aheadFits(A.teams, M)) return null; aheadKeep(key, null); return A.teams;
 }
 function aheadStop() { clearTimeout(aheadT); aheadQ = []; AHEAD = null; aheadN = 0; }
 function aheadSoon() { clearTimeout(aheadT); if (!S) aheadT = setTimeout(aheadGo, 1500); }
@@ -21,10 +30,11 @@ function dataSaver() { const c = navigator.connection; return !!(c && c.saveData
 function aheadGo() {
   if (S || typeof mode !== 'function') return;
   if (document.readyState !== 'complete' || document.hidden || scBusy || scQ.length) { aheadSoon(); return; } // the menu's own pictures come first
-  const M = mode(), key = aheadKey(M); if (AHEAD && AHEAD.key === key) return;
-  if (cutOff()) { keptScan().then(function () { if (!S && aheadKey(mode()) === key) AHEAD = { key: key, teams: drawTeams(M) }; }); return; }
-  if (dataSaver() || aheadN >= AHEAD_MAX) { AHEAD = null; return; }
-  aheadN++; AHEAD = { key: key, teams: drawTeams(M) }; aheadQ = [];
+  const M = mode(), key = aheadKey(M); if (AHEAD && AHEAD.key === key && aheadFits(AHEAD.teams, M)) return;
+  const old = aheadKept()[key], had = aheadFits(old, M);
+  if (cutOff()) { keptScan().then(function () { if (S || aheadKey(mode()) !== key) return; AHEAD = { key: key, teams: had ? keptOnly(old, M) : drawTeams(M) }; }); return; }
+  if (dataSaver() || (!had && aheadN >= AHEAD_MAX)) { AHEAD = null; return; }
+  if (!had) aheadN++; AHEAD = { key: key, teams: had ? old : drawTeams(M) }; aheadKeep(key, AHEAD.teams); aheadQ = [];
   const add = function (dex) { if (dex && !(SC[dex] && SC[dex].st === 1)) aheadQ.push(function () { return scKeepSix(dex); }); }, T = AHEAD.teams, all = T.blue.concat(T.red).map(function (p) { const L = LBYDEX[p.base]; return L ? L.paths[p.path] || L.paths[0] : []; });
   aheadQ.push(function () { icoLoad(); }); AHEAD_PFX.forEach(function (k) { if (PFX[k]) aheadQ.push(function () { return aheadPic(PFX_IMG[PFX[k].s]); }); });
   all.forEach(function (pa) { if (pa[0]) add(pa[0][0]); }); if (M.mode !== 'duel' && M.mode !== 'hill') { const m = {}; if (M.mode !== 'survival') MINION.forEach(function (l) { l.forEach(function (d) { m[d] = 1; }); }); (MAPS[M.map].camps || []).forEach(function (c) { m[c.dex] = 1; }); Object.keys(m).forEach(function (d) { add(+d); }); }
@@ -43,7 +53,7 @@ function scKeepSix(dex) { const dir = spDir(dex), v = spV(dex); return Promise.a
 function drawTeams(M) {
   const n = M.size, taken = new Set(M.brawl ? [] : [st.pick.base]), roles = M.rift ? (ROLES[n] || ROLES[5]) : null;
   const T = M.mode === 'survival' ? { blue: [st.pick].concat(cpuPicks(n - 1, taken)), red: [] } : M.brawl ? { blue: cpuPicks(n, taken), red: cpuPicks(n, taken) } : { blue: [st.pick].concat(cpuPicks(n - 1, taken, roles && roles.filter(function (r) { return r !== M.role; }))), red: cpuPicks(n, taken, roles) };
-  return cutOff() && KEPT ? keptTeams(T, LINES, lineKept, M.brawl ? 0 : 1, Math.random) : T;
+  return cutOff() ? keptOnly(T, M) : T;
 }
 // Offline (or when this site's downloads have begun to fail), the CPU's Pokémon are picked from those whose art this device
 // keeps, as far as they go: until v137 an offline match drew its teams from all 500 lines, and they showed as coloured discs.
@@ -53,6 +63,7 @@ function keptScan() {
   if (!keptP) keptP = assetCache().then(function (c) { return c ? c.keys() : []; }).then(function (ks) { KEPT = new Set(); ks.forEach(function (k) { const m = /\/((?:sc|cross)\/sprite\/.+\/)(?:Walk|Idle)-Anim\.png/.exec(k.url); if (m) KEPT.add(m[1]); }); }).catch(function () { }).then(function () { keptP = null; });
   return keptP;
 }
+function keptOnly(T, M) { return KEPT ? keptTeams(T, LINES, lineKept, M.brawl ? 0 : 1, Math.random) : T; }
 function lineKept(path) { return path.every(function (e) { return KEPT.has(spDir(e[0])); }); }
 // T with each pick from the from-th blue one on that isn't kept swapped for one that is, no line twice; a match short of kept ones leaves the rest.
 function keptTeams(T, lines, kept, from, rand) {
