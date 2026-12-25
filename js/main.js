@@ -822,8 +822,11 @@ function drawStk(p, t) {
 // A big hit's shock (quake) running out through the trees and bushes: each, as the front reaches it, sways away from
 // the hit and back, harder the nearer it stands, and a few of the trees shed leaves.
 function stkShake(x, y, r, big) {
-  const K = bg && bg.stk; if (!K) return; const R = r + 90; let leaves = big ? 4 : 2;
-  for (let i = 0; i < K.length; i++) { const p = K[i], dx = p.x - x, dy = p.y - y; if (dx > R || dx < -R || dy > R || dy < -R || !p.m.sway) continue;
+  const Q = bg && bg.stkGrid; if (!Q) return; const R = r + 90, K = []; let leaves = big ? 4 : 2;
+  // only the cells the shock reaches (v137: all 6,000 of the Rift's were gone through, 14 ms of a slow phone's frame), front to back as they are drawn
+  for (let b = Math.max(0, Math.floor((y - R) / Q.G)), b1 = Math.min(Q.rows - 1, Math.floor((y + R) / Q.G)); b <= b1; b++) for (let a = Math.max(0, Math.floor((x - R) / Q.G)), a1 = Math.min(Q.cols - 1, Math.floor((x + R) / Q.G)); a <= a1; a++) { const C = Q.cells[b * Q.cols + a]; if (C) for (let i = 0; i < C.length; i++) if (C[i].m.sway) K.push(C[i]); }
+  K.sort(function (a, b) { return a.y - b.y; });
+  for (let i = 0; i < K.length; i++) { const p = K[i], dx = p.x - x, dy = p.y - y; if (dx > R || dx < -R || dy > R || dy < -R) continue;
     const d = Math.hypot(dx, dy * 1.3); if (d > R) continue; const a = (big ? 4.5 : 3) * (1 - d / R) * (p.m.k === 'bush' ? 0.7 : 1); if (a < 0.6 || a < Math.abs(p.wob)) continue;
     p.wob = (dx < 0 ? -a : a); p.wv = 0; p.wd = Math.round(d / (big ? 6 : 5));
     if (leaves > 0 && p.m.leaf && Math.random() < 0.7 && seen(p.x, p.y, 0)) { leaves--; emit('leaf', p.x, p.y, p.m.h * 1.5, big ? 3 : 2, { spd: 0.6, up: 0.1, life: 80, s: 3, jx: p.m.wide * 1.2, jz: p.m.h * 0.5, delay: p.wd, c: p.m.leaf }); } }
@@ -1758,13 +1761,21 @@ const X_BLOW = { punch: 1, hit: 1 }; // a blow that lands on whoever is hit
 const pfxIm = [];
 function pfxSheet(i) {
   let im = pfxIm[i];
-  if (!im) { const f = PFX_IMG[i]; im = pfxIm[i] = new Image(); im.ok = false; im.onload = function () { im.ok = true; pixWarm(im); }; im.src = 'img/' + f + (window.PR_REV && PR_REV[f] ? '?v=' + PR_REV[f] : ''); }
+  if (!im) { const f = PFX_IMG[i]; im = pfxIm[i] = new Image(); im.ok = false; im.onload = function () { pfxIn(im); }; im.src = 'img/' + f + (window.PR_REV && PR_REV[f] ? '?v=' + PR_REV[f] : ''); }
   return im;
 }
 // Reading one pixel of the picture back makes the browser decode all of it, about 30 ms: done when it arrives and as a
 // match starts, rather than as the match's first crossover attack is painted.
 // A one-pixel read makes the browser decode and paint a picture now (during the VS screen) rather than at its first use.
 function pixWarm(src) { try { const c = document.createElement('canvas'); c.width = c.height = 1; const g = c.getContext('2d'); g.drawImage(src, 0, 0, 1, 1, 0, 0, 1, 1); g.getImageData(0, 0, 1, 1); } catch (er) { } }
+// (v137) A picture that has come: unpacked away from the page where that can be done (assets.js scPic), kept so for the ten
+// seconds in which its layers are painted (mLookWarm), then let go. Read back on the page, as pixWarm does, each held a
+// slow phone's frame up 20 to 30 ms, several times over whenever someone learned a move in the middle of a match.
+function pfxIn(im) {
+  const go = function () { im.ok = true; }, old = function () { go(); pixWarm(im); };
+  if (SC_BMP && location.protocol !== 'file:') fetch(im.src).then(function (r) { return r.blob(); }).then(function (b) { return createImageBitmap(b); }).then(function (b) { im.bmp = b; go(); setTimeout(function () { im.bmp = null; b.close(); }, 10000); }).catch(old);
+  else if (im.decode) im.decode().then(go, old); else old();
+}
 // The look of move mn, once it can be drawn (its picture is in and painting it worked).
 function xLook(mn) { const L = mn && XLOOK[mn]; if (!L || !pfxOk() || !PFX[L.k] || !pfxHas(L.k)) return null; if (L.ok === undefined) L.ok = !!xTint(L.k, 'f', L.pal); return L.ok ? L : null; }
 function xCol(mv, i) { const L = mv && XLOOK[mv.n]; return L && XPAL[L.pal] ? XPAL[L.pal][i === undefined ? 4 : i] : TCOL[mv ? mv.t : 0]; }
@@ -1785,7 +1796,7 @@ function xTint(k, L, pal) {
   if (q && (XPAL[pal] || !PFX_GREY[d.s])) try {
     const lt = L === 'l', fw = lt ? q[2] / 2 + 1 : q[2], fh = lt ? q[3] / 2 + 1 : q[3];
     c = document.createElement('canvas'); c.width = fw * Math.min(q[4], d.n); c.height = fh * Math.ceil(d.n / q[4]);
-    const g = c.getContext('2d'); g.drawImage(pic, q[0], q[1], c.width, c.height, 0, 0, c.width, c.height);
+    const g = c.getContext('2d'); g.drawImage(pic.bmp || pic, q[0], q[1], c.width, c.height, 0, 0, c.width, c.height);
     if (PFX_GREY[d.s]) { const im = g.getImageData(0, 0, c.width, c.height), a = im.data, lut = xLut(pal, lt);
     for (let i = 0; i < a.length; i += 4) if (a[i + 3]) { const j = a[i] * 3; a[i] = lut[j]; a[i + 1] = lut[j + 1]; a[i + 2] = lut[j + 2]; }
     g.putImageData(im, 0, 0); }
@@ -1984,6 +1995,14 @@ function watWet(x, y) { const k = terAt(x, y); return k === TE.DEEP || k === TE.
 function watMem(cx, cy) { // 0 dry, 1 open water, 2 the shallows by a bank (waves break there and die sooner)
   const b = bg; if (!b.ter || cx < 0 || cy < 0 || cx >= b.width || cy >= b.height) return 0; const v = b.ter[cy * b.width + cx], k = v & 15; return k > TE.SHAL && k !== TE.FORD ? 0 : v >> 4 < 2 ? 2 : 1;
 }
+// Cells x0 to x1 of row y of the field, read off the map's record and stilled (v137: a cell at a time through watMem took a
+// slow phone 20 ms as the river came into view, and more on a jump).
+const WTAB = new Uint8Array(256); for (let v = 0; v < 256; v++) WTAB[v] = (v & 15) > TE.SHAL && (v & 15) !== TE.FORD ? 0 : v >> 4 < 2 ? 2 : 1;
+function watFill(y, x0, x1) {
+  const o = y * WAT.W, m = WAT.m, T = bg.ter, W = bg.width, cy = WAT.gy + y, gx = WAT.gx; WAT.h.fill(0, o + x0, o + x1 + 1); WAT.v.fill(0, o + x0, o + x1 + 1);
+  if (!T || cy < 0 || cy >= bg.height) { m.fill(0, o + x0, o + x1 + 1); return; }
+  for (let x = x0, k = cy * W + gx + x0; x <= x1; x++, k++) { const cx = gx + x; m[o + x] = cx < 0 || cx >= W ? 0 : WTAB[T[k]]; }
+}
 // Each row's water runs from r0 to r1 (none: W and -1): the waves are stepped and drawn only there, which on the Rift's
 // diagonal river is about an eighth of the view. Kept as the view slides; worked out afresh now and then.
 function watSpans(y0, y1) { const W = WAT.W, m = WAT.m; for (let y = y0; y <= y1; y++) { let a = W, b = -1; for (let x = 0, o = y * W; x < W; x++) if (m[o + x]) { if (a === W) a = x; b = x; } WAT.r0[y] = a; WAT.r1[y] = b; } }
@@ -1995,18 +2014,15 @@ function watSync(ix, iy) {
     if (WAT.W !== W || WAT.H !== H || !WAT.h) { WAT.h = new Float32Array(W * H); WAT.v = new Float32Array(W * H); WAT.m = new Uint8Array(W * H); WAT.cv = document.createElement('canvas'); WAT.cv.width = W; WAT.cv.height = H; WAT.g = WAT.cv.getContext('2d'); WAT.img = WAT.g.createImageData(W, H); WAT.u = new Uint32Array(WAT.img.data.buffer); WAT.r0 = new Int16Array(H); WAT.r1 = new Int16Array(H); }
     else { WAT.h.fill(0); WAT.v.fill(0); }
     WAT.map = MAP.id; WAT.W = W; WAT.H = H; WAT.gx = gx; WAT.gy = gy; WAT.x1 = WAT.y1 = -1;
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) WAT.m[y * W + x] = watMem(gx + x, gy + y);
+    for (let y = 0; y < H; y++) watFill(y, 0, W - 1);
     watCount(); return;
   }
   const dx = gx - WAT.gx, dy = gy - WAT.gy; if (!dx && !dy) return;
   const N = W * H, off = dy * W + dx;
   (WAT.x1 >= WAT.x0 ? [WAT.h, WAT.v, WAT.m] : [WAT.m]).forEach(function (A) { if (off > 0) A.copyWithin(0, off, N); else A.copyWithin(-off, 0, N + off); }); // asleep, the heights are all 0: only the map of the water moves
   WAT.gx = gx; WAT.gy = gy;
-  const fresh = function (x, y) { const i = y * W + x; WAT.h[i] = 0; WAT.v[i] = 0; WAT.m[i] = watMem(gx + x, gy + y); };
-  if (dx > 0) for (let y = 0; y < H; y++) for (let x = W - dx; x < W; x++) fresh(x, y);
-  else if (dx < 0) for (let y = 0; y < H; y++) for (let x = 0; x < -dx; x++) fresh(x, y);
-  if (dy > 0) for (let y = H - dy; y < H; y++) for (let x = 0; x < W; x++) fresh(x, y);
-  else if (dy < 0) for (let y = 0; y < -dy; y++) for (let x = 0; x < W; x++) fresh(x, y);
+  if (dx) for (let y = 0; y < H; y++) watFill(y, dx > 0 ? W - dx : 0, dx > 0 ? W - 1 : -dx - 1);
+  if (dy) for (let y = dy > 0 ? H - dy : 0, e = dy > 0 ? H : -dy; y < e; y++) watFill(y, 0, W - 1);
   // the rows' spans: moved with the rows, then across; the new rows worked out, the new columns added
   const r0 = WAT.r0, r1 = WAT.r1, fy0 = dy > 0 ? H - dy : 0, fy1 = dy > 0 ? H - 1 : dy < 0 ? -dy - 1 : -1;
   if (dy > 0) { r0.copyWithin(0, dy); r1.copyWithin(0, dy); } else if (dy < 0) { r0.copyWithin(-dy, 0, H + dy); r1.copyWithin(-dy, 0, H + dy); }
@@ -2794,7 +2810,7 @@ function render() {
   for (let i = 0; i < S.units.length; i++) { const u = S.units[i]; if ((u.dead && !isStruct(u)) || !seen(u.x, u.y, 200) || hidden(S, H.team, u)) continue; list.push(u); } // not enemies hidden in tall grass
   for (let i = 0; i < DECOR.length; i++) if (seen(DECOR[i].x, DECOR[i].y, 160)) list.push(DECOR[i]);
   if (bg.stkGrid) { const Q = bg.stkGrid, G = Q.G, hw = vw / 2 / zoom + 150, hh = vh / 2 / zoom + 150, a0 = Math.max(0, Math.floor((camX - hw) / G)), a1 = Math.min(Q.cols - 1, Math.floor((camX + hw) / G)), b0 = Math.max(0, Math.floor((camY - hh) / G)), b1 = Math.min(Q.rows - 1, Math.floor((camY + hh) / G)); // the trees, bushes and stones (v123), by the cells in view (v124)
-    for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) { const K = Q.cells[b * Q.cols + a]; if (K) for (let i = 0; i < K.length; i++) { const p = K[i]; if (!seen(p.x, p.y, 150)) continue; list.push(p); if ((p.m.k === 'bush' || (p.m.flat && p.m.sway)) && !paused && !st.calm) stkBrush(p, lp); } } }
+    for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) { const K = Q.cells[b * Q.cols + a]; if (K) for (let i = 0; i < K.length; i++) { const p = K[i], dx = p.x - camX, dy = p.y - camY; if (dx >= hw || dx <= -hw || dy >= hh || dy <= -hh) continue; if ((p.m.k === 'bush' || (p.m.flat && p.m.sway)) && !paused && !st.calm) stkBrush(p, lp); if (STK.inView(p.m, p.ax - ix, p.ay - iy, wv.width, wv.height) || p.wob || p.m.glow) list.push(p); /* (v137) not those wholly off the canvas, half of them */ } } }
   for (let i = 0; i < S.rocks.length; i++) { const r = S.rocks[i]; if (seen(r.x, r.y, 60) && (r.team === H.team || !fogged(r.x, r.y))) list.push(r); }
   dying = dying.filter(function (d) { return t - d.t0 < (d.T || DIE_T) && t >= d.t0; }); for (let i = 0; i < dying.length; i++) list.push(dying[i]);
   if (mLookQ.length) mLookWarm(); pfxList(list, t);

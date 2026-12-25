@@ -280,8 +280,10 @@ const STK = (function () {
     g.drawImage(c, (X - c.ox) * k, (Y - c.oy) * k, c.width * k, c.height * k);
     return c;
   }
+  // Could any of m, its foot at (X, Y) of a W by H canvas, show there, however far it is bent? (v137)
+  function inView(m, X, Y, W, H) { return X - m.ax < W + MAXT + 2 && X - m.ax + m.w > -MAXT - 3 && Y - m.h - m.ay < H + 1 && Y - m.ay + m.d > -3; }
   function shadow(g, m, X, Y, k) { k = k || 1; g.drawImage(m.sh, (X - Math.floor(m.ax) + m.sx0) * k, (Y - Math.floor(m.ay) + m.sy0) * k, m.sh.width * k, m.sh.height * k); }
   function clampI(v, n) { v = Math.round(v); return v < -n ? -n : v > n ? n : v; }
-  return { models: models, one: one, warm: warm, crystals: crystals, crysFrame: crysFrame, CFR: CFR, draw: draw, shadow: shadow, render: render, cache: cache, RAMPS: RAMPS, MAXT: MAXT };
+  return { models: models, one: one, warm: warm, crystals: crystals, crysFrame: crysFrame, CFR: CFR, draw: draw, inView: inView, shadow: shadow, render: render, cache: cache, RAMPS: RAMPS, MAXT: MAXT };
 })();
 if (typeof module !== 'undefined') module.exports = STK;

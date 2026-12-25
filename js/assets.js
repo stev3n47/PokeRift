@@ -139,7 +139,7 @@ function scSheet(meta, name) { // the sheet an animation is drawn from (CopyOf f
 // on every iPhone and iPad, it is loaded as before.
 const SC_BMP = typeof createImageBitmap === 'function' && /Chrome\/|Firefox\//.test(navigator.userAgent);
 function scPic(b) {
-  const old = function () { return new Promise(function (res, no) { const im = new Image(), u = URL.createObjectURL(b); im.onload = function () { URL.revokeObjectURL(u); res(im); }; im.onerror = function () { URL.revokeObjectURL(u); no(new Error('bad picture')); }; im.src = u; }); };
+  const old = function () { return new Promise(function (res, no) { const im = new Image(), u = URL.createObjectURL(b); im.onload = function () { const go = function () { URL.revokeObjectURL(u); res(im); }; if (im.decode) im.decode().then(go, go); else go(); }; /* unpacked before it is handed over (v137), not in the frame that first draws it */ im.onerror = function () { URL.revokeObjectURL(u); no(new Error('bad picture')); }; im.src = u; }); };
   return SC_BMP ? createImageBitmap(b).catch(old) : old();
 }
 function scLoad(set, dex, dir, tint) {
