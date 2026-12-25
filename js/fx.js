@@ -25,7 +25,7 @@ function fxFrame() {
   [gA, gL].forEach(function (g) { g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, fW, fH); g.setTransform(1 / PXS, 0, 0, 1 / PXS, -vL / PXS, -vT / PXS); g.lineCap = 'butt'; g.setLineDash([]); });
 }
 // A finished match gives the buffers' memory back (v117): sized to nothing, they are made again at the next match's first frame.
-function fxFree() { if (fxA) { fxA.width = fxA.height = fxL.width = fxL.height = 0; fW = fH = 0; } if (lightC) { lightC.width = lightC.height = 0; lW = lH = 0; } }
+function fxFree() { if (fxA) { fxA.width = fxA.height = fxL.width = fxL.height = 0; fW = fH = 0; } if (lightC) { lightC.width = lightC.height = 0; lW = lH = 0; } if (typeof TODW !== 'undefined' && TODW) { TODW.width = TODW.height = 0; TODW = null; } }
 function fxBlit(c, op, al) { ctx.globalAlpha = al || 1; ctx.globalCompositeOperation = op || 'source-over'; ctx.drawImage(c, vL, vT, fW * PXS, fH * PXS); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; }
 function light(x, y, r, rgb, a) { if (lightsNext.length < 300) lightsNext.push(x, y, r, rgb, a * BRT); }
 // Lights add into a small buffer (one pixel per 4 world units) that is then added to the scene at LMAX. The buffer can't
@@ -48,19 +48,30 @@ function drawLights() {
     const w = Math.ceil(fW * PXS / LK) + 2, h = Math.ceil(fH * PXS / LK) + 2, g = lightG; if (w !== lW || h !== lH) { lW = lightC.width = w; lH = lightC.height = h; }
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, lW, lH);
     g.setTransform(1 / LK, 0, 0, 1 / LK, -vL / LK, -vT / LK); g.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < lights.length; i += 5) { const x = lights[i], y = lights[i + 1], r = lights[i + 2]; g.globalAlpha = Math.min(1, lights[i + 4] / LMAX); g.drawImage(lightSprite(lights[i + 3]), x - r, y - r * 0.66, r * 2, r * 1.32); }
+    const nb = Math.ceil(lH / LB); if (!lBand || lBand.length !== nb * 2) lBand = new Int32Array(nb * 2); for (let k = 0; k < nb; k++) { lBand[k * 2] = lW; lBand[k * 2 + 1] = 0; }
+    for (let i = 0; i < lights.length; i += 5) { const x = lights[i], y = lights[i + 1], r = lights[i + 2], x0 = Math.max(0, Math.floor((x - r - vL) / LK) - 2), x1 = Math.min(lW, Math.ceil((x + r - vL) / LK) + 2), y0 = Math.max(0, Math.floor((y - r * 0.66 - vT) / LK) - 2), y1 = Math.min(lH, Math.ceil((y + r * 0.66 - vT) / LK) + 2); if (x0 >= x1 || y0 >= y1) continue; // out of the view
+      for (let k = Math.floor(y0 / LB); k * LB < y1; k++) { if (x0 < lBand[k * 2]) lBand[k * 2] = x0; if (x1 > lBand[k * 2 + 1]) lBand[k * 2 + 1] = x1; }
+      g.globalAlpha = Math.min(1, lights[i + 4] / LMAX); g.drawImage(lightSprite(lights[i + 3]), x - r, y - r * 0.66, r * 2, r * 1.32); }
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
     if (lightLate) { lights = lightsNext; lightsNext = []; return; }
-    const sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = true; ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = LMAX;
-    ctx.drawImage(lightC, vL, vT, lW * LK, lH * LK); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.imageSmoothingEnabled = sm;
+    lightBlit(LMAX);
   }
   lights = lightsNext; lightsNext = [];
+}
+// The buffer added to the scene, smoothed: only as far as its lights reach (v137), in bands LB of its rows high, each as wide
+// as the lights in it. Smoothing the whole view up was the dearest pass of a fight on a phone without a graphics chip to
+// spare. Cut out by a clip, not taken as pieces, so what is smoothed is the same and no seam shows.
+const LB = 16; let lBand = null;
+function lightBlit(a) {
+  const sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = true; ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a;
+  for (let k = 0, n = lBand.length / 2; k < n; k++) { const x0 = lBand[k * 2], x1 = lBand[k * 2 + 1]; if (x0 >= x1) continue; let e = k + 1; while (e < n && lBand[e * 2] === x0 && lBand[e * 2 + 1] === x1) e++;
+    ctx.save(); ctx.beginPath(); ctx.rect(vL + x0 * LK, vT + k * LB * LK, (x1 - x0) * LK, (Math.min(lH, e * LB) - k * LB) * LK); ctx.clip(); ctx.drawImage(lightC, vL, vT, lW * LK, lH * LK); ctx.restore(); k = e - 1; }
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.imageSmoothingEnabled = sm;
 }
 // The frame's lights added at a times LMAX (v125, js/life.js: in the evening, over everyone and stronger).
 function lightsAgain(a) {
   if (a <= 0.01 || !lightFresh || !lightC || !lW) return;
-  const sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = true; ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = Math.min(1, LMAX * a);
-  ctx.drawImage(lightC, vL, vT, lW * LK, lH * LK); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.imageSmoothingEnabled = sm;
+  lightBlit(Math.min(1, LMAX * a));
 }
 function disc(g, x, y, r) { pxDisc(g, x, y, r); }
 function P2(o) { if (parts.length < 720) parts.push(o); }
@@ -278,18 +289,21 @@ function slashPic(R, q, d, f, ty) {
   const w = R * 2 + 3, h = Math.ceil(R * 1.4) + 3; c = document.createElement('canvas'); c.width = w; c.height = h; slashFill(c.getContext('2d'), w, h, R, q, d, f, [TLT[ty], TCOL[ty], TDK[ty]]); SLC.set(key, c); return c;
 }
 const SLH = [-0.5, 0.75, 1.2, 1.35, 1.35, 1.35, 1.35, 1.35], SLT0 = [-1.35, -1.3, -1.05, -0.65, -0.15, 0.3, 0.7, 1]; // where its head and its tail are, frame by frame, from the middle of the swing
-function slashFill(g, w, h, R, q, d, f, col) {
+function slashFill(g, w, h, R, q, d, f, col) { // (v137: into the picture's own pixels; a box a pixel took a slow phone 2 ms, and a fight makes one or two a frame)
+  const im = g.createImageData(w, h), D = new Uint32Array(im.data.buffer), W4 = 0xffffffff, C = col.map(slashCol), r0 = R * 0.45, r1 = R + 0.5;
   const a = q * 0.3927, hd = SLH[f], tl = SLT0[f], T = R * [0.3, 0.42, 0.42, 0.34, 0.26, 0.19, 0.13, 0.08][f], cx = w / 2, cy = h / 2;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const u = x + 0.5 - cx, v = (y + 0.5 - cy) / 0.7, r = Math.hypot(u, v); if (r > R + 0.5 || r < R * 0.45) continue;
+    const u = x + 0.5 - cx, v = (y + 0.5 - cy) / 0.7, r = Math.sqrt(u * u + v * v); if (r > r1 || r < r0) continue;
     let b = Math.atan2(v, u) - a; b = Math.atan2(Math.sin(b), Math.cos(b)) * d; if (b < tl || b > hd) continue;
     const k = (b - tl) / (hd - tl), th = T * Math.pow(k, 0.8) * Math.min(1, (1 - k) * 6 + 0.25), i = R + 0.5 - r; // widest just behind its head, to nothing at the tail
     if (i > Math.max(1, th)) continue; const e = i / Math.max(1, th);
     if (k < 0.45 && f > 1 && (x + y & 1) && (f > 3 || k < 0.25)) continue; // the tail breaks up
     if (e > 0.82 && th > 3 && (x + y & 1)) continue; // and its inner edge is ragged
-    g.fillStyle = i <= 1.2 || e < 0.3 && k > 0.35 && f < 4 ? '#ffffff' : e < 0.55 ? col[0] : e < 0.85 ? col[1] : col[2]; g.fillRect(x, y, 1, 1);
+    D[y * w + x] = i <= 1.2 || e < 0.3 && k > 0.35 && f < 4 ? W4 : e < 0.55 ? C[0] : e < 0.85 ? C[1] : C[2];
   }
+  g.putImageData(im, 0, 0);
 }
+function slashCol(c) { const m = /^rgb\((\d+),(\d+),(\d+)\)$/.exec(c), n = m ? +m[1] << 16 | +m[2] << 8 | +m[3] : parseInt(c.slice(1), 16); return (0xff000000 | (n & 255) << 16 | n & 0xff00 | n >> 16) >>> 0; } // '#rrggbb' or mix()'s 'rgb(r,g,b)', as the four bytes of a pixel
 function drawSlashes() {
   for (let i = slashes.length - 1; i >= 0; i--) { const p = slashes[i], f = Math.floor((S.t - p.t0) / SLF); if (f >= SLN || f < 0) { slashes.splice(i, 1); continue; }
     const R = Math.round(p.r / 6) * 3, q = ((Math.round(Math.atan2(Math.sin(p.a) / 0.7, Math.cos(p.a)) / 0.3927) % 16) + 16) % 16, c = slashPic(R, q, p.d, f, p.ty); // sizes three art pixels apart

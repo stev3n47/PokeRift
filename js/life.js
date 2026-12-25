@@ -29,6 +29,13 @@ function todCol(d) {
   for (let i = 1; i < TODC.length; i++) { const a = TODC[i - 1], b = TODC[i]; if (d <= b[0]) { const k = (d - a[0]) / (b[0] - a[0]); return [Math.round(a[1] + (b[1] - a[1]) * k), Math.round(a[2] + (b[2] - a[2]) * k), Math.round(a[3] + (b[3] - a[3]) * k)]; } }
   const z = TODC[TODC.length - 1]; return [z[1], z[2], z[3]];
 }
+// The hour's colour over the view, painted again only when it has moved by a shade, some seventy times a match (v137:
+// worked out afresh every frame from the golden hour on, three fifths of a match, it cost as much as all the Pokémon).
+let TODW = null;
+function todWash(W, H, a, b, c) {
+  const k = W + 'x' + H + a + '|' + b + '|' + c; if (TODW && TODW.k === k) return TODW; if (!TODW) TODW = document.createElement('canvas'); TODW.k = k; TODW.width = W; TODW.height = H; // a new size, or the same: blank
+  const g = TODW.getContext('2d', { alpha: false }), gr = g.createLinearGradient(0, 0, W * 0.8, H); gr.addColorStop(0, 'rgb(' + a + ')'); gr.addColorStop(0.55, 'rgb(' + b + ')'); gr.addColorStop(1, 'rgb(' + c + ')'); g.fillStyle = gr; g.fillRect(0, 0, W, H); return TODW;
+}
 // Over the ground, the Pokémon and the trees: after the clouds, before the moves, the shots and the bars. One multiply
 // pass with the hour's colour graded from the top left (where the low sun is: less dimmed, warmer) to the bottom right
 // (the hour's colour, a little deeper); then, past the golden hour, the frame's lights, drawn here instead of under
@@ -38,8 +45,7 @@ function todGrade() {
   const c = todCol(d), W = wv.width, H = wv.height, k = Math.min(1, d * 1.6), c0 = [255, Math.round(255 - (255 - c[1]) * 0.35 - 14 * k), Math.round(255 - (255 - c[2]) * 0.35 - 40 * k)];
   const c1 = [Math.round(c[0] * 0.96), Math.round(c[1] * 0.95), Math.round(c[2] * 0.97)];
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'multiply';
-  const gr = ctx.createLinearGradient(0, 0, W * 0.8, H); gr.addColorStop(0, 'rgb(' + c0.join(',') + ')'); gr.addColorStop(0.55, 'rgb(' + c.join(',') + ')'); gr.addColorStop(1, 'rgb(' + c1.join(',') + ')');
-  ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H); ctx.restore();
+  ctx.drawImage(todWash(W, H, c0.join(','), c.join(','), c1.join(',')), 0, 0); ctx.restore();
   if (lightLate) lightsAgain(1 + 0.8 * (d - LIGHT_LATE) / (1 - LIGHT_LATE));
   // the lanterns by the cores light up
   if (d > 0.3 && MAP.decor) { const k = Math.min(1, (d - 0.3) / 0.3);
