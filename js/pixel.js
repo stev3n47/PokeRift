@@ -105,6 +105,15 @@ function pxPoly(g, p) {
 }
 // Fades go down in five steps, like a hand-drawn effect's, instead of a new shade every frame.
 function pxA(a) { return a <= 0 ? 0 : a >= 1 ? 1 : Math.ceil(a * 5) / 5; }
+// A shade by pattern instead of by see-through: col on n of every 16 pixels, in an even 4 x 4 grid laid on the world's own
+// pixels, so it stays put as the view slides over it. For fillStyle, under a transform where one art pixel is two units.
+const PXT = {}, PXB = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]; let pxtN = 0;
+function pxTone(col, n) {
+  n = Math.round(n); if (n >= 16) return col; if (n <= 0) return 'rgba(0,0,0,0)'; const k = col + n; let p = PXT[k]; if (p) return p;
+  if (++pxtN > 300) { for (const q in PXT) delete PXT[q]; pxtN = 1; }
+  const c = document.createElement('canvas'); c.width = c.height = 4; const g = c.getContext('2d'); g.fillStyle = col; for (let i = 0; i < 16; i++) if (PXB[i] < n) g.fillRect(i & 3, i >> 2, 1, 1);
+  p = g.createPattern(c, 'repeat'); if (p.setTransform && typeof DOMMatrix !== 'undefined') p.setTransform(new DOMMatrix([2, 0, 0, 2, 0, 0])); return (PXT[k] = p);
+}
 // A box of whole art pixels: X, Y, w, h all in art pixels.
 function pxBox(g, X, Y, w, h, col) { g.fillStyle = col; g.fillRect(X * 2, Y * 2, w * 2, h * 2); }
 

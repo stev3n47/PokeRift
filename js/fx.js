@@ -16,7 +16,7 @@ const BRT = 0.8; // how much added light the grass can take before it washes out
 const TRGB = TCOL.map(function (c) { const n = parseInt(c.slice(1), 16); return (n >> 16) + ',' + ((n >> 8) & 255) + ',' + (n & 255); });
 const RAMP = { fire: ['#ffffff', '#fff3a0', '#ffd23f', '#ff9a2a', '#f0501a', '#a02a10', '#4a1a10'], ice: ['#ffffff', '#e4f8ff', '#a8dcf4', '#70b8e0', '#4a88c0'], elec: ['#ffffff', '#fffbd0', '#ffe860', '#e8b818'], spark: ['#ffffff', '#fff3a0', '#ffb040', '#c85a1a'] };
 const MRAMP = TCOL.map(function (c, i) { return ['#ffffff', TLT[i], c, c, TDK[i], TDK[i]]; });
-const DUSTC = '#d8ccb0', OBC = ['#a8adb6', '#6a6e78', '#d4d8e0'];
+const OBC = ['#a8adb6', '#6a6e78', '#d4d8e0'];
 const PXS = 2; let fxA = null, fxL = null, gA = null, gL = null, fW = 0, fH = 0, vL = 0, vT = 0, lights = [], lightsNext = [];
 function fxFrame() {
   if (!fxA) { fxA = document.createElement('canvas'); fxL = document.createElement('canvas'); gA = fxA.getContext('2d'); gL = fxL.getContext('2d'); }
@@ -85,8 +85,8 @@ function drawParts() {
     else if (kd === 'shade') { const R = SRAMP[p.ty]; gA.fillStyle = R[Math.min(R.length - 1, Math.floor((1 - k) * R.length))]; pxSq(gA, p.x, y, pxN(p.s * (0.5 + 0.7 * k))); }
     else if (kd === 'spark') { gL.fillStyle = RAMP.spark[Math.min(3, Math.floor((1 - k) * 4))]; pxSeg(gL, p.x, y, p.x - p.vx * 2.2, y - p.vy * 2.2 + p.vz * 2.2); }
     else if (kd === 'wind') { gL.globalAlpha = pxA(0.5 * k); gL.fillStyle = '#ffffff'; pxSeg(gL, p.x, y, p.x - p.vx * 3.5, y - p.vy * 3.5); gL.globalAlpha = 1; }
-    else if (kd === 'smoke' || kd === 'mist' || kd === 'dust') { const r = p.s * (2.2 - k * 1.2) / 2 + 1, c = kd === 'smoke' ? '#3c363a' : kd === 'mist' ? '#f4fbff' : p.c || DUSTC; // a puff, lit from the top left
-      gA.globalAlpha = pxA((kd === 'smoke' ? 0.42 : 0.5) * k); gA.fillStyle = c; pxDisc(gA, p.x, y, r); if (r >= 4.5 && kd !== 'mist') { gA.fillStyle = lit(c); pxDisc(gA, p.x - 2, y - 2, r * 0.5); } gA.globalAlpha = 1; }
+    else if (kd === 'smoke' || kd === 'mist' || kd === 'dust') { if (!p.g) { p.g = kd !== 'dust' ? kd : p.c || groundAt(p.x, p.y); if (p.g === 'water') p.g = 'mist'; p.v = i & 1; } // dust is the colour of the ground it came off
+      puff(gA, p.g, p.x, y, p.s * (2 - k * 0.9) / 2 + 0.6, k, p.v); } // js/blast.js
     else { const n = pxN(p.s), X = Math.round((p.x - n) / 2) * 2, Y = Math.round((y - n) / 2) * 2; gA.globalAlpha = pxA(k * 4); gA.fillStyle = p.c || '#ffffff'; gA.fillRect(X, Y, n * 2, n * 2);
       if (kd === 'debris') { if (n > 1) { gA.fillStyle = 'rgba(0,0,0,.35)'; gA.fillRect(X, Y + n * 2 - 2, n * 2, 2); } } else if (kd === 'water') { gA.fillStyle = '#ffffff'; gA.fillRect(X, Y, 2, 2); } gA.globalAlpha = 1; } }
 }
@@ -153,7 +153,7 @@ function drawShot(p, t) {
 // What a shot does when it lands: a flash, a ground ring, and a burst of whatever it was made of, thrown mostly onward.
 function impactFx(e) { // e.lite: the move has its own animation, so this is a smaller hit
   const ty = e.ty, sty = TSTY[ty], kd = PKIND[sty], m = (e.big ? (e.pw >= 90 ? 1.3 : 1) : 0.62) * (e.lite ? 0.5 : 1), x = e.x, y = e.y + 12, a = Math.atan2(e.vy, e.vx), z = 12, n = function (v) { return Math.round(v * m); };
-  if (!e.lite) vfxPush({ k: 'flash', x: x, y: e.y, r: 34 * m, life: 7, max: 7, c: TLT[ty], a: a, rgb: TRGB[ty] }); vfxPush({ k: 'shock', x: x, y: y, r: 46 * m, life: 12, max: 12, c: TLT[ty], rgb: TRGB[ty] });
+  if (!e.lite) vfxPush({ k: 'flash', x: x, y: e.y, r: 34 * m, life: 7, max: 7, c: TLT[ty], a: a, rgb: TRGB[ty] }); vfxPush({ k: 'shock', x: x, y: y, r: 46 * m, life: 12, max: 12, c: TLT[ty], dk: TDK[ty], rgb: TRGB[ty] });
   if (kd === 'fire') { emit('fire', x, y, z, n(22), { spd: 3.2, up: 1.5, life: 22, s: 5, ty: ty }); emit('fire', x, y, z, n(10), { dir: a, arc: 0.6, spd: 5.5, up: 1, life: 16, s: 4, ty: ty }); emit('spark', x, y, z, n(12), { spd: 4.6, up: 3.2, life: 15 }); emit('smoke', x, y, z + 8, n(5), { spd: 0.9, up: 0.8, life: 32, s: 6, delay: 8 }); }
   else if (kd === 'water') { for (let i = 0; i < n(24); i++) emit('water', x, y, 2, 1, { spd: 2.6, up: 4.8, life: 34, s: 3.5, c: pcol('water', ty, i) }); for (let i = 0; i < n(9); i++) emit('water', x, y, 8, 1, { dir: a, arc: 0.5, spd: 5, up: 2.6, life: 26, s: 3, c: pcol('water', ty, i) }); emit('mist', x, y, 6, n(5), { spd: 1.2, up: 0.5, life: 24, s: 6 }); vfxPush({ k: 'ripple', x: x, y: y, r: 54 * m, life: 22, max: 22 }); if (ty === T_POISON) emit('magic', x, y, z, n(10), { spd: 1.4, up: 0.9, life: 26, s: 4, ty: ty }); }
   else if (sty === 2) { vfxPush({ k: 'bolts', x: x, y: y, r: 56 * m, life: 7, max: 7, ty: ty }); emit('spark', x, y, z, n(20), { spd: 5.2, up: 2.8, life: 12 }); emit('elec', x, y, z, n(12), { spd: 0.6, life: 9, jx: 46 * m, jz: 30, s: 3 }); }
@@ -189,13 +189,30 @@ function drawBeam(x1, y1, x2, y2, w, ty, t, soft) {
   for (let i = 0; i < 3; i++) { const k = Math.random(), px = x1 + dx * k, py = y1 + dy * k, side = Math.random() < 0.5 ? 1 : -1; trail(kd, ty, px + nx * side * w * 0.6, py + 12 + ny * side * w * 0.6, 12, dx / len * 3, dy / len * 3); }
   burstParts(ty, x2, y2 - 16, 1); if (kd === 'fire' && Math.random() < 0.3) emit('smoke', x2, y2 + 12, 14, 1, { spd: 0.6, up: 0.6, life: 26, s: 5 });
 }
+// A shock running out along the ground (v137): a hard front, white then its colour then a darker one, that breaks up as it
+// goes, on a dark line that sets it into the ground, with a wake of its colour behind it in ever fewer pixels. Until v137
+// it was three see-through ovals and, at its start, a filled white one that covered whoever was hit. A blast's (f.q 1) is
+// round and runs right out to where it hurt, as its warning did; a hit's (0.6) lies flat.
+function waveRing(f, k, R) {
+  const q = f.q || 0.6, th = k > 0.6 ? 3 : k > 0.3 ? 2 : 1, gap = k > 0.45 ? 0 : (0.45 - k) * 2, w = Math.round(R * 0.22 * k / 2);
+  if (R < 6) return; if (w > 1) { gA.fillStyle = pxTone(f.c, 2 + 7 * k); pxBand(gA, f.x, f.y, R - th * 2, (R - th * 2) * q, w); }
+  gA.fillStyle = f.dk || '#2a2030'; brokenRing(gA, f.x, f.y + 2, R + 2, (R + 2) * q, 1, gap, f.max); gA.fillStyle = k > 0.72 ? '#ffffff' : f.c; brokenRing(gA, f.x, f.y, R, R * q, th, gap, f.max);
+  if (k > 0.5 && !f.dim) { gL.fillStyle = f.c; brokenRing(gL, f.x, f.y, R, R * q, 1, 0, 0); }
+}
+// An oval's outline as pxBand's, with gap (0 to 1) of it missing in pieces, the same ones all the way out.
+function brokenRing(g, x, y, rx, ry, th, gap, sd) {
+  if (gap <= 0) return pxBand(g, x, y, rx, ry, th); const X = Math.round(x / 2), Y = Math.round(y / 2), a = rx / 2, b = ry / 2, n = Math.ceil(a * 6.6); let lx = 1e9, ly = 1e9; g.beginPath();
+  for (let i = 0; i < n; i++) { const an = i / n * 6.2832, s1 = Math.sin(Math.floor(an * 5.1) * 12.99 + sd) * 43758.5, s2 = Math.sin(Math.floor(an * 14) * 78.23 + sd) * 24634.6; if ((s1 - Math.floor(s1)) * 0.6 + (s2 - Math.floor(s2)) * 0.4 < gap) continue;
+    const px = X + Math.round(Math.cos(an) * a), py = Y + Math.round(Math.sin(an) * b); if (px === lx && py === ly) continue; lx = px; ly = py; g.rect(px * 2, py * 2, th * 2, th * 2); }
+  g.fill();
+}
 let vfx = []; const VFX_MAX = 48;
 function vfxPush(o) { if (vfx.length < VFX_MAX) vfx.push(o); } // one-stop gate: drops impacts beyond the frame budget so a teamfight can't stall rendering
 // A blast erupts as particles in a wave from the centre outward, behind a fast shock ring, and lights the ground.
 function novaFx(e) { // e.lite: the move has its own animation (js/moveanim.js), so this only marks the blast's reach
   const ty = e.ty, sty = TSTY[ty], kd = PKIND[sty], R = e.r, m = e.ult ? 1.6 : 1, x = e.x, y = e.y, L = e.lite ? 0.3 : 1; // an ultimate is made of the Pokemon's own element
-  vfxPush({ k: 'shock', x: x, y: y, r: R, life: 18, max: 18, c: TLT[ty], rgb: TRGB[ty], ult: e.ult, dim: e.ult || e.dim }); /* v117: an Ultimate's or a tower's shock is a ring in the type colour, half as bright (it whited out the view) */ if (e.ult) vfxPush({ k: 'pillar', x: x, y: y, life: 30, max: 30, ty: ty });
-  const ring = function (kind, n, o) { n = Math.round(n * L); for (let i = 0; i < n; i++) { const a = Math.random() * 6.2832, q = Math.sqrt(Math.random()), rr = R * q * 0.92, sw = o.swirl || 0, lf = (o.life || 26) * (0.6 + Math.random() * 0.7); P2({ k: kind, x: x + Math.cos(a) * rr, y: y + Math.sin(a) * rr * 0.66, z: o.z || 2, vx: Math.cos(a) * (o.out || 0.6) - Math.sin(a) * sw, vy: (Math.sin(a) * (o.out || 0.6) + Math.cos(a) * sw) * 0.66, vz: (o.up || 2) * (0.5 + Math.random()), life: lf, max: lf, s: (o.s || 4) * (0.7 + Math.random() * 0.6), ty: ty, c: pcol(kind, ty, i), d: Math.floor(q * (o.wave || 9)) }); } };
+  vfxPush({ k: 'shock', x: x, y: y, r: R, q: 1, life: 20, max: 20, c: TLT[ty], dk: TDK[ty], rgb: TRGB[ty], ult: e.ult, dim: e.ult || e.dim }); /* v117: an Ultimate's or a tower's shock is a ring in the type colour, half as bright (it whited out the view) */ if (e.ult) vfxPush({ k: 'pillar', x: x, y: y, life: 30, max: 30, ty: ty });
+  const ring = function (kind, n, o) { n = Math.round(n * L); for (let i = 0; i < n; i++) { const a = Math.random() * 6.2832, q = Math.sqrt(Math.random()), rr = R * q * 0.92, sw = o.swirl || 0, lf = (o.life || 26) * (0.6 + Math.random() * 0.7); P2({ k: kind, x: x + Math.cos(a) * rr, y: y + Math.sin(a) * rr * 0.9, z: o.z || 2, vx: Math.cos(a) * (o.out || 0.6) - Math.sin(a) * sw, vy: (Math.sin(a) * (o.out || 0.6) + Math.cos(a) * sw) * 0.66, vz: (o.up || 2) * (0.5 + Math.random()), life: lf, max: lf, s: (o.s || 4) * (0.7 + Math.random() * 0.6), ty: ty, c: pcol(kind, ty, i), d: Math.floor(q * (o.wave || 9)) }); } };
   if (e.ult) ring('spark', 30, { up: 5, out: 4, life: 18 });
   if (kd === 'fire') { ring('fire', Math.round(95 * m), { up: 2.2, life: 26, s: 5 }); ring('smoke', 14, { up: 0.8, life: 34, s: 6, wave: 22 }); ring('spark', 16, { up: 4, out: 3, life: 16 }); }
   else if (kd === 'water') { ring('water', Math.round(80 * m), { up: 4.6, out: 1.2, life: 34, s: 3.5 }); if (ty === T_POISON) ring('magic', 30, { up: 1, out: 0.6, life: 26, s: 4 }); ring('mist', 12, { up: 0.6, life: 26, s: 6 }); }
@@ -219,12 +236,9 @@ function drawVfx() {
   for (let i = vfx.length - 1; i >= 0; i--) { const f = vfx[i], k = f.life / f.max, e = 1 - k * k * k;
     if (f.k === 'pulse') { // a flashbulb on the ground: the tile briefly brightens in the move's color, falls off quick
       const R = f.r * (0.4 + 0.8 * e), al = k * k * (f.big ? 0.75 : 0.55); light(f.x, f.y, R * 1.3, f.rgb, al);
-      gL.globalAlpha = al * 0.8 * BRT; gL.fillStyle = f.c; disc(gL, f.x, f.y, R * 0.9); gL.globalAlpha = al * 0.9 * BRT; gL.fillStyle = '#ffffff'; disc(gL, f.x, f.y, R * 0.35); gL.globalAlpha = 1;
+      gL.fillStyle = pxTone(f.c, al * 11); disc(gL, f.x, f.y, R * 0.9); gL.fillStyle = pxTone('#ffffff', al * 12); disc(gL, f.x, f.y, R * 0.35); // in ever fewer pixels, not ever fainter ones
     }
-    else if (f.k === 'shock') { light(f.x, f.y, f.r * 1.7, f.rgb, (f.dim ? 0.27 : 0.55) * k); const R = f.r * e; // a ring running out: the colour under a white edge, thinning as it goes
-      gA.globalAlpha = pxA(k * 0.8); gA.fillStyle = f.c; pxBand(gA, f.x, f.y, R, R * 0.66, 1 + Math.round(2 * k)); gA.globalAlpha = 1;
-      gL.globalAlpha = pxA(k * 0.7) * BRT; gL.fillStyle = '#ffffff'; pxBand(gL, f.x, f.y, R, R * 0.66, k > 0.5 ? 2 : 1); gL.globalAlpha = pxA(k) * 0.6; gL.fillStyle = f.c; pxBand(gL, f.x, f.y, R * 0.86, R * 0.57, 1 + Math.round(5 * k));
-      if (k > 0.6 && !f.dim) { gL.globalAlpha = pxA((k - 0.6) * 2) * BRT; gL.fillStyle = '#ffffff'; pxOval(gL, f.x, f.y, Math.round(R / 4), Math.round(R / 6)); } gL.globalAlpha = 1; }
+    else if (f.k === 'shock') { light(f.x, f.y, f.r * 1.4, f.rgb, (f.dim ? 0.24 : 0.4) * k); waveRing(f, k, f.r * e); }
     else if (f.k === 'bolts') { for (let j = 0; j < 9; j++) { const a = j * 0.698 + f.x, ex = f.x + Math.cos(a) * f.r * 0.95, ey = f.y + Math.sin(a) * f.r * 0.62; gL.fillStyle = j % 2 ? '#fffbd0' : TCOL[f.ty]; let lx = f.x, ly = f.y - 14; for (let q = 1; q <= 5; q++) { const X = q < 5 ? f.x + (ex - f.x) * q / 5 + (Math.random() - 0.5) * 22 : ex, Y = q < 5 ? f.y - 14 + (ey - f.y + 14) * q / 5 + (Math.random() - 0.5) * 16 : ey; pxSeg(gL, lx, ly, X, Y, j % 2 ? 1 : 2); lx = X; ly = Y; } } }
     else if (f.k === 'pillar') { light(f.x, f.y, 220, '255,230,150', 0.6 * k); if (!paused) { const kd = PKIND[TSTY[f.ty]], pk = kd === 'fire' || kd === 'ice' || kd === 'magic' || kd === 'shade' ? kd : kd === 'spark' && TSTY[f.ty] === 2 ? 'elec' : 'magic'; for (let q = 0; q < 9; q++) P2({ k: pk, x: f.x + (Math.random() - 0.5) * 70 * k, y: f.y + (Math.random() - 0.5) * 20, z: Math.random() * 40, vx: 0, vy: 0, vz: 7 + Math.random() * 6, life: 22, max: 22, s: 4, ty: f.ty, d: 0 }); emit('spark', f.x, f.y, 4, 2, { spd: 3, up: 6, life: 16 }); } }
     else if (f.k === 'flash') { const s = f.r * (1.25 - k * 0.55); light(f.x, f.y + 12, f.r * 4, f.rgb, 0.7 * k); gL.globalAlpha = pxA(k * 1.6) * BRT; gL.fillStyle = '#ffffff'; for (let j = 0; j < 4; j++) { const an = f.a + 0.785 + j * 1.5708, l2 = s * (j % 2 ? 1.7 : 1.1), c = Math.cos(an), q = Math.sin(an); pxSeg(gL, f.x + c * s * 0.3, f.y + q * s * 0.3, f.x + c * l2, f.y + q * l2, k > 0.5 ? 2 : 1); } gL.fillStyle = f.c; disc(gL, f.x, f.y, s * 0.62 * k); gL.fillStyle = '#ffffff'; disc(gL, f.x, f.y, s * 0.4 * k); gL.globalAlpha = 1; }
@@ -253,7 +267,7 @@ let parts = [];
 function cutFx(e) { const ty = e.ty < 0 || e.ty === undefined ? 0 : e.ty; vfxPush({ k: 'cut', x: e.x, y: e.y - 16, a: e.a, r: 38, life: 9, max: 9, c: TCOL[ty], rgb: TRGB[ty] }); emit('spark', e.x, e.y, 16, 6, { spd: 4.5, up: 2.6, life: 12 }); }
 // A heal or a team-wide ultimate: a rising ring of green light.
 function rallyFx(e) {
-  vfxPush({ k: 'shock', x: e.x, y: e.y, r: e.r, life: 22, max: 22, c: '#8ff0a8', rgb: '143,240,168' });
+  vfxPush({ k: 'shock', x: e.x, y: e.y, r: e.r, q: 1, life: 24, max: 24, c: '#8ff0a8', dk: '#1f7a4a', rgb: '143,240,168', dim: 1 });
   for (let i = 0; i < 40; i++) { const a = Math.random() * 6.2832, rr = Math.sqrt(Math.random()) * e.r * 0.9; P2({ k: 'magic', x: e.x + Math.cos(a) * rr, y: e.y + Math.sin(a) * rr * 0.66, z: 2, vx: 0, vy: 0, vz: 1 + Math.random() * 1.5, life: 30, max: 30, s: 4, ty: T_GRASS, d: Math.floor(Math.random() * 12) }); }
 }
 // Evolution: a white column and a shower of sparkles.

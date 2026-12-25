@@ -245,11 +245,7 @@ function towerSmoke(s, lv, k, t) {
   if (ART.vfx.ok) { // a column of smoke from the cracks, two once it burns, and flames licking the stone
     ctx.imageSmoothingEnabled = false;
     if (stage === 3) [[Bd[2] + 22, 40, 0], [Bd[3] - 20, 52, 7]].forEach(function (q) { fxFrame2('v_flame', (Math.floor(t / 4) + q[2] + s.id) % 16, wx(q[0]), y - wz(Bd[0] + q[1]), 2); });
-    for (let i = 0; i < pl.length; i++) { ctx.globalAlpha = stage === 3 ? 0.85 : 0.7; fxFrame2('v_smoke', (Math.floor(t / 5) + i * 7 + s.id * 3) % 16, wx(pl[i]), y - wz(Bd[0] + 14), 2); }
-    ctx.globalAlpha = 1;
-  }
-  if (!paused && vis) { // and smoke drifting on above it
-    for (let i = 0; i < pl.length; i++) if (Math.random() < (stage === 3 ? 0.14 : 0.08)) emit('smoke', wx(pl[i]) + (Math.random() - 0.5) * 8, y + 2, wz(Bd[0] + 14) + 56, 1, { spd: 0.15, up: 0.9, life: 60, s: stage === 3 ? 15 : 12, vx: 0.2 });
+    for (let i = 0; i < pl.length; i++) fxFrame2('smoke', (Math.floor(t / 6) + i * 9 + s.id * 5) % FXS.smoke.n, wx(pl[i]), y - wz(Bd[0] + 14), stage === 3 && !i ? 0.9 : 0.7); // the ruin's own painted smoke (js/blast.js)
   }
   if (stage === 3) { // it burns: embers and a flickering glow
     const fx = wx(Bd[2] + 22 + Math.sin(t * 0.07 + s.id) * 12), fz = wz(Bd[0] + 16);
