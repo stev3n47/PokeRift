@@ -234,10 +234,7 @@ function sprayFx(e) { // a spray fills its whole cone, sweeping outward (e.lite:
 }
 function drawVfx() {
   for (let i = vfx.length - 1; i >= 0; i--) { const f = vfx[i], k = f.life / f.max, e = 1 - k * k * k;
-    if (f.k === 'pulse') { // a flashbulb on the ground: the tile briefly brightens in the move's color, falls off quick
-      const R = f.r * (0.4 + 0.8 * e), al = k * k * (f.big ? 0.75 : 0.55); light(f.x, f.y, R * 1.3, f.rgb, al);
-      gL.fillStyle = pxTone(f.c, al * 11); disc(gL, f.x, f.y, R * 0.9); gL.fillStyle = pxTone('#ffffff', al * 12); disc(gL, f.x, f.y, R * 0.35); // in ever fewer pixels, not ever fainter ones
-    }
+    if (f.k === 'pulse') light(f.x, f.y, f.r * (0.52 + 1.04 * e), f.rgb, k * k * (f.big ? 0.75 : 0.55)); // a flashbulb on the ground (until v137 also two flat discs of light over whoever stood there)
     else if (f.k === 'shock') { light(f.x, f.y, f.r * 1.4, f.rgb, (f.dim ? 0.24 : 0.4) * k); waveRing(f, k, f.r * e); }
     else if (f.k === 'bolts') { for (let j = 0; j < 9; j++) { const a = j * 0.698 + f.x, ex = f.x + Math.cos(a) * f.r * 0.95, ey = f.y + Math.sin(a) * f.r * 0.62; gL.fillStyle = j % 2 ? '#fffbd0' : TCOL[f.ty]; let lx = f.x, ly = f.y - 14; for (let q = 1; q <= 5; q++) { const X = q < 5 ? f.x + (ex - f.x) * q / 5 + (Math.random() - 0.5) * 22 : ex, Y = q < 5 ? f.y - 14 + (ey - f.y + 14) * q / 5 + (Math.random() - 0.5) * 16 : ey; pxSeg(gL, lx, ly, X, Y, j % 2 ? 1 : 2); lx = X; ly = Y; } } }
     else if (f.k === 'pillar') { light(f.x, f.y, 220, '255,230,150', 0.6 * k); if (!paused) { const kd = PKIND[TSTY[f.ty]], pk = kd === 'fire' || kd === 'ice' || kd === 'magic' || kd === 'shade' ? kd : kd === 'spark' && TSTY[f.ty] === 2 ? 'elec' : 'magic'; for (let q = 0; q < 9; q++) P2({ k: pk, x: f.x + (Math.random() - 0.5) * 70 * k, y: f.y + (Math.random() - 0.5) * 20, z: Math.random() * 40, vx: 0, vy: 0, vz: 7 + Math.random() * 6, life: 22, max: 22, s: 4, ty: f.ty, d: 0 }); emit('spark', f.x, f.y, 4, 2, { spd: 3, up: 6, life: 16 }); } }

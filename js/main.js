@@ -1894,7 +1894,7 @@ function mArea(R, x, y, r) {
   const q = PFX[R.k].f || PFX[R.k].l;
   if (R.k === 'wave') { const s = clamp(r / 230, 0.45, 1.3); mAt(R, x + r * 0.3, y, { s: s }); return mAt(R, x - r * 0.3, y, { s: s, fl: true }); }
   if (M_LINE[R.k]) { const s = clamp(r / ((q[2] - q[5]) * 2), 0.4, 1.4); mAt(R, x, y + 2, { s: s }); return mAt(R, x, y - 2, { s: s, fl: true }); }
-  const ok = mAt(R, x, y, { s: xSize(R.k, r) }); if (R.and && mReady(R.and)) mAt(R.and, x, y + 1, { s: xSize(R.and.k, r * 0.6) }); // and one more at its heart
+  const ok = mAt(R, x, y, { s: xSize(R.k, r), la: 0.35 }); /* spread as wide as a blast its light hid everyone in it for a fifth of a second (v137) */ if (R.and && mReady(R.and)) mAt(R.and, x, y + 1, { s: xSize(R.and.k, r * 0.6) }); // and one more at its heart
   return ok;
 }
 // What each kind of event plays for a Pokémon move: as xEvent for a crossover fighter's (it hands these on).
