@@ -103,4 +103,4 @@ function pauseInfo() {
 }
 
 // Once per HUD update (main.js updateHud), and at a match's start (buildHud).
-function hudMore(H) { meHud(H); const full = H.energy >= EN_MAX && !MAP.river && !S.mode; if (hc.full !== full) { hc.full = full; $('mee').classList.toggle('full', full); } if (squad.S !== S || S.t - squad.at >= 6 || S.t < squad.at) { squad.at = S.t; squadDraw(); } if (hc.low) lowEdge(); }
+function hudMore(H) { meHud(H); const full = H.energy >= EN_MAX && !MAP.river && !S.mode; if (hc.full !== full) { hc.full = full; $('mee').classList.toggle('full', full); } if (squad.S !== S) lowEdge(); /* painted as the match opens (11 ms on a slow phone), not in the middle of a fight */ if (squad.S !== S || S.t - squad.at >= 6 || S.t < squad.at) { squad.at = S.t; squadDraw(); } if (hc.low) lowEdge(); }
