@@ -66,7 +66,7 @@ function podiumScene(cv, cards, winT) {
   pgRun(cv, function () { return S === S0 && !!S.over; }, function (t, n, still) {
     const box = cv.parentNode, want = box.clientHeight / 78; pgFit(cv, want < 2.4 ? 2 : Math.round(want)); const g = cv.getContext('2d'), w = cv.width, h = cv.height, fy = h - 7, cw = w / N; g.imageSmoothingEnabled = false;
     // the stands and the pitch; the crowd bobs in blocks of sixteen while it cheers
-    const sx = Math.round(clamp(370 - w / 2 + (winT === 0 ? -60 : winT === 1 ? 60 : 0), 0, 740 - w)), sy = Math.max(0, 134 - fy); g.fillStyle = '#4f9444'; g.fillRect(0, 0, w, h);
+    const sx = Math.round(clamp(370 - w / 2 + (winT === 0 ? -60 : winT === 1 ? 60 : 0), 0, 740 - w)), sy = Math.max(0, 113 - fy); g.fillStyle = '#4f9444'; g.fillRect(0, 0, w, h);
     if (im.ok) { g.drawImage(im, sx, sy, w, h, 0, 0, w, h); if (!still) for (let x = 0; x < w; x += 16) if ((((x + sx) >> 4) + (t / 9 | 0)) % 3 === 0) g.drawImage(im, sx + x, sy, 16, Math.max(0, 66 - sy), x, -1, 16, Math.max(0, 66 - sy)); }
     if (!still && winT >= 0) { if (Math.random() < 0.09 * n) flash.push({ x: Math.random() * w | 0, y: Math.random() * Math.max(6, 56 - sy) | 0, t: 0 }); for (let i = flash.length - 1; i >= 0; i--) { const f = flash[i]; f.t += n; if (f.t > 7) { flash.splice(i, 1); continue; } const r = f.t < 4 ? 2 : 1; g.fillStyle = '#ffffff'; g.fillRect(f.x - r, f.y, r * 2 + 1, 1); g.fillRect(f.x, f.y - r, 1, r * 2 + 1); } }
     if (winT !== 0) { g.fillStyle = winT < 0 ? 'rgba(20,24,60,.3)' : 'rgba(20,14,60,.46)'; g.fillRect(0, 0, w, h); }
@@ -176,7 +176,7 @@ function openDetail(L, pi, from) {
   const show = function () { body.textContent = ''; body.scrollTop = 0; ({ moves: pkMoves, style: pkStyle, items: pkItems })[pkTab](body, L, path, kit, cls, fin, cur, pi); body.classList.remove('in'); void body.offsetWidth; body.classList.add('in'); };
   [['moves', 'Moves'], ['style', 'Style'], ['items', 'Items']].forEach(function (d) { const b = el('button', '', d[1]); b.type = 'button'; pressed(b, pkTab === d[0]); b.onclick = function () { if (pkTab === d[0]) return; pkTab = d[0]; seg.querySelectorAll('button').forEach(function (q) { pressed(q, q === b); }); audio(); sfx('tick'); show(); }; seg.appendChild(b); });
   bar.appendChild(seg); bar.appendChild(x); box.appendChild(bar); box.appendChild(body);
-  const acts = el('div', 'acts'), go = el('button', 'btn primary', (st.pick.base === L.m.dex && st.pick.path === pi ? 'Play as ' : 'Choose ') + (L.paths.length > 1 ? fin.name : L.m.name)); go.type = 'button';
+  const acts = el('div', 'acts'), go = el('button', 'btn primary', (st.pick.base === L.m.dex && st.pick.path === pi ? 'Keep ' : 'Choose ') + (L.paths.length > 1 ? fin.name : L.m.name)); go.type = 'button';
   go.onclick = function () { st.pick = { base: L.m.dex, path: pi }; save(); audio(); sfx('pick'); drawPick(); closeSheet('detail'); if ($('pick').getBoundingClientRect().bottom < 120) setTimeout(function () { window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); stgPose(); }, 160); }; // v132: back up to the stage, where it strikes its pose (once the closed page's own scroll position is back)
   acts.appendChild(go); box.appendChild(acts); show();
   if (from) swapSheet(from, 'detail'); else if (!wasOpen) openSheet('detail'); else focusBack(box, fm); pkScene(cv0, stageOf(), cur);
