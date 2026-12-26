@@ -461,7 +461,7 @@ function beginMatch() {
   applyLook();
   resize(); placeDecor(); bakeAgain = false; bakeMap(true); buildHud(); layoutZone();
   hintAt = hintChk = beatAt = 0;
-  camX = S.human.x; camY = S.human.y; fcReset(); trauma = 0; parts = []; vfx = []; texts = []; dying = []; pfxs.length = 0; xClear(); clearScars(); wasDead = false; FLOCKS.length = 0; flockT = 200; WAT.map = ""; PADS = null; PRINTS.length = 0; FLASH.length = 0; CONF.length = 0; flashT = 0;
+  camX = S.human.x; camY = S.human.y; fcReset(); brkReset(); trauma = 0; parts = []; vfx = []; texts = []; dying = []; pfxs.length = 0; xClear(); clearScars(); wasDead = false; FLOCKS.length = 0; flockT = 200; WAT.map = ""; PADS = null; PRINTS.length = 0; FLASH.length = 0; CONF.length = 0; flashT = 0;
   recoilVX = recoilVY = 0; recoilT = 0; punchT = 0; punchK = 0; flashO = { life: 0, max: 1, c: '#fff' }; // the new v103 impact state must reset too, or a match-end mid-recoil bleeds into the next match
   finStop(); endT = 0; endAt = null; crestNow = crestNext = null; multi = {}; cdLast = -1; $('battle').classList.remove('ending'); cutStop();
   Object.assign(held, { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, basicN: 0, casts: [], recT: 0, pick: null, lh: false, tw: false, mon: false, focus: 0, buy: '', sell: -1, ping: null, smite: 0, item: 0, ff: false }); aimUI = null; showShop(false); shopArm = -1;
@@ -1428,7 +1428,8 @@ function drawUnit(u, t) {
   if (under) { gA.fillStyle = '#6a5030'; gA.globalAlpha = 0.85; pxOval(gA, x, y + 3, 10 + Math.round(Math.sin(t * 0.5)), 4); gA.globalAlpha = 1; if (!paused) emit('debris', x, y, 2, 1, { spd: 1.6, up: 2.6, life: 20, s: 3, jx: 20, c: '#8a6a44' }); return; }
   const set = unitSet(u), px = 2, time = animOf(u, t, set);
   // a shadow as wide as the body, and under a Pokémon a ring in its team's colour (yellow for you)
-  const rx = Math.round(clamp((set ? set.h : 20) * 0.21 * px, 6, 30)), ry = Math.max(2, Math.round(rx * 0.4));
+  const up = set && u.camp !== undefined ? denRise(u, t, set.h * px) : 0; // climbing out of its nest, or coming down from the sky (js/guard.js)
+  const rx = Math.round(clamp((set ? set.h : 20) * 0.21 * px, 6, 30) * (up < 0 && u.boss ? Math.max(0.3, 1 + up / 600) : 1)), ry = Math.max(2, Math.round(rx * 0.4));
   ctx.globalAlpha = z > 0 ? 0.22 : 0.3; ctx.fillStyle = '#000'; pxOval(ctx, x, y + 2, z > 0 ? rx - 2 : rx, z > 0 ? ry - 1 : ry); ctx.globalAlpha = 1;
   if (u.ram) { ctx.globalAlpha = 0.55 + 0.3 * Math.sin(t * 0.2); ctx.fillStyle = '#7cffb0'; pxCircle(ctx, x, y + 2, rx * 2 + 16, 1, [4, 4, -t * 0.8]); ctx.globalAlpha = 1; } // Terrakion, charging for a team
   if (S.legend && u.team < 2 && S.legend[u.team] > t && (u.k === 'mon' || u.k === 'min')) { ctx.globalAlpha = 0.5 + 0.3 * Math.sin(t * 0.12); ctx.fillStyle = '#7cffb0'; pxCircle(ctx, x, y + 2, rx * 2 + (u.k === 'min' ? 8 : 22), 1, [4, 4, -t * 0.6]); ctx.globalAlpha = 1; } // Rayquaza's blessing
@@ -1474,6 +1475,7 @@ function drawUnit(u, t) {
     // Launch kickback: a projectile just left this caster, so the body recoils 1-2 px opposite the shot for a few frames.
     // kick is ticked down here (paused-aware); the offset falls off over its full life so the spring back looks clean.
     if (u.kick && u.kick.t > 0) { const kk = u.kick.t / u.kick.max; lx += u.kick.dx * kk * 2; ly += u.kick.dy * kk * 1.4; if (!paused) u.kick.t--; }
+    ly += up;
     const mo = maOff[u.id]; if (mo) { lx += mo.x; ly += mo.y - mo.h; } // moved by its move's animation
     // Flying and hovering mons keep their own bob. Ground mons and wilds get a quiet breath cycle (one art-pixel peak) while
     // standing still — nothing while moving, casting, firing a beam, dashing or hurt, so the idle looks lived-in without
@@ -1487,7 +1489,8 @@ function drawUnit(u, t) {
     const ps = px / 2, pX = x + Math.max(0, rx - 12), pY = y + 2 - z - hz - set.h * px * 0.5 + PFX_TOP * 2 * ps, pf = pk ? pfxFrame(pk, u.pkT, t) : 0;
     if (pk) pfxDraw(pk, 'b', pf, pX, pY, ps, false);
     ctx.save(); if (u.dead) ctx.globalAlpha = 0.4; if (u.recall) ctx.globalAlpha = 0.75 + 0.25 * Math.sin(t * 0.3); if (mo) ctx.globalAlpha *= mo.a; if (u.k === 'mon' && u.brush >= 0 && hidden(S, 1 - u.team, u)) ctx.globalAlpha *= 0.6; // hidden in tall grass: see-through (seen, it is drawn solid)
-    const wade = !z && !hz && watWet(u.x, u.y), wl = wade ? clamp(Math.round(watAt(x, y - 2) * 0.7), -1, 3) * 2 : 0; if (wade) { ctx.beginPath(); ctx.rect(x - 400, y - 800, 800, 800 - 4 - wl); ctx.clip(); } // wading: the water hides its feet, and a wave passing climbs its legs
+    if (up > 0) { ctx.beginPath(); ctx.rect(x - 400, y - 800, 800, 806); ctx.clip(); } // the ground hides what is still below it
+    const wade = !up && !z && !hz && watWet(u.x, u.y), wl = wade ? clamp(Math.round(watAt(x, y - 2) * 0.7), -1, 3) * 2 : 0; if (wade) { ctx.beginPath(); ctx.rect(x - 400, y - 800, 800, 800 - 4 - wl); ctx.clip(); } // wading: the water hides its feet, and a wave passing climbs its legs
     // Beamed in (a respawn, a recall home): written in from the feet up under the beam's scan bar, as pixelfx times it
     // (still for 0.4 s, then 0.95 s to climb 40 art pixels), each row white as it lands.
     const wi = u.beamIn !== undefined && t >= u.beamIn ? (t - u.beamIn) / 60 : 9, wy = wi < 1.35 ? y + 2 - (1 - Math.cos(Math.PI * clamp((wi - 0.4) / 0.95, 0, 1))) / 2 * 80 * px / 2 : null;
@@ -1508,7 +1511,7 @@ function drawUnit(u, t) {
     if (u.k === 'mon' && !u.dead) { const ga = ctx.globalAlpha; ctx.globalAlpha = ga * 0.8; scOutline(ctx, set, u.an, ft, u.row, x + lx, sy, px, u === H ? '#ffd23f' : TEAMC[u.team], u.sq); ctx.globalAlpha = ga; }
     scDraw(ctx, set, u.an, ft, u.row, x + lx, sy, px, wash, u.sq); const worn = auraFront(ctx, u, set, u.an, ft, u.row, x + lx, sy, px, u.sq, t);
     if (worn && !paused && seen(u.x, u.y, 60)) { emit(worn === 'out' ? 'magic' : 'ice', x, y - 14, 10, worn === 'out' ? 4 : 8, { spd: 2.4, up: 2.2, life: 18, s: 3 }); if (worn === 'broke') { vfxPush({ k: 'ripple', x: x, y: y + 2, r: 22, life: 14, max: 14 }); sfx('block'); } else if (worn === 'thaw') sfx('block'); }
-    if (!u.dead) { const R = u.rf || uKeep(u, 'rf', []); R[0] = set; R[1] = u.an; R[2] = ft; R[3] = u.row; R[4] = x + lx; R[5] = sy; R[6] = px; R[7] = u.sq; R[8] = wade ? y - 4 - wl : y + 2; u.rfT = RFN; } // how it was drawn: for its reflection (v125, js/life.js) and to show through what covers it (js/xray.js)
+    if (!u.dead && up <= 0) { const R = u.rf || uKeep(u, 'rf', []); R[0] = set; R[1] = u.an; R[2] = ft; R[3] = u.row; R[4] = x + lx; R[5] = sy; R[6] = px; R[7] = u.sq; R[8] = wade ? y - 4 - wl : y + 2; u.rfT = RFN; } // how it was drawn: for its reflection (v125, js/life.js) and to show through what covers it (js/xray.js)
     if (wy !== null && wi > 0.4) { ctx.save(); ctx.beginPath(); ctx.rect(x - 400, wy, 800, 8); ctx.clip(); scDraw(ctx, set, u.an, ft, u.row, x + lx, sy, px, '#ffffff', u.sq); ctx.restore(); }
     ctx.restore();
     if (pk) { pfxDraw(pk, 'f', pf, pX, pY, ps, false); pfxDraw(pk, 'l', pf, pX, pY, ps, false); }
@@ -2267,7 +2270,7 @@ function drawMyBar() {
 function drawBar(u) {
   const H = S.human, g = ctx;
   {
-    if (u.dec || u.dead || u.top === undefined || (u.air && u.air.k === 'burrow')) return false;
+    if (u.dec || u.dead || u.top === undefined || (u.air && u.air.k === 'burrow') || (u.camp !== undefined && denLate(u, S.t))) return false;
     const isS = isStruct(u), mon = u.k === 'mon', w = isS ? (u.k === 'core' ? 48 : 38) : mon ? 26 : u.k === 'wild' ? (u.boss ? 42 : 22) : u.big ? 16 : 12, h = isS || mon ? 3 : 2;
     const aside = mon || u.boss, dy = aside ? u.barDy || 0 : 0, mid = Math.round(u.x / 2) + (aside ? u.barDx || 0 : 0), X = mid - (w >> 1), Y = Math.round(u.top / 2) - h + dy, fw = Math.ceil(w * clamp(u.hp / u.mhp, 0, 1));
     if (dy < -3) pxBox(g, Math.round(u.x / 2), Y + h + 1, 1, -dy - 2, 'rgba(16,22,36,.7)'); /* moved up out of a crowd: a thread back down to its owner */
@@ -2474,26 +2477,6 @@ function drawOrbs(t) {
   }
 }
 function drawZone(z) { const k = 1 - z.t / z.t0; if (z.k === 'rain' && !XLOOK[z.mv.n] && ultFall(z, k, S.t)) return; if (z.k === 'rain' && k > 0.4) { const h = (1 - k) * 260; gL.fillStyle = TLT[z.mv.t]; disc(gL, z.x, z.y - h, 8); gA.fillStyle = TCOL[z.mv.t]; disc(gA, z.x, z.y - h, 11); } } // what falls; where it lands is js/warn.js's
-const CAM_MG = 90;
-// The forest past the map's edges: a tile of treetops repeated in world space, one tile pixel to an art pixel.
-let edgePat = null, edgeArena = null;
-function edgeFill() {
-  if (MAP.id === 'arena') return arenaEdge();
-  if (edgePat) return edgePat;
-  const c = document.createElement('canvas'); c.width = c.height = 48; const g = c.getContext('2d'); g.fillStyle = '#183d35'; g.fillRect(0, 0, 48, 48);
-  const T = [[8, 10, 9], [30, 6, 8], [20, 28, 10], [42, 30, 7], [6, 40, 7], [36, 44, 6]], blob = function (x, y, r, col) { g.fillStyle = col; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let dy = -Math.floor(r); dy <= r; dy++) { const w = Math.floor(Math.sqrt(r * r - dy * dy)); g.fillRect(Math.round(x + i * 48) - w, Math.round(y + j * 48) + dy, w * 2 + 1, 1); } }; // round, wrapping at the tile's sides
-  T.forEach(function (q) { blob(q[0] + 1, q[1] + 2, q[2], '#12302f'); }); T.forEach(function (q) { blob(q[0], q[1], q[2] - 1, '#23523d'); blob(q[0] - 2, q[1] - 2, q[2] * 0.62, '#2d6646'); blob(q[0] - 3, q[1] - 3, q[2] * 0.3, '#3b7c4c'); });
-  edgePat = ctx.createPattern(c, 'repeat'); if (edgePat.setTransform) edgePat.setTransform(new DOMMatrix([2, 0, 0, 2, 0, 0]));
-  return edgePat;
-}
-// Past the stadium's edge: more of its roof, dark, with a row of lamps.
-function arenaEdge() {
-  if (edgeArena) return edgeArena;
-  const c = document.createElement('canvas'); c.width = 32; c.height = 16; const g = c.getContext('2d'); g.fillStyle = '#1b1e28'; g.fillRect(0, 0, 32, 16);
-  g.fillStyle = '#232735'; g.fillRect(0, 0, 32, 1); g.fillRect(0, 8, 32, 1); g.fillStyle = '#2c3142'; g.fillRect(4, 3, 2, 2); g.fillRect(20, 11, 2, 2);
-  edgeArena = ctx.createPattern(c, 'repeat'); if (edgeArena.setTransform) edgeArena.setTransform(new DOMMatrix([2, 0, 0, 2, 0, 0]));
-  return edgeArena;
-}
 // Big moments: the end of a match, crests (multi-KOs, aces, the countdown) and the Ultimate cut-in.
 let endT = 0, endAt = null, crestNow = null, crestNext = null, multi = {}, cdLast = -1;
 // A crest is big pixel text in the middle of the screen. One at a time: a new one replaces the one up when it matters
@@ -2536,18 +2519,18 @@ function render() {
   }
   if (H.dead || H.air) tgtMark = null; else { const T = attackTarget(H); tgtMark = T.t || (T.only === 'pick' ? null : pickTarget(S, H, H.range, true, false)); } // what your attack would hit
   const hw = vw / 2 / zoom, hh = vh / 2 / zoom;
-  // the view may run a little past the map's edges, painted as forest, so the controls never cover ground you can stand on
-  camX = MAP.W + CAM_MG * 2 > hw * 2 ? clamp(camX, hw - CAM_MG, MAP.W - hw + CAM_MG) : MAP.W / 2; camY = MAP.H + CAM_MG * 2 > hh * 2 ? clamp(camY, hh - CAM_MG, MAP.H - hh + CAM_MG) : MAP.H / 2;
+  { const V = camRoom(); camX = clamp(camX, V.x0, V.x1); camY = clamp(camY, V.y0, V.y1); } // it may run past the map's edges, over woods or the crowd (js/brink.js)
   const sh = st.shake && !paused ? trauma * trauma * 14 : 0, rk = recoilT > 0 && st.shake ? recoilT / 7 : 0, rx = -recoilVX * rk * 2.4, ry = -recoilVY * rk * 2.4;
   const ox = (Math.random() - 0.5) * sh + rx, oy = (Math.random() - 0.5) * sh + ry; // shake is random, recoil aims opposite the strike
   // the view's top-left corner in art pixels: its whole part places the world on the small canvas, the rest places that canvas on screen
   const ax = (camX + ox) / 2 - scW / PXN / 2, ay = (camY + oy) / 2 - scH / PXN / 2, ix = Math.floor(ax), iy = Math.floor(ay);
   ctx = wg; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = '#183d35'; ctx.fillRect(0, 0, wv.width, wv.height);
   ctx.setTransform(0.5, 0, 0, 0.5, -ix, -iy);
-  if (ix < 0 || iy < 0 || (ix + wv.width) * 2 > MAP.W || (iy + wv.height) * 2 > MAP.H) { ctx.fillStyle = edgeFill(); ctx.fillRect(ix * 2, iy * 2, wv.width * 2, wv.height * 2); } // past the edge
+  drawBrink(ix, iy, wv.width, wv.height); // past the edge (js/brink.js)
   { // only the part of the painted map in view: copying all of it costs a phone a millisecond or more a frame
     const kb = bg.width / MAP.W, x0 = Math.max(0, ix * 2 - 4), y0 = Math.max(0, iy * 2 - 4), x1 = Math.min(MAP.W, (ix + wv.width) * 2 + 4), y1 = Math.min(MAP.H, (iy + wv.height) * 2 + 4);
     if (x1 > x0 && y1 > y0) { ctx.drawImage(bg, x0 * kb, y0 * kb, (x1 - x0) * kb, (y1 - y0) * kb, x0, y0, x1 - x0, y1 - y0); drawTrees(t, x0, y0, x1, y1); drawCheer(t, x0, y0, x1, y1); if (bg.seats) { drawFlags(t); drawFlashes(); } } }
+  drawBrink(ix, iy, wv.width, wv.height, true);
   const lp = lifePushers(); drawCrests(t, ix, iy); drawReflect(t); drawWater(t, ix, iy); drawGlints(t); drawFloat(t, lp); wxGround(t, ix, iy); drawPrints(t, lp); drawBoards(lp); drawDens(t); drawScars(t); drawShrines(t); drawPads(t); drawBerries(t); drawDais();
   fxFrame(); if (!paused) { tickParts(); }
   drawLights();
@@ -2977,8 +2960,8 @@ function goalWarn(H) {
 function offView(f) { const hw = vw / 2 / zoom, hh = vh / 2 / zoom; return Math.abs(f.x - camX) > hw - 20 || Math.abs(f.y - camY) > hh - 20; }
 // The controls' and panels' rectangles on the battle, measured once per layout: o with room round them, raw as they are.
 function ctlRects() {
-  if (!goalObs) { const cr = $('battle').getBoundingClientRect(), sl = parseFloat(getComputedStyle($('me')).left) - 8, sr = parseFloat(getComputedStyle($('mini')).right) - 8; goalObs = { l: sl > 0 ? sl : 0, r: sr > 0 ? sr : 0, o: [], raw: [] }; // the notch, from where the panel and minimap sit
-    ['me', 'score', 'mini', 'boss', 'basic', 'm0', 'm1', 'm2', 'smb', 'itb', 'rec', 'lh', 'tw', 'pz', 'shopb', 'stick'].forEach(function (id) { const e = $(id); if (!e || e.classList.contains('hid')) return; const q = e.getBoundingClientRect(); if (q.width && q.height) { goalObs.raw.push([q.left - cr.left, q.top - cr.top, q.right - cr.left, q.bottom - cr.top]); goalObs.o.push([q.left - cr.left - 34, q.top - cr.top - 16, q.right - cr.left + 34, q.bottom - cr.top + 16]); } }); }
+  if (!goalObs) { const cr = $('battle').getBoundingClientRect(), sl = parseFloat(getComputedStyle($('me')).left) - 8, sr = parseFloat(getComputedStyle($('mini')).right) - 8; goalObs = { l: sl > 0 ? sl : 0, r: sr > 0 ? sr : 0, o: [], raw: [], cb: [1e9, -1e9] }; // the notch, from where the panel and minimap sit
+    ['me', 'score', 'mini', 'boss', 'basic', 'm0', 'm1', 'm2', 'smb', 'itb', 'rec', 'lh', 'tw', 'pz', 'shopb', 'stick'].forEach(function (id) { const e = $(id); if (!e || e.classList.contains('hid')) return; const q = e.getBoundingClientRect(); if (q.width && q.height) { if (e.classList.contains('cb')) { goalObs.cb[0] = Math.min(goalObs.cb[0], q.left - cr.left); goalObs.cb[1] = Math.max(goalObs.cb[1], q.right - cr.left); } goalObs.raw.push([q.left - cr.left, q.top - cr.top, q.right - cr.left, q.bottom - cr.top]); goalObs.o.push([q.left - cr.left - 34, q.top - cr.top - 16, q.right - cr.left + 34, q.bottom - cr.top + 16]); } }); }
   return goalObs;
 }
 // Puts the arrow g at the screen's edge, pointing at f.

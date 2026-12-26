@@ -160,16 +160,42 @@ function crabPaint(g, cx, cy, seed) {
 const DENC = { gold: ['#8a4a1e', '#ffb83c', '#fff0b0', '255,190,80'], dragon: ['#1c4a9a', '#5ab4ff', '#dcf6ff', '110,190,255'], legend: ['#1a6a4a', '#5cf0a0', '#e4ffe8', '110,255,170'] }, DENM = new WeakMap();
 function runePic(k, i, lv) { // a lit rune, a glow of its deepest tone about it
   const id = 'r' + k + i + lv; if (TWK[id]) return TWK[id]; const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 7; c.height = 9; [0, lv].forEach(function (q) { g.fillStyle = DENC[k][q]; RUNES[i].forEach(function (r, j) { for (let x = 0; x < 5; x++) if (r[x] === '#') { if (q) g.fillRect(x + 1, j + 1, 1, 1); else { g.fillRect(x, j + 1, 3, 1); g.fillRect(x + 1, j, 1, 3); } } }); }); return (TWK[id] = { c: c, w: 7, h: 9, ax: 3, ay: 4 }); }
+// ----- back to the nest (v156) -----
+// A camp's Pokémon climbs out of its straw and hops onto it (until v156 it was simply there from one moment to the next).
+// A boss comes down onto its stone circle, its shadow growing under it: most drop out of the sky and shake the ground,
+// Dragonite and Rayquaza glide.
+const RISE = { camp: 24, drop: 34, glide: 58, apart: 5 }, GLIDE = { dragon: 1, legend: 384 }, LANDED = new WeakSet(), CAMPIN = new WeakMap(); // CAMPIN: when each camp last came back
+// How far below (more than 0) or above (less) where it stands a Pokémon h tall is, q ticks after it set out.
+function riseAt(kind, q, h) {
+  const k = clamp(q / RISE[kind], 0, 1), e = 1 - k; if (kind === 'glide') return -Math.round(h * 2.6 * e * e / 2) * 2; if (kind === 'drop') return -Math.round(520 * (1 - k * k) / 2) * 2;
+  if (k < 0.5) return Math.round((h - (h + 24) * (1 - (1 - k * 2) * (1 - k * 2))) / 2) * 2; const j = k * 2 - 1; return -Math.round(24 * (1 - j * j) / 2) * 2;
+}
+// How a wild Pokémon is arriving, or null: [which way, how many ticks ago it set out]
+const DRQ = ['', 0];
+function denWay(u, t) {
+  const cp = u.k === 'wild' && u.camp !== undefined ? S.camps[u.camp] : null, at = cp ? CAMPIN.get(cp) : undefined; if (at === undefined || t - at > 90 || u.dead || st.calm || cp.c.sz === 'crab') return null;
+  DRQ[0] = !u.boss ? 'camp' : cp.c.boss === 'dragon' || GLIDE[cp.c.boss] === u.M.dex ? 'glide' : 'drop'; DRQ[1] = t - at - (u.boss ? 0 : (u.id % 3) * RISE.apart); return DRQ;
+}
+function denLate(u, t) { const w = denWay(u, t); return !!w && w[1] < RISE[w[0]] * (u.boss ? 1 : 0.5); } // not all there yet: its bar waits
+// How far off its place it is drawn now, h tall in world units: 0 once it has landed, in the dust it throws up.
+function denRise(u, t, h) {
+  const w = denWay(u, t); if (!w) return 0; const kind = w[0], q = w[1]; if (q < RISE[kind]) { if (kind === 'camp' && q === 5 && !paused) foStraw(u.x); return riseAt(kind, q, h); }
+  if (paused || LANDED.has(u)) return 0; LANDED.add(u); if (q > RISE[kind] + 12) return 0; const n = kind === 'camp' ? 6 : 16, r = kind === 'camp' ? 14 : 44, hard = kind === 'drop'; u.sq = hard ? 0.3 : kind === 'glide' ? 0.12 : 0.24;
+  for (let k = 0; k < n; k++) { const a = k * 6.2832 / n; emit('dust', u.x + Math.cos(a) * r, u.y + 4 + Math.sin(a) * r * 0.6, 1, 1, { dir: a, arc: 0.2, spd: hard ? 5 : kind === 'glide' ? 3 : 2, life: n > 6 ? 34 : 22, s: n > 6 ? 7 : 5 }); }
+  if (hard) { trauma = Math.max(trauma, 0.42); emit('debris', u.x, u.y + 4, 6, 14, { spd: 4.4, up: 4.6, life: 46, s: 5, jx: 70, c: '#6e6a78' }); vfxPush({ k: 'ripple', x: u.x, y: u.y + 4, r: 120, life: 18, max: 18 }); sfx('crumble'); } else if (kind === 'glide') trauma = Math.max(trauma, 0.12);
+  return 0;
+}
+function strawUp(c, n, spd, up) { for (let k = 0; k < n; k++) emit('straw', c.x, c.y + 6, 4, 1, { spd: spd, up: up, life: 62, s: 3, jx: 34, jy: 16, c: STRAW[3 + k % 3] }); }
 function drawDens(t) {
   for (let i = 0; i < S.camps.length; i++) { const cp = S.camps[i], c = cp.c, vis = seen(c.x, c.y, 120); let m = DENM.get(cp); // (who comes and goes is kept track of out of sight too)
     if (!m) DENM.set(cp, m = { from: S.t < cp.at && cp.at < 1e11 ? clamp(cp.at - (c.boss && rift(S) ? RIFT.boss[c.boss] : wildOf(S, c)).again, 0, S.t) : S.t, up: cp.alive > 0, out: -1e9 }); // a match picked up again: the wait began one respawn before it ends
-    const up = cp.alive > 0; if (up !== m.up) { m.up = up; if (!up) { m.from = m.out = S.t; } else if (vis && !paused && c.sz === 'crab') { for (let k = 0; k < 7; k++) emit('dust', c.x + Math.cos(k * 0.9) * 18, c.y + 8 + Math.sin(k * 0.9) * 11, 0, 1, { dir: k * 0.9, arc: 0.3, spd: 4.2, life: 24, s: 5 }); for (let k = 0; k < 14; k++) emit('debris', c.x, c.y, 8, 1, { spd: 2.8, up: 4.4, life: 40, s: 4.6, jx: 14, c: CRSAND[1 + k % 3] }); trauma = Math.max(trauma, 0.12); } else if (vis && !paused && c.sz !== 'boss') emit('debris', c.x, c.y, 8, 12, { spd: 2.4, up: 3, life: 34, s: 3, jx: 40, c: STRAW[4] }); }
+    const up = cp.alive > 0; if (up !== m.up) { m.up = up; if (up) CAMPIN.set(cp, S.t); if (!up) { m.from = m.out = S.t; } else if (vis && !paused && c.sz === 'crab') { for (let k = 0; k < 7; k++) emit('dust', c.x + Math.cos(k * 0.9) * 18, c.y + 8 + Math.sin(k * 0.9) * 11, 0, 1, { dir: k * 0.9, arc: 0.3, spd: 4.2, life: 24, s: 5 }); for (let k = 0; k < 14; k++) emit('debris', c.x, c.y, 8, 1, { spd: 2.8, up: 4.4, life: 40, s: 4.6, jx: 14, c: CRSAND[1 + k % 3] }); trauma = Math.max(trauma, 0.12); } else if (vis && !paused && c.sz !== 'boss') { strawUp(c, 22, 2.8, 3.6); for (let k = 0; k < 6; k++) emit('dust', c.x + Math.cos(k * 1.05) * 26, c.y + 8 + Math.sin(k * 1.05) * 14, 0, 1, { dir: k * 1.05, arc: 0.3, spd: 2.6, life: 24, s: 5 }); } }
     if (!vis) continue; const left = cp.at > 1e11 ? -1 : cp.at - S.t;
     if (c.sz === 'crab') { if (!up && left > 0 && left < 300 && !paused && !st.calm && Math.random() < 0.05 + 0.3 * (1 - left / 300)) { emit('debris', c.x, c.y + 2, 5, 1, { spd: 1.3, up: 2.9, life: 28, s: 4, jx: 8, c: CRSAND[1 + (Math.random() * 2 | 0)] }); if (left < 90 && Math.random() < 0.3) emit('dust', c.x, c.y + 4, 2, 1, { spd: 1.2, up: 0.5, life: 24, s: 6, jx: 12 }); } continue; } // it is digging its way up
-    if (c.sz !== 'boss') { if (!up && left > 0 && left < 240 && !paused && !st.calm) { if (Math.random() < 0.06 + 0.3 * (1 - left / 240)) emit('debris', c.x, c.y + 4, 4, 1, { spd: 0.9, up: 1.7, life: 26, s: 3, jx: 44, c: STRAW[3 + (Math.random() * 3 | 0)] }); } continue; } // something is stirring under the straw
+    if (c.sz !== 'boss') { if (!up && left > 0 && left < 240 && !paused && !st.calm) { if (Math.random() < 0.06 + 0.3 * (1 - left / 240)) { strawUp(c, left < 60 ? 2 : 1, 1.1, 2.6); if (left < 90 && Math.random() < 0.25) emit('dust', c.x, c.y + 6, 2, 1, { spd: 1, up: 0.4, life: 24, s: 5, jx: 40 }); } } continue; } // something is stirring under the straw
     if (!up && (cp.at > 1e11 || !campShown(cp)) && t - m.out > 90) continue; const X = Math.round(c.x / 2), Y = Math.round(c.y / 2) + 6, K = c.boss === 'legend' ? 'legend' : c.boss === 'dragon' ? 'dragon' : 'gold', gone = t - m.out, soon = !up && left > 0 && left < 600;
     const n = up ? 8 : gone < 90 ? 8 - gone / 11 : left < 0 ? 0 : clamp(1 - left / Math.max(1, cp.at - m.from), 0, 1) * 8;
     for (let k = 0; k < 8; k++) { if (k >= n) break; const p = denRune(k), fresh = !up && k === Math.floor(n), beat = st.calm ? 0.5 : 0.5 + 0.5 * Math.sin(t * (soon ? 0.25 : 0.07) - k * 0.785); if (fresh && (t >> 3) & 1) continue; twPut(runePic(K, k, beat > 0.72 || (soon && beat > 0.4) ? 2 : 1), X + p[0], Y + p[1]); if (!paused) light((X + p[0]) * 2, (Y + p[1]) * 2, 34, DENC[K][3], (0.14 + 0.16 * beat) * (up || soon ? 1.5 : 1)); }
     if ((up || soon) && !paused && !st.calm && Math.random() < 0.1) { const p = denRune(Math.random() * 8 | 0); emit('spark', (X + p[0]) * 2, (Y + p[1]) * 2, 2, 1, { spd: 0.2, up: 1.1, life: 30, c: DENC[K][1] }); } }
 }
-if (typeof module !== 'undefined') Object.assign(module.exports, { guardPaint: guardPaint, denPaint: denPaint, campPaint: campPaint, crabPaint: crabPaint, RUNES: RUNES, denRune: denRune });
+if (typeof module !== 'undefined') Object.assign(module.exports, { guardPaint: guardPaint, denPaint: denPaint, campPaint: campPaint, crabPaint: crabPaint, RUNES: RUNES, denRune: denRune, RISE: RISE, riseAt: riseAt });

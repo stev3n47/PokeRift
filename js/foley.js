@@ -104,6 +104,7 @@ function allyLow(H) {
     if (f < 0.3 && !FO.low[m.id] && !H.dead && S.t - m.lastHurt < 60 && S.t - FO.lowAt > 480 && Math.hypot(m.x - H.x, m.y - H.y) < 900) { FO.low[m.id] = 1; FO.lowAt = S.t; spot(clamp((m.x - camX) * zoom / (vw / 2), -1, 1) * 0.8, 1, 1); snd(function () { [0, 0.13].forEach(function (d) { tn(988, 932, 0.1, 'triangle', 0.075, d); tn(494, 466, 0.1, 'triangle', 0.05, d); }); }); spot(); } }
 }
 // A press that cannot work (js/hud.js pressNo): a dull double knock, so it was heard.
+function foStraw(x) { spot(clamp((x - camX) * zoom / (vw / 2), -1, 1) * 0.7, 0.8, 0.94 + Math.random() * 0.12); snd(function () { for (let i = 0; i < 4; i++) nz(0.07, 0.09 - i * 0.015, 'bandpass', 3200 - i * 300, 1700, 1.1, i * 0.045); }); spot(); } // straw thrown aside: a camp's Pokémon is back (v156)
 function foNo() { const n = performance.now(); if (n - FO.noAt < 180) return; FO.noAt = n; snd(function () { tn(196, 165, 0.05, 'triangle', 0.13); tn(185, 147, 0.07, 'triangle', 0.13, 0.07); }); }
 // The heartbeat below 25% health is loud at first and settles, so a long fight at low health isn't a drum.
 function foBeat(H, low) { if (!low) { FO.beats = 0; return; } spot(0, [1, 1, 0.85, 0.7, 0.6][Math.min(4, FO.beats++)], 1); sfx('beat'); spot(); }

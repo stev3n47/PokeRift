@@ -31,8 +31,8 @@ function fcStep(H, bx, by) {
   else if (!aimUI && --fcN <= 0) { fcN = FC.every; const L = []; // (while you aim, it holds still)
     S.mons.forEach(function (u) { if (u.team === H.team || u.dead || u === tgtMark || hidden(S, H.team, u)) return; const d = Math.hypot(u.x - H.x, u.y - H.y); if (d < FC.near) L.push({ x: u.x, y: u.y, w: FC.foe * (1 - 0.6 * d / FC.near) }); });
     if (tgtMark && !tgtMark.dead) L.push({ x: tgtMark.x, y: tgtMark.y, w: tgtMark.k === 'mon' || tgtMark.boss ? FC.tgt : FC.foe * 0.7 });
-    if (!L.length) fcTX = fcTY = 0; else { L.push({ x: H.x, y: H.y, w: FC.me }); const hw = vw / 2 / zoom, hh = vh / 2 / zoom, wx = MAP.W + CAM_MG * 2 > hw * 2, wy = MAP.H + CAM_MG * 2 > hh * 2;
-      const q = fcBest(L, ctlRects().raw, { W: vw, H: vh, z: zoom, x: bx, y: by, x0: wx ? hw - CAM_MG : MAP.W / 2, x1: wx ? MAP.W - hw + CAM_MG : MAP.W / 2, y0: wy ? hh - CAM_MG : MAP.H / 2, y1: wy ? MAP.H - hh + CAM_MG : MAP.H / 2 }, [fcTX, fcTY]); fcTX = q[0]; fcTY = q[1]; } }
+    if (!L.length) fcTX = fcTY = 0; else { L.push({ x: H.x, y: H.y, w: FC.me }); const R = camRoom();
+      const q = fcBest(L, ctlRects().raw, { W: vw, H: vh, z: zoom, x: bx, y: by, x0: R.x0, x1: R.x1, y0: R.y0, y1: R.y1 }, [fcTX, fcTY]); fcTX = q[0]; fcTY = q[1]; } }
   fcX += (fcTX - fcX) * FC.ease; fcY += (fcTY - fcY) * FC.ease;
 }
 function fcReset() { fcX = fcY = fcTX = fcTY = fcN = 0; }

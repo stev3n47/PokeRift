@@ -87,6 +87,7 @@ function tickParts() {
     if (k === 'fire') { p.vz += 0.05; p.vx *= 0.92; p.vy *= 0.92; } else if (k === 'magic' || k === 'shade') { p.vx *= 0.94; p.vy *= 0.94; p.vz += 0.015; } else if (k === 'smoke' || k === 'mist') { p.vx *= 0.95; p.vy *= 0.95; p.vz = p.vz * 0.96 + 0.02; }
     else if (k === 'dust') { p.vx *= 0.88; p.vy *= 0.88; p.vz *= 0.9; } else if (k === 'spark') { p.vz -= 0.22; p.vx *= 0.97; p.vy *= 0.97; if (p.z < 0) { p.z = 0; p.vz *= -0.45; } } else if (k === 'elec') { p.x += (Math.random() - 0.5) * 3; p.z += (Math.random() - 0.5) * 3; }
     else if (k === 'water') { p.vz -= 0.34; if (p.z < 0) p.life = 0; } else if (k === 'ice') { p.vz -= 0.3; if (p.z < 0) { p.z = 0; p.vz *= -0.3; p.vx *= 0.5; p.vy *= 0.5; } } else if (k === 'debris') { p.vz -= 0.36; if (p.z < 0) { p.z = 0; p.vz *= -0.38; p.vx *= 0.55; p.vy *= 0.55; } }
+    else if (k === 'straw') { p.vz = p.vz * 0.96 - 0.17; p.vx *= 0.95; p.vy *= 0.95; if (p.z < 0) { p.z = p.vz = 0; p.vx *= 0.5; p.vy *= 0.5; } }
     else if (k === 'leaf') { p.vz = p.vz * 0.92 - 0.02; p.vx = p.vx * 0.96 + Math.sin(p.life * 0.35) * 0.1; p.vy *= 0.96; if (p.z < 0) { p.z = 0; p.vx *= 0.7; } } else if (k === 'amb' && p.z < 0) p.life = 0;
     if (--p.life <= 0) { if (k === 'fire' && Math.random() < 0.16) { p.k = 'smoke'; p.life = p.max = 26; p.vz = 0.5; p.s *= 1.4; } else parts.splice(i, 1); } }
 }
@@ -100,6 +101,20 @@ function rock(g, c, n, x, y, f, v) {
   g.drawImage(p, Math.round((x - p.width) / 2) * 2, Math.round((y - p.height) / 2) * 2, p.width * 2, p.height * 2);
 }
 const RKR = [[0.9, 0.1, 1, 0.3, 0.8, 0.5], [0.2, 1, 0.5, 0.9, 0, 0.8], [1, 0.6, 0.1, 0.7, 1, 0.2]]; // how far out each corner of a stone is
+// A leaf, or a strand of straw, turning over as it falls (v156; until then each was a plain square). l its lit side, c its
+// own colour, d its shaded side, k a dark edge that shows it against ground of the same colour.
+const LFSHP = [['.lc', 'lcd', 'cd.'], ['lcc', '.dd'], ['.l', 'cc', 'd.'], ['cc.', '.ld']], LEAFB = [['..ll.', '.lccd', 'lccd.', 'cdd..'], ['.lcc.', 'lccdd', '.dd..'], ['.l.', 'lcd', 'ccd', '.d.'], ['.cl..', 'dccl.', '.dccl', '..dd.']];
+const STRW = [['lcccl', 'kkkkk'], ['...lk', '..ck.', '.ck..', 'lk...'], ['lk', 'ck', 'ck', 'lk'], ['lk...', '.ck..', '..ck.', '...lk']], LFPIC = new Map();
+function leafPic(kd, c, f, big) {
+  const id = kd + c + f + big; let P = LFPIC.get(id); if (P) return P; if (LFPIC.size > 240) LFPIC.clear();
+  if (c[0] !== '#') c = '#' + c.match(/\d+/g).slice(0, 3).map(function (v) { return (256 + Math.round(+v)).toString(16).slice(1); }).join(''); // (the paler and deeper tones are kept as rgb)
+  const R = kd === 'straw' ? STRW[f] : big ? LEAFB[f] : LFSHP[f], C = { l: mix(c, 0.38), c: c, d: mix(c, -0.32), k: 'rgba(38,22,18,.72)' }; P = document.createElement('canvas'); P.width = R[0].length; P.height = R.length; const g = P.getContext('2d');
+  R.forEach(function (r, y) { for (let x = 0; x < r.length; x++) if (r[x] !== '.') { g.fillStyle = C[r[x]]; g.fillRect(x, y, 1, 1); } }); LFPIC.set(id, P); return P;
+}
+function leafDraw(p, i, k, y) {
+  if (p.z > 0.5) p.f = (p.max - p.life) / (p.k === 'straw' ? 4 : 7) | 0; const P = leafPic(p.k, p.c || '#58a85a', ((p.f | 0) + (p.max | 0)) & 3, p.s > 2.5); // it lies as it fell
+  gA.globalAlpha = pxA(k * 5); gA.drawImage(P, (Math.round(p.x / 2) - (P.width >> 1)) * 2, (Math.round(y / 2) - (P.height >> 1)) * 2, P.width * 2, P.height * 2); gA.globalAlpha = 1;
+}
 function drawParts() {
   for (let i = 0; i < parts.length; i++) { const p = parts[i]; if (p.d > 0) continue; const k = p.life / p.max, kd = p.k, y = p.y - p.z;
     if (kd === 'fire' || kd === 'ice' || kd === 'elec' || kd === 'magic') { const R = kd === 'magic' ? MRAMP[p.ty] : RAMP[kd], n = pxN(p.s * (0.45 + 0.55 * k)); gA.fillStyle = gL.fillStyle = R[Math.min(R.length - 1, Math.floor((1 - k) * R.length))]; pxSq(gA, p.x, y, n); gL.globalAlpha = 0.26; pxSq(gL, p.x, y, n + 2); gL.globalAlpha = 1; }
@@ -109,6 +124,7 @@ function drawParts() {
     else if (kd === 'smoke' || kd === 'mist' || kd === 'dust') { if (!p.g) { p.g = kd !== 'dust' ? kd : p.c || groundAt(p.x, p.y); if (p.g === 'water') p.g = 'mist'; p.v = i & 1; } // dust is the colour of the ground it came off
       puff(gA, p.g, p.x, y, p.s * (2 - k * 0.9) / 2 + 0.6, k, p.v); } // js/blast.js
     else if (kd === 'debris' && p.s > 2.9) { if (p.z > 0.5) p.f = (p.max - p.life) / 3 | 0; gA.globalAlpha = pxA(k * 5); rock(gA, p.c || '#8c8478', pxN(p.s), p.x, y, (p.f | 0) + i, p.max | 0); gA.globalAlpha = 1; }
+    else if (kd === 'leaf' || kd === 'straw') leafDraw(p, i, k, y);
     else { const n = pxN(p.s), X = Math.round((p.x - n) / 2) * 2, Y = Math.round((y - n) / 2) * 2; gA.globalAlpha = pxA(k * 4); gA.fillStyle = p.c || '#ffffff'; gA.fillRect(X, Y, n * 2, n * 2);
       if (kd === 'debris') { if (n > 1) { gA.fillStyle = 'rgba(0,0,0,.35)'; gA.fillRect(X, Y + n * 2 - 2, n * 2, 2); } } else if (kd === 'water') { gA.fillStyle = '#ffffff'; gA.fillRect(X, Y, 2, 2); } gA.globalAlpha = 1; } }
 }

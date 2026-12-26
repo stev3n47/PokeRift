@@ -41,7 +41,7 @@ function barBox(u, dy) {
 }
 function barLayout(list, hud) {
   const H = S.human; BARQ.length = 0; let mons = 0;
-  for (let i = 0; i < list.length; i++) { const u = list[i], s = isStruct(u); if (u.k !== 'mon' && !u.boss && !s) continue; if (u.dec || u.dead || u.top === undefined || (u.air && u.air.k === 'burrow')) continue; const x = u.x / 2, t = u.top / 2 + 4, h = (u.y - u.top) / 2;
+  for (let i = 0; i < list.length; i++) { const u = list[i], s = isStruct(u); if (u.k !== 'mon' && !u.boss && !s) continue; if (u.dec || u.dead || u.top === undefined || (u.camp !== undefined && denLate(u, S.t)) || (u.air && u.air.k === 'burrow')) continue; const x = u.x / 2, t = u.top / 2 + 4, h = (u.y - u.top) / 2;
     let q = BARS.get(u); if (!q) BARS.set(u, q = { u: u, at: 0, ax: 0, was: 0, wasX: 0, rf: -9, z: 1e9 }); if (RFN - q.rf > 2) q.at = q.ax = q.was = q.wasX = 0; q.rf = RFN; if (Math.abs(u.top - q.z) > 16) q.z = u.top; q.b = barBox(u, 0); q.h = s ? null : [x - h * 0.24, t, x + h * 0.24, t + h * 0.42]; q.me = u === H; q.fix = s || q.me; q.o = s ? 0 : q.me ? 1 : u.boss ? 2 : 3; if (!s) mons++; BARQ.push(q); }
   if (mons > 1) { BARQ.sort(function (a, b) { return a.o - b.o || b.z - a.z || a.u.id - b.u.id; }); /* z: how near the front, with some give, so two who are level don't trade places at every step */ barFit(BARQ, hud); } else for (let i = 0; i < BARQ.length; i++) BARQ[i].dy = BARQ[i].dx = 0;
   for (let i = 0; i < BARQ.length; i++) { const q = BARQ[i]; q.was = q.dy; q.wasX = q.dx; if (!paused) { q.at += barStep(q.dy - q.at); q.ax += barStep(q.dx - q.ax); } q.u.barDy = q.at; q.u.barDx = q.ax; }
