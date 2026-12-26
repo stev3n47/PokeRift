@@ -17,28 +17,43 @@ function icoLoad() {
   im.onload = function () { icoIm.ok = true; const w = icoIm.wait; icoIm.wait = []; w.forEach(function (x) { x(); }); }; im.onerror = function () { icoIm.im = null; };
   im.src = 'img/' + f + (window.PR_REV && PR_REV[f] ? '?v=' + PR_REV[f] : '');
 }
-// The effect that stands for mv: { k, pal, g } (g: the ramp of its ground), or null. not: one to stay clear of, so that two
-// moves on neighbouring buttons don't look the same when either has another part to show.
+// What a picture shows, in a word: two with the same one look alike, whatever their colours (v144). A fist is a fist, whether
+// it is cut from the archive or from our own.
+function icoShape(P) { if (!P) return ''; const n = P.L ? P.L.map(function (E) { return MDF[E.f].n; }).join('+') : P.k; return /Feint_Hit|Fist|Punch|^punch$/.test(n) ? 'fist' : n; }
+// Other pictures a fighter's move can wear when another of its buttons shows the usual one: the nearest in feel first.
+const ICO_ALT = { punch: ['upper', 'thrust', 'hit', 'slam'], hit: ['thrust', 'clap', 'upper'], upper: ['thrust', 'hit'], orb: ['charge', 'burst', 'pop'], fire: ['breath', 'charge', 'burst'], disc: ['spin', 'whip', 'twist'], bolt: ['lance', 'thrust', 'beam'], lance: ['bolt', 'thrust'], beam: ['breath', 'pillar', 'lance'], breath: ['beam', 'burst'], spin: ['twist', 'sweep', 'whip'], twist: ['spin', 'whip'], slash: ['cleave', 'sweep', 'xslash', 'reap'], xslash: ['claw', 'sweep', 'slash'], claw: ['xslash', 'slash'], thrust: ['lance', 'hit'], strike: ['smite', 'pillar', 'burst'], pop: ['burst', 'slam', 'charge'], burst: ['pop', 'slam', 'charge'], slam: ['hammer', 'burst'], dark: ['burst', 'rune'], pillar: ['smite', 'strike'], charge: ['rune', 'burst'], warpin: ['warpout', 'rune'], warpout: ['warpin', 'rune'] };
+// The picture for mv, clear of the shapes no: cut from the archive, or our own when that has nothing else to show and ours
+// has. An Ultimate keeps its best even so: its rays set it apart.
+function icoPick(mv, no) {
+  const M = mv && !(mv.ico && !mv.mb) ? icmOf(mv, no) : null, I = icoOf(mv, no); return M && I && !mv.ult && no.indexOf(icoShape(M)) >= 0 && no.indexOf(icoShape(I)) < 0 ? { M: null, I: I } : { M: M, I: I };
+}
+// The shapes already on the buttons before this one, from their moves in order: each keeps clear of all before it.
+function icoNots(L) { const no = []; (Array.isArray(L) ? L : [L]).forEach(function (mv) { if (!mv) return; const q = icoPick(mv, no), P = q.M || q.I; if (P) no.push(icoShape(P)); }); return no; }
+function icoClear(c, not) { const no = !not ? [] : Array.isArray(not) ? not : [icoShape(not)]; return (no.length && c.find(function (x) { return no.indexOf(icoShape(x)) < 0; })) || c[0] || null; }
+// The effect that stands for mv: { k, pal, g } (g: the ramp of its ground), or null. not: the shapes to stay clear of (or a
+// picture), so that no two of a Pokémon's buttons look the same when there is another part to show.
 function icoOf(mv, not) {
   if (!mv || typeof PFX === 'undefined' || typeof XPAL === 'undefined') return null;
-  if (mv.ico) return mv.ico;
-  const X = XLOOK[mv.n]; if (X) return ICO_AT[X.k] === undefined ? null : { k: X.k, pal: X.pal, g: X.pal };
+  const alts = function (q) { return icoClear([q.k].concat(ICO_ALT[q.k] || []).map(function (k) { return { k: k, pal: q.pal, g: q.g || q.pal }; }), not); }; if (mv.ico) return alts(mv.ico);
+  const X = XLOOK[mv.n]; if (X) return ICO_AT[X.k] === undefined ? null : alts(X);
   const L = mLook(mv.n); if (!L) return null; const c = [], add = function (r) { const R = L[r]; if (R && ICO_AT[R.k] !== undefined) c.push({ k: R.k, pal: R.pal, g: PFX_GREY[PFX[R.k].s] ? R.pal : L.pal }); };
   let rs = ICO_ROLE[mv.k] || []; if (mv.k === 'dash' && L.dash && L.dash.k === 'charge') rs = ['hit', 'dash']; // most charges wear the same aura: what they do to whoever they hit says more
   rs.forEach(add); if (!c.length) ['hit', 'shot', 'blow', 'area', 'self'].forEach(add);
-  return (not && c.find(function (x) { return x.k !== not.k || x.pal !== not.pal; })) || c[0] || null;
+  return icoClear(c, not);
 }
 // The basic attack of a Pokémon of type t, which strikes up close or (far) shoots: its type's own swing or shot.
 function icoBasic(t, far) {
   if (typeof MFX_TYPE === 'undefined' || !MFX_TYPE[t]) return null; const pal = /pal=(\w+)/.exec(MFX_TYPE[t])[1], L = mfxParse(MFX_TYPE[t], pal), R = far ? L.shot : L.blow;
   return R && ICO_AT[R.k] !== undefined ? { n: '', t: t, mb: MDB[t][far ? 's' : 'k'], ico: { k: R.k, pal: R.pal, g: PFX_GREY[PFX[R.k].s] ? R.pal : pal } } : null; // mb: Mystery Dungeon's (v143)
 }
-function icoPic(I) {
-  const key = I.k + ':' + I.pal + ':' + I.g; if (icoC[key]) return icoC[key]; if (!icoIm.ok) return null;
+// An Ultimate's ground (v144): its light breaks into rays, so the big one looks it, and never like the plain move it grew from.
+function icoRay(x, y, w) { return (Math.floor((Math.atan2(y, x) / 3.14159265 + 1) * 6 + 0.25) & 1) ? 0.95 * w : -0.75 * w; }
+function icoPic(I, ult) {
+  const key = I.k + ':' + I.pal + ':' + I.g + (ult ? ':u' : ''); if (icoC[key]) return icoC[key]; if (!icoIm.ok) return null;
   const N = ICO_PX, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), n = ICO_AT[I.k]; g.drawImage(icoIm.im, (n % ICO_COLS) * N, Math.floor(n / ICO_COLS) * N, N, N, 0, 0, N, N);
   try {
     const im = g.getImageData(0, 0, N, N), a = im.data, lut = PFX_GREY[PFX[I.k].s] && XPAL[I.pal] ? xLut(I.pal, false) : null, R = (XPAL[I.g] || XPAL.cream || XPAL.white).slice(0, 4).map(function (h) { const v = parseInt(h.slice(1), 16); return [v >> 16, (v >> 8) & 255, v & 255]; }), BY = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = (y * N + x) * 4, d = Math.hypot(x - 15.5, y - 13) / 21, q = clamp(2.7 - d * 2.7 + (BY[(y & 3) * 4 + (x & 3)] / 16 - 0.5) * 0.9, 0, 3) | 0, B = R[q], al = a[i + 3] / 255; // the ground: the ramp's dark steps, dithered, lit from the middle
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = (y * N + x) * 4, d = Math.hypot(x - 15.5, y - 13) / 21, q = clamp(2.7 - d * 2.7 + (ult ? icoRay(x - 15.5, y - 13, Math.min(1, d * 3)) : 0) + (BY[(y & 3) * 4 + (x & 3)] / 16 - 0.5) * 0.9, 0, 3) | 0, B = R[q], al = a[i + 3] / 255; // the ground: the ramp's dark steps, dithered, lit from the middle
       let r = a[i], gg = a[i + 1], b = a[i + 2]; if (lut) { const j = r * 3; r = lut[j]; gg = lut[j + 1]; b = lut[j + 2]; }
       a[i] = Math.max(B[0], r) * al + B[0] * (1 - al); a[i + 1] = Math.max(B[1], gg) * al + B[1] * (1 - al); a[i + 2] = Math.max(B[2], b) * al + B[2] * (1 - al); a[i + 3] = 255; }
     g.putImageData(im, 0, 0);
@@ -46,13 +61,13 @@ function icoPic(I) {
   return (icoC[key] = c);
 }
 // Draws mv's icon on canvas c, now or once its picture is in; then() says each time it is there. first: the move on the
-// button beside it, to look different from. False: it has none. The move's own art (below) comes over the network, so the
+// button beside it, or all those before it in order, to look different from. False: it has none. The move's own art (below) comes over the network, so the
 // icon the game has of its own stands in if that takes more than a moment.
 function icoDraw(c, mv, first, then) {
-  const M = !mv || (mv.ico && !mv.mb) || (!S && typeof dataSaver === 'function' && dataSaver()) ? null : icmOf(mv, first ? icmOf(first) : null), I = icoOf(mv, first ? icoOf(first) : null); if (!M && !I) return null;
-  const key = c.ico = (M ? M.key : I.k + I.pal) + '#' + (++icoN), put = function (p) { if (c.ico !== key || !p) return; c.width = c.height = p.width; c.getContext('2d').drawImage(p, 0, 0); if (then) then(); };
-  let own = false; const old = function () { if (own || !I || c.ico !== key) return; const go = function () { if (!own) put(icoPic(I)); }; if (icoIm.ok) go(); else { icoIm.wait.push(go); icoLoad(); } };
-  c.width = c.height = ICO_PX; if (!M) { old(); return I; } if (icmC[M.key]) { own = true; put(icmC[M.key]); return M; }
+  const q = icoPick(mv, first ? icoNots(first) : []), I = q.I, M = !S && typeof dataSaver === 'function' && dataSaver() ? null : q.M; if (!M && !I) return null;
+  const ult = !!(mv && mv.ult), key = c.ico = (M ? M.key : I.k + I.pal) + '#' + (++icoN), put = function (p) { if (c.ico !== key || !p) return; c.width = c.height = p.width; c.getContext('2d').drawImage(p, 0, 0); if (then) then(); };
+  let own = false; const old = function () { if (own || !I || c.ico !== key) return; const go = function () { if (!own) put(icoPic(I, ult)); }; if (icoIm.ok) go(); else { icoIm.wait.push(go); icoLoad(); } };
+  c.width = c.height = ICO_PX; if (!M) { old(); return I; } const have = icmC[icmKey(M, mv)]; if (have) { own = true; put(have); return M; }
   setTimeout(old, 350); mdWhen(M.L, c, function (ok) { if (c.ico !== key) return; const p = ok && icmPic(M, mv); if (p) { own = true; put(p); } else old(); }); return M;
 }
 let icoN = 0;
@@ -74,11 +89,12 @@ function icmOf(mv, not) {
   const P = mv && typeof mdHas === 'function' && mdHas(mv) && mdOf(mv); if (!P) return null; const c = [], dull = [], rs = ICM_ROLE[mv.k] || 'caxkh', add = function (r, L) { if (L && L.length) (ICM_DULL.test(MDF[L[0].f].n) ? dull : c).push({ L: L, r: r, key: r + L.map(function (E) { return E.f + '.' + E.s; }).join() + ':' + mv.t }); };
   const K = ICM_PICK[mv.n], q = K && K.split('.'); if (K) add(q[q.length - 1], q[1] ? MDM[q[0]][q[1]] : P[K]);
   if (rs === 'b') add(P.b ? 'b' : 'r', P.b || P.run); for (let i = 0; i < rs.length; i++) if (rs[i] !== 'b') add(rs[i], P[rs[i]]); add('t', P.fly); add('a', P.fill || P.pour); 'hxkac'.split('').forEach(function (r) { add(r, P[r]); });
-  const all = c.concat(dull); return (not && all.find(function (x) { return x.key !== not.key; })) || all[0] || null; // smoke only for a move with nothing else
+  return icoClear(c.length ? c : dull, not); // smoke only for a move with nothing else
 }
+function icmKey(I, mv) { return I.key + (mv.ult ? ':u' : ''); }
 function icmHex(h) { const v = parseInt(h.slice(1), 16); return [v >> 16, (v >> 8) & 255, v & 255]; }
 function icmPic(I, mv) {
-  if (icmC[I.key]) return icmC[I.key]; const N = ICM_PX, T = icmHex(TCOL[mv.t]), c = document.createElement('canvas'), k = document.createElement('canvas'), rope = I.r === 'r', F0 = MDF[I.L[I.L.length - 1].f], wide = mdWide(I.L), half = ICM_HALF.test(F0.n), z = half ? 0.25 : 0.5;
+  const key = icmKey(I, mv); if (icmC[key]) return icmC[key]; const N = ICM_PX, T = icmHex(TCOL[mv.t]), c = document.createElement('canvas'), k = document.createElement('canvas'), rope = I.r === 'r', F0 = MDF[I.L[I.L.length - 1].f], wide = mdWide(I.L), half = ICM_HALF.test(F0.n), z = half ? 0.25 : 0.5;
   let W = 64; if (!rope && !F0.b) I.L.forEach(function (E) { const v = MDF[E.f].v, q = Math.max(v[0], v[1]) * (v[2] === 1 ? 1.45 : 1) * z * 2; W = Math.max(W, Math.min(160, Math.ceil((q + (q <= 20 ? 40 : q <= 48 ? 24 : 4)) / 4) * 4)); }); // no more to look over than the art needs
   c.width = c.height = W; const g = c.getContext('2d', { willReadFrequently: true }), C = W / 2 / z; let three = I.r !== 'b' && !rope && wide <= 20, n = 1, best = null;
   I.L.forEach(function (E) { n = Math.max(n, E.n * E.ft); });
@@ -96,8 +112,8 @@ function icmPic(I, mv) {
   draw(best.t, w); const A = g.getImageData(x0, y0, M, M), a = A.data, BY = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5], lit = best.l < 70, near = new Uint8Array(M * M); // near: how close to the art, 5 beside it to 0
   for (let i = 0; i < M * M; i++) if (a[i * 4 + 3] > 40) near[i] = 6; for (let q = 5; q > 0; q--) for (let i = 0; i < M * M; i++) if (!near[i] && ((i % M && near[i - 1] === q + 1) || ((i + 1) % M && near[i + 1] === q + 1) || near[i - M] === q + 1 || near[i + M] === q + 1)) near[i] = q;
   const R = [0.17, 0.3, 0.45, 0.6, 0.76].map(function (m) { return T.map(function (v) { return Math.min(240, (v * 0.92 + 10) * m * (lit ? 1.3 : 1) + (lit ? 30 : 4)); }); }); // the type's colour, lit from the middle and by the art; dark art goes over a lighter one
-  for (let y = 0; y < M; y++) for (let x = 0; x < M; x++) { const i = (y * M + x) * 4, d = Math.hypot(x + 0.5 - M / 2, y + 0.5 - M * 0.44) / M, q = clamp(2.5 - d * 3.6 + near[i >> 2] * 0.36 + (BY[(y & 3) * 4 + (x & 3)] / 16 - 0.5) * 0.9, 0, 4) | 0, al = Math.pow(a[i + 3] / 255, 0.6); for (let j = 0; j < 3; j++) a[i + j] = a[i + j] * al + R[q][j] * (1 - al); a[i + 3] = 255; }
-  k.width = k.height = M; k.getContext('2d').putImageData(A, 0, 0); return (icmC[I.key] = k);
+  for (let y = 0; y < M; y++) for (let x = 0; x < M; x++) { const i = (y * M + x) * 4, d = Math.hypot(x + 0.5 - M / 2, y + 0.5 - M * 0.44) / M, q = clamp(2.5 - d * 3.6 + near[i >> 2] * 0.36 + (mv.ult ? icoRay(x + 0.5 - M / 2, y + 0.5 - M * 0.44, Math.min(1, d * 3.4)) : 0) + (BY[(y & 3) * 4 + (x & 3)] / 16 - 0.5) * 0.9, 0, 4) | 0, al = Math.pow(a[i + 3] / 255, 0.6); for (let j = 0; j < 3; j++) a[i + j] = a[i + j] * al + R[q][j] * (1 - al); a[i + 3] = 255; }
+  k.width = k.height = M; k.getContext('2d').putImageData(A, 0, 0); return (icmC[key] = k);
 }
 // How much there is to see in a frame (detail over flat colour, and most of it within N x N), and the N x N that shows
 // most: { s, x, y, w, h: how big it all is, l: how light }.
@@ -127,6 +143,10 @@ const BICO = {
   cloud: ['...###...', '..#+++#..', '.#+++++##', '#++++++++', '#########', '.........', '.-..-..-.', '-..-..-..'],
   gem: ['....#....', '...###...', '..#+###..', '.#++####.', '#+######-', '.######-.', '..####-..', '...##-...', '....-....'],
   ko: ['#.......#', '##.....##', '.##...##.', '..##.##..', '...+++...', '..##.##..', '.##...##.', '##.....##', '#.......#'],
+  rain: ['....#....', '...##....', '...###...', '..##+##..', '.##+####.', '.#+####-.', '.#+####-.', '..####-..', '...--....'],
+  sun: ['....#....', '.#.....#.', '...###...', '..#+++#..', '#.#+++#.#', '..#+++#..', '...###...', '.#.....#.', '....#....'],
+  sand: ['..#####..', '.#++####-', '..####-..', '...-.....', '#####-...', '.++###-..', '...-.....', '.####-...', '..--.....'],
+  fog: ['.........', '..#####..', '-........', '.#######.', '.......--', '#####+++.', '-........', '..######.', '.....--..'],
   evo: ['....+....', '....#....', '.#..#..#.', '..#...#..', '+##.#.##+', '..#...#..', '.#..#..#.', '....#....', '....+....']
 };
 const BICO_AT = {};

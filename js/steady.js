@@ -5,22 +5,44 @@
 // WQ: small jobs, a millisecond or two each on a slow phone: every bend of the 3D trees and stones standing on this map,
 // the towers at each stage of damage, their crystals at each turn, the banners' icons, and the save's table of the game's own data. The moves' paint has its own queue
 // (main.js mLookQ). frame() runs them for as long as warmMs() allows; the VS screen waits for them a moment (vsScreen).
-let WQ = [], WQi = 0;
+// The jobs the first picture of the match needs come first, WQn of them, and it is drawn, still behind the VS screen, once
+// they are done (vsDraw, v144). Before that it was drawn as the VS screen came up, with nothing made yet: every tower, statue
+// and tree of the base in one go, and a slow phone stood still for over a second as you tapped Play. Most of them are made
+// before that, in idle moments on the menu (menuWarm). vsRush: you tapped to skip the VS screen, so they take bigger bites.
+let WQ = [], WQi = 0, WQn = 0, vsDrew = false, vsRush = false, MWQ = [];
+// What stands within hw and hh of (x, y), where a match on map starts: its towers, statues, trees and stones, each tree at the lean it has from there.
+function viewJobs(map, stk, x, y, hw, hh, add, later) {
+  const near = function (o) { return Math.abs(o.x - x) < hw && Math.abs(o.y - y) < hh; }; towersWarm(map, near, add, later); if (!stackOn() || !stk) return;
+  const had = {}, want = function (m, k) { k = clamp(k, -STK.MAXT, STK.MAXT); const id = m.id + ':' + k; if (!had[id]) { had[id] = 1; add(function () { STK.render(m, k); }); } };
+  if (map.structDefs[0].length) crysSets(0).slice(0, CRYS_SZ.length).forEach(function (q) { add(function () { STK.render(STK.crysFrame(q[0], q[1], q[2], 0), 0); }); });
+  stk.forEach(function (p) { if (near(p)) want(p.m, Math.round((p.x - x) * 0.5 * p.m.h * STK_LEAN + (p.ln || 0))); });
+}
+// On the menu, once the chosen map is painted: the same, in idle moments, a job or a few at a time.
+function menuWarm(map, B) {
+  const b = map.bases[0], Q = MWQ = []; viewJobs(map, B.stk, b.x, b.y, 1300, 900, function (j) { Q.push(j); }, function () { });
+  const idle = function (d) { if (S || MWQ !== Q) return; const t0 = performance.now(), ms = d && d.timeRemaining ? Math.min(10, d.timeRemaining()) : 6; do { Q.shift()(); } while (Q.length && performance.now() - t0 < ms); if (Q.length) next(); };
+  const next = function () { if (typeof requestIdleCallback === 'function') requestIdleCallback(idle, { timeout: 1200 }); else setTimeout(idle, 40); }; if (Q.length) next();
+}
 function warmStart() {
-  WQ = []; WQi = 0; WQ.push(function () { snapReg(); }); WQ.push(padsStart); fxWarm(function (j) { WQ.push(j); }); ['#ffd23f', '#8fd0ff', '#ff8a8a'].forEach(function (c) { Object.keys(BICO).forEach(function (k) { WQ.push(function () { bico(k, c); }); }); }); // the banners' icons (v130)
+  const late = [], add = function (j) { WQ.push(j); }, H = S.human || MAP.bases[0]; vsDrew = false; WQ = []; WQi = 0; WQ.push(padsStart);
+  viewJobs(MAP, bg && bg.stk, H.x, H.y, vw / 2 / zoom + 260, vh / 2 / zoom + 340, add, function (j) { late.push(j); });
+  WQn = WQ.length; WQ.push(function () { snapReg(); }); fxWarm(add); ['#ffd23f', '#8fd0ff', '#ff8a8a'].forEach(function (c) { Object.keys(BICO).forEach(function (k) { WQ.push(function () { bico(k, c); }); }); }); // the banners' icons (v130)
   // every tower's picture, whole and with each stage of its damage, the braziers' fire and the banners' cloth (js/towers.js):
   // each was made as it first came into view, a freeze of 20 to 130 ms on a computer, and the longest single one in a match
-  towersWarm(function (j) { WQ.push(j); });
+  late.forEach(add);
   if (!stackOn() || !bg) return;
   const ms = new Set(), half = scW / PXN / 2; (bg.stk || []).forEach(function (p) { ms.add(p.m); });
   if (S.units.some(isStruct)) for (let i = 0; i < STK.CFR; i++) crysSets(S.human.team).forEach(function (q) { WQ.push(function () { STK.render(STK.crysFrame(q[0], q[1], q[2], i), 0); }); });
   // the smallest leans first: they are the ones in the middle of the screen
   for (let k = 0; k <= STK.MAXT; k++) ms.forEach(function (m) { if (k > Math.ceil(half * m.h * STK_LEAN) + (m.sway ? 3 : 0)) return; WQ.push(function () { STK.render(m, k); }); if (k) WQ.push(function () { STK.render(m, -k); }); });
 }
+// Behind the VS screen: is this frame's picture to be drawn? Once, as soon as what it needs is made, and now and then after.
+function vsDraw() { if (vsDrew) return !(++coverN % 40); if (WQi < WQn) return false; vsDrew = true; coverN = 0; return true; }
 function warmLeft() { return WQ.length - WQi + (typeof mLookQ === 'undefined' ? 0 : mLookQ.length); }
 function warmRun(ms) {
-  const t0 = performance.now();
-  do { const n = mLookQ.length; if (n) mLookWarm(); if (mLookQ.length < n) continue; // a layer painted; none, if their pictures aren't in yet
+  const t0 = performance.now(), vs = paused && !$('vs').classList.contains('hid');
+  do { if (vs && !vsDrew) { if (WQi < WQn) { WQ[WQi++](); continue; } return; } // the first picture's own, then the picture, by itself in its frame
+    const n = mLookQ.length; if (n) mLookWarm(); if (mLookQ.length < n) continue; // a layer painted; none, if their pictures aren't in yet
     if (WQi >= WQ.length) { if (WQ.length) { WQ = []; WQi = 0; } return; } WQ[WQi++](); } while (performance.now() - t0 < ms);
 }
 // ----- the map, painted ahead -----
@@ -38,13 +60,13 @@ function bakeStep(B, ms) {
 }
 function bakeUse(B) { bg = B.c; BAKE = null; }
 function bakeGo(ms) { // the match's map
-  const B = bakeFor(MAP); if (!bakeStep(B, ms)) return false; bakeUse(B); warmStart(); coverN = -1; return true;
+  const B = bakeFor(MAP); if (!bakeStep(B, ms)) return false; bakeUse(B); warmStart(); return true;
 }
 function bakeSwap(ms) { const B = bakeFor(MAP); if (bakeStep(B, ms)) { bakeAgain = false; bakeUse(B); if (paused) warmStart(); } }
 function bakeSoon() { clearTimeout(bakeT); bakeT = setTimeout(bakeAhead, 500); } // the map chosen on the menu, once the choice has settled
 function bakeAhead() {
   if (S || typeof mode !== 'function') return; const M = mode(), map = MAPS[hasOwn(MODE_MAP, M.mode || '') && M.map !== 'rift' ? MODE_MAP[M.mode] : M.map]; if (!map || bg && bg.map === map.id) return;
-  const B = bakeFor(map), idle = function (d) { if (S || BAKE !== B) return; if (bakeStep(B, d && d.timeRemaining ? Math.min(12, d.timeRemaining()) : 8)) bakeUse(B); else later(); };
+  const B = bakeFor(map), idle = function (d) { if (S || BAKE !== B) return; if (bakeStep(B, d && d.timeRemaining ? Math.min(12, d.timeRemaining()) : 8)) { bakeUse(B); menuWarm(map, bg); } else later(); };
   const later = function () { if (typeof requestIdleCallback === 'function') requestIdleCallback(idle, { timeout: 1200 }); else setTimeout(idle, 40); }; later();
 }
 // ----- automatic quality -----

@@ -42,7 +42,7 @@ test('the archive\'s files are read as they are laid out, and anything else is r
   for (const n of [0, 5000]) { d.setUint32(0, n, true); await assert.rejects(M.mdPng(b), function (e) { return e.bad === true; }); } await assert.rejects(M.mdPng(new ArrayBuffer(3)));
 });
 // ----- the move icons cut from the same art (js/icons.js), v142 -----
-function icons(P) { vm.runInContext(src('icons.js') + ';globalThis.I = { icmOf, ICM_PICK, ICM_AT, ICM_ROLE, ICM_DULL };', P); return P.I; }
+function icons(P) { vm.runInContext(src('icons.js') + ';globalThis.I = { icmOf, icoPick, icoNots, icoShape, ICM_PICK, ICM_AT, ICM_ROLE, ICM_DULL };', P); return P.I; }
 test('every move has a part of its effect to be its icon, and the picks by hand name real ones', function () {
   const D = page(), I = icons(D), by = function (n) { return MOVES.find(function (m) { return m.n === n; }); }, dull = [], seen = new Set();
   MOVES.forEach(function (m) { const q = I.icmOf(m); assert.ok(q && q.L.length, m.n); assert.ok(I.ICM_ROLE[m.k], m.k); q.L.forEach(function (E) { assert.ok(D.M.MDF[E.f], m.n); }); if (I.ICM_DULL.test(D.M.MDF[q.L[0].f].n)) dull.push(m.n); seen.add(q.key); });
@@ -82,4 +82,11 @@ test('a blow is given to whoever just swung at that spot, and plays once', funct
 });
 test('the ATTACK button shows the shot or the blow', function () {
   const D = basics(); D.all(); vm.runInContext(src('movefx.js') + ';\n' + src('pixelfx.js'), D); const I = icons(D); vm.runInContext('globalThis.icoB = icoBasic;', D); let two = 0; for (let t = 0; t < 18; t++) { const n = I.icmOf(D.icoB(t, false)), f = I.icmOf(D.icoB(t, true)); assert.ok(n.L.length && f.L.length, 'type ' + t); if (n.key !== f.key) two++; } assert.ok(two >= 17, two + ' (a Psychic type throws the blade it cuts with)');
+});
+// (with our own pictures to fall back on, as in the page)
+test('no two of a Pokémon\'s four buttons show the same picture (v144)', function () {
+  const D = basics(), mj = src('main.js'), mm = mj.indexOf('const MLOOK = {}'); D.all(); vm.runInContext([src('crossmoves.js').replace(/const XLOOK\b/, 'var XLOOK'), src('movefx.js'), src('pixelfx.js'), mj.slice(mm, mj.indexOf('// An effect that can be drawn now', mm)).replace('function mMove', 'function mMove0')].join(';\n'), D); const I = icons(D); vm.runInContext('globalThis.icoB = icoBasic;', D); const BYDEX = G.get('BYDEX'), CLS = G.get('CLS'), same = []; let n = 0;
+  G.BASES.forEach(function (b) { G.linePaths(b.dex).forEach(function (p) { const K = G.makeKit(p), far = CLS[G.classOf(p)].range > 100, L = [MOVES[K.a], MOVES[K.b], K.ult, D.icoB(BYDEX[p[p.length - 1][0]].ty[0], far)]; n++;
+    const at = L.map(function (m, i) { const q = I.icoPick(m, I.icoNots(L.slice(0, i))), P = q.M || q.I; assert.ok(P, m.n); return I.icoShape(P) + (m.ult ? ' in rays' : ''); }); if (new Set(at).size < 4) same.push(BYDEX[p[p.length - 1][0]].name + ' ' + at.join(', ')); }); });
+  assert.ok(n > 450, n + ' lines'); assert.deepStrictEqual(same, []);
 });

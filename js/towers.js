@@ -150,7 +150,7 @@ function drawTower(s, t, prot) {
   if (mem.fell !== undefined) { mem.fell = undefined; mem.rise = st.calm || t - mem.ruin > 12 ? undefined : t; } // an inhibitor that rebuilds before your eyes: its stones climb back out of the rubble
   const ra = mem.rise === undefined ? TWFALL : t - mem.rise; if (ra >= 0 && ra < TWFALL) { towerRise(s, lv, P, X, Y, ra); s.top = undefined; return; }
   if (mem.j > 0) { if (!st.calm) jx = (mem.j >> 1) & 1 ? 1 : -1; if (!paused) mem.j--; }
-  twShadow(lv, X, Y); twPut(P, X + jx, Y);
+  twShadow(lv, X, Y); twPut(P, X + jx, Y); mem.pic = [P, X + jx, Y];
   if (f) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.3; twPut(P, X + jx, Y); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; }
   const x = X * 2, cy = (Y - D.crys) * 2, inh = lv === 3, bob = Math.round(Math.sin(t * 0.05 + s.id) * (inh && !st.calm ? 1.6 : 1)) * 2; // the crystal, over the light in the gallery's floor
   if (inh) { ctx.globalAlpha = 0.34; ctx.fillStyle = '#141a30'; pxOval(ctx, x, s.y - 28, 7 - (bob >> 1), 4); ctx.globalAlpha = 1; }
@@ -240,6 +240,11 @@ function bnCloth(team, f) {
   const S0 = c.getContext('2d').getImageData(0, 0, W, H), d = S0.data, on = function (x, y) { return x >= 0 && y >= 0 && x < W && y < H && d[(y * W + x) * 4 + 3] > 0; }; g.fillStyle = TWR.tile[team][0]; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (!on(x, y) && (on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1))) g.fillRect(x, y, 1, 1);
   return (TWK[k] = { c: c, w: W, h: H, ax: 13, ay: 0 });
 }
+// A statue's or a banner's bare shape, for whoever is behind it to show through (js/xray.js).
+function decShape(d, t) {
+  const X = Math.round(d.x / 2), Y = Math.round(d.y / 2), T = st.calm ? 0 : t; if (d.dec === 'tot') return twPut(guardPic(d.team), X, Y);
+  pxBox(ctx, X - 2, Y - 65, 5, 65, '#000'); pxBox(ctx, X - 12, Y - 56, 25, 4, '#000'); twPut(bnCloth(d.team, Math.floor(T / (st.calm || twGust(d.x, d.y, t) <= 0.4 ? 6 : 4) + d.y) % BNN), X, Y - 58);
+}
 function drawDecor(d, t) {
   const X = Math.round(d.x / 2), Y = Math.round(d.y / 2), T = st.calm ? 0 : t, gu = st.calm ? 0 : twGust(d.x, d.y, t);
   if (d.dec === 'tot') return drawGuard(d, t); // a guardian with the fire between its horns (js/guard.js)
@@ -252,9 +257,13 @@ function drawDecor(d, t) {
   pxBox(ctx, X - 12, Y - 56, 25, 4, M[0]); pxBox(ctx, X - 11, Y - 55, 23, 2, M[3]); pxBox(ctx, X - 11, Y - 55, 23, 1, M[4]); [[-13, -56], [11, -56]].forEach(function (q) { pxBox(ctx, X + q[0], Y + q[1], 3, 4, G[1]); pxBox(ctx, X + q[0], Y + q[1], 2, 3, G[4]); });
   pxBox(ctx, X - 2, Y - 64, 5, 5, G[0]); pxBox(ctx, X - 1, Y - 65, 3, 6, G[3]); pxBox(ctx, X - 1, Y - 64, 1, 3, G[5]);
 }
-// Behind the VS screen: every picture a match can need (js/steady.js warmStart), one small job each.
-function towersWarm(add) {
-  const seenK = {}, cast = function (lv, g) { const k = lv + ':' + g; if (seenK['c' + k] || TWK['0:' + k] || TWK['1:' + k]) return; seenK['c' + k] = 1; for (let i = 1; i < TWCUT; i++) add(function () { if (!TWK['0:' + k] && !TWK['1:' + k]) towerSlice(lv, g); }); }; S.units.forEach(function (s) { if (!isStruct(s)) return; const lv = towerLv(s), k = s.team + ':' + lv; if (seenK[k]) return; seenK[k] = 1; add(function () { towerShade(lv); }); for (let g = 0; g < 5; g++) { cast(lv, g); add(function () { towerPic(s.team, lv, g); }); } });
-  const D = {}; DECOR.forEach(function (d) { const k = d.dec + d.team; if (D[k]) return; D[k] = 1; if (d.dec === 'tot') { if (!d.team) guardWarm(add); for (let f = 0; f < BZN; f++) add(function () { bzFlame(d.team, f); }); } else for (let f = 0; f < BNN; f++) add(function () { bnCloth(d.team, f); }); });
+// Behind the VS screen: every picture a match can need (js/steady.js warmStart), one small job each. add: those near where
+// it starts, whole; later: the rest, with every stage of damage, the ruins, the fire and the banners' cloth.
+function towersWarm(map, near, add, later) {
+  const had = {}, first = {}, all = []; [0, 1].forEach(function (team) { map.structDefs[team].forEach(function (d) { const lv = towerLv(d); all.push([team, lv]); if (near(d)) first[lv] = 1; }); });
+  all.forEach(function (q) { const team = q[0], lv = q[1], id = team + ':' + lv, put = first[lv] ? add : later; if (had[id]) return; had[id] = 1; put(function () { towerShade(lv); });
+    for (let g = 0; g < 5; g++) { const to = g ? later : put, k = lv + ':' + g; if (!had['c' + k] && !TWK['0:' + k] && !TWK['1:' + k]) for (let i = 1; i < TWCUT; i++) to(function () { if (!TWK['0:' + k] && !TWK['1:' + k]) towerSlice(lv, g); }); had['c' + k] = 1; to(function () { towerPic(team, lv, g); }); } });
+  const D = map.decor.filter(function (d) { return d.dec === 'tot' || d.dec === 'ban'; }), tot = D.filter(function (d) { return d.dec === 'tot'; }), done = {}; if (tot.length && !TWK.g1) guardWarm(tot.some(near) ? add : later);
+  D.forEach(function (d) { const k = d.dec + d.team; if (done[k]) return; done[k] = 1; const n = d.dec === 'tot' ? BZN : BNN; for (let f = 0; f < n; f++) later(function () { if (d.dec === 'tot') bzFlame(d.team, f); else bnCloth(d.team, f); }); });
 }
 if (typeof module !== 'undefined') module.exports = { towerPaint: towerPaint, TWB: TWB, TWR: TWR, TWM: TWM };

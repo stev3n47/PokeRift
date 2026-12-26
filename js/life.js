@@ -88,7 +88,7 @@ function rflOne(u, t) {
   // the water, cell by cell, fading with depth (a box that hasn't moved keeps its cut)
   const x0 = ax - 2, key = x0 + ',' + ty + ',' + W + ',' + Hh; let M = u.rfM;
   if (!M || M.key !== key || M.map !== MAP.id) {
-    M = u.rfM = { key: key, map: MAP.id, a: new Uint8Array(W * Hh), any: false };
+    M = uKeep(u, 'rfM', { key: key, map: MAP.id, a: new Uint8Array(W * Hh), any: false });
     for (let r = r0; r < Hh; r++) { const al = r - r0 < 3 ? 255 : Math.max(64, Math.round(255 * (1 - 0.75 * (r - r0) / (Hh - r0)) / 32) * 32); for (let c = 0; c < W; c++) if (rflWet(x0 + c, ty + r)) { M.a[r * W + c] = al; M.any = true; } } }
   if (!M.any) return;
   // the sprite upside down: its row y lands on row ay + ah - y of the box

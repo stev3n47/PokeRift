@@ -522,8 +522,8 @@ function vsScreen() {
     mid.insertBefore(pk, bar); }
   // v117: the HUD behind the VS screen takes no focus, and the keyboard starts on Reroll (or on the screen itself)
   vsInert(true); if (rb && lastIn !== 'touch') rb.focus({ preventScroll: true }); else { v.tabIndex = -1; v.focus({ preventScroll: true }); }
-  let skip = false; // tapped before the map was painted: it starts as soon as it is
-  const go = function () { if (!bg) { skip = true; return; } clearTimeout(vsT); if (v.classList.contains('hid')) return; v.classList.add('hid'); if (!st.calm) { v.classList.add('bye'); setTimeout(function () { v.classList.remove('bye'); }, 420); } vsInert(false); if (vsPick) { held.pickQ = Object.keys(vsPick).map(function (s) { return [+s, vsPick[s]]; }); vsPick = null; } if (v.contains(document.activeElement)) document.activeElement.blur(); const seenM = coachSeen(coachKind()); if (!seenM) coachFill(); $('coach').classList.toggle('hid', !!seenM); paused = !seenM; last = performance.now();
+  let skip = vsRush = false; // tapped before the map was painted and drawn once: it starts as soon as it is
+  const go = function () { if (!bg || !(vsDrew || document.hidden)) { skip = vsRush = true; return; } clearTimeout(vsT); if (v.classList.contains('hid')) return; v.classList.add('hid'); if (!st.calm) { v.classList.add('bye'); setTimeout(function () { v.classList.remove('bye'); }, 420); } vsInert(false); if (vsPick) { held.pickQ = Object.keys(vsPick).map(function (s) { return [+s, vsPick[s]]; }); vsPick = null; } if (v.contains(document.activeElement)) document.activeElement.blur(); const seenM = coachSeen(coachKind()); if (!seenM) coachFill(); $('coach').classList.toggle('hid', !!seenM); paused = !seenM; last = performance.now();
     if (seenM && document.hidden) togglePause(); // the VS screen ran out while the page was away: it starts paused (v117)
     // the sideways hint once, on a phone held upright (not a tablet); Brawl's shop reminder once its card has been read
     if (seenM && vh > vw * 1.15 && !st.rotTip && Math.min(screen.width, screen.height) < 600) { st.rotTip = true; save(); toast('Turn your phone sideways for a wider view', 200); } else if (S.brawl && seenM) toast('You start with ₽' + BRAWL.coin + ': buy an item in the shop before you leave base', 300); };
@@ -535,7 +535,7 @@ function vsScreen() {
     const wait = S.brawl && rolls > 0 ? 5000 : vsPick ? 7000 : 1500, warm = warmLeft() && el2 < wait + 2000; // wait: time to decide on the reroll, or a duel's moves. warm: up to two seconds more on a slow phone, to have the field and the moves painted before the first fight (v128)
     if (!warm0 || warmLeft() > warm0) warm0 = warmLeft(); shown = Math.max(shown, (done / need.length * 0.6 + (bg ? 0.2 : 0) + (bg ? 0.2 * (warm && warm0 ? 1 - warmLeft() / warm0 : 1) : 0)) * Math.min(1, (el2 + 250) / 900)); fill.style.width = Math.round(shown * 100) + '%'; // the bar fills with what is ready
     $('vsl').textContent = done < need.length ? 'Loading Pokémon ' + done + ' of ' + need.length + '…' : warm || !bg ? 'Painting the field…' : skip ? 'Starting…' : 'Ready';
-    if (bg && (skip || (done === need.length && el2 > wait && !warm) || el2 > wait + 6500)) go(); else vsT = setTimeout(tick, 120);
+    if (bg && (vsDrew || document.hidden) && (skip || (done === need.length && el2 > wait && !warm) || el2 > wait + 6500)) go(); else vsT = setTimeout(tick, 120);
   };
   tick();
 }
@@ -738,7 +738,7 @@ function drawStk(p, t) {
     if (m.sway) { const g = Math.sin(t * 0.035 - (p.x + p.y * 0.5) * 0.011), gust = g > 0.3 ? (g - 0.3) / 0.7 : 0; tx += m.sway * (gust * 2.2 + Math.sin(t * 0.021 + p.ph) * 0.6); }
     if (p.wob) { if (p.wd > 0) { if (!paused) p.wd--; } else { tx += p.wob * Math.sin(p.wv); if (!paused) { p.wv += 0.42; p.wob *= 0.94; if (Math.abs(p.wob) < 0.25) p.wob = 0; } } }
   }
-  STK.draw(ctx, m, p.ax, p.ay, tx, 2);
+  p.tx = tx; STK.draw(ctx, m, p.ax, p.ay, tx, 2);
   if ((m.glow || p.gl) && !paused) light(p.x, p.y - m.h, 46, m.glow || p.gl, 0.2 + 0.08 * Math.sin(t * 0.05 + p.ph)); // a rune, a lantern, a buff camp's shards
 }
 // A big hit's shock (quake) running out through the trees and bushes: each, as the front reaches it, sways away from
@@ -1070,7 +1070,7 @@ function frame(now) {
   raf = requestAnimationFrame(frame); if (!S) return; if (padRun) { padPoll(now); if (!S) return; }
   if (now - liveT > 5000 && !S.over) { liveT = now; liveMark(true); }
   let dt = now - last; last = now; if (dt > 100) dt = 100;
-  if (!bg && !bakeGo(36)) return; // the match's map, painted behind the VS screen (js/steady.js)
+  if (!bg && !bakeGo(vsRush ? 60 : 36)) return; // the match's map, painted behind the VS screen (js/steady.js)
   if (!paused && !S.over) { acc += slowT > 0 && !st.calm ? dt * 0.35 : dt; let n = 0; while (acc >= 1000 / 60 && n < 4) { acc -= 1000 / 60; n++; snapPrev(); if (stopT > 0) { stopT--; if (!st.calm) continue; } step(S, { human: playerInput() }); if (S.over) { showOver(); break; } } if (n === 4) acc = 0; if (!S.over && S.t - msaveAt >= 30 * 60 && (S.t - msaveAt >= 45 * 60 || calmNow())) saveMatch(); }
   if (!paused) { trauma = Math.max(0, trauma - dt / 1000 * 1.2);
     if (recoilT > 0) { recoilT--; recoilVX *= 0.72; recoilVY *= 0.72; if (recoilT === 0) { recoilVX = recoilVY = 0; } }
@@ -1080,13 +1080,12 @@ function frame(now) {
   // effects keep their speed and the phone saves battery.
   drawAcc += dt; if (drawAcc < 1000 / 60 - 3) return; drawAcc = clamp(drawAcc - 1000 / 60, -3, 1000 / 60);
   if (bakeAgain) bakeSwap(paused ? 24 : 4);
-  if (warmLeft()) { if (paused) warmRun(12); else if (++coverN % 2) warmRun(0); } // js/steady.js: behind the VS screen, or a job every other frame
+  if (warmLeft()) { if (paused) warmRun(vsRush ? 45 : 12); else if (++coverN % 2) warmRun(0); } // js/steady.js: behind the VS screen, or a job every other frame
   if (slowT > 0 && !paused) slowT--;
   // Under the pause or results screen the battle is still, or nearly, and blurred: it is drawn 10 times a second, not 60,
   // since each drawing makes the browser blur the whole screen again (on the results screen that took a laptop to 25 fps),
   // and under the results not at all once what was still moving has had two and a half seconds to settle.
-  if ((paused || overUp) && (++coverN % ($('vs').classList.contains('hid') ? 6 : 40) || // the VS screen covers it all
-     overUp && coverN > 150)) return;
+  if ((paused || overUp) && ($('vs').classList.contains('hid') ? ++coverN % 6 || (overUp && coverN > 150) : !vsDraw())) return; // (the VS screen covers it all: js/steady.js)
   lerpIn(paused || S.over ? 1 : clamp(acc / (1000 / 60), 0, 1)); fogFrame(); drainEvents(); render(); lerpOut(); updateHud(); if (!paused && !S.over) { buzzFrame(S.human); qFrame(now, performance.now() - now); } else qLast = 0;
 }
 // The simulation moves units 60 times a second, and a screen draws when it likes: between two ticks, units and shots are
@@ -1432,6 +1431,8 @@ function drawDying(d, t) { const e = t - d.t0, T = d.T || DIE_T, k = e / T, F = 
   if (F) { const f = Math.max(0, (e - F.tot) / (T - F.tot)); ctx.globalAlpha = 1 - f * f; scDraw(ctx, d.set, 'Faint', e, d.row, d.x, d.y + 2, d.px, e < 5 ? 'rgba(255,255,255,.75)' : null); }
   else { ctx.globalAlpha = 1 - k * k; scDraw(ctx, d.set, 'Hurt', Math.min(e, 20), d.row, d.x, d.y + 2 + Math.round(k * 10 / 2) * 2, d.px, k < 0.2 ? 'rgba(255,255,255,.75)' : null); }
   ctx.restore(); ctx.globalAlpha = 1; }
+// Something kept on a unit for drawing alone, out of the saved match (js/game.js snapshot).
+function uKeep(u, k, v) { Object.defineProperty(u, k, { value: v, writable: true, configurable: true, enumerable: false }); return v; }
 function drawUnit(u, t) {
   const A = u.air, x = Math.round(u.x / 2) * 2, y = Math.round(u.y / 2) * 2, foe = u.team !== 0, H = S.human;
   let z = 0, under = false; // under: dug into the ground
@@ -1516,8 +1517,8 @@ function drawUnit(u, t) {
     const ft = u.an === 'Walk' ? u.wph || 0 : time, sy = y + 2 - z + ly - hz;
     // A rim in its team's colour (gold for you) round each Pokémon, so a crowd reads at a glance as two sides.
     if (u.k === 'mon' && !u.dead) { const ga = ctx.globalAlpha; ctx.globalAlpha = ga * 0.8; scOutline(ctx, set, u.an, ft, u.row, x + lx, sy, px, u === H ? '#ffd23f' : TEAMC[u.team], u.sq); ctx.globalAlpha = ga; }
-    scDraw(ctx, set, u.an, ft, u.row, x + lx, sy, px, wash, u.sq); if (u === H) meGhost = [set, u.an, ft, u.row, x + lx, sy, px, u.sq];
-    if (WAT.any && !u.dead) { u.rf = [set, u.an, ft, u.row, x + lx, sy, px, u.sq, wade ? y - 4 - wl : y + 2]; u.rfT = RFN; } // v125: kept for its reflection (js/life.js)
+    scDraw(ctx, set, u.an, ft, u.row, x + lx, sy, px, wash, u.sq);
+    if (!u.dead) { const R = u.rf || uKeep(u, 'rf', []); R[0] = set; R[1] = u.an; R[2] = ft; R[3] = u.row; R[4] = x + lx; R[5] = sy; R[6] = px; R[7] = u.sq; R[8] = wade ? y - 4 - wl : y + 2; u.rfT = RFN; } // how it was drawn: for its reflection (v125, js/life.js) and to show through what covers it (js/xray.js)
     if (wy !== null && wi > 0.4) { ctx.save(); ctx.beginPath(); ctx.rect(x - 400, wy, 800, 8); ctx.clip(); scDraw(ctx, set, u.an, ft, u.row, x + lx, sy, px, '#ffffff', u.sq); ctx.restore(); }
     ctx.restore();
     if (pk) { pfxDraw(pk, 'f', pf, pX, pY, ps, false); pfxDraw(pk, 'l', pf, pX, pY, ps, false); }
@@ -2272,7 +2273,7 @@ function drawStruct(s, t) {
 function stone(k, i, x, y, up) { const L = STK.models()[k], o = STK.render(L[i % L.length], 0), h = Math.round(o.height * (up === undefined ? 1 : up)); if (h > 0) ctx.drawImage(o, 0, 0, o.width, h, (Math.round(x / 2) - o.ox) * 2, (Math.round(y / 2) - o.oy + o.height - h) * 2, o.width * 2, h * 2); }
 // Health bars in whole art pixels: a dark frame, a lighter top row, and a pale chunk for damage just taken that then drains away.
 // Yours draws last, on top of any crowd and of the numbers (v117: a big hit on you hid it), with a gold marker over it.
-let barMe = false, meGhost = null; // meGhost: how you were drawn this frame, to show you through whatever covers you
+let barMe = false;
 // In a crowd the Pokémon bars (with their level badges, status chips and carried energy) are laid out first: yours keeps
 // its place, then the nearest the front of the screen, and a bar that would land on one already placed moves up above it
 // (or, just in front of it, a little down below it). v117: a 3v3 on a phone at 0.5 zoom drew one block of bars,
@@ -2450,7 +2451,7 @@ function txtLayout(hud) {
     put.push([x, y, w, h - sc]); f.gx = x; f.gy = y - h / 2; }
 }
 function drawTexts(ax, ay) {
-  if (!hudBox) { const r = $('score').getBoundingClientRect(); if (r.width) { hudBox = { l: r.left - 24, r: r.right + 24, b: r.bottom + 4 }; const bo = $('boss'); // and the boss line under it (v117)
+  if (!hudBox) { const r = $('score').getBoundingClientRect(); if (r.width) { hudBox = { l: r.left - 24, r: r.right + 24, b: r.bottom + 4 }; const bo = $('boss'); // and the timers under it (v117, js/timers.js)
     if (!bo.classList.contains('hid')) { const q = bo.getBoundingClientRect(); if (q.width && q.top < r.bottom + 40 && q.right > hudBox.l && q.left < hudBox.r) { hudBox.l = Math.min(hudBox.l, q.left - 24); hudBox.r = Math.max(hudBox.r, q.right + 24); hudBox.b = Math.max(hudBox.b, q.bottom + 4); } } const m = $('mini').getBoundingClientRect(); hudBox.m = m.width && m.left > vw / 2 ? { l: m.left - 6, b: m.bottom + 6 } : null; } }
   const wk = 2 * dpr / PXN, hl = hudBox ? 2 * ax + hudBox.l * wk : 0, hr = hudBox ? 2 * ax + hudBox.r * wk : 0, hb = hudBox ? 2 * ay + hudBox.b * wk : -1e9;
   txtLayout({ l: hl / 2, r: hr / 2, b: hb / 2 + 4, t: ay + 2 });
@@ -2634,10 +2635,8 @@ function render() {
     list.push({ gf: 1, x: u.x, y: u.y + 1, y0: u.y, w: Math.max(30, (u.r || 14) * 2.6) }); }
   list.sort(function (a, b) { return a.y - b.y; });
   drawWarns(); // where the next blows will land, on the ground under everyone (js/warn.js)
-  meGhost = null; let iMe = -1;
-  for (let i = 0; i < list.length; i++) { const u = list[i]; if (u === H) iMe = i; if (u.vox) drawStk(u, t); else if (u.gf) mdFront(u.x, u.y0, u.w); else if (u.pb || u.pf) pfxItem(u); else if (u.dy) drawDying(u, t); else if (u.rk) drawRock(u); else if (u.dec) drawDecor(u, t); else if (isStruct(u)) drawStruct(u, t); else drawUnit(u, t); }
-  if (meGhost && iMe >= 0) for (let i = iMe + 1; i < list.length; i++) { const u = list[i]; if (u.pb || u.pf || u.gf) continue; const big = isStruct(u) || u.dec || u.vox, dx = Math.abs(u.x - H.x), dy = u.y - H.y; // something drawn over you
-    if (dx < (big ? 52 : 34) && dy > 0 && dy < (big ? 120 : 60)) { const G = meGhost, ga = ctx.globalAlpha; ctx.globalAlpha = 0.9; scOutline(ctx, G[0], G[1], G[2], G[3], G[4], G[5], G[6], '#ffd23f', G[7]); ctx.globalAlpha = 0.6; scDraw(ctx, G[0], G[1], G[2], G[3], G[4], G[5], G[6], null, G[7]); ctx.globalAlpha = ga; break; } } // v117: you show through, rimmed in gold
+  for (let i = 0; i < list.length; i++) { const u = list[i]; if (u.vox) drawStk(u, t); else if (u.gf) mdFront(u.x, u.y0, u.w); else if (u.pb || u.pf) pfxItem(u); else if (u.dy) drawDying(u, t); else if (u.rk) drawRock(u); else if (u.dec) drawDecor(u, t); else if (isStruct(u)) drawStruct(u, t); else drawUnit(u, t); }
+  xrDraw(list, t); // whoever a tree, a tower or a big body covers shows through it (js/xray.js)
   drawClouds(); // over the ground and everyone on it, under the moves' light
   todGrade(); drawShafts(t); // v125: the hour's light over all of it, and light through the canopy (js/life.js)
   for (let i = 0; i < S.zones.length; i++) { const z = S.zones[i]; if (z.team === H.team || !fogged(z.x, z.y)) drawZone(z); }
@@ -2756,7 +2755,7 @@ function setTxt(id, v) { if (hc[id] !== v) { hc[id] = v; $(id).textContent = v; 
 function buildHud() {
   for (let s = 0; s < 3; s++) { const b = $('m' + s); b.textContent = ''; b.style.removeProperty('--cd'); b.style.removeProperty('--f'); b.classList.remove('ic'); b.appendChild(el('canvas', 'mico')); b.appendChild(el('div', 'cdw')); b.appendChild(el('b')); b.appendChild(el('span')); b.appendChild(el('i', 'cdn')); b.appendChild(el('i', 'key', K(['q', 'e', 'r'][s]))); }
   $('battle').classList.remove('upgon', 'upgm'); squad.S = null; reachT = 0; holdOn = null;
-  Object.keys(hc).forEach(function (k) { delete hc[k]; }); $('upg').classList.add('hid'); $('feed').textContent = ''; BANQ.clear(); TOASTQ.clear(); $('buffs').textContent = ''; $('boss').classList.add('hid');
+  Object.keys(hc).forEach(function (k) { delete hc[k]; }); $('upg').classList.add('hid'); $('feed').textContent = ''; BANQ.clear(); TOASTQ.clear(); $('buffs').textContent = ''; tkReset();
 }
 // A move button: its name and kind, a sweep that winds back as the cooldown runs out (or, on the ultimate, a gold ring that
 // fills as it charges), and the level it unlocks at while locked.
@@ -2770,8 +2769,8 @@ function fitLabel(n, one) {
 }
 function moveBtn(s) {
   const H = S.human, b = $('m' + s), mv = s === 2 ? H.ultMv : H.mv[s], locked = s === 2 ? !H.ultOn : !mv, k = 'mb' + s;
-  const key = (mv ? mv.n + mv.plus : '') + locked + vw + 'x' + vh; // a resize measures the name again
-  if (hc[k] !== key) { hc[k] = key; const n = b.querySelector('b'); n.textContent = locked ? (s === 2 ? 'Ult' : 'Move 2') : mv.n + (mv.plus ? '+' : ''); n.classList.toggle('long', !locked && mv.n.length > 9); n.classList.toggle('one', locked); b.querySelector('span').textContent = locked ? 'Lv ' + (s === 2 ? 9 : 2) : mv.n.toLowerCase().indexOf(KLABEL[mv.k].toLowerCase()) >= 0 ? '' : KLABEL[mv.k]; /* no 'Shot' under Charge Shot (v115) */ b.querySelector('span').classList.toggle('long', !locked && KLABEL[mv.k].length > 6); b.style.setProperty('--c', locked ? '#59627e' : s === 2 ? '#ffd23f' : TCOL[mv.t]); b.classList.toggle('lock', locked); b.setAttribute('aria-label', locked ? (s === 2 ? 'Ultimate, unlocks at level 9' : 'Move 2, unlocks at level 2') : mv.n); moveBtnIco(b, locked ? null : mv, s === 1 ? H.mv[0] : null); if (!fitLabel(n, locked)) hc[k] = ''; }
+  const bf = btnBefore(H, s), key = (mv ? mv.n + mv.plus : '') + locked + vw + 'x' + vh + bf.map(function (m) { return m ? m.n + m.t : ''; }); // a resize measures the name again; bf: another move on a button before it can change its picture
+  if (hc[k] !== key) { hc[k] = key; const n = b.querySelector('b'); n.textContent = locked ? (s === 2 ? 'Ult' : 'Move 2') : mv.n + (mv.plus ? '+' : ''); n.classList.toggle('long', !locked && mv.n.length > 9); n.classList.toggle('one', locked); b.querySelector('span').textContent = locked ? 'Lv ' + (s === 2 ? 9 : 2) : mv.n.toLowerCase().indexOf(KLABEL[mv.k].toLowerCase()) >= 0 ? '' : KLABEL[mv.k]; /* no 'Shot' under Charge Shot (v115) */ b.querySelector('span').classList.toggle('long', !locked && KLABEL[mv.k].length > 6); b.style.setProperty('--c', locked ? '#59627e' : s === 2 ? '#ffd23f' : TCOL[mv.t]); b.classList.toggle('lock', locked); b.setAttribute('aria-label', locked ? (s === 2 ? 'Ultimate, unlocks at level 9' : 'Move 2, unlocks at level 2') : mv.n); moveBtnIco(b, locked ? null : mv, bf); if (!fitLabel(n, locked)) hc[k] = ''; }
   if (locked) return;
   if (s === 2) { const f = Math.floor(H.ult); if (hc.uf !== f) { hc.uf = f; b.style.setProperty('--f', (f / 100).toFixed(2)); b.classList.toggle('full', f >= 100); if (f >= 100) { b.classList.remove('rdy'); void b.offsetWidth; b.classList.add('rdy'); } } return; }
   const cd = H.cds[s], full = Math.round(mv.q.cd * (mv.plus ? 0.85 : 1)), fr = cd > 0 ? cd / full : 0, sec = cd > 0 ? Math.ceil(cd / 60) : 0, ck = 'cd' + s, q = Math.round(fr * 120);
@@ -2779,16 +2778,19 @@ function moveBtn(s) {
   /* v117: the seconds text and data-cd change once a second, not on every sweep step */
   if (hc[ck + 's'] !== sec) { const was = hc[ck + 's'] > 0; hc[ck + 's'] = sec; b.querySelector('.cdn').textContent = sec ? sec : ''; b.dataset.cd = sec ? '1' : '0'; if (was && !sec) { b.classList.remove('rdy'); void b.offsetWidth; b.classList.add('rdy'); } }
 }
-// v126: the button's picture is the move's own effect (js/icons.js), the second move's another part of its look when the
-// first already shows the same. Until the picture is in, and for a move with none, the button is its name and kind.
+// What the buttons before button s show, whose pictures its own keeps clear of (v144): the moves in order, then the attack,
+// the plainest of them, which gives way to all three.
+function btnBefore(H, s) { return H.mv.concat(H.ultOn ? [H.ultMv] : []).slice(0, s); }
+// v126: the button's picture is the move's own effect (js/icons.js), another part of its look when a button before it
+// already shows the same. Until the picture is in, and for a move with none, the button is its name and kind.
 function moveBtnIco(b, mv, first) {
   const c = b.querySelector('.mico'); if (typeof icoDraw !== 'function') return; b.classList.remove('ic'); c.ico = '';
   if (mv) icoDraw(c, mv, first, function () { b.classList.add('ic'); fitLabel(b.querySelector('b'), false); }); // the name is measured in its place under the picture
 }
 // The attack button wears the Pokémon's own basic attack, and glows when the next one is its boosted third.
 function basicBtn(H) {
-  const b = $('basic'), k = H.ty[0] + (H.range > 100 ? 'f' : 'n'), up = H.basicN % 3 === 2; if (hc.bsx !== up) { hc.bsx = up; b.classList.toggle('bst', up); }
-  if (hc.bas === k || typeof icoBasic !== 'function') return; hc.bas = k; b.classList.remove('ic'); const c = b.querySelector('.mico'), m = icoBasic(H.ty[0], H.range > 100); b.style.setProperty('--c', TCOL[H.ty[0]]); c.ico = ''; if (m) icoDraw(c, m, null, function () { b.classList.add('ic'); });
+  const b = $('basic'), bf = btnBefore(H, 3), k = H.ty[0] + (H.range > 100 ? 'f' : 'n') + bf.map(function (m) { return m ? m.n : ''; }), up = H.basicN % 3 === 2; if (hc.bsx !== up) { hc.bsx = up; b.classList.toggle('bst', up); }
+  if (hc.bas === k || typeof icoBasic !== 'function') return; hc.bas = k; b.classList.remove('ic'); const c = b.querySelector('.mico'), m = icoBasic(H.ty[0], H.range > 100); b.style.setProperty('--c', TCOL[H.ty[0]]); c.ico = ''; if (m) icoDraw(c, m, bf, function () { b.classList.add('ic'); });
 }
 // One minute left: who wins if it ends now, and on what.
 function modeOverTxt(win) {
@@ -2906,14 +2908,14 @@ function upgPlace() {
 // The same facts in a few words, the ones that decide first.
 function moveShort(mv) { const q = mv.q || {}, p = []; if (SUP_TXT[mv.k]) p.push(SUP_TXT[mv.k]); else if (mv.p > 0) p.push('Power ' + Math.round(mv.p)); if (!mv.ult && q.cd) p.push(+(q.cd / 60).toFixed(1) + 's'); p.push(TY[mv.t] + ' ' + KLABEL[mv.k]); return shEl(p[0], ' · ' + p.slice(1).join(' · ')); }
 function shEl(a, more) { const s = el('span', 'sh', a); if (more) s.appendChild(el('i', '', more)); return s; } // more: left out where the buttons are narrow
-function upgIco(b, m) { const c = typeof icoEl === 'function' && icoEl(m); if (c) { b.classList.add('wi'); b.appendChild(c); } }
+function upgIco(b, m, bf) { const c = typeof icoEl === 'function' && icoEl(m, bf); if (c) { b.classList.add('wi'); b.appendChild(c); } }
 function upgPanel(u, H, ps) {
   const t0 = performance.now(), cur = H.mv[ps], again = !!(H.kept && H.kept[ps] === 1), lv = again ? (ps ? 13 : 11) : (ps ? 7 : 5), plus = !!(cur && cur.plus);
   u.appendChild(el('b', '', 'Level ' + lv + ': ' + (again ? 'learn a new move ' + (ps + 1) + ' after all?' : 'a new move ' + (ps + 1) + '?')));
   const pick = function (b, o) { b.type = 'button'; b.addEventListener('pointerdown', function (e) { e.preventDefault(); e.stopPropagation(); });
     b.addEventListener('click', function () { if (performance.now() - t0 > 400) held.pick = [ps, o]; }); u.appendChild(b); }; // on release, and not a tap already on its way when the panel appeared
-  H.kit.opts[ps].forEach(function (i, o) { const m = MOVES[i], b = el('button'), nb = el('b', '', m.n + (plus ? '+' : '')); b.style.setProperty('--c', TCOL[m.t]); upgIco(b, m); nb.appendChild(el('i', 'kh', padOn ? '←↑→'.charAt(o) : UPG_KEYS[o])); b.setAttribute('aria-keyshortcuts', UPG_KEYS[o]); b.appendChild(nb); b.appendChild(el('span', 'fl', moveInfo(m).replace(' s cooldown', '\u00a0s cooldown'))); b.appendChild(moveShort(m)); b.setAttribute('aria-label', m.n + (plus ? '+' : '') + ': ' + moveInfo(m)); pick(b, o); });
-  if (cur) { const b = el('button', 'keep'), nb = el('b', '', 'Keep ' + cur.n + '+'); b.style.setProperty('--c', TCOL[cur.t]); upgIco(b, cur); nb.appendChild(el('i', 'kh', padOn ? '↓' : 'H')); b.setAttribute('aria-keyshortcuts', 'H'); b.appendChild(nb);
+  H.kit.opts[ps].forEach(function (i, o) { const m = MOVES[i], b = el('button'), nb = el('b', '', m.n + (plus ? '+' : '')); b.style.setProperty('--c', TCOL[m.t]); upgIco(b, m, btnBefore(H, ps)); nb.appendChild(el('i', 'kh', padOn ? '←↑→'.charAt(o) : UPG_KEYS[o])); b.setAttribute('aria-keyshortcuts', UPG_KEYS[o]); b.appendChild(nb); b.appendChild(el('span', 'fl', moveInfo(m).replace(' s cooldown', '\u00a0s cooldown'))); b.appendChild(moveShort(m)); b.setAttribute('aria-label', m.n + (plus ? '+' : '') + ': ' + moveInfo(m)); pick(b, o); });
+  if (cur) { const b = el('button', 'keep'), nb = el('b', '', 'Keep ' + cur.n + '+'); b.style.setProperty('--c', TCOL[cur.t]); upgIco(b, cur, btnBefore(H, ps)); nb.appendChild(el('i', 'kh', padOn ? '↓' : 'H')); b.setAttribute('aria-keyshortcuts', 'H'); b.appendChild(nb);
     const kt = cur.plus ? 'it has its + already' : 'its + now: more power, shorter cooldown'; b.appendChild(el('span', 'fl', kt)); b.appendChild(cur.plus ? shEl('Has its +') : shEl('Stronger', ', shorter cooldown')); b.setAttribute('aria-label', 'Keep ' + cur.n + ': ' + kt); pick(b, -1); }
   upgPlace();
   say('Level ' + lv + ': a new move ' + (ps + 1) + '? ' + H.kit.opts[ps].map(function (i, o) { return UPG_KEYS[o] + ': ' + MOVES[i].n; }).join('. ') + (cur ? '. H: keep ' + cur.n : ''));
@@ -3159,7 +3161,7 @@ function drawBuffs(H) {
   if (H.pet) { const st = petStage(H), nx = PET.at[st + 1]; b.push(['Companion ' + ['', '●', '●●'][st] + (nx ? ' ' + H.pet.n + '/' + nx : ' grown'), '#c8ff7a', -1]); } // the jungler's companion and its next stage
   if (S.stacks && S.stacks[H.team]) b.push(['Dragonite +' + Math.round(S.stacks[H.team] * RIFT.dragonK * 100) + '%', '#ff9a4a', -1]); // lasts the match
   const key = b.map(function (x) { return x[0] + Math.ceil(x[2] / 60); }).join(); if (hc.buffs === key) return; hc.buffs = key;
-  const r = $('buffs'); r.textContent = ''; b.forEach(function (x) { const i = el('i', '', x[0] + (x[2] >= 0 ? ' ' + Math.ceil(x[2] / 60) : '')); i.style.setProperty('--c', x[1]); r.appendChild(i); });
+  const r = $('buffs'); r.textContent = ''; b.forEach(function (x) { const i = el('i', '', x[0] + (x[2] >= 0 ? ' ' : '')); if (x[2] >= 0) i.appendChild(el('b', '', String(Math.ceil(x[2] / 60)))); i.style.setProperty('--c', x[1]); r.appendChild(i); });
 }
 // Each side's outer tower, inner tower and core, next to its points.
 function drawPips() {
@@ -3169,31 +3171,6 @@ function drawPips() {
       p.classList.add('lanes'); [0, 1, 2].forEach(function (ln) { const c = el('span'); mine.filter(function (u) { return u.ln === ln; }).sort(function (a, b) { return b.o - a.o; }).forEach(function (u) { c.appendChild(el('i', u.dead ? 'x' : '')); }); p.appendChild(c); });
       p.title = (t ? 'Red' : 'Blue') + ': ' + mine.filter(function (u) { return !u.dead; }).length + ' of ' + mine.length + ' structures standing'; return; }
     p.classList.remove('lanes'); mine.sort(function (a, b) { return b.o - a.o; }).forEach(function (u) { p.appendChild(el('i', u.dead ? 'x' : '')); }); p.title = (t ? 'Red' : 'Blue') + ' structures standing'; });
-}
-// The boss's timer under the score: a countdown while it is away, its name while it is up.
-// A boss's timer is worth showing: not Snorlax once Rayquaza has taken its den (or will before it returns), and Rayquaza
-// only from two minutes before it comes.
-function campShown(cp) { const b = cp.c.boss; if (cp.c.sz !== 'boss' || cp.gone) return false;
-  if ((b === 'snorlax' || !b) && S.legendAt && cp.alive <= 0 && cp.at >= S.legendAt) return false;
-  if (b === 'legend' && cp.alive <= 0 && cp.at - S.t > legOf(S).warn * 2) return false;
-  return true; }
-function drawBoss() {
-  const eb = S.buff[1 - S.human.team] > S.t ? Math.ceil((S.buff[1 - S.human.team] - S.t) / 60) : 0;
-  const me = S.human.team, el2 = S.legend && S.legend[1 - me] > S.t ? Math.ceil((S.legend[1 - me] - S.t) / 60) : 0, E = S.event;
-  // v117: what is up first, then the soonest timer; a narrow screen shows only the first (it ran off a phone's edge)
-  const P = S.camps.filter(campShown).map(function (cp) {
-    const nm = BYDEX[cp.c.dex].name, n = cp.alive > 0 ? -1 : Math.ceil((cp.at - S.t) / 60);
-    return { n: n, t: n < 0 ? nm + ' is up' : n > 90 && S.t < 60 ? '' : nm + ' ' + Math.floor(n / 60) + ':' + ('0' + n % 60).slice(-2) }; }).filter(function (p) { return p.t; });
-  if (eb) P.push({ n: eb, t: 'red buff ' + eb + ' s' }); if (el2) P.push({ n: el2, t: 'red Rayquaza ' + el2 + ' s' });
-  if (E) { const en = Math.ceil(((E.on ? E.until : E.at) - S.t) / 60); P.push({ n: E.on ? -0.5 : en, t: EVENTS.kinds[E.k].n + (E.on ? ' ' + en + ' s' : ' in ' + en + ' s') }); }
-  P.sort(function (a, b) { return a.n - b.n; });
-  const s = (vw < 600 ? P.slice(0, 1) : P).map(function (p) { return p.t; }).join(' · ');
-  if (S.mode === 'survival') { const n = S.hclear && S.hw < MODES.survival.waves ? Math.max(0, Math.ceil((S.hwAt - S.t) / 60)) : -1, nx = S.hw + 1;
-    const w = n >= 0 ? 'Wave ' + nx + (HORDE.boss[nx] ? ' (' + BYDEX[HORDE.boss[nx]].name + ')' : '') + ' in ' + n + ' s' : S.hleft + ' left in wave ' + S.hw; if (hc.boss !== w) { hc.boss = w; hudBox = null; const b = $('boss'); b.textContent = w; b.classList.remove('hid'); b.classList.toggle('dim', n >= 0); } return; }
-  if (S.mode === 'hill') { const h = S.hill, me = S.human.team, w = 'Hill: ' + (h.own === me ? 'yours' : h.own === 1 - me ? 'red holds it' : h.own === 2 ? 'contested' : 'nobody on it') + ' · first to ' + MODES.hill.win;
-    if (hc.boss !== w) { hc.boss = w; hudBox = null; const b = $('boss'); b.textContent = w; b.classList.remove('hid'); b.classList.toggle('dim', h.own < 0); } return; }
-  const up = S.camps.some(function (c) { return c.c.sz === 'boss' && c.alive > 0; });
-  if (hc.boss === s) return; hc.boss = s; hudBox = null; const b = $('boss'); b.textContent = s; b.classList.toggle('hid', !s); b.classList.toggle('dim', !up);
 }
 // The knocked-out panel: who did it, the damage of the last ten seconds by source and move, and the energy lost.
 function drawRecap(H) {

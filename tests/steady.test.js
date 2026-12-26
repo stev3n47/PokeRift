@@ -16,3 +16,12 @@ test('a step back up that turns out too much waits twice as long before the next
   assert.ok(ups.length >= 3 && ups.length <= 9, 'ups: ' + ups.length); assert.ok(ups[2] - ups[1] > ups[1] - ups[0], 'further apart: ' + ups); });
 test('a battery saver holding the screen to 30 costs no decoration', function () { const r = run({ cost: 6, tick: 1000 / 30 }, 100); assert.strictEqual(r.Q.lv, 0); assert.ok(r.Q.cap); assert.ok(r.lv.filter(function (l) { return l > 0; }).length <= 1, 'tried once'); });
 test('a slow graphics chip is found out by trying', function () { const r = run({ cost: 5, gpu: 28 }, 30); assert.ok(r.Q.lv > 0, 'level ' + r.Q.lv); assert.ok(!r.Q.cap); });
+// (v144) the first picture of a match is drawn behind the VS screen, once what it shows is made, and never before
+test('the match is first drawn once the pictures it needs are made, in a frame of its own', function () {
+  const fs = require('fs'), path = require('path'), vm = require('vm'); let now = 0, vs = true; const did = [], job = function (n) { return function () { now += 5; did.push(n); }; };
+  const B = vm.createContext({ Math, performance: { now: function () { return now; } }, setTimeout: function () { }, coverN: 0, paused: true, mLookQ: [1, 2], mLookWarm: function () { now += 5; B.mLookQ.shift(); did.push('look'); }, $: function () { return { classList: { contains: function () { return !vs; } } }; } });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'steady.js'), 'utf8') + ';globalThis.X = { set: function (q, n) { WQ = q; WQi = 0; WQn = n; vsDrew = false; }, warmRun, warmLeft, vsDraw, drew: function () { return vsDrew; } };', B); const X = B.X;
+  X.set([job('a'), job('b'), job('c'), job('late')], 3); X.warmRun(9); assert.deepStrictEqual(did, ['a', 'b']); assert.strictEqual(X.vsDraw(), false, 'not yet'); X.warmRun(40); assert.deepStrictEqual(did, ['a', 'b', 'c'], 'nothing else in the frame it is drawn'); assert.strictEqual(X.vsDraw(), true); assert.ok(X.drew());
+  assert.strictEqual(X.vsDraw(), false, 'not every frame after'); X.warmRun(100); assert.deepStrictEqual(did.slice(3), ['look', 'look', 'late']); assert.strictEqual(X.warmLeft(), 0);
+  X.set([job('d'), job('e')], 1); vs = false; X.warmRun(100); assert.deepStrictEqual(did.slice(-2), ['d', 'e'], 'under the pause screen, or in a match, all of it'); assert.strictEqual(X.warmLeft(), 0);
+});
