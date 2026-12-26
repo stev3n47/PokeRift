@@ -1184,7 +1184,7 @@ function drainEvents() {
         if (e.s && e.s.endsWith('!') && e.big && e.me && !st.calm && flashO.life <= 0) {
           const crc = e.c === '#ff6050' ? '#ffb0a0' : '#fff4b0'; flashO = { life: 4, max: 4, c: crc };
         } } break; // stacked above any number just shown there; hs freezes the sim for impact weight
-      case 'die': dieFx(e); if (vis) { emit('dust', e.x, e.y, 2, e.big ? 14 : 6, { spd: 1.6, up: 0.4, life: 20, s: 5 }); emit('spark', e.x, e.y, 14, 5, { spd: 3, up: 2, life: 12 }); } break;
+      case 'die': dieFx(e); if (vis) { emit('dust', e.x, e.y, 2, e.big ? 14 : 3, { spd: 1.6, up: 0.4, life: 20, s: 5 }); emit('spark', e.x, e.y, 14, 5, { spd: 3, up: 2, life: 12 }); } break;
       case 'lvl': { const u = unitById(e.id); if (u && u.k === 'mon') mPreMoves(u); if (u && u.k === 'mon' && seen(u.x, u.y) && !hidden(S, H.team, u) && !(u === H && pfxAdd('lvlup', u.x, u.y, { id: u.id, s: unitPx(u) / 2 }))) { spr('sparkle', u.x, u.y + 8, 0.9); spr('v_lvlup', u.x, u.y - 6, 2); } } // yours: a pillar of light (the toast says the level)
         if (e.id === H.id) { sfx('lvl'); const b = UNLOCK[e.lvl] === 'b', m = b ? H.mv[1] : UNLOCK[e.lvl] === 'ult' ? H.ultMv : null; if (m) toast(b ? 'Second move' : 'Ultimate unlocked', 0, { d: m.n, i: { mv: m }, at: b ? 'm1' : 'm2' }); else say('Level ' + e.lvl); /* a level that brings nothing new shows on you and in the panel (v145) */ } break;
       case 'unlock': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { spr('v_crit', u.x, u.y - 22, 1.6); spr('sparkle', u.x, u.y - 10, 1.2); emit('magic', u.x, u.y, 14, 18, { spd: 2, up: 2.4, life: 24, s: 4, jx: 24, ty: 17 }); } if (e.id === H.id) sfx('evo'); break; } // ult unlocked: a silent moment before; now a sparkle and a cry
@@ -1409,16 +1409,6 @@ function trailFx(id, x, y, n, sp, t) {
     else if (id === 'shade') emit('shade', x, y, 2 + Math.random() * 20, 1, { spd: 0.3 * sp, up: 0.7, life: 24, s: 5, jx: 16 * sp, ty: T_GHOST });
     else emit('bub', x, y, 2 + Math.random() * 10, 1, { spd: 0.2 * sp, up: 0.7, life: 30, s: id === 'bubble' ? 5 : 4, jx: 16 * sp, c: c }); } // bubbles and the rainbow rise as coloured squares
 }
-// Units knocked out: drawn for DIE_T ticks more, flashing white, then sinking and fading where they fell. One whose sheets
-// have a faint falls over instead, lies still a moment and fades (T: its own length).
-let dying = []; const DIE_T = 24;
-function dieFx(e) { const u = unitById(e.id); if (!u || isStruct(u) || !seen(u.x, u.y) || hidden(S, S.human.team, u)) return; const set = unitSet(u); if (!set) return;
-  dying.push({ dy: true, set: set, x: Math.round(u.x / 2) * 2, y: Math.round(u.y / 2) * 2, row: u.row || 0, px: 2, t0: S.t, big: u.boss, T: set.an.Faint ? Math.max(DIE_T, Math.round(set.an.Faint.tot) + 18) : DIE_T }); if (dying.length > 24) dying.shift(); }
-function drawDying(d, t) { const e = t - d.t0, T = d.T || DIE_T, k = e / T, F = d.set.an.Faint; if (k >= 1 || k < 0) return;
-  ctx.globalAlpha = 0.3 * (1 - k); ctx.fillStyle = '#000'; pxOval(ctx, d.x, d.y + 2, 10, 4); ctx.save();
-  if (F) { const f = Math.max(0, (e - F.tot) / (T - F.tot)); ctx.globalAlpha = 1 - f * f; scDraw(ctx, d.set, 'Faint', e, d.row, d.x, d.y + 2, d.px, e < 5 ? 'rgba(255,255,255,.75)' : null); }
-  else { ctx.globalAlpha = 1 - k * k; scDraw(ctx, d.set, 'Hurt', Math.min(e, 20), d.row, d.x, d.y + 2 + Math.round(k * 10 / 2) * 2, d.px, k < 0.2 ? 'rgba(255,255,255,.75)' : null); }
-  ctx.restore(); ctx.globalAlpha = 1; }
 // Something kept on a unit for drawing alone, out of the saved match (js/game.js snapshot).
 function uKeep(u, k, v) { Object.defineProperty(u, k, { value: v, writable: true, configurable: true, enumerable: false }); return v; }
 function drawUnit(u, t) {
@@ -2559,7 +2549,7 @@ function render() {
   if (bg.stkGrid) { const Q = bg.stkGrid, G = Q.G, hw = vw / 2 / zoom + 150, hh = vh / 2 / zoom + 150, a0 = Math.max(0, Math.floor((camX - hw) / G)), a1 = Math.min(Q.cols - 1, Math.floor((camX + hw) / G)), b0 = Math.max(0, Math.floor((camY - hh) / G)), b1 = Math.min(Q.rows - 1, Math.floor((camY + hh) / G)); // the trees, bushes and stones (v123), by the cells in view (v124)
     for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) { const K = Q.cells[b * Q.cols + a]; if (K) for (let i = 0; i < K.length; i++) { const p = K[i], dx = p.x - camX, dy = p.y - camY; if (dx >= hw || dx <= -hw || dy >= hh || dy <= -hh) continue; if ((p.m.k === 'bush' || (p.m.flat && p.m.sway)) && !paused && !st.calm) stkBrush(p, lp); if (STK.inView(p.m, p.ax - ix, p.ay - iy, wv.width, wv.height) || p.wob || p.m.glow) list.push(p); /* (v137) not those wholly off the canvas, half of them */ } } }
   for (let i = 0; i < S.rocks.length; i++) { const r = S.rocks[i]; if (seen(r.x, r.y, 60) && (r.team === H.team || !fogged(r.x, r.y))) list.push(r); }
-  dying = dying.filter(function (d) { return t - d.t0 < (d.T || DIE_T) && t >= d.t0; }); for (let i = 0; i < dying.length; i++) list.push(dying[i]);
+  dyingLeft(t); for (let i = 0; i < dying.length; i++) list.push(dying[i]);
   if (mLookQ.length) mLookWarm(); pfxList(list, t); mdList(list, t);
   if (bg.grow) for (let i = 0, n = list.length; i < n; i++) { const u = list[i]; if (u.dead || u.air || u.dec || u.vox || u.rk || u.dy || u.pb || u.pf || isStruct(u) || u.top === undefined || terAt(u.x, u.y) !== TE.TALL) continue; // the grass in front of a Pokémon standing in it, drawn over its feet
     list.push({ gf: 1, x: u.x, y: u.y + 1, y0: u.y, w: Math.max(30, (u.r || 14) * 2.6) }); }
@@ -2634,10 +2624,18 @@ function fitLabel(n, one) {
   for (let f = f0; f >= 6; f--) { if (f < f0) n.style.fontSize = f + 'px'; if (n.scrollWidth <= n.clientWidth + 1 && n.scrollHeight <= Math.ceil(f * 2.2) + 1) return true; }
   n.classList.add('brk'); return true; // still too long at 6 px: break inside the word rather than cut it
 }
+// Where a long word may go on to a second line (v161): between the words it is made of. FLAMETHROWER ran out past both sides
+// of its button at the smallest size, with a + upgrade's sign alone on the line below.
+const WBREAK = { Flamethrower: 5, Extrasensory: 5, Liquidation: 6, Thunderbolt: 7, Earthquake: 5, Electroweb: 7, Superpower: 5, Crabhammer: 4, Bonemerang: 4, Autotomize: 4, Acrobatics: 4, Incinerate: 5, Eternabeam: 6, Springtide: 6, Discharge: 3, Moonblast: 4, Venoshock: 4, Waterfall: 5, Psystrike: 3, Aeroblast: 4, Boomburst: 4, Whirlpool: 5, Moonlight: 4, Hurricane: 5, Synthesis: 5 };
+// A name of two words or more goes on two lines, as even as its words allow, at the label's full width.
+function nameCut(s) { let b = -1, m = 1e9; for (let i = 1; i < s.length - 1; i++) if (s[i] === ' ' || s[i] === '-') { const w = Math.max(s[i] === ' ' ? i : i + 1, s.length - i - 1); if (w < m) { m = w; b = i + 1; } } return b; }
+function nameIn(n, s, one) {
+  const w = WBREAK[s.replace('+', '')], k = one ? -1 : w || nameCut(s); n.textContent = k > 0 ? s.slice(0, k) : s; n.classList.toggle('two', k > 0 && !w); if (k > 0) { n.appendChild(document.createElement(w ? 'wbr' : 'br')); n.appendChild(document.createTextNode(s.slice(k))); }
+}
 function moveBtn(s) {
   const H = S.human, b = $('m' + s), mv = s === 2 ? H.ultMv : H.mv[s], locked = s === 2 ? !H.ultOn : !mv, k = 'mb' + s;
   const bf = btnBefore(H, s), key = (mv ? mv.n + mv.plus : '') + locked + vw + 'x' + vh + bf.map(function (m) { return m ? m.n + m.t : ''; }); // a resize measures the name again; bf: another move on a button before it can change its picture
-  if (hc[k] !== key) { hc[k] = key; const n = b.querySelector('b'); n.textContent = locked ? (s === 2 ? 'Ult' : 'Move 2') : mv.n + (mv.plus ? '+' : ''); n.classList.toggle('long', !locked && mv.n.length > 9); n.classList.toggle('one', locked); n.classList.toggle('two', !locked && mv.n.indexOf(' ') > 0); /* two words: two lines, not one wider than the button (v154) */ b.querySelector('span').textContent = locked ? 'Lv ' + (s === 2 ? 9 : 2) : mv.n.toLowerCase().indexOf(KLABEL[mv.k].toLowerCase()) >= 0 ? '' : KLABEL[mv.k]; /* no 'Shot' under Charge Shot (v115) */ b.querySelector('span').classList.toggle('long', !locked && KLABEL[mv.k].length > 6); b.style.setProperty('--c', locked ? '#59627e' : s === 2 ? '#ffd23f' : TCOL[mv.t]); b.classList.toggle('lock', locked); b.setAttribute('aria-label', locked ? (s === 2 ? 'Ultimate, unlocks at level 9' : 'Move 2, unlocks at level 2') : mv.n); moveBtnIco(b, locked ? null : mv, bf); if (!fitLabel(n, locked)) hc[k] = ''; }
+  if (hc[k] !== key) { hc[k] = key; const n = b.querySelector('b'); nameIn(n, locked ? (s === 2 ? 'Ult' : 'Move 2') : mv.n + (mv.plus ? '+' : ''), locked); n.classList.toggle('long', !locked && mv.n.length > 9); n.classList.toggle('one', locked); b.querySelector('span').textContent = locked ? 'Lv ' + (s === 2 ? 9 : 2) : mv.n.toLowerCase().indexOf(KLABEL[mv.k].toLowerCase()) >= 0 ? '' : KLABEL[mv.k]; /* no 'Shot' under Charge Shot (v115) */ b.querySelector('span').classList.toggle('long', !locked && KLABEL[mv.k].length > 6); b.style.setProperty('--c', locked ? '#59627e' : s === 2 ? '#ffd23f' : TCOL[mv.t]); b.classList.toggle('lock', locked); b.setAttribute('aria-label', locked ? (s === 2 ? 'Ultimate, unlocks at level 9' : 'Move 2, unlocks at level 2') : mv.n); moveBtnIco(b, locked ? null : mv, bf); if (!fitLabel(n, locked)) hc[k] = ''; }
   if (locked) return;
   if (s === 2) { const f = Math.floor(H.ult); if (hc.uf !== f) { hc.uf = f; b.classList.toggle('full', f >= 100); } return; }
   const sec = H.cds[s] > 0 ? Math.ceil(H.cds[s] / 60) : 0, ck = 'cd' + s; // the sweep itself: js/keys.js

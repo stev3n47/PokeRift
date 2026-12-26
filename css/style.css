@@ -466,7 +466,7 @@ body.brawl :is(.pk,#find,#sets,#chips,#count,#grid,#rand){display:none}body.braw
   #battle,#battle.jg{--cx:calc(var(--A) / 2 + var(--Ro) * .9397)}}
 .sm .cdn{position:absolute;inset:0;z-index:2;display:flex;align-items:center;justify-content:center;font:400 13px/1 var(--font-num);color:#fff;text-shadow:2px 0 0 #0a0e1e,-2px 0 0 #0a0e1e,0 2px 0 #0a0e1e,0 -2px 0 #0a0e1e}
 .mv b{font-size:10px;font-weight:700;font-family:var(--font-ui);line-height:1.05;max-width:86%;text-align:center;position:relative;z-index:1;letter-spacing:.02em;text-shadow:0 1px 0 rgba(0,0,0,.7);transition:opacity .2s var(--out)}
-.mv b.long{font-size:9px;letter-spacing:0}.mv b.brk{overflow-wrap:anywhere}.mv b.one{white-space:nowrap;max-width:none}
+.mv b.long{font-size:9px;letter-spacing:0}.mv b.two{white-space:nowrap}.mv b.brk{overflow-wrap:anywhere;white-space:normal}.mv b.one{white-space:nowrap;max-width:none}
 .mv span{font-size:8px;font-weight:400;font-family:var(--font-num);color:rgba(255,255,255,.82);position:relative;z-index:1;text-transform:uppercase;letter-spacing:.03em;transition:opacity .2s var(--out)}.mv span.long{font-size:6px;letter-spacing:0}.mv span{max-width:88%;overflow:hidden;white-space:nowrap}
 .mv .cdn{position:absolute;inset:0;z-index:2;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:14px;font-weight:400;font-family:var(--font-num);color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.9);pointer-events:none;letter-spacing:.02em}
 .mv[data-cd="1"] b,.mv[data-cd="1"] span{opacity:.55} /* v117: was .25, about 2.3:1 over the battle */
@@ -475,7 +475,6 @@ body.brawl :is(.pk,#find,#sets,#chips,#count,#grid,#rand){display:none}body.braw
    seconds take the middle, and as it comes back the picture lights up again */
 .mv.ic span{display:none}
 .mv.ic b{position:absolute;left:50%;bottom:5%;transform:translateX(-50%);width:114%;max-width:none;font-size:8px;line-height:1;letter-spacing:0;z-index:2;text-shadow:1px 0 0 #0a0e1e,-1px 0 0 #0a0e1e,0 1px 0 #0a0e1e,0 -1px 0 #0a0e1e,1px 1px 0 #0a0e1e,-1px 1px 0 #0a0e1e}
-.mv.ic b.two{width:94%}
 .mv.ic .cdn{font-size:17px;z-index:3;text-shadow:2px 0 0 #0a0e1e,-2px 0 0 #0a0e1e,0 2px 0 #0a0e1e,0 -2px 0 #0a0e1e,0 4px 0 rgba(0,0,0,.6)}
 .mv.ic[data-cd="1"] b{opacity:0}.mv.ic .key{z-index:3}
 #basic.ic b{position:absolute;left:0;right:0;bottom:13%;z-index:2;font-size:10px;text-shadow:1px 0 0 #0a0e1e,-1px 0 0 #0a0e1e,0 1px 0 #0a0e1e,0 -1px 0 #0a0e1e,0 2px 0 #0a0e1e}#basic.ic .key{z-index:3}

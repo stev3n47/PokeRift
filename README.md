@@ -73,6 +73,8 @@ Left-handed controls, and attacking the weakest Pokémon in reach instead of the
 | `js/music.js` | The soundtrack: which music fits the moment (the menus, a match's opening and its battle, the last stretch, a boss fight, victory or defeat), played as seamless loops that cross-fade |
 | `music/` | Nine tracks from xDeviruchi's 16-bit Fantasy & Adventure, cut into loops by `tools/music.js`. Part of the game only, not licensed for reuse |
 | `js/fx.js` | Particles, projectiles, beams and blasts |
+| `js/grains.js` | The pictures of what a hit throws off: flames, drops, ice, sparks, stars, rings and bubbles |
+| `js/fall.js` | How the beaten go down: knocked off their feet, then apart into light |
 | `js/scars.js` | Arena damage: the marks moves leave on the ground |
 | `js/ground.js` | The maps' ground, painted a pixel at a time: what each art pixel is (water, sand, lawn, paving...), its colours, and where the trees and props stand |
 | `js/wayside.js` | What lies on the Rift's roads and stands beside them, and the places in its jungle |
@@ -213,7 +215,7 @@ No dependencies: it uses Node's own test runner (Node 20 or later). It takes abo
 - **Survival, Duel and King of the hill** (`tests/modes.test.js`): each mode's waves, rounds or ring, how it ends, and a whole CPU match of each.
 - **Saving a match and surrendering** (`tests/save.test.js`): a match saved mid-way and restored in a fresh copy of the game plays on exactly as it would have, on both maps and in every mode; and when a team surrenders.
 - **Music** (`tests/music.test.js`): every track has its file and a loop that fits it, and which music a moment gets: the opening, the battle, the last two minutes or a core under siege, a boss fight near you (and only near), each mode's own moments, and victory, defeat or a draw.
-- **What the drawing code paints** (`tests/ground.test.js`, `tests/weight.test.js`, `tests/legible.test.js`): the ground, towers, guardians, dens and nests come out whole and on whole pixels; attack warnings show their true reach, loud where you stand in them and quiet where you don't; damage numbers never cover each other or a health bar; smoke is one body of cloud.
+- **What the drawing code paints** (`tests/ground.test.js`, `tests/weight.test.js`, `tests/legible.test.js`, `tests/grains.test.js`): the ground, towers, guardians, dens and nests come out whole and on whole pixels; attack warnings show their true reach, loud where you stand in them and quiet where you don't; damage numbers never cover each other or a health bar; smoke is one body of cloud.
 - **The hosted art and installing** (`tests/art.test.js`): every Pokémon the game shows has its sheets, portrait and credits in `sc/`, the art keeps its licence, the manifest's icons exist, and what the service worker keeps and passes through.
 
 GitHub Actions runs the suite and `node tools/stamp.js --check` on every push. Browser checks (Playwright, phone and computer layouts) are run by hand before a release.
