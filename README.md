@@ -78,6 +78,7 @@ Left-handed controls, and attacking the weakest Pokémon in reach instead of the
 | `js/arena.js` | The Stadium: its pitch, track, wall, stands, and the crowd in them, each a small person seated or on their feet |
 | `js/brush.js` | Paints a map's ground on another thread, and the towers and guardians on a second one, so a match starts sooner; where there is none, the page paints them itself |
 | `js/focus.js` | With touch controls, moves the camera over during a fight, so that you and whoever you fight aren't behind the buttons or panels |
+| `js/room.js` | Elbow room in a brawl: bodies that overlap are drawn a few pixels apart, minions first and never you, without changing where they are in the match |
 | `js/xray.js` | Whoever is behind a tree, a tower or a big body still shows: only the covered part, edged in their team's colour (yours in gold) |
 | `js/timers.js` | The timers under the score: bosses, weather, the other team's buffs, the hill and the next wave, each a small chip with its picture |
 | `js/minimap.js` | The minimap: a small painted copy of the real map, with towers, camps, portraits and fog on it |

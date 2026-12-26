@@ -1074,7 +1074,7 @@ function frame(now) {
   // since each drawing makes the browser blur the whole screen again (on the results screen that took a laptop to 25 fps),
   // and under the results not at all once what was still moving has had two and a half seconds to settle.
   if ((paused || overUp) && ($('vs').classList.contains('hid') ? ++coverN % 6 || (overUp && coverN > 150) : !vsDraw())) return; // (the VS screen covers it all: js/steady.js)
-  lerpIn(paused || S.over ? 1 : clamp(acc / (1000 / 60), 0, 1)); fogFrame(); drainEvents(); render(); lerpOut(); updateHud(); if (!paused && !S.over) { buzzFrame(S.human); qFrame(now, performance.now() - now); } else qLast = 0;
+  lerpIn(paused || S.over ? 1 : clamp(acc / (1000 / 60), 0, 1)); fogFrame(); roomIn(paused); drainEvents(); render(); roomOut(); lerpOut(); updateHud(); if (!paused && !S.over) { buzzFrame(S.human); qFrame(now, performance.now() - now); } else qLast = 0;
 }
 // The simulation moves units 60 times a second, and a screen draws when it likes: between two ticks, units and shots are
 // drawn part of the way from where they were to where they are, so movement is smooth whatever the screen's rate.
@@ -1135,7 +1135,7 @@ function healCrosses(e) {
 function drainEvents() {
   sfxN = 0; const H = S.human;
   for (let i = 0; i < S.ev.length; i++) {
-    const e = S.ev[i], vis = e.x === undefined || (seen(e.x, e.y) && !fogged(e.x, e.y));
+    const e = S.ev[i]; roomEv(e); const vis = e.x === undefined || (seen(e.x, e.y) && !fogged(e.x, e.y));
     evSpot(e, H); foEvent(e, H); // where it is and how much it concerns you, and the cues of js/foley.js
     switch (e.t) {
       case 'snd': if (vis && e.n === 'dash' && e.id !== undefined) xEvent(e); if (vis && SV && seen(e.x, e.y, 0)) { if (!msndPlay(e.mn, e.n)) sfx(e.n, e.ty); } break;

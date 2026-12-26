@@ -123,32 +123,42 @@ function drawGlints(t) {
 }
 
 // ----- light through the canopy -----
-// In the jungle, shafts of light slant down from the top left through gaps in the trees, each fixed to its place on the
-// map (one in some 360-unit squares), breathing slowly, with dust turning in it. Warm at the golden hour; gone by dusk,
-// when the fireflies take over. One sprite, sheared into whole-pixel steps and dithered at its edges, drawn added.
-const SHAFT = []; let SH_N = 0; const SH_G = 360;
-function shaftSprite(warm) {
-  if (SHAFT[warm]) return SHAFT[warm];
-  const w = 14, L = 84, sk = 0.5, W = Math.ceil(w + L * sk) + 2, c = document.createElement('canvas'); c.width = W; c.height = L; const g = c.getContext('2d'), im = g.createImageData(W, L), D = im.data;
-  const BY = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-  for (let y = 0; y < L; y++) { const ky = Math.min(1, y / 18, (L - y) / 30), x0 = Math.round(y * sk);
-    for (let i = 0; i < w; i++) { const kx = Math.min(1, (i + 0.5) / 4, (w - i - 0.5) / 4), v = ky * kx; if (v * 16 <= BY[((y & 3) << 2) | (i & 3)] * 0.9) continue; const o = (y * W + x0 + i) * 4; D[o] = 255; D[o + 1] = warm ? 178 : 246; D[o + 2] = warm ? 96 : 214; D[o + 3] = 255; } }
-  g.putImageData(im, 0, 0); return (SHAFT[warm] = c);
+// Where the forest opens beside its trees, sunlight comes down through gaps in the leaves (v149; until then one pale
+// stripe on its own, often lying across the treetops): a few parallel beams of different widths, slanting down from the
+// top left, each brightening and dimming in its own time as the leaves move, that land as dapples on the ground. Dust
+// turns in it, and more of it rises where somebody walks through. Whole pixels, stepped and dithered, drawn added. It turns
+// gold at the golden hour and is gone by dusk, when the fireflies take over.
+const RAYL = 88, RAYSK = 0.5, RAYG = 300, RAYB = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+const RAYS = [[[-15, 3], [-7, 8], [6, 4], [14, 2]], [[-13, 7], [-1, 3], [8, 5]], [[-16, 2], [-9, 4], [0, 9], [13, 3]]]; // each beam: how far to the side of the middle, how wide
+const RAYC = {}; let RAYM = null, SHAFT = [], SH_N = 0;
+function raySpr(key, W, H, wk, at) { // at(x, y): how bright, 0 to 1; drawn in four steps, dithered from one to the next
+  key += wk; if (RAYC[key]) return RAYC[key]; const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), im = g.createImageData(W, H), D = im.data, k = wk / 4;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = Math.floor(at(x, y) * 4 + (RAYB[((y & 3) << 2) | (x & 3)] + 0.5) / 16); if (v <= 0) continue; const o = (y * W + x) * 4; D[o] = 255; D[o + 1] = Math.round(232 - 52 * k); D[o + 2] = Math.round(142 - 66 * k); D[o + 3] = Math.min(255, v * 64); }
+  g.putImageData(im, 0, 0); return (RAYC[key] = c);
+}
+function rayBeam(w, wk) { const W = w + 2 + Math.ceil(RAYL * RAYSK) + 2; return raySpr('b' + w + '|', W, RAYL, wk, function (x, y) { const x0 = Math.round(y * RAYSK), x1 = x0 + w + (y > RAYL * 0.55 && w > 2 ? 1 : 0); if (x < x0 || x >= x1) return 0; const e = w > 3 && (x === x0 || x === x1 - 1) ? 0.5 : 1; return e * Math.min(1, y / 34) * Math.min(1, 0.35 + (RAYL - y) / 26); }); }
+function rayPool(v, wk) { // the dapples: one patch where each beam lands, a few smaller about them
+  return raySpr('p' + v + '|', 56, 22, wk, function (x, y) { let m = 0; const R = RAYS[v]; for (let i = 0; i < R.length + 3; i++) { const b = R[i], px = b ? 28 + b[0] + b[1] / 2 : 8 + ((i * 17 + v * 11) % 40), py = b ? 10 + (i & 1) * 3 : 4 + ((i * 7 + v * 5) % 14), rx = b ? b[1] * 0.75 + 2 : 2.4, ry = b ? b[1] * 0.35 + 1.4 : 1.4, d = Math.hypot((x + 0.5 - px) / rx, (y + 0.5 - py) / ry); if (d < 1) m = Math.max(m, Math.min(1, (1 - d) * 2.4) * (b ? 1 : 0.6)); } return m; });
+}
+// Where they stand on a map: at most one in each 300-unit square, on open ground with trees up the way the light comes.
+function raySpots(M) {
+  const L = []; if (!M.walls) return L; for (let b = 0; b * RAYG < M.H; b++) for (let a = 0; a * RAYG < M.W; a++) { let h = ((a * 73856093) ^ (b * 19349663)) >>> 0; if (h % 3 === 2) continue;
+    for (let k = 0; k < 10; k++) { h = (Math.imul(h, 1664525) + 1013904223) >>> 0; const x = a * RAYG + (h >>> 8) % RAYG, y = b * RAYG + (h >>> 18) % RAYG; if (!inJungle(M, x, y) || blockedAt(M, x, y) || blockedAt(M, x - 44, y) || blockedAt(M, x + 44, y) || blockedAt(M, x, y + 34)) continue;
+      let up = 0; for (let s = 50; s <= 150; s += 20) if (blockedAt(M, x - s * RAYSK, y - s)) up++; if (up < 2) continue; L.push({ x: Math.round(x / 2), y: Math.round(y / 2), h: h, v: h % 3, stir: 0 }); break; } }
+  return L;
 }
 function drawShafts(t) {
-  if (QL > 1) return;
-  const d = TODK; if (!MAP.walls && !MAP.deep) return; const fade = d < 0.6 ? 1 : Math.max(0, 1 - (d - 0.6) / 0.3); if (fade <= 0) return;
-  SH_N = 0; const S0 = shaftSprite(0), S1 = shaftSprite(1), wk = clamp((d - 0.25) / 0.3, 0, 1), hw = vw / 2 / zoom + 200, hh = vh / 2 / zoom + 200, a0 = Math.floor((camX - hw) / SH_G), a1 = Math.floor((camX + hw) / SH_G), b0 = Math.floor((camY - hh) / SH_G), b1 = Math.floor((camY + hh) / SH_G);
+  SH_N = 0; if (QL > 1) return; const d = TODK, fade = d < 0.6 ? 1 : Math.max(0, 1 - (d - 0.6) / 0.3); if (fade <= 0) return; if (RAYM !== MAP) { RAYM = MAP; SHAFT = raySpots(MAP); } if (!SHAFT.length) return;
+  const wk = Math.round(clamp((d - 0.25) / 0.3, 0, 1) * 4), hw = vw / 2 / zoom + 120, hh = vh / 2 / zoom + 40;
   ctx.globalCompositeOperation = 'lighter';
-  for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) {
-    const h = ((a * 73856093) ^ (b * 19349663)) >>> 0; if (h % 5 > 1) continue;
-    const x = a * SH_G + (h >> 4) % (SH_G - 80) + 40, y = b * SH_G + (h >> 12) % (SH_G - 120) + 40; if (x < 0 || y < 0 || x > MAP.W || y > MAP.H || !inJungle(MAP, x, y + 160) || fogged(x, y + 160)) continue;
-    const br = 0.5 + 0.5 * Math.sin(t * 0.008 + (h & 255)), al = (0.13 + 0.1 * br) * fade, X = Math.round(x / 2), Y = Math.round(y / 2);
-    if (wk < 1) { ctx.globalAlpha = al * (1 - wk); ctx.drawImage(S0, X * 2, Y * 2, S0.width * 2, S0.height * 2); }
-    if (wk > 0) { ctx.globalAlpha = al * wk * 1.2; ctx.drawImage(S1, X * 2, Y * 2, S1.width * 2, S1.height * 2); } // the golden hour warms it
-    // dust turning in the light
-    SH_N++; if (st.calm) continue; ctx.globalAlpha = 0.7 * fade; for (let k = 0; k < 5; k++) { const s = ((t * 0.12 + k * 23 + (h & 63)) % 70) / 70, yy = Y + 8 + s * (S0.height - 20), xx = X + 4 + (yy - Y) * 0.5 + Math.round(Math.sin(t * 0.02 + k * 2 + h) * 3);
-      if (s > 0.08 && s < 0.92) pxBox(ctx, Math.round(xx), Math.round(yy), 1, 1, '#fff6d8'); } }
+  for (let i = 0; i < SHAFT.length; i++) { const s = SHAFT[i], X = s.x, Y = s.y, wx = X * 2, wy = Y * 2; if (Math.abs(wx - camX) > hw || wy < camY - hh || wy > camY + hh + RAYL * 2 || fogged(wx, wy)) continue; SH_N++;
+    const R = RAYS[s.v]; let lit = 0;
+    for (let k = 0; k < R.length; k++) { const br = st.calm ? 0.6 : 0.5 + 0.5 * Math.sin(t * 0.011 + (s.h & 63) + k * 2.1), S0 = rayBeam(R[k][1], wk); lit += br; ctx.globalAlpha = (0.09 + 0.14 * br) * fade; ctx.drawImage(S0, (X + R[k][0] - Math.round(RAYL * RAYSK)) * 2, (Y - RAYL + 2) * 2, S0.width * 2, S0.height * 2); }
+    const P = rayPool(s.v, wk); ctx.globalAlpha = (0.16 + 0.12 * lit / R.length) * fade; ctx.drawImage(P, (X - 28) * 2, (Y - 9) * 2, P.width * 2, P.height * 2);
+    if (st.calm) continue; let by = 0; for (let k = 0; k < S.units.length; k++) { const u = S.units[k]; if (!u.dead && u.moving && Math.abs(u.x - wx) < 56 && Math.abs(u.y - wy) < 40) { by = 1; break; } }
+    if (!paused) s.stir += (by - s.stir) * (by ? 0.08 : 0.012);
+    for (let k = 0; k < 14; k++) { const more = k > 4 ? s.stir * 1.5 - (k - 5) / 9 : 1; if (more <= 0) continue; const q = ((t * (k > 4 ? 0.22 : 0.11) + k * 23 + (s.h & 63)) % 80) / 80, r = R[(k + (s.h & 3)) % R.length], yy = Y - (k > 4 ? q * 40 : 72 * (1 - q)), xx = X + r[0] + r[1] / 2 - (Y - yy) * RAYSK + Math.round(Math.sin(t * 0.02 + k * 2 + (s.h & 255)) * 3); // drifting down in it, and up from underfoot
+      ctx.globalAlpha = pxA(Math.min(1, more) * Math.min(1, q * 8, (1 - q) * 6) * 0.85 * fade); pxBox(ctx, Math.round(xx), Math.round(yy), 1, 1, '#fff2c8'); } }
   ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
 }
 

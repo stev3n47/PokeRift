@@ -82,6 +82,13 @@ test('weight: a hit is white for three frames, and a beam does not keep its targ
   run('L.length = 0; const b = { flash: 0 }; for (let t = 0; t < 60; t++) { b.flash = t % 5 ? b.flash - 1 : 10; L.push(hitWash(b, t)); }'); assert.strictEqual(run('L.filter(function (c) { return c === "#ffffff"; }).length'), 3, 'only its first blow');
   assert.strictEqual(run('hitWash({ flash: 0 }, 5)'), null);
 });
+test('weight: nobody strobes: at most two and a half white flashes a second, a boss never solid white, softer still with fewer effects', function () {
+  const go = 'function hits(o, every) { const u = Object.assign({ flash: 0 }, o), L = []; for (let t = 0; t < 600; t++) { u.flash = t % every ? Math.max(0, u.flash - 1) : 10; L.push(hitWash(u, t)); } return L; } const V = function (c) { return c === null ? 0 : c === "#ffffff" ? 1 : +/([.\\d]+)\\)$/.exec(c)[1]; }; function flashes(L) { let n = 0; for (let i = 1; i < L.length; i++) if (V(L[i]) >= 0.45 && V(L[i - 1]) < 0.45) n++; return n; }';
+  const run = stage(['js/weight.js'], ''); run(go);
+  [4, 8, 14, 15, 18, 23, 30].forEach(function (n) { assert.ok(run('flashes(hits({}, ' + n + '))') <= 25, 'every ' + n + ' ticks: ' + run('flashes(hits({}, ' + n + '))') + ' in ten seconds'); });
+  assert.strictEqual(run('Math.max.apply(null, hits({ boss: 1 }, 15).map(V))'), 0.5); assert.ok(run('hits({}, 40).indexOf("#ffffff") >= 0'), 'a single blow still lands white');
+  run('st.calm = true'); assert.strictEqual(run('Math.max.apply(null, hits({}, 40).map(V))'), 0.22);
+});
 
 test('weight: a move\'s animation never draws a body far from its ring, or for long after the blow', function () {
   const src = read('js/moveanim.js'), cut = function (a, b) { const i = src.indexOf(a); assert.ok(i >= 0, a); return src.slice(i, src.indexOf(b, i) + b.length); };
