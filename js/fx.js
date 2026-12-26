@@ -90,6 +90,16 @@ function tickParts() {
     else if (k === 'leaf') { p.vz = p.vz * 0.92 - 0.02; p.vx = p.vx * 0.96 + Math.sin(p.life * 0.35) * 0.1; p.vy *= 0.96; if (p.z < 0) { p.z = 0; p.vx *= 0.7; } } else if (k === 'amb' && p.z < 0) p.life = 0;
     if (--p.life <= 0) { if (k === 'fire' && Math.random() < 0.16) { p.k = 'smoke'; p.life = p.max = 26; p.vz = 0.5; p.s *= 1.4; } else parts.splice(i, 1); } }
 }
+// A stone (v153; before, a plain square): n art pixels across, cut in facets, lit from the top left whichever way up it is,
+// with a dark edge. f: how far it has turned over, of 8; v: which stone. Each is painted once.
+const RKC = new Map();
+function rock(g, c, n, x, y, f, v) {
+  f &= 7; v = v % 3; const k = c + n + '.' + f + v; let p = RKC.get(k); if (!p) { if (RKC.size > 500) RKC.clear(); p = document.createElement('canvas'); const W = p.width = p.height = n + 4, h = p.getContext('2d'), m = (W - 1) / 2, C = [mix(c, 0.5), mix(c, 0.14), mix(c, -0.24), mix(c, -0.45)], in1 = function (X, Y) { // which facet of the stone (X, Y) is in, or -1
+      const dx = X - m, dy = Y - m, a = (Math.atan2(dy, dx) / 6.28319 + 2 - f / 8) % 1 * 6, i = a | 0, r0 = 0.8 + 0.2 * RKR[v][i], r1 = 0.8 + 0.2 * RKR[v][(i + 1) % 6], q = a - i; return Math.hypot(dx, dy) <= n / 2 * (r0 + (r1 - r0) * q) * (1 - 0.1 * Math.sin(q * 3.1416)) + 0.2 ? i : -1; };
+    for (let Y = 0; Y < W; Y++) for (let X = 0; X < W; X++) { const i = in1(X, Y); let col = null; if (i < 0) { if (n > 2 && (in1(X - 1, Y) >= 0 || in1(X + 1, Y) >= 0 || in1(X, Y - 1) >= 0 || in1(X, Y + 1) >= 0)) col = mix(c, -0.72); } else { const s = Math.cos((i + 0.5) / 6 * 6.28319 + f / 8 * 6.28319 + 2.2), d = Math.hypot(X - m, Y - m) / n; col = n < 3 ? C[Y < m && X < m ? 0 : Y > m ? 2 : 1] : d < 0.13 ? C[1] : C[s > 0.55 ? 0 : s > -0.1 ? 1 : s > -0.75 ? 2 : 3]; } if (col) { h.fillStyle = col; h.fillRect(X, Y, 1, 1); } } RKC.set(k, p); }
+  g.drawImage(p, Math.round((x - p.width) / 2) * 2, Math.round((y - p.height) / 2) * 2, p.width * 2, p.height * 2);
+}
+const RKR = [[0.9, 0.1, 1, 0.3, 0.8, 0.5], [0.2, 1, 0.5, 0.9, 0, 0.8], [1, 0.6, 0.1, 0.7, 1, 0.2]]; // how far out each corner of a stone is
 function drawParts() {
   for (let i = 0; i < parts.length; i++) { const p = parts[i]; if (p.d > 0) continue; const k = p.life / p.max, kd = p.k, y = p.y - p.z;
     if (kd === 'fire' || kd === 'ice' || kd === 'elec' || kd === 'magic') { const R = kd === 'magic' ? MRAMP[p.ty] : RAMP[kd], n = pxN(p.s * (0.45 + 0.55 * k)); gA.fillStyle = gL.fillStyle = R[Math.min(R.length - 1, Math.floor((1 - k) * R.length))]; pxSq(gA, p.x, y, n); gL.globalAlpha = 0.26; pxSq(gL, p.x, y, n + 2); gL.globalAlpha = 1; }
@@ -98,6 +108,7 @@ function drawParts() {
     else if (kd === 'wind') { gL.globalAlpha = pxA(0.5 * k); gL.fillStyle = '#ffffff'; pxSeg(gL, p.x, y, p.x - p.vx * 3.5, y - p.vy * 3.5); gL.globalAlpha = 1; }
     else if (kd === 'smoke' || kd === 'mist' || kd === 'dust') { if (!p.g) { p.g = kd !== 'dust' ? kd : p.c || groundAt(p.x, p.y); if (p.g === 'water') p.g = 'mist'; p.v = i & 1; } // dust is the colour of the ground it came off
       puff(gA, p.g, p.x, y, p.s * (2 - k * 0.9) / 2 + 0.6, k, p.v); } // js/blast.js
+    else if (kd === 'debris' && p.s > 2.9) { if (p.z > 0.5) p.f = (p.max - p.life) / 3 | 0; gA.globalAlpha = pxA(k * 5); rock(gA, p.c || '#8c8478', pxN(p.s), p.x, y, (p.f | 0) + i, p.max | 0); gA.globalAlpha = 1; }
     else { const n = pxN(p.s), X = Math.round((p.x - n) / 2) * 2, Y = Math.round((y - n) / 2) * 2; gA.globalAlpha = pxA(k * 4); gA.fillStyle = p.c || '#ffffff'; gA.fillRect(X, Y, n * 2, n * 2);
       if (kd === 'debris') { if (n > 1) { gA.fillStyle = 'rgba(0,0,0,.35)'; gA.fillRect(X, Y + n * 2 - 2, n * 2, 2); } } else if (kd === 'water') { gA.fillStyle = '#ffffff'; gA.fillRect(X, Y, 2, 2); } gA.globalAlpha = 1; } }
 }
@@ -148,7 +159,7 @@ function drawShot(p, t) {
   else if (kd === 'ice') { // a faceted shard, one face catching the light
     poly(gA, dk, [r * 2.1, 0, 0, r * 0.85, -r * 2, 0, 0, -r * 0.85]); poly(gA, c, [r * 1.8, 0, 0, r * 0.6, -r * 1.6, 0, 0, -r * 0.6]); poly(gA, '#ffffff', [r * 1.7, 0, 0, r * 0.55, -r * 0.3, 0]);
     if ((t >> 1) % 3 === 0) { gL.fillStyle = '#ffffff'; pxDisc(gL, x + ux * r * 1.9, y + uy * r * 1.9, 3); } }
-  else if (kd === 'debris') { const a = t * 0.3; const q = []; for (let i = 0; i < 5; i++) { const rr = r * (i % 2 ? 1.3 : 1), an = a + i * 1.257; q.push(x + Math.cos(an) * rr, y + Math.sin(an) * rr); } gA.fillStyle = dk; pxPoly(gA, q); gA.fillStyle = c; disc(gA, x - r * 0.2, y - r * 0.25, r * 0.72); gA.fillStyle = lt; pxSeg(gA, x - r * 0.5, y - r * 0.6, x - r * 0.5 + 2, y - r * 0.6); }
+  else if (kd === 'debris') rock(gA, c, Math.min(12, Math.round(r * 1.2)), x, y, t >> 2, 1); // a stone, turning over
   else if (kd === 'leaf') { for (let i = 0; i < 3; i++) { const an = t * 0.5 + i * 2.094; gA.fillStyle = i % 2 ? c : dk; const ca = Math.cos(an), sa = Math.sin(an), q = []; for (let j = 0; j < 6; j++) { const u = LEAF[j * 2] * r, v = LEAF[j * 2 + 1] * r; q.push(x + ca * (r * 0.7 + u) - sa * v, y + sa * (r * 0.7 + u) + ca * v); } pxPoly(gA, q); } gL.fillStyle = lt; disc(gL, x, y, r * 0.35); }
   else if (kd === 'shade') { // a dark heart dragging two wisps
     poly(gA, dk, [r * 1.3, 0, 0, r * 1.25, -r * 3.2 * fl, r * 0.7, -r * 1.3, 0, -r * 3.4 / fl, -r * 0.7, 0, -r * 1.25]); gA.fillStyle = dk; disc(gA, x, y, r * 1.25 * fl); gA.fillStyle = '#140a1e'; disc(gA, x, y, r * 0.92); gA.fillStyle = c; disc(gA, x + ux * r * 0.2, y + uy * r * 0.2, r * 0.5); gL.fillStyle = lt; disc(gL, x + ux * r * 0.3, y + uy * r * 0.3, r * 0.24); }
@@ -176,30 +187,6 @@ function impactFx(e) { // e.lite: the move has its own animation, so this is a s
   else if (kd === 'debris') { for (let i = 0; i < n(16); i++) emit('debris', x, y, z, 1, { spd: 3, up: 3.8, life: 30, s: 4, c: pcol('debris', 0, i) }); emit('dust', x, y, 2, n(10), { spd: 2.6, up: 0.5, life: 26, s: 6 }); emit('spark', x, y, z, n(6), { spd: 4, up: 2.6, life: 12 }); }
   else { emit('spark', x, y, z, n(20), { spd: 5.6, up: 2.8, life: 12 }); emit('dust', x, y, 2, n(7), { spd: 2.4, up: 0.4, life: 22, s: 6 }); }
   if (!e.quiet && !(e.mn && msndPlay(e.mn, 'hit')) && AC && st.snd && AC.state === 'running' && sfxN < 6) { sfxN++; try { tsfx(ty, 1, e.big ? 0.8 : 0.4); } catch (er) { } }
-}
-// A strip w wide from one point to the other, its middle wandering by amp.
-function pxStrip(g, col, x1, y1, x2, y2, w, amp) {
-  const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len, n = amp ? Math.max(3, Math.floor(len / 16)) : 1, q = [], h = w / 2;
-  if (w < 5) { g.fillStyle = col; let lx = x1, ly = y1; for (let i = 1; i <= n; i++) { const o = i < n ? (Math.random() - 0.5) * amp : 0, X = x1 + dx * i / n + nx * o, Y = y1 + dy * i / n + ny * o; pxSeg(g, lx, ly, X, Y, pxN(w)); lx = X; ly = Y; } return; }
-  const os = []; for (let i = 0; i <= n; i++) { os.push(i && i < n ? (Math.random() - 0.5) * amp : 0); q.push(x1 + dx * i / n + nx * (os[i] + h), y1 + dy * i / n + ny * (os[i] + h)); }
-  for (let i = n; i >= 0; i--) q.push(x1 + dx * i / n + nx * (os[i] - h), y1 + dy * i / n + ny * (os[i] - h)); g.fillStyle = col; pxPoly(g, q);
-}
-function drawBeam(x1, y1, x2, y2, w, ty, t, soft) {
-  const B = function (g, col, k, amp, a) { g.globalAlpha = a; pxStrip(g, col, x1, y1, x2, y2, w * k, w * amp); g.globalAlpha = 1; };
-  if (soft) { // the move has its own animation on top: a solid core in the type's colours shows where the beam hurts (v115:
-    // a faint 22% band here looked washed out next to the crossover fighters' beams)
-    const pu = 1 + Math.sin(t * 1.4) * 0.1; B(gA, TDK[ty], 1.5 * pu, 0, 0.5); B(gA, TCOL[ty], 0.95 * pu, 0, 0.9); B(gA, TLT[ty], 0.42 * pu, 0, 0.9);
-    gL.fillStyle = '#ffffff'; disc(gL, x1, y1, w * 0.5); light(x2, y2 + 12, w * 4, TRGB[ty], 0.25); return;
-  }
-  const sty = TSTY[ty], kd = PKIND[sty], dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
-  light(x1, y1 + 12, w * 4, TRGB[ty], 0.3); light((x1 + x2) / 2, (y1 + y2) / 2 + 12, len * 0.55, TRGB[ty], 0.2); light(x2, y2 + 12, w * 7, TRGB[ty], 0.42);
-  B(gA, '#000', 1.9, 0, 0.22);
-  if (sty === 2) { B(gL, TCOL[ty], 0.7, 2.8, 1); B(gL, '#fffbd0', 0.4, 2.2, 1); B(gL, '#fffbd0', 0.1, 3.4, 1); B(gL, '#ffffff', 0.1, 1.4, 1); }
-  else { const pu = 1 + Math.sin(t * 1.4) * 0.14; B(gA, TDK[ty], 2.2 * pu, 0.6, 0.6); B(gA, TCOL[ty], 1.5 * pu, 0.5, 1); B(gA, TLT[ty], 0.8 * pu, 0.35, 1); B(gL, TCOL[ty], 2.6, 0.4, 0.35); B(gL, '#ffffff', 0.32, 0.2, 1); }
-  gA.fillStyle = TCOL[ty]; disc(gA, x2, y2, w * 1.6); disc(gA, x1, y1, w * 1.1); gL.fillStyle = '#ffffff'; disc(gL, x1, y1, w * 0.7); disc(gL, x2, y2, w * (0.7 + Math.random() * 0.5));
-  if (paused) return;
-  for (let i = 0; i < 3; i++) { const k = Math.random(), px = x1 + dx * k, py = y1 + dy * k, side = Math.random() < 0.5 ? 1 : -1; trail(kd, ty, px + nx * side * w * 0.6, py + 12 + ny * side * w * 0.6, 12, dx / len * 3, dy / len * 3); }
-  burstParts(ty, x2, y2 - 16, 1); if (kd === 'fire' && Math.random() < 0.3) emit('smoke', x2, y2 + 12, 14, 1, { spd: 0.6, up: 0.6, life: 26, s: 5 });
 }
 // A shock running out along the ground (v137): a hard front, white then its colour then a darker one, that breaks up as it
 // goes, on a dark line that sets it into the ground, with a wake of its colour behind it in ever fewer pixels. Until v137

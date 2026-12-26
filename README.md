@@ -114,6 +114,7 @@ Left-handed controls, and attacking the weakest Pokémon in reach instead of the
 | `js/life.js` | The hour of the day and its light, reflections and sun glints on the water, light shafts through the canopy, butterflies, and tower crystals that flare and shatter |
 | `js/moveanims.js` | Pokémon Showdown's move animations (generated, see below) |
 | `js/moveanim.js` | Plays those animations on the map |
+| `js/beam.js` | Every beam in the game, painted as light that moves: an edge to suit its type, strands winding round it, a flare at the mouth, a burst at the end, and whoever a wide one catches still showing inside it. |
 | `js/mdfx.js` | Each Pokémon move's own Mystery Dungeon effect, and one for each type's basic attacks, near and far: which pictures it plays (a table built by `tools/build-mdfx.py`), fetching them, and playing them on the map |
 | `js/movefx.js` | The pixelfx effect each part of each Pokémon move plays where its own can't be had (`js/main.js` draws them) |
 | `js/ults.js` | Ultimates' own shapes: what a charge wears, what goes round a beam, and what falls |

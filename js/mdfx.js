@@ -89,7 +89,7 @@ function mdOf(mv, k) {
   P = Object.assign({}, M); const f = MD_FAM[k], slim = function (L, w) { return L && mdWide(L) <= w ? L : null; };
   if (f === 's' && !P.x && !P.h && !P.z) P.x = [MD_PUFF[mv.t]];
   if (f === 's') P.fly = M.t || slim(M.s, 48) || slim(M.a, 40) || mdLend(mv.t, 's', 'ts', 48) || M.a;
-  if (f === 'b') P.run = M.b ? null : slim(M.s, 64) || M.t || slim(M.a, 72) || mdLend(mv.t, 'b', 'st', 64) || mdLend(mv.t, 's', 'ts', 48);
+  if (f === 'b') { delete P.b; P.run = mv.n === 'Hyper Beam' ? null : slim(M.s, 64) || M.t || slim(M.a, 72) || mdLend(mv.t, 'b', 'st', 64) || mdLend(mv.t, 's', 'ts', 48); } // (the two that have a sheet of their own, a flat bar, do without it; Hyper Beam is nothing but light: v153)
   if (k === 'dash' && P.a && !P.k && !P.h && !P.x) P.h = P.a;
   if (f === 'c') { P.pour = M.s || M.t; P.thrown = !!P.pour; P.pour = P.pour || M.a || M.h || mdLend(mv.t, 'cn', 'sa', 80); if (P.pour && mdWide(P.pour) < 24) P.thrown = true; } // small things are thrown, however it has them
   if (f === 'n') P.fill = M.a || (M.x || M.z || M.k ? null : M.h || mdLend(mv.t, 'cn', 'a', 80));
@@ -140,13 +140,6 @@ function mdBlit(g, F, im, f, x, y, a, d, fl) {
   const X = Math.round(x / 2) * 2, Y = Math.round(y / 2) * 2, ox = (w >> 1) * 2, oy = (h >> 1) * 2; r = Math.round(r / 0.3927) * 0.3927;
   if (!r && !m) { g.drawImage(im, f * w, row * h, w, h, X - ox, Y - oy, w * 2, h * 2); return; }
   g.save(); g.translate(X, Y); if (r) g.rotate(r); if (m) g.scale(-1, 1); g.drawImage(im, f * w, row * h, w, h, -ox, -oy, w * 2, h * 2); g.restore();
-}
-// A beam's sheet has a head, a body and a tail, a row each: the tail at the user, the body drawn out to the head at the far
-// end. W: how wide it is to be (world units), what it hurts.
-function mdBeamPic(g, F, im, f, x, y, a, n, W) {
-  const v = F.v, z = W / v[3]; g.save(); g.translate(Math.round(x / 2) * 2, Math.round(y / 2) * 2); g.rotate(a - 1.5708); g.scale(z, z); const L = n / z;
-  if (v[4] <= 1) g.drawImage(im, f * v[3], v[2], v[3], 1, -v[3] / 2, 0, v[3], L); else for (let q = 0; q < L; q += v[4]) { const h = Math.min(v[4], L - q); g.drawImage(im, f * v[3], v[2], v[3], h, -v[3] / 2, q, v[3], h); }
-  if (v[5] > 1) g.drawImage(im, f * v[5], v[2] + v[4], v[5], v[6], -v[5] / 2, -v[6] / 2, v[5], v[6]); if (v[1] > 1) g.drawImage(im, f * v[1], 0, v[1], v[2], -v[1] / 2, L - v[2] / 2, v[1], v[2]); g.restore();
 }
 // The same sheet as a bolt: its head where it strikes, its body standing up from there, out of the top of the picture.
 function mdBolt(g, F, im, f, x, y) {
@@ -213,19 +206,12 @@ function mdShot(p, t) {
   gA.imageSmoothingEnabled = false; const n = p.mv.ult ? 3 : 1, R = n > 1 ? Math.min(30, mdWide(L) * 0.6) : 0; for (let j = n - 1; j >= 0; j--) { const q = t * 0.3 + j * 2.094, o = Math.sin(q) * R, l = Math.cos(q) * R * 0.5, c = Math.cos(a), k = Math.sin(a), X = p.x + c * l - k * o, Y = p.y + k * l + c * o; for (let i = 0; i < L.length; i++) { const E = L[i], F = MDF[E.f]; if (!F.b) mdBlit(gA, F, mdIm[E.f], E.s + Math.floor((t + p.id * 5 + j * 4) / E.ft) % E.n, X, Y, a, E.d); } } gA.imageSmoothingEnabled = sm;
   if (P.s && P.s !== L && !paused && Math.floor((t + p.id) / 5) !== p.mdT) { p.mdT = Math.floor((t + p.id) / 5); mdPlay(P.s, p.x, p.y + 14, a, { h: 3 }); } return true;
 }
-// A beam: a rope of light in its type's colours, as wide as it hurts, swelling as it comes and thinning as it goes, with
-// streaks racing along it (the few with a sheet of their own have that); its own pieces streaming down it from the mouth;
-// and on whoever stands in it, what it does to them.
-function mdRope(X, Y, c, s, n, W, ty, t) {
-  const band = function (g, col, w, a0, a1) { const x0 = X + c * a0, y0 = Y + s * a0, x1 = X + c * a1, y1 = Y + s * a1; g.fillStyle = col; pxPoly(g, [x0 - s * w, y0 + c * w, x1 - s * w, y1 + c * w, x1 + s * w, y1 - c * w, x0 + s * w, y0 - c * w]); }, h = W / 2, dk = mix(TCOL[ty], -0.6), lt = mix(TCOL[ty], 0.75);
-  band(gA, dk, h + 2, 0, n); band(gA, TCOL[ty], h, 0, n); band(gA, TLT[ty], h * 0.62, 0, n); if (h > 6) band(gA, '#ffffff', h * 0.2, 0, n);
-  for (let i = 0; i < 9; i++) { const v = 15 + i % 3 * 4, L = 26 + i % 4 * 12, a = (t * v + i * 137) % (n + L) - L, o = ((i * 0.618) % 1 * 2 - 1) * h * 0.86, a0 = Math.max(0, a), a1 = Math.min(n, a + L); if (a1 - a0 > 4) { gA.fillStyle = i % 3 ? lt : TDK[ty]; pxSeg(gA, X + c * a0 - s * o, Y + s * a0 + c * o, X + c * a1 - s * o, Y + s * a1 + c * o, i % 3 === 1 ? 2 : 1); } }
-  gA.fillStyle = dk; disc(gA, X, Y, h + 4); gA.fillStyle = TCOL[ty]; disc(gA, X, Y, h + 2); gA.fillStyle = '#ffffff'; disc(gA, X, Y, h * 0.7); gL.fillStyle = TCOL[ty]; disc(gL, X + c * n, Y + s * n, h * 1.2);
-}
+// A beam: light that moves (js/beam.js), its own pieces streaming down it from the mouth, and on whoever stands in it,
+// what it does to them.
 function mdBeam(u, B, x, y, t) {
-  const mv = B.mv, P = mdOk() && mdOf(mv); if (!P || (P.b && !mdIn(P.b)) || (P.run && !mdIn(P.run))) return false; const a = Math.atan2(B.ay, B.ax), X = x + B.ax * 16, Y = y - 12 + B.ay * 16, n = B.len - 16, age = (mv.q && mv.q.dur || 25) - B.t, k = Math.min(1, (age + 1) / 4, B.t / 4);
+  const mv = B.mv, P = mdOk() && mdOf(mv); if (!P || (P.run && !mdIn(P.run))) return false; const a = Math.atan2(B.ay, B.ax), X = x + B.ax * 16, Y = y - 12 + B.ay * 16, n = B.len - 16;
   light(X, Y + 12, 70, TRGB[mv.t], 0.35); light(x + B.ax * B.len * 0.5, y + B.ay * B.len * 0.5, B.len * 0.5, TRGB[mv.t], 0.22); light(x + B.ax * B.len, y + B.ay * B.len, 90, TRGB[mv.t], 0.4);
-  if (P.b) { const E = P.b[0], sm = gA.imageSmoothingEnabled; gA.imageSmoothingEnabled = false; mdBeamPic(gA, MDF[E.f], mdIm[E.f], E.s + Math.floor(t / E.ft) % E.n, X, Y, a, n, B.w * 3.2 * (0.4 + 0.6 * k)); gA.imageSmoothingEnabled = sm; } else mdRope(X, Y, B.ax, B.ay, n, B.w * 2 * (0.3 + 0.7 * k) + (t >> 1 & 1) * 2, mv.t, t);
+  bmDraw(u, B, x, y, t, bmLook(mv)); // js/beam.js
   if (paused || B.mdT === t) return true; const t0 = Math.max(t - 4, B.mdT === undefined ? t - 1 : B.mdT); B.mdT = t;
   if (P.run) { const wide = mdWide(P.run), gap = Math.max(wide < 24 ? 2 : 1, Math.round(wide / 18)) * (st.calm ? 2 : 1); if (B.t > 4) for (let k = t0 + 1; k <= t; k++) { if (k % gap) continue; const T = Math.max(12, Math.min(24, Math.round(n / 20))), o = (Math.random() - 0.5) * B.w * 0.9; mdPlay(mdNext(P.run, k / gap), X - B.ay * o, Y + 14 + B.ax * o, a, { h: 3, vx: B.ax * n / T, vy: B.ay * n / T, L: T }); } }
   mdStruck(function (w) { if (w.team === u.team) return false; const px = w.x - u.x, py = w.y - u.y, al = px * B.ax + py * B.ay; return al > 0 && al < B.len && Math.abs(px * B.ay - py * B.ax) < B.w + w.r; }, function (w) { if (mdHurt(mv, P, w, a, 10) && P.x) mdPlay(P.x, w.x, w.y, a, { ty: mv.t }); }); return true;

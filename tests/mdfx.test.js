@@ -17,7 +17,7 @@ test('every move has an effect of its own, made of real pictures and frames', fu
 });
 test('each kind of move has what its kind needs', function () {
   const K = { shot: 'fly', multi: 'fly', hex: 'fly', hook: 'fly', cone: 'pour' };
-  MOVES.forEach(function (m) { const P = M.mdOf(m); if (K[m.k]) assert.ok(P[K[m.k]], m.n + ' (' + m.k + ') has something to throw'); if (m.k === 'beam') assert.ok(P.b || P.run, m.n + ' has something down its beam'); if (['nova', 'leap', 'air', 'burrow'].includes(m.k)) assert.ok(P.fill || P.x || P.z || P.k, m.n + ' has a blast'); if (['power', 'guard', 'heal', 'haste'].includes(m.k)) assert.ok(P.c || P.h || P.a, m.n + ' shows on its user'); });
+  MOVES.forEach(function (m) { const P = M.mdOf(m); if (K[m.k]) assert.ok(P[K[m.k]], m.n + ' (' + m.k + ') has something to throw'); if (m.k === 'beam') assert.ok(!P.b && (P.run || m.n === 'Hyper Beam'), m.n + ' has something down its beam'); if (['nova', 'leap', 'air', 'burrow'].includes(m.k)) assert.ok(P.fill || P.x || P.z || P.k, m.n + ' has a blast'); if (['power', 'guard', 'heal', 'haste'].includes(m.k)) assert.ok(P.c || P.h || P.a, m.n + ' shows on its user'); });
   const fly = new Set(MOVES.filter(function (m) { return m.k === 'shot'; }).map(function (m) { return M.mdOf(m).fly.map(function (E) { return E.f; }).join(); })); assert.ok(fly.size >= 45, fly.size + ' different shots');
 });
 test('until its picture is in, a move is left to the effects the game has, and the picture is asked for', function () {

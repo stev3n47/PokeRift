@@ -88,27 +88,27 @@ function icmOf(mv, not) {
   if (mv && mv.mb) return mdOk() && mv.mb.every(function (E) { return mdIm[E.f] !== false; }) ? { L: mv.mb, r: 'k', key: 'mb' + mv.mb[0].f + '.' + mv.mb[0].s + ':' + mv.t } : null;
   const P = mv && typeof mdHas === 'function' && mdHas(mv) && mdOf(mv); if (!P) return null; const c = [], dull = [], rs = ICM_ROLE[mv.k] || 'caxkh', add = function (r, L) { if (L && L.length) (ICM_DULL.test(MDF[L[0].f].n) ? dull : c).push({ L: L, r: r, key: r + L.map(function (E) { return E.f + '.' + E.s; }).join() + ':' + mv.t }); };
   const K = ICM_PICK[mv.n], q = K && K.split('.'); if (K) add(q[q.length - 1], q[1] ? MDM[q[0]][q[1]] : P[K]);
-  if (rs === 'b') add(P.b ? 'b' : 'r', P.b || P.run); for (let i = 0; i < rs.length; i++) if (rs[i] !== 'b') add(rs[i], P[rs[i]]); add('t', P.fly); add('a', P.fill || P.pour); 'hxkac'.split('').forEach(function (r) { add(r, P[r]); });
+  if (rs === 'b') add('r', P.run || [MD_GATHER[mv.t]]); for (let i = 0; i < rs.length; i++) if (rs[i] !== 'b') add(rs[i], P[rs[i]]); add('t', P.fly); add('a', P.fill || P.pour); 'hxkac'.split('').forEach(function (r) { add(r, P[r]); });
   return icoClear(c.length ? c : dull, not); // smoke only for a move with nothing else
 }
 function icmKey(I, mv) { return I.key + (mv.ult ? ':u' : ''); }
 function icmHex(h) { const v = parseInt(h.slice(1), 16); return [v >> 16, (v >> 8) & 255, v & 255]; }
 function icmPic(I, mv) {
   const key = icmKey(I, mv); if (icmC[key]) return icmC[key]; const N = ICM_PX, T = icmHex(TCOL[mv.t]), c = document.createElement('canvas'), k = document.createElement('canvas'), rope = I.r === 'r', F0 = MDF[I.L[I.L.length - 1].f], wide = mdWide(I.L), half = ICM_HALF.test(F0.n), z = half ? 0.25 : 0.5;
-  let W = 64; if (!rope && !F0.b) I.L.forEach(function (E) { const v = MDF[E.f].v, q = Math.max(v[0], v[1]) * (v[2] === 1 ? 1.45 : 1) * z * 2; W = Math.max(W, Math.min(160, Math.ceil((q + (q <= 20 ? 40 : q <= 48 ? 24 : 4)) / 4) * 4)); }); // no more to look over than the art needs
-  c.width = c.height = W; const g = c.getContext('2d', { willReadFrequently: true }), C = W / 2 / z; let three = I.r !== 'b' && !rope && wide <= 20, n = 1, best = null;
+  let W = 64; if (!rope) I.L.forEach(function (E) { const v = MDF[E.f].v, q = Math.max(v[0], v[1]) * (v[2] === 1 ? 1.45 : 1) * z * 2; W = Math.max(W, Math.min(160, Math.ceil((q + (q <= 20 ? 40 : q <= 48 ? 24 : 4)) / 4) * 4)); }); // no more to look over than the art needs
+  c.width = c.height = W; const g = c.getContext('2d', { willReadFrequently: true }), C = W / 2 / z; let three = !rope && wide <= 20, n = 1, best = null;
   I.L.forEach(function (E) { n = Math.max(n, E.n * E.ft); });
   const draw = function (t, w) { // the whole effect t ticks in, its middle at the canvas's; small pieces in threes, w apart
-    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, W); g.setTransform(z, 0, 0, z, 0, 0); g.imageSmoothingEnabled = half; if (rope) icmRope(g, C, mv.t);
-    const one = function (E, x, y, q) { const F = MDF[E.f], im = mdIm[E.f], f = E.s + Math.floor(q / E.ft) % E.n; if (F.b) mdBeamPic(g, F, im, f, x - 100, y + 100, -0.7854, 280, 40); else mdBlit(g, F, im, f, x, y, F.v[2] === 1 ? 0 : /^(Bite|Crunch)$/.test(F.n) ? 1.5708 : -0.7854, E.d); };
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, W); g.setTransform(z, 0, 0, z, 0, 0); g.imageSmoothingEnabled = half; if (rope) icmRope(g, C, mv);
+    const one = function (E, x, y, q) { const F = MDF[E.f], im = mdIm[E.f], f = E.s + Math.floor(q / E.ft) % E.n; mdBlit(g, F, im, f, x, y, F.v[2] === 1 ? 0 : /^(Bite|Crunch)$/.test(F.n) ? 1.5708 : -0.7854, E.d); };
     if (rope) { const d = wide < 20 ? 24 : 26; for (let i = 0; i < 3; i++) { const E = I.L[i % I.L.length]; if (wide < 20 || i !== 1) one(E, C + (i - 1) * d, C - (i - 1) * d, t + i * 3 * E.ft); } }
     else if (three) [[-1, 0.75], [1, 0.1], [0.05, -0.9]].forEach(function (s, i) { const E = I.L[i % I.L.length]; one(E, C + s[0] * w, C + s[1] * w, t + i * E.ft); });
     else I.L.forEach(function (E) { one(E, C, C, t); });
   }, see = function (t, w) { draw(t, w); return icmSee(g.getImageData(0, 0, W, W).data, W, N); }, E0 = I.L[I.L.length - 1], at = ICM_AT[F0.n], st0 = E0.ft * Math.max(1, Math.ceil(n / E0.ft / 14)), sp = clamp(wide * 0.8, 10, 22);
   if (at !== undefined) { best = see(at * E0.ft, sp); if (best) best.t = at * E0.ft; } else for (let t = 0; t < n; t += st0) { const w = see(t, sp); if (w && (!best || w.s > best.s)) { best = w; best.t = t; } }
-  if (!best) return null; let w = sp; if (!three && !rope && !F0.b && Math.max(best.w, best.h) < 21) { three = true; w = Math.max(best.w, best.h) * 0.95; best = Object.assign(see(best.t, w), { t: best.t }); }
-  if (rope || F0.b) best.x = best.y = (W - N) / 2;
-  const M = rope || F0.b ? N : clamp(Math.ceil(Math.max(best.w, best.h) * 1.12 / 2) * 2, 26, N), x0 = Math.round(best.x + (N - M) / 2), y0 = Math.round(best.y + (N - M) / 2) - (M < N ? 1 : ICM_OX); // small art is cropped closer, to fill the button
+  if (!best) return null; let w = sp; if (!three && !rope && Math.max(best.w, best.h) < 21) { three = true; w = Math.max(best.w, best.h) * 0.95; best = Object.assign(see(best.t, w), { t: best.t }); }
+  if (rope) best.x = best.y = (W - N) / 2;
+  const M = rope ? N : clamp(Math.ceil(Math.max(best.w, best.h) * 1.12 / 2) * 2, 26, N), x0 = Math.round(best.x + (N - M) / 2), y0 = Math.round(best.y + (N - M) / 2) - (M < N ? 1 : ICM_OX); // small art is cropped closer, to fill the button
   draw(best.t, w); const A = g.getImageData(x0, y0, M, M), a = A.data, BY = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5], lit = best.l < 70, near = new Uint8Array(M * M); // near: how close to the art, 5 beside it to 0
   for (let i = 0; i < M * M; i++) if (a[i * 4 + 3] > 40) near[i] = 6; for (let q = 5; q > 0; q--) for (let i = 0; i < M * M; i++) if (!near[i] && ((i % M && near[i - 1] === q + 1) || ((i + 1) % M && near[i + 1] === q + 1) || near[i - M] === q + 1 || near[i + M] === q + 1)) near[i] = q;
   const R = [0.17, 0.3, 0.45, 0.6, 0.76].map(function (m) { return T.map(function (v) { return Math.min(240, (v * 0.92 + 10) * m * (lit ? 1.3 : 1) + (lit ? 30 : 4)); }); }); // the type's colour, lit from the middle and by the art; dark art goes over a lighter one
@@ -124,8 +124,8 @@ function icmSee(D, W, N) {
   for (let y = Y[0]; y <= Y[1]; y += 2) for (let x = X[0]; x <= X[1]; x += 2) { const q = sum(x, y), v = q * (1 - 0.006 * (Math.abs(x - mx) + Math.abs(y - my))); if (v > bs) { bs = v; b = { s: v * Math.pow(q / tot, 0.7), x: x, y: y, w: x1 - x0 + 1, h: y1 - y0 + 1, l: lum / cnt }; } }
   return b;
 }
-function icmRope(g, C, ty) { // a beam: the rope of light js/mdfx.js draws, corner to corner
-  const dk = mix(TCOL[ty], -0.6), c = 0.7071; [[dk, 18], [TCOL[ty], 15], [TLT[ty], 9], ['#ffffff', 3]].forEach(function (b) { const w = b[1] * c, a = 90; g.fillStyle = b[0]; pxPoly(g, [C - a - w, C + a - w, C + a - w, C - a - w, C + a + w, C - a + w, C - a + w, C + a + w]); });
+function icmRope(g, C, mv) { // a beam: the same light as in the match (js/beam.js), corner to corner
+  const L = bmLook(mv), im = bmStrip(L[0], L[1], 9, 0), w = 88, h = im.height; g.save(); g.translate(C, C); g.rotate(-0.7854); const sm = g.imageSmoothingEnabled; g.imageSmoothingEnabled = false; g.drawImage(im, 4, 0, w, h, -w, -h, w * 2, h * 2); g.imageSmoothingEnabled = sm; g.restore();
 }
 function icoEl(mv, first) { const c = document.createElement('canvas'); c.className = 'mico'; c.width = c.height = ICO_PX; c.setAttribute('aria-hidden', 'true'); return icoDraw(c, mv, first) ? c : null; }
 

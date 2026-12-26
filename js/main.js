@@ -1450,7 +1450,7 @@ function drawUnit(u, t) {
     ctx.globalAlpha = 1; }
   else if (u.k === 'min') { ctx.globalAlpha = 0.55; ctx.fillStyle = TEAMC[u.team]; pxRing(ctx, x, y + 2, rx + 1, ry + 1); ctx.globalAlpha = 1; }
   // a move being wound up: its power gathering in front of the caster (where it will hurt is on the ground: js/warn.js)
-  if (u.cast) { const C = u.cast, mv = C.mv, k = 1 - C.t / C.t0, tc = xCol(mv);
+  if (u.cast) { const C = u.cast, mv = C.mv, k = 1 - C.t / C.t0, tc = xCol(mv); if (mv.k === 'beam') bmReady(mv);
     if (!pfxs.some(function (p) { return p.id === u.id && p.k === 'charge'; })) { const bx = x + C.ax * 16, by = y - 14 + C.ay * 16, n = 3 + k * (mv.ult ? 11 : 6) + ((t >> 1) & 1); gA.fillStyle = TDK[mv.t]; disc(gA, bx, by, n + 2); gA.fillStyle = tc; disc(gA, bx, by, n); gA.fillStyle = TLT[mv.t]; disc(gA, bx - 1, by - 1, n * 0.6); if (n > 5) { gL.fillStyle = '#ffffff'; disc(gL, bx, by, n * 0.34); } } // a bead of it, swelling and beating
     if (!paused && mv.ult) light(x, y, 60 + k * 80, '255,210,63', 0.2 + 0.3 * k);
     // Pre-hit windup: type-colored motes orbit inward toward the caster during the charge, speeding up as the cast completes.
@@ -1539,7 +1539,7 @@ function drawUnit(u, t) {
     if (u.ram && u.moving && t % 2 === 0) emit('dust', x - u.fx * 22, y + 4, 2, 2, { spd: 1.2, up: 0.6, life: 18, s: 5, jx: 20, dir: Math.atan2(-u.fy, -u.fx), arc: 0.6 });
     if (u === H && !u.dead) { if (look.style) styleFx(look.style, x, y, t); if (look.trail && (u.moving || u.recall) && t % 2 === 0) trailFx(look.trail, x - u.fx * 10, y, 2, u.recall ? 2 : 1, t); }
   }
-  if (u.beam && !XLOOK[u.beam.mv.n] && mdBeam(u, u.beam, x, y, t)) { /* drawn */ } else if (u.beam) { const B = u.beam, L = xLook(B.mv.n) || mRole(B.mv.n, 'beam'); if (L && M_NOZ[L.k]) { const ub = B.mv.ult && UBM[B.mv.n]; if (!ub || !ultBeam(B, L, x + B.ax * 16, y - 12 + B.ay * 16, t, 0)) { xBeam(u, B, L, x, y, t); if (ub) ultBeam(B, L, x + B.ax * 16, y - 12 + B.ay * 16, t, 1); } } else drawBeam(x + B.ax * 16, y - 12 + B.ay * 16, x + B.ax * B.len, y - 12 + B.ay * B.len, B.w, B.mv.t, t, maHas(B.mv.n)); }
+  if (u.beam && !XLOOK[u.beam.mv.n] && mdBeam(u, u.beam, x, y, t)) { /* drawn */ } else if (u.beam) { const B = u.beam, L = xLook(B.mv.n) || mRole(B.mv.n, 'beam'); if (L && M_NOZ[L.k]) { const ub = B.mv.ult && UBM[B.mv.n]; if (!ub || !ultBeam(B, L, x + B.ax * 16, y - 12 + B.ay * 16, t, 0)) { xBeam(u, B, L, x, y, t); if (ub) ultBeam(B, L, x + B.ax * 16, y - 12 + B.ay * 16, t, 1); } } else xBeam(u, B, { k: 'beam', pal: bmLook(B.mv)[0] }, x, y, t); }
   // goal attempt and recall: rings filling around the feet
   if (u.scoring) { const k = Math.min(1, u.scoring.t / scoreNeed(S, u)); ctx.globalAlpha = 0.5; ctx.fillStyle = '#101624'; pxCircle(ctx, x, y - 18, 30, 3); ctx.globalAlpha = 1; ctx.fillStyle = S.buff[u.team] > S.t ? '#ffd23f' : '#8fe3ff'; pxCircle(ctx, x, y - 18, 30, 2, null, -1.5708, -1.5708 + 6.2832 * k); }
   if (u.recall) { u.rcX = u.x; u.rcY = u.y; u.rcT = t; const k = u.recall.t / 180; ctx.fillStyle = TEAMC[u.team]; pxCircle(ctx, x, y, 26, 2, null, -1.5708, -1.5708 + 6.2832 * k); if (!paused && t % 3 === 0) emit('magic', x, y, 4, 1, { spd: 0.4, up: 2, life: 22, s: 4, jx: 30, ty: u.team ? 9 : 10 }); }
@@ -1687,6 +1687,7 @@ function xRgb(pal) { const n = parseInt(XPAL[pal][4].slice(1), 16); return (n >>
 // A beam: its effect from the hand (or mouth) the way it was fired, stretched to the beam's reach, as thick as the beam.
 // L.k: the grey beam (PFX.beam), or a jet, a flame or a frost breath from the colour pictures (each from its nozzle).
 function xBeam(u, B, L, x, y, t) {
+  if (L.k === 'beam') { const c = xRgb(L.pal); light(x + B.ax * 16, y + B.ay * 16, 70, c, 0.35); light(x + B.ax * B.len * 0.5, y + B.ay * B.len * 0.5, B.len * 0.5, c, 0.22); light(x + B.ax * B.len, y + B.ay * B.len, 90, c, 0.4); bmDraw(u, B, x, y, t, bmLook(B.mv)); return; } // js/beam.js
   const k = L.k, d = PFX[k], q = d.f || d.l, pv = d.piv || [0, 0], a = Math.atan2(B.ay, B.ax), left = B.ax < 0, f = Math.floor(t * d.fps / 60) % d.n, s = clamp(B.w / 14, 1, 2), reach = (q[2] - q[5] - pv[0]) * 2 * s;
   const X = x + B.ax * 16, Y = y - 12 + B.ay * 16, sx = B.len / reach, c = xRgb(L.pal), r = left ? a - Math.PI : a;
   light(X, Y + 12, 50 * s, c, 0.35); light(x + B.ax * B.len * 0.5, y + B.ay * B.len * 0.5, B.len * 0.5, c, 0.2); light(x + B.ax * B.len, y + B.ay * B.len, 70 * s, c, 0.4);

@@ -46,6 +46,7 @@ const SCARS = [], SCAR_MAX = 44;
 // Paints one mark. R: its radius in art pixels. Returns the canvases and where the centre sits in them.
 // The marks' fixed colours, made once rather than as a new array for every pixel painted (v115).
 const SCK = [[22, 14, 10, 0.78], [34, 22, 14, 0.62], [52, 34, 20, 0.45], [60, 40, 24, 0.35], [255, 214, 70, 1], [255, 140, 42, 1], [224, 70, 26, 1], [240, 90, 30, 0.55], [30, 86, 190, 0.8], [58, 132, 226, 0.72], [22, 44, 40, 0.34], [200, 236, 255, 0.95], [96, 36, 120, 0.72], [140, 60, 160, 0.62], [40, 20, 40, 0.32], [224, 168, 236, 0.9], [255, 255, 255, 0.8], [255, 255, 255, 0.95], [60, 20, 70, 0.6], [236, 248, 255, 0.6], [212, 238, 255, 0.5], [196, 230, 252, 0.42], [255, 255, 255, 0.6], [26, 20, 14, 0.75], [40, 30, 18, 0.5], [255, 255, 230, 1], [176, 136, 88, 0.95], [120, 92, 60, 0.95], [168, 173, 182, 0.95], [106, 110, 120, 0.95], [40, 28, 18, 0.42], [52, 38, 24, 0.3], [236, 218, 180, 0.4], [30, 20, 12, 0.45], [0, 0, 0, 0.35], [44, 32, 22, 0.32], [0, 0, 0, 0.1], [0, 0, 0, 0.28], [255, 255, 255, 1], [20, 12, 28, 0.3]];
+const SCWET = { puddle: { damp: [40, 40, 36, 0.22], edge: [38, 48, 58, 0.6], bank: [44, 84, 124, 0.92], deep: [70, 126, 172, 0.88], body: [104, 164, 204, 0.86], light: [158, 208, 234, 0.9], hl: [244, 252, 255, 0.97] }, sludge: { damp: [44, 28, 44, 0.24], edge: [40, 22, 44, 0.65], bank: [62, 28, 78, 0.92], deep: [96, 44, 118, 0.9], body: [134, 68, 156, 0.9], light: [172, 104, 190, 0.9], hl: [236, 190, 246, 0.95] } };
 function paintScar(st, ty, R) {
   const rx = R, ry = Math.max(2, Math.round(R * 0.66)), hx = Math.ceil(R * 1.6) + 2, hy = Math.ceil(R * 1.6 * 0.66) + 2, cx = hx, cy = hy;
   const B = pbuf(hx * 2 + 1, hy * 2 + 1); let H = null; const sp = [];
@@ -58,14 +59,15 @@ function paintScar(st, ty, R) {
       else if (d > 0.3 && d < 0.55 && dith(x, y, 0.3)) pput(hot(), x, y, SCK[7]);
     });
     for (let i = 0, n = 6 + (Math.random() * 4 | 0); i < n; i++) { const a = i / n * 6.2832 + Math.random() * 0.5; pcrack(cx + Math.cos(a) * rx * 0.6, cy + Math.sin(a) * ry * 0.6, a, Math.round(rx * (0.5 + Math.random() * 0.6)), 0.5, 0, function (x, y, k) { if (dith(x, y, 1 - k * 0.8)) pput(B, x, y, [34, 22, 14, 0.55 * (1 - k * 0.6)]); }); }
-  } else if (st === 'puddle' || st === 'sludge') {
-    const W = st === 'puddle' ? { deep: SCK[8], body: SCK[9], rim: SCK[10], hl: SCK[11] } : { deep: SCK[12], body: SCK[13], rim: SCK[14], hl: SCK[15] };
-    pblob(cx, cy, rx, ry, 0.16, 1.14, function (x, y, d, a) {
-      if (d < 0.5) pput(B, x, y, W.deep); else if (d < 0.86) pput(B, x, y, W.body); else if (dith(x, y, d < 1 ? 0.75 : 0.35)) pput(B, x, y, W.rim);
-      if (d > 0.52 && d < 0.7 && a > -2.7 && a < -1.5) { pput(B, x, y, W.hl); pput(hot(), x, y, SCK[16]); }
-    });
-    pput(B, cx - Math.round(rx * 0.3), cy - Math.round(ry * 0.4), SCK[17]);
-    if (st === 'sludge') for (let i = 0; i < 3; i++) { const bx = cx + Math.round((Math.random() - 0.5) * rx), by = cy + Math.round((Math.random() - 0.5) * ry * 0.8); pput(B, bx - 1, by, W.hl); pput(B, bx + 1, by, W.hl); pput(B, bx, by - 1, W.hl); pput(B, bx, by + 1, SCK[18]); }
+  } else if (st === 'puddle' || st === 'sludge') { // lying water, as after rain (js/weather.js): a dark wet edge, the bank's shade, the sky in it in soft bands, glints (v153; before, a blob of blue jelly)
+    const W = SCWET[st], ryw = Math.max(2, R * 0.6), p = Math.random() * 6.28, sun = [];
+    for (let i = 0, n = R > 8 ? 3 : 2; i < n; i++) sun.push([(Math.random() - 0.5) * R * 0.7, ryw * (-0.1 + 0.62 * i / n), R * (0.3 + Math.random() * 0.35), Math.max(0.6, R * 0.07)]); // where the sky lies brightest: long streaks across it
+    pblob(cx, cy, R * 1.08, ryw, 0.26, 1 + 1.5 / ryw, function (x, y, d, a) {
+      if (d > 1) { pput(B, x, y, d < 1 + 1 / ryw ? W.edge : W.damp); return; } const u = x - cx, v = y - cy, l = v / ryw + 0.16 * Math.sin(u * 0.33 + p) + 0.1 * Math.sin(u * 0.71 - p); let c = l < -0.35 ? W.deep : W.body;
+      if (d > 1 - 1.6 / ryw && v < 0) c = W.bank; else for (let q = 0; q < sun.length; q++) { const S = sun[q], e = Math.abs(u - S[0] - v * 0.6) / S[2]; if (e < 1 && Math.abs(v - S[1] - Math.sin(u * 0.5 + q) * 0.6) < S[3] * (1.2 - e)) c = W.light; } if (v > 0 && d > 1 - 1.2 / ryw) c = W.light; // and along the near bank
+      pput(B, x, y, c); });
+    [[-0.55, -0.26, 0.4], [0.02, -0.08, 0.2], [0.3, 0.22, 0.22]].slice(0, R > 9 ? 3 : R > 5 ? 2 : 1).forEach(function (g, i) { const w = Math.max(2, Math.round(R * g[2])); for (let x = 0; x < w; x++) { const X = cx + Math.round(R * g[0]) + x, Y = cy + Math.round(R * g[1]); pput(B, X, Y, W.hl); if (x && x < w - 1) pput(hot(), X, Y, SCK[16]); } });
+    if (st === 'sludge') for (let i = 0; i < 3; i++) { const bx = cx + Math.round((Math.random() - 0.5) * rx), by = cy + Math.round((Math.random() - 0.5) * R * 0.6); pput(B, bx - 1, by, W.hl); pput(B, bx + 1, by, W.hl); pput(B, bx, by - 1, W.hl); pput(B, bx, by + 1, SCK[18]); }
   } else if (st === 'frost') {
     pblob(cx, cy, rx, ry, 0.32, 1.22, function (x, y, d) {
       if (d < 0.55) pput(B, x, y, SCK[19]); else if (d < 0.92) pput(B, x, y, SCK[20]); else if (dith(x, y, (1.22 - d) / 0.3 * 0.7)) pput(B, x, y, SCK[21]);
@@ -155,6 +157,7 @@ function drawScars(t) {
       ctx.drawImage(s.h, X, Y, s.h.width * 2, s.h.height * 2); ctx.globalCompositeOperation = 'source-over';
     }
     if (k > 0) light(s.x, s.y, s.R * 7, s.rgb, 0.5 * k * a);
+    if (s.st === 'puddle' && s.age < 120 && QL < 3) { const e = s.age % 40, r = 1 + (e / 40 * s.R * 0.8 | 0), f = Math.max(1, Math.round(r * 0.5)); if (e < 30) { ctx.globalAlpha = e < 14 ? 0.9 : 0.5; ctx.fillStyle = '#eaf5ff'; pxRing(ctx, Math.round(s.x / 2) * 2, Math.round(s.y / 2) * 2, r, f); ctx.globalAlpha = 1; } } // still settling: rings run out over it
     if (s.st === 'scorch' && s.R >= 13 && k > 0.15 && ART.vfx.ok) { // a big blast leaves the ground burning for a while
       if (!s.fl) { s.fl = []; for (let j = 0, n = s.R >= 22 ? 2 : 1; j < n; j++) { const an = j / n * 6.2832 + Math.random(), q = n > 1 ? 0.55 : 0; s.fl.push(s.x + Math.cos(an) * s.R * 2 * q, s.y + Math.sin(an) * s.R * 1.3 * q, (Math.random() * 16) | 0); } }
       ctx.globalAlpha = a * Math.min(1, (k - 0.15) * 3);
