@@ -96,7 +96,7 @@ function lowEdge() {
 function pauseInfo() {
   let p = $('pinfo'); if (!p) { p = el('div'); p.id = 'pinfo'; const h = $('paused').querySelector('h2'); h.parentNode.insertBefore(p, h.nextSibling); } p.textContent = '';
   const H = S.human, a = S.score[H.team], b = S.mode === 'survival' ? S.hleft : S.score[1 - H.team], left = Math.max(0, S.end - S.t);
-  p.appendChild(pimg(H.M.dex)); const t = el('div'), k = el('b', '', (S.mode || S.brawl || rift(S) ? '' : 'Skirmish · ') + matchKind(S)); t.appendChild(k);
+  p.appendChild(pimg(H.M.dex)); const t = el('div'), k = el('b', '', oneLn((S.mode || S.brawl || rift(S) ? '' : 'Skirmish · ') + matchKind(S))); t.appendChild(k);
   const s = el('span'); s.appendChild(el('i', 'b', String(a))); s.appendChild(el('em', '', S.mode === 'survival' ? 'Wave ' + S.hw + '/' + MODES.survival.waves : mmss(left))); s.appendChild(el('i', 'r', String(b))); t.appendChild(s); p.appendChild(t);
   p.appendChild(el('span', 'kda', H.kos + ' / ' + H.deaths + ' / ' + H.assists));
 }

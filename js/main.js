@@ -29,6 +29,7 @@ function save() { try { localStorage.setItem(SAVE, JSON.stringify(st)); } catch 
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { } // ask the browser not to clear the save
 // A button that is one of a set of choices: its look and what a screen reader hears change together.
 function pressed(b, on) { b.classList.toggle('on', !!on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+function oneLn(s) { return s.replace(/(\d) (v|min)( (?=\d))?/g, function (m) { return m.replace(/ /g, '\u00a0'); }).replace(/ · /g, '\u00a0· '); } // on two lines, '3 v 3' and '10 min' stay whole and no line starts with a dot (v139)
 function el(tag, cls, txt) { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; }
 const KLABEL = { melee: 'strike', flurry: 'combo', dash: 'charge', shot: 'shot', multi: 'volley', beam: 'beam', cone: 'spray', nova: 'blast', air: 'swoop', leap: 'leap', burrow: 'burrow', rain: 'barrage', erupt: 'eruption', hex: 'status', heal: 'heal', guard: 'shield', haste: 'speed up', power: 'power up', rally: 'team heal', hook: 'hook', wall: 'wall', blink: 'blink' };
 const TEAMC = ['#4aa8ff', '#ff5a5a'], TEAMRGB = ['74,168,255', '255,90,90'];
@@ -108,7 +109,7 @@ function buildMenu() {
   $('gear').onclick = function () { openSheet('settings'); checkVersion(); };
   drawVersion(); $('verb').onclick = function () { if (newerBuild) loadBuild(newerBuild); else checkVersion(); };
   ['detail', 'settings', 'credits', 'how', 'trainer', 'backup'].forEach(function (id) { const s = $(id); s.addEventListener('click', function (e) { if (e.target === s) closeSheet(id); }); });
-  $('setx').onclick = function () { closeSheet('settings'); }; $('howb').onclick = function () { swapSheet('settings', 'how'); }; $('credb').onclick = function () { swapSheet('settings', 'credits'); };
+  $('setx').onclick = function () { closeSheet('settings'); }; $('howb').onclick = function () { swapSheet('settings', 'how'); lsHow(); }; $('credb').onclick = function () { swapSheet('settings', 'credits'); };
   $('tipsb').onclick = function () { st.seen = false; st.seenRift = false; st.seenM = {}; delete st.hints; save(); /* the in-match tips too (v117) */ $('tipsb').textContent = 'Tips will show at your next match'; };
   $('bakb').onclick = function () { swapSheet('settings', 'backup'); bkReset(); }; buildBackup();
   $('howx').onclick = function () { closeSheet('how'); }; $('credx').onclick = function () { closeSheet('credits'); };
@@ -230,7 +231,7 @@ const pills = [];
 function setPills(row) {
   [['snd', 'Sound'], ['quiet', 'Quieter sound', 'Half the volume'], ['cries', 'Pokémon cries'], ['world', 'World sounds', 'Footsteps, the river, birds and crickets, and the Stadium\'s crowd'], ['music', 'Music', 'Original music by Marllon Silva (xDeviruchi)'], ['mquiet', 'Quieter music', 'Half the music\'s volume'], ['shake', 'Screen shake'], ['vib', 'Vibration', 'Big hits, KOs, launch pads and your Ultimate, on an Android phone or a controller'], ['left', 'Left-handed controls', 'Stick on the right, buttons on the left'], ['weak', 'Attack the weakest Pokémon', 'Instead of the nearest one in reach'],
     ['big', 'Bigger buttons', 'Larger battle buttons, for big thumbs or a tablet'], ['thin', 'See-through buttons', 'See more of the battle behind them'], ['stack', '3D trees, rocks and crystals', 'Trees, bushes and stones built in layers that lean as the camera moves and sway in the wind, and the towers\' crystals turning'], ['agfx', 'Automatic graphics', 'If your device can\'t hold 60 frames a second, the finest decoration (reflections, light shafts, waves) is left out until it can'], ['tod', 'Time of day', 'Matches on the Rift and Skirmish run from day into the evening: the light warms, then dims, and the lanterns and fireflies come out'], ['calm', 'Fewer effects', 'Fewer particles, and no slow motion, colour washes, Ultimate flashes, swaying trees or shaking ground'], ['auto', 'Auto-attack', 'Attack what is in reach without holding a button; the minion and tower buttons (Z, X) switch on and off'], ['abuy', 'Buy items for me', 'In a match, buy the next held item of your build whenever you can shop and have the coins']].forEach(function (d) {
-    const key = d[0], b = el('button', 'sw'), gh = row.id === 'setrow' && { snd: 'Sound', shake: 'Feel', left: 'Controls', stack: 'Graphics', auto: 'Help in a match' }[key]; if (gh) row.appendChild(el('div', 'gh', gh)); // (v137) seventeen switches in one list were hard to find anything in b.type = 'button'; b.setAttribute('role', 'switch');
+    const key = d[0], b = el('button', 'sw'), gh = { snd: 'Sound', shake: 'Feel', left: 'Controls', stack: 'Graphics', auto: 'Help in a match' }[key]; if (gh) row.appendChild(el('div', 'gh', gh)); /* seventeen switches in one list were hard to find anything in */ b.type = 'button'; b.setAttribute('role', 'switch');
     const tx = el('span', 'swt'); tx.appendChild(el('b', '', d[1])); if (d[2]) tx.appendChild(el('small', '', d[2])); b.appendChild(tx); b.appendChild(el('i', 'swk'));
     b.draw = function () { b.setAttribute('aria-checked', st[key] ? 'true' : 'false'); };
     b.onclick = function () { st[key] = !st[key]; if (key === 'calm' || key === 'shake') st.mset = true; if (key === 'abuy' && S && !$('shop').classList.contains('hid')) { hc.shop = ''; drawShop(); } if (key === 'stack') { if (S) bakeAgain = true; else { bg = null; bakeSoon(); } } if (key === 'auto' && !st.auto) { held.lh = held.tw = held.mon = false; latchShow(); } save(); pills.forEach(function (x) { x.draw(); }); if (key === 'snd') soundSet(); if (key === 'quiet' || key === 'cries') mixSet(); if (key === 'snd' || key === 'music' || key === 'mquiet') musicSet(); if (key === 'left' || key === 'big' || key === 'thin') { applyLook(); if (S) layoutZone(); } };
@@ -286,7 +287,7 @@ function drawPick() {
   box.setAttribute('aria-label', L.m.name + ', ' + cls + '. ' + (path.length > 1 ? 'Evolves: ' + path.slice(1).map(function (e) { return BYDEX[e[0]].name + ' at level ' + e[1]; }).join(', ') : 'Does not evolve') + '. Open its moves and evolution');
   stgSet(heroCv, stageOf(), path.map(function (e) { return e[0]; }));
   Object.keys(cards).forEach(function (d) { cardIn(cards[d], d); }); listMore();
-  const M = mode(); $('gosub').textContent = finalOf(path).name + ' line · ' + (M.mode === 'survival' ? 'Survival' + (M.size > 1 ? ', team of ' + M.size : ', alone') + ' · ' + st.diff : M.mode === 'duel' ? 'Duel · ' + st.diff : (M.mode === 'hill' ? 'Hill ' : M.rift ? 'Rift ' : '') + M.size + ' v ' + M.size + (M.rift ? ' ' + ROLE_NAME[M.role].toLowerCase() : '') + ' · ' + st.diff + ' · ' + M.mins + ' min');
+  const M = mode(); $('gosub').textContent = oneLn(finalOf(path).name + ' line · ' + (M.mode === 'survival' ? 'Survival' + (M.size > 1 ? ', team of ' + M.size : ', alone') + ' · ' + st.diff : M.mode === 'duel' ? 'Duel · ' + st.diff : (M.mode === 'hill' ? 'Hill ' : M.rift ? 'Rift ' : '') + M.size + ' v ' + M.size + (M.rift ? ' ' + ROLE_NAME[M.role].toLowerCase() : '') + ' · ' + st.diff + ' · ' + M.mins + ' min'));
   drawTrainer();
   const r = st.rec || {}; $('recs').textContent = (r.w || r.l || r.d) ? 'Record: ' + (r.w || 0) + ' won, ' + (r.l || 0) + ' lost' + (r.d ? ', ' + r.d + ' drawn' : '') : 'Real-time Pokémon battles';
 }
@@ -304,7 +305,7 @@ function drawBrawl() {
   const MU = MUTATORS[todayMut()], t = heroPlate('#ffd23f', 'Brawl', 'Today: ' + MU.n); $('pick').removeAttribute('aria-label');
   if (!brawlers) brawlers = cpuPicks(4, new Set()).map(function (p) { return finalOf(LBYDEX[p.base].paths[p.path] || LBYDEX[p.base].paths[0]).dex; }); stgSet(heroCv, 'skirmish', brawlers, true);
   t.appendChild(el('small', '', MU.d + '. 3 v 3 on the one lane for 6 minutes, with a random Pokémon (one reroll). Everyone starts at level ' + BRAWL.lvl + ' with ₽' + BRAWL.coin + ', and comes back sooner.'));
-  $('gosub').textContent = 'Random Pokémon · Brawl 3 v 3 · ' + st.diff + ' · ' + BRAWL.mins + ' min';
+  $('gosub').textContent = oneLn('Random Pokémon · Brawl 3 v 3 · ' + st.diff + ' · ' + BRAWL.mins + ' min');
   drawTrainer();
   const r = st.rec || {}; $('recs').textContent = (r.w || r.l || r.d) ? 'Record: ' + (r.w || 0) + ' won, ' + (r.l || 0) + ' lost' + (r.d ? ', ' + r.d + ' drawn' : '') : 'Real-time Pokémon battles';
 }
@@ -1055,27 +1056,10 @@ function unitAt(cx, cy) {
   for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.team === S.human.team || !targetable(w) || hidden(S, S.human.team, w)) continue; const isS = isStruct(w), d = Math.hypot(w.x - wx, (w.y - (isS ? 60 : 18)) - wy); if (d < (isS ? 70 : w.r + 22) && d < bd) { bd = d; best = w.id; } }
   return best;
 }
-// The first match on each map opens with a card of its rules and the controls for this device.
-const COACH = {
-  skirmish: { t: 'Skirmish: one lane', s: ['Push right along the lane with your minions. Hold ATTACK to fight.', 'Beat minions and wild Pokémon for experience and energy ◆.', 'Carry energy into the ring at the enemy tower to score; it hurts the tower too.', 'Destroy the enemy core, or lead on points at the end.'] },
-  survival: { t: 'Survival: hold the lane', s: ['Waves of wild Pokémon come down the lane at your towers: ' + MODES.survival.waves + ' of them, with bosses leading waves 5 and 10. Hold ATTACK to fight.', 'Coins ₽ buy items in the shop (the bag) at your base.', 'Your towers hit the wild Pokémon hard only while one of your team is out there with them.', 'Beat the last wave to win. If your core falls, it\'s over.'] },
-  duel: { t: 'Duel: one against one', s: ['No towers, minions or wild Pokémon: just you and one rival, in the Stadium. Hold ATTACK to fight.', 'Fighters who hit up close cut shots out of the air with their swings.', 'Each KO wins a round, and the next round starts from your sides. Bases neither heal nor hurt here.', 'The first to ' + MODES.duel.kos + ' KOs wins. If time runs out, the one ahead wins.'] },
-  hill: { t: 'King of the hill', s: ['Stand in the ring in the middle of the Stadium. Each second your team holds it alone scores a point. Hold ATTACK to fight.', 'Any rival standing in it stops the count: knock them out or push them off.', 'The first team to ' + MODES.hill.win + ' points wins. If time runs out, the one ahead wins.'] },
-  brawl: { t: 'Brawl: random Pokémon', s: ['Three against three on one lane, ' + BRAWL.mins + ' minutes, everyone on a random Pokémon. Hold ATTACK to fight.', 'You start at level ' + BRAWL.lvl + ' with ₽' + BRAWL.coin + ': buy an item in the shop (the bag) before you leave base.', 'Carry energy ◆ into the ring by the enemy tower to score. Destroy the enemy core, or lead on points when time runs out.'] },
-  rift: { t: 'The Rift: three lanes and a jungle', s: ['Head for your role\'s lane, or the jungle between the lanes if you are the jungler. Hold ATTACK to fight.', 'Last hits on minions and wild Pokémon pay coins ₽ and experience. Spend coins in the shop (the bag) at your base.', 'Push with your minions: each lane has towers, then an inhibitor guarding the nexus.', 'Destroy the enemy nexus to win. Bosses and Rayquaza help a push, and tall grass hides you.'] }
-};
 // Each kind of match has its own card, shown before its first match (Settings, Tips, shows them all again).
-function coachKind() { return MAP.river ? 'rift' : S.brawl ? 'brawl' : COACH[S.mode] ? S.mode : 'skirmish'; }
+function coachKind() { return MAP.river ? 'rift' : S.brawl ? 'brawl' : LESSON[S.mode] ? S.mode : 'skirmish'; }
 function coachSeen(k) { return k === 'rift' ? !!st.seenRift : k === 'skirmish' ? !!st.seen : !!(st.seenM && st.seenM[k]); }
-function coachFill() {
-  const rf = !!MAP.river, C = COACH[coachKind()], d = $('coachc'); d.textContent = '';
-  d.appendChild(el('b', '', C.t));
-  C.s.forEach(function (x, i) { const p = el('p'); p.appendChild(el('i', '', String(i + 1))); p.appendChild(document.createTextNode(x)); d.appendChild(p); });
-  const ph = el('p', 'ph'); ph.appendChild(el('i', '', '☝')); ph.appendChild(document.createTextNode('Left thumb moves; hold ATTACK. Tap a move to fire at the nearest enemy, or drag it to aim.' + (rf ? ' Tap the minimap to ping.' : ''))); /* v115: shorter; it clipped on small phones */ d.appendChild(ph);
-  const kb = el('p', 'kb'); kb.appendChild(el('i', '', '⌨')); kb.appendChild(document.createTextNode(K('w') + K('a') + K('s') + K('d') + ' or arrows move, the mouse aims. Hold left click or Space to attack, ' + K('z') + ' for minions, ' + K('x') + ' for the tower. ' + K('q') + ', ' + K('e') + ' and ' + K('r') + ' use moves, ' + K('b') + ' recalls' + (rf ? ', ' + K('v') + ' Smites, ' + K('g') + ' pings' : '') + ', Tab shows the scoreboard, Esc pauses.')); d.appendChild(kb);
-  const pd = el('p', 'pd'), N = padName; pd.appendChild(el('i', '', '🎮')); pd.appendChild(document.createTextNode('Left stick moves. Hold ' + N(PADB.RT) + ' or ' + N(PADB.A) + ' to attack. ' + N(PADB.LB) + ', ' + N(PADB.RB) + ' and ' + N(PADB.LT) + ' use moves: hold one and push the right stick to aim. D-pad: ↑ shop, ← item, ↓ recall' + (rf ? ', → Smite' : '') + '. ' + N(PADB.START) + ' pauses.')); d.appendChild(pd);
-  d.appendChild(el('em', '', padOn ? 'Press ' + padName(PADB.A) + ' to start' : matchMedia('(pointer:fine)').matches ? 'Click or press any key to start' : 'Tap anywhere to start'));
-}
+function coachFill() { const S0 = S; lsCard($('coachc'), coachKind()); lsRun($('coachc'), function () { return S === S0 && !$('coach').classList.contains('hid'); }); } // its small scenes (js/lesson.js, v139)
 function dismissCoach() { audio(); $('coach').classList.add('hid'); const k = coachKind(); if (k === 'rift') st.seenRift = true; else if (k === 'skirmish') st.seen = true; else { st.seenM = st.seenM || {}; st.seenM[k] = 1; } save(); paused = false; last = performance.now(); }
 // Forfeit asks first and counts as a loss, so a losing match can't be dodged by quitting.
 function ffAsk(on) { const had = $('paused').contains(document.activeElement); $('prow').classList.toggle('hid', on); $('frow').classList.toggle('hid', !on); $('ffq').classList.toggle('hid', !on); if (had) $(on ? 'ffno' : 'quit').focus({ preventScroll: true }); } // focus stays in the panel, on the safe answer (v117)
