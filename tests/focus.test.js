@@ -26,3 +26,11 @@ test('the fans: every row as wide as its picture, in colours it has, and the sta
   Object.keys(N).forEach(function (k) { const w = N[k][0].length; N[k].forEach(function (r) { assert.strictEqual(r.length, w, k); assert.ok(/^[.hHsSemcCwl]+$/.test(r), k + ' ' + r); }); });
   ['front', 'side', 'back'].forEach(function (k) { assert.ok(N[k][0].length < C.A.FAN_W, 'a gap between them'); assert.ok(N[k].length <= C.A.FAN_H); assert.strictEqual(N[k + '2'][0].length, N[k][0].length + 2, 'an arm on each side'); assert.ok(N[k + '2'].length > N[k].length); }); assert.strictEqual(N.scarf[0].length, N.front2[0].length);
 });
+test('you stand in the middle of what the panels leave clear', function () {
+  const B = F.fcBand, side = [[8, 8, 228, 70], [306, 8, 444, 38], [544, 8, 742, 63], [344, 54, 406, 74], [660, 252, 736, 328], [537, 120, 581, 164], [537, 282, 581, 326], [14, 196, 146, 328]]; // a phone held sideways
+  assert.deepStrictEqual(B(side, 750, 342), [74, 342], 'below the clock and its timers; the buttons and the stick are off to the sides');
+  assert.deepStrictEqual(B(side.concat([[150, 214, 530, 334]]), 750, 342), [74, 214], 'and above the new-move panel while it is open');
+  assert.deepStrictEqual(B([[8, 8, 195, 68], [207, 8, 382, 42], [250, 54, 382, 186], [292, 566, 376, 650], [235, 452, 279, 496], [312, 431, 356, 475], [10, 134, 71, 174], [14, 518, 146, 650]], 390, 664), [186, 452], 'upright: between the minimap and the buttons');
+  assert.deepStrictEqual(B([], 1280, 720), [0, 720]);
+  const small = [[355, 174, 399, 218], [400, 8, 560, 60]]; assert.deepStrictEqual(B(small, 568, 320), [0, 320], 'on the smallest phones the buttons are still at the side');
+});

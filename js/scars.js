@@ -46,9 +46,33 @@ const SCARS = [], SCAR_MAX = 44;
 // Paints one mark. R: its radius in art pixels. Returns the canvases and where the centre sits in them.
 // The marks' fixed colours, made once rather than as a new array for every pixel painted (v115).
 const SCK = [[22, 14, 10, 0.78], [34, 22, 14, 0.62], [52, 34, 20, 0.45], [60, 40, 24, 0.35], [255, 214, 70, 1], [255, 140, 42, 1], [224, 70, 26, 1], [240, 90, 30, 0.55], [30, 86, 190, 0.8], [58, 132, 226, 0.72], [22, 44, 40, 0.34], [200, 236, 255, 0.95], [96, 36, 120, 0.72], [140, 60, 160, 0.62], [40, 20, 40, 0.32], [224, 168, 236, 0.9], [255, 255, 255, 0.8], [255, 255, 255, 0.95], [60, 20, 70, 0.6], [236, 248, 255, 0.6], [212, 238, 255, 0.5], [196, 230, 252, 0.42], [255, 255, 255, 0.6], [26, 20, 14, 0.75], [40, 30, 18, 0.5], [255, 255, 230, 1], [176, 136, 88, 0.95], [120, 92, 60, 0.95], [168, 173, 182, 0.95], [106, 110, 120, 0.95], [40, 28, 18, 0.42], [52, 38, 24, 0.3], [236, 218, 180, 0.4], [30, 20, 12, 0.45], [0, 0, 0, 0.35], [44, 32, 22, 0.32], [0, 0, 0, 0.1], [0, 0, 0, 0.28], [255, 255, 255, 1], [20, 12, 28, 0.3]];
-const SCWET = { puddle: { damp: [40, 40, 36, 0.22], edge: [38, 48, 58, 0.6], bank: [44, 84, 124, 0.92], deep: [70, 126, 172, 0.88], body: [104, 164, 204, 0.86], light: [158, 208, 234, 0.9], hl: [244, 252, 255, 0.97] }, sludge: { damp: [44, 28, 44, 0.24], edge: [40, 22, 44, 0.65], bank: [62, 28, 78, 0.92], deep: [96, 44, 118, 0.9], body: [134, 68, 156, 0.9], light: [172, 104, 190, 0.9], hl: [236, 190, 246, 0.95] } };
+const SCWET = { puddle: { damp: [30, 34, 30, 0.26], edge: [40, 44, 48, 0.55], bank: [56, 92, 122, 0.94], body: [94, 150, 188, 0.92], light: [142, 194, 220, 0.92], hl: [226, 242, 250, 1], drop: '#dcefff' }, sludge: { damp: [44, 28, 44, 0.28], edge: [40, 22, 44, 0.6], bank: [70, 34, 86, 0.95], body: [122, 60, 142, 0.93], light: [156, 90, 174, 0.93], hl: [232, 188, 244, 1], drop: '#c890dc' } };
+// Lying water (v158), as the rain leaves it (js/weather.js): one pool where the blow came down and smaller ones thrown out
+// round it, on ground dark with wet. It dries as water does, the pools drawing in and the small ones going first, and the
+// wet ground last (SCDRY: how far along its life each lower water line is). Until v158 it was one slab with pointed ends
+// that faded like a sheet of glass.
+const SCDRY = [0.3, 0.52, 0.76], SCLVL = [1, 2.1, 5];
+function poolList(R) { // [x, y, r]: the middle one first; heights are flattened by 0.55 when painted
+  const r0 = Math.min(18, R * 0.62), L = [[0, 0, r0]], n = R > 14 ? 5 : R > 8 ? 4 : 2, a0 = Math.random() * 6.28; for (let i = 0; i < n; i++) { const a = a0 + (i + Math.random() * 0.5) / n * 6.2832, r = r0 * (0.26 + Math.random() * 0.26), d = r0 * (0.75 + Math.random() * 0.35) + r * (i & 1 ? 0.5 : 1.3); L.push([Math.cos(a) * d, Math.sin(a) * d, r]); }
+  for (let i = 0; i < n; i++) { const a = a0 + i * 2.4, d = r0 * 1.5 + Math.random() * R * 0.4; L.push([Math.cos(a) * d, Math.sin(a) * d, 1 + Math.random() * 0.9]); } return L;
+}
+function paintPools(st, R) {
+  const W = SCWET[st], L = poolList(R), hx = Math.ceil(Math.max.apply(null, L.map(function (q) { return Math.abs(q[0]) + q[2] * 1.5; }))) + 4, hy = Math.ceil(hx * 0.62) + 2, w = hx * 2 + 1, h = hy * 2 + 1, F = new Float32Array(w * h), p = Math.random() * 6.28;
+  L.forEach(function (q, i) { const r = q[2] * 1.6 + 1, x0 = Math.max(0, Math.floor(hx + q[0] - r)), x1 = Math.min(w - 1, Math.ceil(hx + q[0] + r)), y0 = Math.max(0, Math.floor(hy + (q[1] - r) * 0.55)), y1 = Math.min(h - 1, Math.ceil(hy + (q[1] + r) * 0.55)); // each pool adds to what lies about it: two that touch run into one
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const dx = x - hx - q[0], dy = (y - hy) / 0.55 - q[1], e = dx * dx + dy * dy; if (e > r * r) continue; const k = q[2] * (1 + 0.09 * Math.sin(3 * Math.atan2(dy, dx) + p + i)); F[y * w + x] += k * k / (e + 0.3); } });
+  const B = pbuf(w, h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const f = F[y * w + x]; if (f > 0.62 || (f > 0.42 && dith(x, y, (f - 0.42) * 4))) pput(B, x, y, W.damp); }
+  const wet = SCLVL.map(function (lv, q) {
+    const C = pbuf(w, h), on = function (x, y) { return x >= 0 && y >= 0 && x < w && y < h && F[y * w + x] > lv; };
+    for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) { if (!on(x, y)) { if (on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1)) pput(C, x, y, W.edge); continue; } if (on(x, y - 1)) continue; let n = 1; while (on(x, y + n)) n++; // a column of water, top to bottom
+      for (let k = 0; k < n; k++) pput(C, x, y + k, k < (n > 5 ? 2 : n > 1 ? 1 : 0) ? W.bank : k + 0.5 > n * 0.62 + Math.sin(x * 0.45 + p) * 0.9 ? W.light : W.body); }
+    const m = L[0][2] / Math.sqrt(lv); if (m > 2.5) [[-0.5, -0.12, 0.6], [0.05, 0.16, 0.42], [-0.3, 0.3, 0.2]].slice(0, m > 9 ? 3 : 2).forEach(function (g) { const y = hy + Math.round(m * g[1]), n = Math.max(2, Math.round(m * g[2])); for (let k = 0; k < n; k++) { const x = hx + Math.round(m * g[0]) + k; if (on(x, y) && on(x, y - 1)) pput(C, x, y, W.hl); } }); // the sky, in streaks
+    return pcanvas(C); });
+  return { c: pcanvas(B), w: wet, h: null, ox: hx, oy: hy, sp: [], m: L[0][2] };
+}
+const SCICE = [[148, 194, 230, 0.84], [168, 208, 238, 0.84], [130, 180, 222, 0.84], [198, 226, 246, 0.88], [84, 130, 184, 0.92], [244, 251, 255, 0.95], [40, 60, 92, 0.42]]; // plates' shades, the thick edge, the cracks and far rim, the shadow it casts
 function paintScar(st, ty, R) {
-  const rx = R, ry = Math.max(2, Math.round(R * 0.66)), hx = Math.ceil(R * 1.6) + 2, hy = Math.ceil(R * 1.6 * 0.66) + 2, cx = hx, cy = hy;
+  if (SCWET[st]) return paintPools(st, R);
+  const rx = R, ry = Math.max(2, Math.round(R * 0.66)), wide = st === 'frost' ? 1.85 : 1.6, hx = Math.ceil(R * wide) + 2, hy = Math.ceil(R * wide * 0.66) + 3, cx = hx, cy = hy;
   const B = pbuf(hx * 2 + 1, hy * 2 + 1); let H = null; const sp = [];
   const hot = function () { return H || (H = pbuf(B.w, B.h)); };
   if (st === 'scorch') {
@@ -59,24 +83,12 @@ function paintScar(st, ty, R) {
       else if (d > 0.3 && d < 0.55 && dith(x, y, 0.3)) pput(hot(), x, y, SCK[7]);
     });
     for (let i = 0, n = 6 + (Math.random() * 4 | 0); i < n; i++) { const a = i / n * 6.2832 + Math.random() * 0.5; pcrack(cx + Math.cos(a) * rx * 0.6, cy + Math.sin(a) * ry * 0.6, a, Math.round(rx * (0.5 + Math.random() * 0.6)), 0.5, 0, function (x, y, k) { if (dith(x, y, 1 - k * 0.8)) pput(B, x, y, [34, 22, 14, 0.55 * (1 - k * 0.6)]); }); }
-  } else if (st === 'puddle' || st === 'sludge') { // lying water, as after rain (js/weather.js): a dark wet edge, the bank's shade, the sky in it in soft bands, glints (v153; before, a blob of blue jelly)
-    const W = SCWET[st], ryw = Math.max(2, R * 0.6), p = Math.random() * 6.28, sun = [];
-    for (let i = 0, n = R > 8 ? 3 : 2; i < n; i++) sun.push([(Math.random() - 0.5) * R * 0.7, ryw * (-0.1 + 0.62 * i / n), R * (0.3 + Math.random() * 0.35), Math.max(0.6, R * 0.07)]); // where the sky lies brightest: long streaks across it
-    pblob(cx, cy, R * 1.08, ryw, 0.26, 1 + 1.5 / ryw, function (x, y, d, a) {
-      if (d > 1) { pput(B, x, y, d < 1 + 1 / ryw ? W.edge : W.damp); return; } const u = x - cx, v = y - cy, l = v / ryw + 0.16 * Math.sin(u * 0.33 + p) + 0.1 * Math.sin(u * 0.71 - p); let c = l < -0.35 ? W.deep : W.body;
-      if (d > 1 - 1.6 / ryw && v < 0) c = W.bank; else for (let q = 0; q < sun.length; q++) { const S = sun[q], e = Math.abs(u - S[0] - v * 0.6) / S[2]; if (e < 1 && Math.abs(v - S[1] - Math.sin(u * 0.5 + q) * 0.6) < S[3] * (1.2 - e)) c = W.light; } if (v > 0 && d > 1 - 1.2 / ryw) c = W.light; // and along the near bank
-      pput(B, x, y, c); });
-    [[-0.55, -0.26, 0.4], [0.02, -0.08, 0.2], [0.3, 0.22, 0.22]].slice(0, R > 9 ? 3 : R > 5 ? 2 : 1).forEach(function (g, i) { const w = Math.max(2, Math.round(R * g[2])); for (let x = 0; x < w; x++) { const X = cx + Math.round(R * g[0]) + x, Y = cy + Math.round(R * g[1]); pput(B, X, Y, W.hl); if (x && x < w - 1) pput(hot(), X, Y, SCK[16]); } });
-    if (st === 'sludge') for (let i = 0; i < 3; i++) { const bx = cx + Math.round((Math.random() - 0.5) * rx), by = cy + Math.round((Math.random() - 0.5) * R * 0.6); pput(B, bx - 1, by, W.hl); pput(B, bx + 1, by, W.hl); pput(B, bx, by - 1, W.hl); pput(B, bx, by + 1, SCK[18]); }
-  } else if (st === 'frost') {
-    pblob(cx, cy, rx, ry, 0.32, 1.22, function (x, y, d) {
-      if (d < 0.55) pput(B, x, y, SCK[19]); else if (d < 0.92) pput(B, x, y, SCK[20]); else if (dith(x, y, (1.22 - d) / 0.3 * 0.7)) pput(B, x, y, SCK[21]);
-      if (d < 0.85 && Math.random() < 0.012) sp.push(x, y);
+  } else if (st === 'frost') { // a skin of ice (v158): broken into plates, each its own shade, the cracks between them white, the near edge thick and the ground about it rimed. Before, a white haze with six spokes
+    const n = Math.max(4, Math.round(R * 0.8)), P = []; for (let i = 0; i < n; i++) { const a = i * 2.4 + Math.random(), q = Math.sqrt((i + 0.4) / n); P.push([Math.cos(a) * rx * q, Math.sin(a) * rx * q, SCICE[(i * 7 + (Math.random() * 2 | 0)) % 4]]); }
+    pblob(cx, cy, rx, ry, 0.34, 1.35, function (x, y, d) {
+      if (d > 1) { if (dith(x, y, (1.35 - d) * 1.5)) pput(B, x, y, SCK[21]); return; } const u = x - cx, v = (y - cy) / 0.66; let a = 1e9, b = 1e9, k = 0; for (let i = 0; i < n; i++) { const e = Math.hypot(P[i][0] - u, P[i][1] - v); if (e < a) { b = a; a = e; k = i; } else if (e < b) b = e; }
+      const rim = d > 1 - 1.5 / ry; pput(B, x, y, rim ? y > cy ? SCICE[4] : SCICE[R < 9 ? 3 : 5] : b - a < (R < 9 ? 0.6 : 0.9) ? SCICE[5] : u - P[k][0] + v - P[k][1] < -R * 0.16 ? SCICE[3] : P[k][2]); if (rim && y > cy + ry * 0.3) pput(B, x, y + 1, SCICE[6]); if (!rim && Math.random() < 0.012) sp.push(x, y);
     });
-    for (let i = 0; i < 6; i++) { const a = i * 1.0472 + Math.random() * 0.35, L = Math.round(rx * (0.9 + Math.random() * 0.45));
-      pcrack(cx, cy, a, L, 0.15, 0, function (x, y, k) { pput(B, x, y, [255, 255, 255, 0.75 * (1 - k * 0.5)]); });
-      const bx = cx + Math.cos(a) * L * 0.55, by = cy + Math.sin(a) * L * 0.55 * 0.66; [0.8, -0.8].forEach(function (o) { pcrack(bx, by, a + o, Math.round(L * 0.25), 0.1, 0, function (x, y) { pput(B, x, y, SCK[22]); }); });
-    }
   } else if (st === 'burn') {
     pblob(cx, cy, rx * 0.38, ry * 0.38, 0.3, 1.2, function (x, y, d) { if (d < 0.6) pput(B, x, y, SCK[23]); else if (dith(x, y, 0.7)) pput(B, x, y, SCK[24]); if (d < 0.5) pput(hot(), x, y, SCK[16]); });
     for (let i = 0, n = 5 + (Math.random() * 3 | 0); i < n; i++) pcrack(cx, cy, i / n * 6.2832 + Math.random() * 0.6, Math.round(rx * (0.8 + Math.random() * 0.5)), 1.1, 2, function (x, y, k) { pput(B, x, y, [30, 24, 16, 0.72 * (1 - k * 0.5)]); pput(hot(), x, y, k < 0.3 ? SCK[25] : [255, 226, 80, 1 - k * 0.5]); });
@@ -136,10 +148,17 @@ function scarPaint() {
   while (SCQ.length) { const s = SCQ.shift(); if (s.c || SCARS.indexOf(s) < 0) continue;
     const key = s.R >= 16 ? s.st + ':' + s.ty + ':' + s.R : '', V = key ? SCV[key] || (SCV[key] = []) : null; let P;
     if (V && V.length >= 3) P = V[Math.random() * V.length | 0]; else { P = paintScar(s.st, s.ty, s.R); if (V) { V.push(P); if (++SCVn > 90) { for (const k in SCV) delete SCV[k]; SCVn = 0; } } }
-    s.c = P.c; s.h = P.h; s.ox = P.ox; s.oy = P.oy; s.sp = P.sp; if (performance.now() - t0 > 1) break; }
+    s.c = P.c; s.h = P.h; s.ox = P.ox; s.oy = P.oy; s.sp = P.sp; s.w = P.w; s.m = P.m; if (performance.now() - t0 > 1) break; }
 }
 function clearScars() { SCARS.length = 0; SCQ.length = 0; }
 
+// The water of a wet mark, as low as it stands by now, rings running over it while it settles; whoever walks through splashes.
+function scarWet(s, t, X, Y, a) {
+  const k = s.age / s.life, q = k < SCDRY[0] ? 0 : k < SCDRY[1] ? 1 : k < SCDRY[2] ? 2 : -1; if (q < 0) return; const W = SCWET[s.st]; ctx.globalAlpha = Math.min(1, s.age / 4); ctx.drawImage(s.w[q], X, Y, s.w[q].width * 2, s.w[q].height * 2);
+  if (s.age < 120 && QL < 3 && s.m > 3) { const e = s.age % 40, r = 1 + (e / 40 * s.m * 0.8 | 0); if (e < 30) { ctx.globalAlpha = e < 14 ? 0.8 : 0.45; ctx.fillStyle = W.drop; pxRing(ctx, Math.round(s.x / 2) * 2, Math.round(s.y / 2) * 2, r, Math.max(1, Math.round(r * 0.5))); } }
+  ctx.globalAlpha = a; if (paused || q > 1 || QL > 1 || st.calm) return; const m = s.m * 2 / Math.sqrt(SCLVL[q]);
+  for (let i = 0; i < S.units.length; i++) { const u = S.units[i], dx = (u.x - s.x) / m, dy = (u.y - s.y) / (m * 0.6); if (dx * dx + dy * dy > 1 || !u.moving || u.dead || u.air || (t + u.id * 5) % 7 || isStruct(u) || hidden(S, S.human.team, u)) continue; emit('water', u.x, u.y, 2, 5, { spd: 1.6, up: 1.9, life: 15, s: 3, c: W.drop }); vfxPush({ k: 'ripple', x: u.x, y: u.y + 2, r: 13, life: 12, max: 12 }); }
+}
 // Drawn on the ground after the map and the river, before anything standing on it.
 function drawScars(t) {
   if (SCQ.length) scarPaint();
@@ -151,13 +170,13 @@ function drawScars(t) {
     const a = Math.min(1, s.age / 4) * (s.perm ? 1 : Math.min(1, (s.life - s.age) / (s.life * 0.6))), /* fades over most of its life, not only its last 3 s (v115) */ X = (Math.round(s.x / 2) - s.ox) * 2, Y = (Math.round(s.y / 2) - s.oy) * 2;
     ctx.globalAlpha = a; ctx.drawImage(s.c, X, Y, s.c.width * 2, s.c.height * 2);
     const k = s.hot > 0 && s.age < s.hot ? 1 - s.age / s.hot : 0;
-    if (s.h && (k > 0 || s.st === 'puddle' || s.st === 'sludge')) { // fresh marks glow as they cool; puddles glint
+    if (s.w) scarWet(s, t, X, Y, a);
+    if (s.h && k > 0) { // fresh marks glow as they cool
       const fl = s.st === 'burn' ? (Math.random() < 0.7 ? 1 : 0.3) : s.st === 'scorch' ? 0.8 + 0.2 * Math.sin(t * 0.5 + s.x) : 1;
-      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = k > 0 ? a * k * k * fl : a * (0.15 + 0.15 * Math.sin(t * 0.07 + s.x * 0.05));
+      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a * k * k * fl;
       ctx.drawImage(s.h, X, Y, s.h.width * 2, s.h.height * 2); ctx.globalCompositeOperation = 'source-over';
     }
-    if (k > 0) light(s.x, s.y, s.R * 7, s.rgb, 0.5 * k * a);
-    if (s.st === 'puddle' && s.age < 120 && QL < 3) { const e = s.age % 40, r = 1 + (e / 40 * s.R * 0.8 | 0), f = Math.max(1, Math.round(r * 0.5)); if (e < 30) { ctx.globalAlpha = e < 14 ? 0.9 : 0.5; ctx.fillStyle = '#eaf5ff'; pxRing(ctx, Math.round(s.x / 2) * 2, Math.round(s.y / 2) * 2, r, f); ctx.globalAlpha = 1; } } // still settling: rings run out over it
+    if (k > 0) light(s.x, s.y, s.R * (s.st === 'frost' ? 4 : 7), s.rgb, (s.st === 'frost' ? 0.2 : 0.5) * k * a);
     if (s.st === 'scorch' && s.R >= 13 && k > 0.15 && ART.vfx.ok) { // a big blast leaves the ground burning for a while
       if (!s.fl) { s.fl = []; for (let j = 0, n = s.R >= 22 ? 2 : 1; j < n; j++) { const an = j / n * 6.2832 + Math.random(), q = n > 1 ? 0.55 : 0; s.fl.push(s.x + Math.cos(an) * s.R * 2 * q, s.y + Math.sin(an) * s.R * 1.3 * q, (Math.random() * 16) | 0); } }
       ctx.globalAlpha = a * Math.min(1, (k - 0.15) * 3);

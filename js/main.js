@@ -461,7 +461,7 @@ function beginMatch() {
   applyLook();
   resize(); placeDecor(); bakeAgain = false; bakeMap(true); buildHud(); layoutZone();
   hintAt = hintChk = beatAt = 0;
-  camX = S.human.x; camY = S.human.y; fcReset(); brkReset(); trauma = 0; parts = []; vfx = []; texts = []; dying = []; pfxs.length = 0; xClear(); clearScars(); wasDead = false; FLOCKS.length = 0; flockT = 200; WAT.map = ""; PADS = null; PRINTS.length = 0; FLASH.length = 0; CONF.length = 0; flashT = 0;
+  fcReset(); brkReset(); camX = S.human.x; camY = S.human.y - 10 + fcLift(); trauma = 0; parts = []; vfx = []; texts = []; dying = []; pfxs.length = 0; xClear(); clearScars(); wasDead = false; FLOCKS.length = 0; flockT = 200; WAT.map = ""; PADS = null; PRINTS.length = 0; FLASH.length = 0; CONF.length = 0; flashT = 0;
   recoilVX = recoilVY = 0; recoilT = 0; punchT = 0; punchK = 0; flashO = { life: 0, max: 1, c: '#fff' }; // the new v103 impact state must reset too, or a match-end mid-recoil bleeds into the next match
   finStop(); endT = 0; endAt = null; crestNow = crestNext = null; multi = {}; cdLast = -1; $('battle').classList.remove('ending'); cutStop();
   Object.assign(held, { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, basicN: 0, casts: [], recT: 0, pick: null, lh: false, tw: false, mon: false, focus: 0, buy: '', sell: -1, ping: null, smite: 0, item: 0, ff: false }); aimUI = null; showShop(false); shopArm = -1;
@@ -2523,9 +2523,7 @@ function render() {
     if (!paused) { endT++; if (endT === 16 || endT === 32 || endT === 50) { const j = endT % 3 - 1; spr('boom', endAt.x + j * 34, endAt.y + 12 - Math.abs(j) * 16, 1.6); emit('spark', endAt.x, endAt.y, 30, 14, { spd: 4, up: 4, life: 18 }); trauma = Math.min(1, trauma + 0.45); sfx('crumble'); } }
   } else if (!H.dead) { // the camera runs a little ahead of where you walk, so you see what you walk into
     const w = H.moving && !paused ? 1 : 0; leadX += (H.fx * 40 * w - leadX) * 0.04; leadY += (H.fy * 26 * w - leadY) * 0.04;
-    // with touch controls on a landscape screen the stick and buttons fill the lower corners, so you stand a tenth of the
-    // view above centre, where the fight in front of you isn't under a thumb (v115)
-    const lift = vw > vh && document.body.classList.contains('touch') ? vh * 0.1 / zoom : 0;
+    const lift = fcLift(); // you stand in the middle of what the clock, the timers and the buttons leave clear (js/focus.js)
     fcStep(H, H.x + leadX, H.y - 10 + leadY + lift); // over a little, when whoever you fight is behind the buttons (js/focus.js)
     camX += (H.x + leadX + fcX / zoom - camX) * 0.16; camY += (H.y - 10 + leadY + lift + fcY / zoom - camY) * 0.16;
   }
@@ -2721,7 +2719,7 @@ function updateHud() {
   // the upgrade picker
   const ps = H.pend.length && !H.dead && !(held.pickQ && held.pickQ.length) ? H.pend[0] : -1;
   if (hc.pend !== ps) { hc.pend = ps; const u = $('upg'); u.textContent = ''; u.classList.toggle('hid', ps < 0);
-    $('battle').classList.toggle('upgon', ps >= 0); if (ps < 0) $('battle').classList.remove('upgm');
+    $('battle').classList.toggle('upgon', ps >= 0); if (ps < 0) $('battle').classList.remove('upgm'); goalObs = null;
     if (ps >= 0) upgPanel(u, H, ps); }
   // knocked out: the world goes grey and a recap says what did it
   const dd = H.dead && !S.over;
@@ -2747,7 +2745,7 @@ function upgPlace() {
   const u = $('upg'), bt = $('battle'), B = bt.getBoundingClientRect(), W = B.width, Hh = B.height, on = !u.classList.contains('hid') && Math.min(W, Hh) <= 520;
   bt.classList.toggle('upgm', on); u.style.cssText = ''; if (!on) { bt.style.setProperty('--upgh', u.offsetHeight + 'px'); return; }
   const O = []; ['basic', 'm0', 'm1', 'm2', 'smb', 'itb', 'rec', 'lh', 'tw', 'pz', 'shopb', 'stick'].forEach(function (id) { const e = $(id), r = e && e.getBoundingClientRect(); if (r && r.width) O.push([r.left - B.left - 7, r.top - B.top - 7, r.right - B.left + 7, r.bottom - B.top + 7]); });
-  const cs = getComputedStyle(u), best = upgSpot(O, W, Hh, parseFloat(cs.getPropertyValue('--sal')) || 0, parseFloat(cs.getPropertyValue('--sar')) || 0);
+  goalObs = null; const cs = getComputedStyle(u), best = upgSpot(O, W, Hh, parseFloat(cs.getPropertyValue('--sal')) || 0, parseFloat(cs.getPropertyValue('--sar')) || 0);
   const w = Math.min(400, best[1] - best[0]), x = Math.max(best[0], Math.min(best[1] - w, W / 2 - w / 2)); u.classList.toggle('thin', w < 300); u.style.cssText = 'left:' + Math.round(x) + 'px;right:auto;width:' + Math.round(w) + 'px;bottom:' + Math.round(Hh - best[2]) + 'px'; bt.style.setProperty('--upgh', u.offsetHeight + 'px');
 }
 // The same facts in a few words, the ones that decide first.
@@ -2973,7 +2971,7 @@ function offView(f) { const hw = vw / 2 / zoom, hh = vh / 2 / zoom; return Math.
 // The controls' and panels' rectangles on the battle, measured once per layout: o with room round them, raw as they are.
 function ctlRects() {
   if (!goalObs) { const cr = $('battle').getBoundingClientRect(), sl = parseFloat(getComputedStyle($('me')).left) - 8, sr = parseFloat(getComputedStyle($('mini')).right) - 8; goalObs = { l: sl > 0 ? sl : 0, r: sr > 0 ? sr : 0, o: [], raw: [], cb: [1e9, -1e9] }; // the notch, from where the panel and minimap sit
-    ['me', 'score', 'mini', 'boss', 'basic', 'm0', 'm1', 'm2', 'smb', 'itb', 'rec', 'lh', 'tw', 'pz', 'shopb', 'stick'].forEach(function (id) { const e = $(id); if (!e || e.classList.contains('hid')) return; const q = e.getBoundingClientRect(); if (q.width && q.height) { if (e.classList.contains('cb')) { goalObs.cb[0] = Math.min(goalObs.cb[0], q.left - cr.left); goalObs.cb[1] = Math.max(goalObs.cb[1], q.right - cr.left); } goalObs.raw.push([q.left - cr.left, q.top - cr.top, q.right - cr.left, q.bottom - cr.top]); goalObs.o.push([q.left - cr.left - 34, q.top - cr.top - 16, q.right - cr.left + 34, q.bottom - cr.top + 16]); } }); }
+    ['me', 'score', 'mini', 'boss', 'basic', 'm0', 'm1', 'm2', 'smb', 'itb', 'rec', 'lh', 'tw', 'pz', 'shopb', 'stick', 'upg'].forEach(function (id) { const e = $(id); if (!e || e.classList.contains('hid')) return; const q = e.getBoundingClientRect(); if (q.width && q.height) { if (e.classList.contains('cb')) { goalObs.cb[0] = Math.min(goalObs.cb[0], q.left - cr.left); goalObs.cb[1] = Math.max(goalObs.cb[1], q.right - cr.left); } goalObs.raw.push([q.left - cr.left, q.top - cr.top, q.right - cr.left, q.bottom - cr.top]); goalObs.o.push([q.left - cr.left - 34, q.top - cr.top - 16, q.right - cr.left + 34, q.bottom - cr.top + 16]); } }); }
   return goalObs;
 }
 // Puts the arrow g at the screen's edge, pointing at f.

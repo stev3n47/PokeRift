@@ -2,7 +2,7 @@
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path'), vm = require('vm');
 const src = function (f) { return fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'); };
 const load = function (files, out, more) { const v = vm.createContext(Object.assign({ Math: Math, console: console, WeakMap: WeakMap, WeakSet: WeakSet, Map: Map }, more)); vm.runInContext(files.map(function (f) { return src(f).replace(/^if \(typeof module.*$/m, ''); }).join(';\n') + ';\nglobalThis.O = ' + out, v); return v; };
-const B = load(['ground.js', 'brink.js'], '{ BRK: BRK, brkSides: brkSides, brkTrees: brkTrees }').O;
+const B = load(['ground.js', 'brink.js'], '{ BRK: BRK, brkSides: brkSides, brkEnds: brkEnds, brkTrees: brkTrees }').O;
 
 test('the view runs past the edge on the buttons\' side, as far as they reach', function () {
   const W = 750, H = 342, z = 0.95, at = function (cb, touch, left, w, h) { return Array.from(B.brkSides(cb, w || W, h || H, z, touch, left)); }, mg = B.BRK.mg;
@@ -36,4 +36,11 @@ test('a wave leaps out of its base one after another, and each comes down where 
 });
 test('leaves and straw: four ways each lies, in pixels it has colours for', function () {
   const O = load(['fx.js'], '{ s: LFSHP, b: LEAFB, w: STRW }').O; ['s', 'b', 'w'].forEach(function (k) { assert.strictEqual(O[k].length, 4); O[k].forEach(function (R) { R.forEach(function (r) { assert.ok(/^[.lcdk]+$/.test(r), r); assert.strictEqual(r.length, R[0].length); }); }); });
+});
+test('past the top and the bottom, the view runs on as far as the panels reach, and no further than it needs', function () {
+  const E = B.brkEnds; assert.deepStrictEqual([].concat(E([0, 720], 720, 1.5, 100, 100)), [B.BRK.mg, B.BRK.mg], 'nothing in the way: as it was');
+  const q = E([74, 342], 342, 2 / 3, 100, 100); assert.ok(Math.abs(q[0] - 171) < 1 && q[1] === B.BRK.mg, 'sideways: ' + q);
+  // standing on the highest ground there is, your bar (74 up) is clear of the clock; upright, on the lowest, your feet are above the buttons
+  assert.ok((100 + q[0] - 74) * 2 / 3 > 74); const u = E([186, 452], 664, 0.5, 100, 100); assert.ok(u[1] > B.BRK.mg && (100 + u[1]) * 0.5 >= 664 - 452, 'upright: ' + u);
+  const s = E([74, 342], 342, 2 / 3, 300, 260); assert.strictEqual(s[0], B.BRK.mg, 'the Stadium has its stands there already');
 });

@@ -24,6 +24,19 @@ function fcBest(L, O, V, now) {
   for (let i = -FC.nx; i <= FC.nx; i++) for (let j = -FC.ny; j <= FC.ny; j++) look(i / FC.nx * FC.mx * V.W, j / FC.ny * FC.my * V.H);
   return best;
 }
+// Where you stand on the screen (v158): in the middle of what is clear. From the top of the screen to the bottom, down its
+// middle, that is from the foot of the clock and the timers to the top of the buttons, if they reach that far in (they do
+// on a phone held upright), or of the panel that offers a new move, while it is open. Before, you stood a tenth of a sideways phone's screen above its middle, to be clear of the
+// thumbs, and whoever came at you from above was behind the clock. raw: the panels, [l, t, r, b]; W by H: the screen.
+function fcBand(raw, W, H) {
+  const e = H > W ? 0.32 : 0.4; let a = 0, b = H; for (let i = 0; i < raw.length; i++) { const r = raw[i], m = (r[1] + r[3]) / 2; if (r[2] < W * e || r[0] > W * (1 - e)) continue; if (m < H * 0.4) a = Math.max(a, r[3]); else if (m > H * 0.5) b = Math.min(b, r[1]); }
+  return [a, b];
+}
+let fcL = 0, fcLOn = false; const FCB = [0, 0];
+// How far below you the middle of the view is, in map units (less than 0: above). It slides when a panel comes or goes.
+function fcLift() {
+  const Q = fcBand(ctlRects().raw, vw, vh), to = (vh - Q[0] - Q[1]) / 2 / zoom; FCB[0] = Q[0]; FCB[1] = Q[1]; fcL += (to - fcL) * (fcLOn ? 0.06 : 1); fcLOn = true; return fcL;
+}
 // Each frame, from js/main.js render(): (bx, by) is where the camera is bound without it, its lean ahead of you included.
 function fcStep(H, bx, by) {
   const on = document.body.classList.contains('touch') && !S.over && !H.dead && !H.air; if (paused) return;
@@ -35,5 +48,5 @@ function fcStep(H, bx, by) {
       const q = fcBest(L, ctlRects().raw, { W: vw, H: vh, z: zoom, x: bx, y: by, x0: R.x0, x1: R.x1, y0: R.y0, y1: R.y1 }, [fcTX, fcTY]); fcTX = q[0]; fcTY = q[1]; } }
   fcX += (fcTX - fcX) * FC.ease; fcY += (fcTY - fcY) * FC.ease;
 }
-function fcReset() { fcX = fcY = fcTX = fcTY = fcN = 0; }
-if (typeof module !== 'undefined') module.exports = { FC: FC, fcBest: fcBest, fcHid: fcHid };
+function fcReset() { fcX = fcY = fcTX = fcTY = fcN = 0; fcLOn = false; }
+if (typeof module !== 'undefined') module.exports = { FC: FC, fcBand: fcBand, fcBest: fcBest, fcHid: fcHid };

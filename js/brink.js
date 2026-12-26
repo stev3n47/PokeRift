@@ -3,21 +3,25 @@
 // On a phone held sideways the battle buttons take almost a third of the screen. The view used to stop 90 units past the
 // map's edge on every side, so in the Rift's right-hand lane, and at the enemy's base on the other maps, you stood
 // against the buttons and whoever you fought was behind them. Now it runs on, on the buttons' side, as far as they reach:
-// what lies under them there is more of the woods, or of the crowd, and never ground anyone fights on.
-const BRK = { mg: 90, idle: 70, most: 320, tw: 112, tile: 204, ease: 0.06 }; // idle: the strip along the edge where nobody fights; most: as far as the stands are painted
-let brkL = BRK.mg, brkR = BRK.mg, brkOn = false; // how far past the left and right sides, now
+// what lies under them there is more of the woods, or of the crowd, and never ground anyone fights on. Since v158 it runs on
+// past the top and the bottom too, as far as the clock and the timers, and an upright phone's buttons, reach.
+const BRK = { mg: 90, idle: 70, most: 320, over: 60, foot: 30, tw: 112, tile: 204, ease: 0.06 }; // idle: the strip along the edge where nobody fights; most: as far as the stands are painted
+let brkL = BRK.mg, brkR = BRK.mg, brkU = BRK.mg, brkD = BRK.mg, brkOn = false; // how far past the left and right sides, the top and the bottom, now
 const BRV = { x0: 0, x1: 0, y0: 0, y1: 0 };
 // How far past the left and the right side the view may run. cb: the buttons' [left, right] on a screen W by H; z: its scale.
 function brkSides(cb, W, H, z, touch, lefty) {
   if (!touch || W <= H || !cb || cb[1] <= cb[0]) return [BRK.mg, BRK.mg]; // (upright, the buttons are below)
   const m = Math.min(BRK.most, Math.max(BRK.mg, (lefty ? cb[1] : W - cb[0]) / z - BRK.idle)); return lefty ? [m, BRK.mg] : [BRK.mg, m];
 }
+// And past the top and the bottom. band: the clear part of the screen [from, to] (js/focus.js), H high; n and s: how far in
+// from the top and the bottom edge anyone can walk. At the top you have your bar and some ground clear of the clock.
+function brkEnds(band, H, z, n, s) { return [Math.max(BRK.mg, band[0] / z + BRK.over + 100 - n), band[1] < H ? Math.max(BRK.mg, (H - band[1]) / z + BRK.foot - s) : BRK.mg]; }
 // How far the middle of the view may go: x0 to x1 and y0 to y1. A map narrower than the view stays in the middle.
 function camRoom() {
-  const hw = vw / 2 / zoom, hh = vh / 2 / zoom, touch = document.body.classList.contains('touch'), Q = brkSides(touch && vw > vh ? ctlRects().cb : null, vw, vh, zoom, touch, !!st.left), k = brkOn ? BRK.ease : 1; brkOn = true;
-  brkL += (Q[0] - brkL) * k; brkR += (Q[1] - brkR) * k; if (Math.abs(Q[0] - brkL) < 1) brkL = Q[0]; if (Math.abs(Q[1] - brkR) < 1) brkR = Q[1]; // it slides there when the screen turns or a button comes up
-  const wx = MAP.W + brkL + brkR > hw * 2, wy = MAP.H + BRK.mg * 2 > hh * 2;
-  BRV.x0 = wx ? hw - brkL : MAP.W / 2; BRV.x1 = wx ? MAP.W - hw + brkR : MAP.W / 2; BRV.y0 = wy ? hh - BRK.mg : MAP.H / 2; BRV.y1 = wy ? MAP.H - hh + BRK.mg : MAP.H / 2; return BRV;
+  const hw = vw / 2 / zoom, hh = vh / 2 / zoom, touch = document.body.classList.contains('touch'), Q = brkSides(touch && vw > vh ? ctlRects().cb : null, vw, vh, zoom, touch, !!st.left), E = brkEnds(fcBand(ctlRects().raw, vw, vh), vh, zoom, MAP.edgeN || 100, MAP.edgeS ? MAP.H - MAP.edgeS : 100), k = brkOn ? BRK.ease : 1; brkOn = true;
+  brkL += (Q[0] - brkL) * k; brkR += (Q[1] - brkR) * k; if (Math.abs(Q[0] - brkL) < 1) brkL = Q[0]; if (Math.abs(Q[1] - brkR) < 1) brkR = Q[1]; brkU += (E[0] - brkU) * k; brkD += (E[1] - brkD) * k; // it slides there when the screen turns or a button comes up
+  const wx = MAP.W + brkL + brkR > hw * 2, wy = MAP.H + brkU + brkD > hh * 2;
+  BRV.x0 = wx ? hw - brkL : MAP.W / 2; BRV.x1 = wx ? MAP.W - hw + brkR : MAP.W / 2; BRV.y0 = wy ? hh - brkU : (MAP.H + brkD - brkU) / 2; BRV.y1 = wy ? MAP.H - hh + brkD : BRV.y0; return BRV;
 }
 // Trees for a piece of wood w by h art pixels that repeats every BRK.tile down it (and across it, if wrap), back to front.
 function brkTrees(w, h, wrap, seed, x0, x1) {
@@ -60,4 +64,4 @@ function drawBrink(ix, iy, W, H, over) {
   for (let y = Math.floor(iy / T) * T; y < iy + H; y += T) { if (r > at) ctx.drawImage(e, (mw + at) * 2, y * 2, e.width * 2, T * 2); if (l > at) ctx.drawImage(e, (-at - e.width) * 2, y * 2, e.width * 2, T * 2); }
 }
 function brkReset() { brkOn = false; }
-if (typeof module !== 'undefined') module.exports = { BRK: BRK, brkSides: brkSides, brkTrees: brkTrees };
+if (typeof module !== 'undefined') module.exports = { BRK: BRK, brkSides: brkSides, brkEnds: brkEnds, brkTrees: brkTrees };
