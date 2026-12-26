@@ -17,7 +17,7 @@
 // Written by tools/stamp.js. Each release changes this line, so browsers install the worker again and it keeps the
 // release's files; its cache is named by the build, so a worker the browser stopped and started again (it does that to an
 // idle worker after about 30 s) knows its cache at once.
-const BUILD = 'fe259292';
+const BUILD = '0ba97500';
 const APP_PREFIX = 'pokerift-app-', CURRENT_APP = APP_PREFIX + BUILD, ROOT = new URL('./', self.location.href).href, NET_WAIT = 2500; // (v137: 4 s of blank screen before; a page kept from an older release looks for the newer one itself, index.html)
 function named(html) {
   const out = [];

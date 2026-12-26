@@ -151,6 +151,8 @@ const BED = { on: null, off: 0, next: 0, cr: 0, buf: {} };
 const BEDS = {
   river: [['bandpass', 520, 0.7, 0.8, 0.31, 0.22, 90, 1], ['bandpass', 1900, 0.9, 1.1, 0.83, 0.4, 420, 0.45]],
   air: [['lowpass', 420, 0.5, 0.55, 0.17, 0.5, 160, 1], ['bandpass', 3600, 0.6, 0.9, 0.34, 0.65, 500, 0.3]],
+  rain: [['bandpass', 4800, 0.45, 1.3, 0.21, 0.12, 400, 0.7], ['bandpass', 1500, 0.5, 0.9, 0.13, 0.16, 140, 0.55], ['lowpass', 420, 0.5, 0.6, 0.09, 0.2, 60, 0.5]],
+  storm: [['bandpass', 640, 0.9, 0.8, 0.27, 0.5, 330, 1], ['bandpass', 2700, 0.7, 1.1, 0.61, 0.5, 800, 0.35]],
   crowd: [['bandpass', 720, 0.7, 0.7, 0.37, 0.18, 80, 1], ['bandpass', 1500, 0.9, 1.3, 1.1, 0.25, 160, 0.4]]
 };
 function bedBuf(k) {
@@ -180,8 +182,9 @@ function ambTick() {
   BED.off = 0; const H = S.human, dk = typeof TODK === 'number' ? TODK : 0, q = 1 - 0.75 * FO.hot, go = function (k, v, pan) { const b = v > 0.002 || BED.on && BED.on[k] ? bedOn(k) : null; if (!b) return; b.g.setTargetAtTime(v, t, 0.35); if (b.p) b.p.setTargetAtTime(pan, t, 0.4); };
   if (MAP.id === 'arena') { go('crowd', (0.025 + Math.max(0, Math.min(1, cheer)) * 0.038) * (0.5 + 0.5 * q)); return; } // the crowd's murmur swells with its cheer
   const W = ambWater(camX, camY); go('river', W[0] * 0.062 * q, W[1] * 0.6); go('air', (foGround(H.x, H.y) === 'tall' ? 0.034 : 0.023) * q);
-  if (t > BED.next) { BED.next = t + (dk < 0.5 ? 2.2 + Math.random() * 5.5 : 5 + Math.random() * 8); if (dk < 0.72 && FO.hot < 0.5) ambVoice(bird, 0.8); }
-  if (dk > 0.35 && t > BED.cr) { BED.cr = t + 0.75 + Math.random() * 1.1 / (0.4 + dk); if (FO.hot < 0.5) ambVoice(cricket, Math.min(1, (dk - 0.3) * 1.6)); }
+  const wx = typeof WX === 'object' ? WX : { a: 0, k: '' }, fair = wx.a > 0.2 && wx.k !== 'sun' ? 0 : 1; go('rain', wx.k === 'rain' ? wx.a * 0.06 * q : 0); go('storm', wx.k === 'sand' ? wx.a * 0.07 * q : wx.k === 'rain' ? wx.a * 0.012 * q : 0); // js/weather.js; the birds and crickets wait for it to pass
+  if (t > BED.next) { BED.next = t + (dk < 0.5 ? 2.2 + Math.random() * 5.5 : 5 + Math.random() * 8); if (dk < 0.72 && FO.hot < 0.5 && fair) ambVoice(bird, 0.8); }
+  if (dk > 0.35 && fair && t > BED.cr) { BED.cr = t + 0.75 + Math.random() * 1.1 / (0.4 + dk); if (FO.hot < 0.5) ambVoice(cricket, Math.min(1, (dk - 0.3) * 1.6)); }
   if (W[0] > 0.35 && Math.random() < 0.09 && FO.hot < 0.5) ambVoice(bubble, W[0], W[1]);
 }
 function chanGone() { if (FO.rec && (!S || S.over || paused)) chanStop(); }

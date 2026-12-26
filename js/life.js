@@ -22,8 +22,8 @@ let TODK = 0, RFN = 0; // the hour: 0 day to 1 dusk, worked out once a frame (to
 const TODC = [[0, 255, 255, 255], [0.42, 255, 236, 204], [0.7, 246, 204, 176], [1, 186, 174, 222]]; // the multiply colour along the way
 function todOn() { return !!(S && st.tod !== false && MAP.id !== 'arena' && bg); }
 function todFrame() {
-  RFN++; if (!todOn() || !S.end) { TODK = 0; return; }
-  const p = S.mode === 'survival' ? 0.55 : S.t / S.end; TODK = clamp((p - 0.4) / 0.6, 0, 1); // Survival: a warm late afternoon all through
+  RFN++; if (!todOn() || !S.end) { TODK = 0; wxFrame(); return; }
+  const p = S.mode === 'survival' ? 0.55 : S.t / S.end; TODK = clamp((p - 0.4) / 0.6, 0, 1); wxFrame(); // Survival: a warm late afternoon all through. Then the weather (js/weather.js)
 }
 function todCol(d) {
   for (let i = 1; i < TODC.length; i++) { const a = TODC[i - 1], b = TODC[i]; if (d <= b[0]) { const k = (d - a[0]) / (b[0] - a[0]); return [Math.round(a[1] + (b[1] - a[1]) * k), Math.round(a[2] + (b[2] - a[2]) * k), Math.round(a[3] + (b[3] - a[3]) * k)]; } }
@@ -41,14 +41,14 @@ function todWash(W, H, a, b, c) {
 // (the hour's colour, a little deeper); then, past the golden hour, the frame's lights, drawn here instead of under
 // everyone (fx.js drawLights leaves them for now), stronger, so they light the Pokémon by them too.
 function todGrade() {
-  const d = TODK; if (d <= 0.002) return;
-  const c = todCol(d), W = wv.width, H = wv.height, k = Math.min(1, d * 1.6), c0 = [255, Math.round(255 - (255 - c[1]) * 0.35 - 14 * k), Math.round(255 - (255 - c[2]) * 0.35 - 40 * k)];
+  const d = TODK; if (d <= 0.002 && WX.a <= 0) return;
+  const c = wxTint(todCol(d), 1), W = wv.width, H = wv.height, k = Math.min(1, d * 1.6), h = todCol(d), c0 = wxTint([255, Math.round(255 - (255 - h[1]) * 0.35 - 14 * k), Math.round(255 - (255 - h[2]) * 0.35 - 40 * k)], 0.75);
   const c1 = [Math.round(c[0] * 0.96), Math.round(c[1] * 0.95), Math.round(c[2] * 0.97)];
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'multiply';
   ctx.drawImage(todWash(W, H, c0.join(','), c.join(','), c1.join(',')), 0, 0); ctx.restore();
-  if (lightLate) lightsAgain(1 + 0.8 * (d - LIGHT_LATE) / (1 - LIGHT_LATE));
+  const dk = TODL; if (lightLate) lightsAgain(1 + 0.8 * (dk - LIGHT_LATE) / (1 - LIGHT_LATE));
   // the lanterns by the cores light up, and those at Skirmish's stone crossings (js/ground.js)
-  if (d > 0.3 && MAP.decor) { const k = Math.min(1, (d - 0.3) / 0.3), R = roadLamps(MAP), n = MAP.decor.length;
+  if (dk > 0.3 && MAP.decor) { const k = Math.min(1, (dk - 0.3) / 0.3), R = roadLamps(MAP), n = MAP.decor.length;
     for (let i = 0; i < n + R.length; i++) { const L = i < n ? MAP.decor[i] : R[i - n]; if (L.dec !== 'lan' || !seen(L.x, L.y, 60) || fogged(L.x, L.y)) continue;
       const fl = 0.85 + 0.15 * Math.sin(S.t * 0.23 + L.x) * Math.sin(S.t * 0.071 + L.y), X = Math.round(L.x / 2), Y = Math.round(L.y / 2) - 10;
       ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.9 * k * fl; pxBox(ctx, X - 2, Y - 2, 4, 4, '#ffb040'); pxBox(ctx, X - 1, Y - 1, 2, 2, '#fff0b0'); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
@@ -148,7 +148,7 @@ function raySpots(M) {
   return L;
 }
 function drawShafts(t) {
-  SH_N = 0; if (QL > 1) return; const d = TODK, fade = d < 0.6 ? 1 : Math.max(0, 1 - (d - 0.6) / 0.3); if (fade <= 0) return; if (RAYM !== MAP) { RAYM = MAP; SHAFT = raySpots(MAP); } if (!SHAFT.length) return;
+  SH_N = 0; if (QL > 1) return; const d = TODK, fade = (d < 0.6 ? 1 : Math.max(0, 1 - (d - 0.6) / 0.3)) * wxRays(); if (fade <= 0) return; if (RAYM !== MAP) { RAYM = MAP; SHAFT = raySpots(MAP); } if (!SHAFT.length) return;
   const wk = Math.round(clamp((d - 0.25) / 0.3, 0, 1) * 4), hw = vw / 2 / zoom + 120, hh = vh / 2 / zoom + 40;
   ctx.globalCompositeOperation = 'lighter';
   for (let i = 0; i < SHAFT.length; i++) { const s = SHAFT[i], X = s.x, Y = s.y, wx = X * 2, wy = Y * 2; if (Math.abs(wx - camX) > hw || wy < camY - hh || wy > camY + hh + RAYL * 2 || fogged(wx, wy)) continue; SH_N++;
@@ -169,7 +169,7 @@ const BFLY = [], BFC = [['#ffffff', '#c8cce0'], ['#ffe060', '#d8a020'], ['#ffa84
 function bflyTick(t, lp) {
   if (QL > 0) return;
   const hw = vw / 2 / zoom, hh = vh / 2 / zoom;
-  if (TODK < 0.62 && !st.calm && BFLY.length < 6 && Math.random() < 0.025) { const x = camX + (Math.random() * 2 - 1) * hw, y = camY + (Math.random() * 2 - 1) * hh;
+  if (TODK < 0.62 && !st.calm && wxDry() && BFLY.length < 6 && Math.random() < 0.025) { const x = camX + (Math.random() * 2 - 1) * hw, y = camY + (Math.random() * 2 - 1) * hh;
     if (x > 40 && y > 40 && x < MAP.W - 40 && y < MAP.H - 40 && groundAt(x, y) === 'grass' && !wallAt(MAP, x, y) && !fogged(x, y)) BFLY.push({ x: x, y: y, z: 0, tx: x, ty: y, land: 60 + Math.random() * 120, c: (Math.random() * BFC.length) | 0, ph: Math.random() * 6.28, fl: 0 }); }
   for (let i = BFLY.length - 1; i >= 0; i--) { const b = BFLY[i];
     if (Math.abs(b.x - camX) > hw + 160 || Math.abs(b.y - camY) > hh + 160) { BFLY.splice(i, 1); continue; }

@@ -42,7 +42,7 @@ function lightSprite(rgb) {
 // over the Pokémon as well as the ground, and stronger (lightLate; todGrade calls lightsAgain).
 const LIGHT_LATE = 0.25; let lightFresh = false, lightLate = false;
 function drawLights() {
-  lightFresh = lights.length > 0; lightLate = typeof TODK !== 'undefined' && TODK > LIGHT_LATE;
+  lightFresh = lights.length > 0; lightLate = typeof TODL !== 'undefined' && TODL > LIGHT_LATE;
   if (lights.length) {
     if (!lightC) { lightC = document.createElement('canvas'); lightG = lightC.getContext('2d'); }
     const w = Math.ceil(fW * PXS / LK) + 2, h = Math.ceil(fH * PXS / LK) + 2, g = lightG; if (w !== lW || h !== lH) { lW = lightC.width = w; lH = lightC.height = h; }

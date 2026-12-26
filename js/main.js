@@ -722,7 +722,7 @@ function drawStk(p, t) {
   const m = p.m; let tx = p.ln || 0; // (a shard leans the way it grew)
   if (!st.calm) {
     tx += (p.x - camX) * 0.5 * m.h * STK_LEAN + (p.ps || 0);
-    if (m.sway) { const g = Math.sin(t * 0.035 - (p.x + p.y * 0.5) * 0.011), gust = g > 0.3 ? (g - 0.3) / 0.7 : 0; tx += m.sway * (gust * 2.2 + Math.sin(t * 0.021 + p.ph) * 0.6); }
+    if (m.sway) { const g = Math.sin(t * 0.035 - (p.x + p.y * 0.5) * 0.011), gust = g > 0.3 ? (g - 0.3) / 0.7 : 0; tx += m.sway * (gust * 2.2 + Math.sin(t * 0.021 + p.ph) * 0.6 + WX.wind * (1.3 + Math.sin(t * 0.13 + p.ph) + gust)); } // (WX: js/weather.js)
     if (p.wob) { if (p.wd > 0) { if (!paused) p.wd--; } else { tx += p.wob * Math.sin(p.wv); if (!paused) { p.wv += 0.42; p.wob *= 0.94; if (Math.abs(p.wob) < 0.25) p.wob = 0; } } }
   }
   p.tx = tx; STK.draw(ctx, m, p.ax, p.ay, tx, 2);
@@ -2467,19 +2467,6 @@ function drawLoot(t) {
     if ((t + o.id * 13) % 50 < 6) pxBox(ctx, X + 2, Y - 7, 1, 1, '#ffffff'); // a glint
     light(o.x, o.y - 8, 44, '255,210,63', 0.32); }
 }
-// The weather, over the whole view in screen space, fading in and out: rain streaks, a warm sun, blowing sand, white fog.
-function drawWeather(t, ix, iy) {
-  const k = S.event && S.event.on ? S.event.k : ''; if (!k || k === 'payday') return;
-  const E = S.event, f = clamp(Math.min((S.t - E.at) / 90, (E.until - S.t) / 90), 0, 1), W = wv.width, Hh = wv.height;
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  if (k === 'rain') { ctx.globalAlpha = 0.16 * f; ctx.fillStyle = '#1a2a50'; ctx.fillRect(0, 0, W, Hh); ctx.globalAlpha = 0.6 * f; ctx.fillStyle = '#b8d4ff';
-    for (let i = 0; i < 90; i++) { const x = ((i * 97 + (i * i) % 53) - t * 2) % (W + 30), y = (i * 59 + t * 7) % (Hh + 20) - 10, X = (x < 0 ? x + W + 30 : x) | 0; ctx.fillRect(X, y | 0, 1, 2); ctx.fillRect(X - 1, (y | 0) + 2, 1, 2); } }
-  else if (k === 'sun') { ctx.globalAlpha = 0.11 * f; ctx.fillStyle = '#ffb040'; ctx.fillRect(0, 0, W, Hh); }
-  else if (k === 'sand') { ctx.globalAlpha = 0.22 * f; ctx.fillStyle = '#c89850'; ctx.fillRect(0, 0, W, Hh); ctx.globalAlpha = 0.55 * f; ctx.fillStyle = '#f0d8a0';
-    for (let i = 0; i < 80; i++) { const x = (i * 131 + t * 6) % (W + 20) - 10, y = (i * 47 + (i * i) % 31 + Math.sin(t * 0.05 + i) * 3) % Hh; ctx.fillRect(x | 0, y | 0, 3, 1); } }
-  else if (k === 'fog') { ctx.globalAlpha = 0.3 * f; ctx.fillStyle = '#dde4ee'; ctx.fillRect(0, 0, W, Hh); }
-  ctx.globalAlpha = 1; ctx.setTransform(0.5, 0, 0, 0.5, -ix, -iy);
-}
 function drawOrbs(t) {
   for (let i = 0; i < S.orbs.length; i++) {
     const o = S.orbs[i]; if (!seen(o.x, o.y, 40) || (o.end - S.t < 240 && (t >> 3) % 2)) continue;
@@ -2566,7 +2553,7 @@ function render() {
   { // only the part of the painted map in view: copying all of it costs a phone a millisecond or more a frame
     const kb = bg.width / MAP.W, x0 = Math.max(0, ix * 2 - 4), y0 = Math.max(0, iy * 2 - 4), x1 = Math.min(MAP.W, (ix + wv.width) * 2 + 4), y1 = Math.min(MAP.H, (iy + wv.height) * 2 + 4);
     if (x1 > x0 && y1 > y0) { ctx.drawImage(bg, x0 * kb, y0 * kb, (x1 - x0) * kb, (y1 - y0) * kb, x0, y0, x1 - x0, y1 - y0); drawTrees(t, x0, y0, x1, y1); drawCheer(t, x0, y0, x1, y1); if (bg.seats) { drawFlags(t); drawFlashes(); } } }
-  const lp = lifePushers(); drawCrests(t, ix, iy); drawReflect(t); drawWater(t, ix, iy); drawGlints(t); drawFloat(t, lp); drawPrints(t, lp); drawBoards(lp); drawDens(t); drawScars(t); drawShrines(t); drawPads(t); drawBerries(t); drawDais();
+  const lp = lifePushers(); drawCrests(t, ix, iy); drawReflect(t); drawWater(t, ix, iy); drawGlints(t); drawFloat(t, lp); wxGround(t, ix, iy); drawPrints(t, lp); drawBoards(lp); drawDens(t); drawScars(t); drawShrines(t); drawPads(t); drawBerries(t); drawDais();
   fxFrame(); if (!paused) { tickParts(); }
   drawLights();
   drawMeadow(t, ix, iy, lp); tickFlocks(t, lp); drawFlocks(t, 0);

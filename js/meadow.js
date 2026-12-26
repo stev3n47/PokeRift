@@ -78,7 +78,7 @@ function mdPaint(t, L) { // every stamp in the layer, the ones further up first
   for (let cj = Math.max(0, Math.floor(L.gy / CHK) - 0); cj <= Math.min(ch - 1, Math.floor((L.gy + H + 10) / CHK)); cj++) for (let ci = Math.max(0, Math.floor((L.gx - 8) / CHK)); ci <= Math.min(cw - 1, Math.floor((L.gx + W) / CHK)); ci++) { const gr = bg.grow[cj * cw + ci];
     for (let k = 0; k < gr.length; k += 3) { const s = S[gr[k + 2] & 31], lx = gr[k] - L.gx, ly = gr[k + 1] + s.H - 1 - L.gy; if (lx < -10 || lx > W + 2 || ly < 0 || ly >= H + 12) continue; if (m >= MD.cap) mdGrow(MD.cap * 2);
       const wx = gr[k] * 2 + s.W, wy = (gr[k + 1] + s.H) * 2 - 1; let b = 0, v = 0, hs = 1, tone = 0, kind = 0, a = 0;
-      if (!still) { const p = Math.sin(t * 0.035 - (wx + wy * 0.5) * 0.011), gu = p > 0.3 ? (p - 0.3) / 0.7 : 0; b = GRD.fs(t * 0.032 + wx * 0.05 + wy * 0.07 + 400) * 0.55 + gu * (1.7 + 0.6 * GRD.fs(t * 0.105 + wx * 0.11 + wy * 0.05 + 400)); if (gu > 0.55) tone = 1; } // a gust: it leans over, and its tips catch the light
+      if (!still) { const p = Math.sin(t * 0.035 - (wx + wy * 0.5) * 0.011), gu = p > 0.3 ? (p - 0.3) / 0.7 : 0; b = GRD.fs(t * 0.032 + wx * 0.05 + wy * 0.07 + 400) * 0.55 + gu * (1.7 + 0.6 * GRD.fs(t * 0.105 + wx * 0.11 + wy * 0.05 + 400)); if (gu > 0.55) tone = 1; if (WX.wind > 0) b += WX.wind * (1.1 + 0.9 * Math.sin(t * 0.15 - wx * 0.03 + wy * 0.02)); } // a gust: it leans over, and its tips catch the light
       const i = mdCell(Math.floor(wx / 12), Math.floor(wy / 8), false);
       if (i >= 0) { b += MD.ux[i]; v = MD.uy[i]; hs -= MD.pr[i] * 0.62; kind = MD.kind[i];
         if (kind) { a = now - MD.kt[i];
