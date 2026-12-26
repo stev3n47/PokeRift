@@ -86,6 +86,7 @@ Left-handed controls, and attacking the weakest Pokémon in reach instead of the
 | `js/ko.js` | The card while you are knocked out: who did it, what the damage was, and how long until you are back |
 | `js/finale.js` | The end of a match: VICTORY or DEFEAT in big pixel letters over a ribbon with the score; and the big words during one |
 | `js/cutin.js` | The call-out when an Ultimate is used: a pixel band with the Pokémon and the move's name |
+| `js/stall.js` | The held items' shop as a market stall: the awning, the counter, Kecleon and what it says |
 | `js/notes.js` | Notes and tips during a match, each with a picture; a tip lights up the button it speaks of |
 | `js/blast.js` | Blasts, dust, smoke, sparkles and coins, drawn in code |
 | `js/towers.js` | Towers, inhibitors, cores, ruins and banners, built stone by stone in code |

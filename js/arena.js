@@ -23,12 +23,29 @@ function arenaSd(F, x, y) {
 }
 // What the field is made of: { T, E } as mapTer's, P (see GRD.paint: 3 and half tones up or down, 8 chalk, 16 and 32 paint in
 // blue's and red's colour) and for each pixel its distance from the edge (D) and how much the edge there faces us (N).
-const PITCH = { track: 11, yard: 50, ring: 46, mow: 36, light: 150 };
+const PITCH = { track: 11, yard: 50, ring: 46, mow: 36, light: 150, mark: 38, arc: 30 };
+// Each half's emblem, painted on its grass between the centre ring and the team's own (v147): blue's a bolt, red's a flame with
+// a paler heart, inside a ring of chalk (of its colour it read as an attack's warning). Corners in art pixels from its middle; the flame's rounded off (pitchRound).
+const EMBLEM = [{ a: [[9, -29], [-17, 4], [-3, 4], [-10, 28], [18, -8], [3, -8]] }, {
+  a: [[1, -31], [7, -19], [14, -11], [14, -20], [22, -7], [24, 6], [20, 18], [11, 25], [0, 27], [-11, 25], [-20, 17], [-23, 5], [-18, -8], [-13, 0], [-9, -6], [-8, -18]],
+  b: [[1, -7], [6, 3], [11, 11], [8, 19], [0, 22], [-8, 19], [-11, 11], [-6, 6], [-3, 0]] }];
+function pitchRound(P) { for (let q = 0; q < 2; q++) { const O = []; P.forEach(function (a, i) { const b = P[(i + 1) % P.length]; O.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]); }); P = O; } return P; }
+// How far inside the shape P the point is (below 0: outside, and by how much).
+function pitchIn(P, x, y) {
+  let on = false, d = 1e9; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const a = P[i], b = P[j], ex = b[0] - a[0], ey = b[1] - a[1]; if ((a[1] > y) !== (b[1] > y) && x < ex * (y - a[1]) / ey + a[0]) on = !on;
+    const k = Math.max(0, Math.min(1, ((x - a[0]) * ex + (y - a[1]) * ey) / (ex * ex + ey * ey))); d = Math.min(d, Math.hypot(x - a[0] - ex * k, y - a[1] - ey * k)); } return on ? d : -d;
+}
+// What is painted at x, y from the middle of team t's emblem: 0 nothing, 8 chalk, 16 or 32 its colour, -1 the heart (mown pale).
+let emblemS = null;
+function emblemAt(t, x, y) {
+  const r = Math.hypot(x, y), R = PITCH.mark; if (r > R) return 0; if (r > R - 1.6) return 8; if (!emblemS) emblemS = EMBLEM.map(function (e, i) { return i ? { a: pitchRound(e.a), b: pitchRound(e.b) } : e; });
+  const e = emblemS[t], q = pitchIn(e.a, x, y); if (q < -1.5) return 0; if (q < 0) return 8; return e.b && pitchIn(e.b, x, y) > 0 ? -1 : 16 << t;
+}
 function* arenaTer(M) {
   const W = M.W / 2, H = M.H / 2, F = M.field || ARENA, L = TE, T = new Uint8Array(W * H), E = new Uint8Array(W * H), P = new Uint8Array(W * H), D = new Float32Array(W * H), N = new Float32Array(W * H);
   const cx = (F.x0 + F.x1) / 4, cy = (F.y0 + F.y1) / 4, hw = (F.x1 - F.x0) / 4, hh = (F.y1 - F.y0) / 4, br = Math.round(M.baseR / 2), Q = PITCH;
   const w1 = gField(W, H, 17, function (x, y, i, j) { return gHash(i, j, 81) * 2 - 1; }), w2 = gField(W, H, 5, function (x, y, i, j) { return gHash(i, j, 82) * 2 - 1; }), A = new Float32Array(W), B = new Float32Array(W);
-  const LT = [[-0.55, -0.45], [0.55, -0.45], [-0.55, 0.45], [0.55, 0.45]].map(function (q) { return [cx + hw * q[0], cy + hh * q[1]]; }), bs = M.bases.map(function (b) { return [b.x / 2, b.y / 2]; });
+  const LT = [[-0.55, -0.45], [0.55, -0.45], [-0.55, 0.45], [0.55, 0.45]].map(function (q) { return [cx + hw * q[0], cy + hh * q[1]]; }), bs = M.bases.map(function (b) { return [b.x / 2, b.y / 2]; }), em = bs.map(function (b) { const s = b[0] < cx ? -1 : 1; return [Math.round(cx + s * (Q.ring + Math.abs(b[0] - cx) - br) / 2), Math.round(b[1])]; });
   for (let y = 0; y < H; y++) { if (y % 90 === 89) yield; w1.row(y, A); w2.row(y, B);
     for (let x = 0, k = y * W; x < W; x++, k++) { const q = arenaSd(F, x + 0.5, y + 0.5), d = q[0], a = A[x], b = B[x]; D[k] = d; N[k] = q[1]; if (d >= 0) { T[k] = L.PAVE; P[k] = 3; continue; }
       let t = L.LAWN, n = 0, z = 0, bd = 1e9, bt = 0; for (let i = 0; i < bs.length; i++) { const v = Math.hypot(x - bs[i][0], y - bs[i][1]); if (v < bd) { bd = v; bt = i; } }
@@ -38,11 +55,13 @@ function* arenaTer(M) {
         if (rc < Q.ring - 1) { // the star: eight points, one half of each mown one way and the other against it
           const ax = Math.abs(dx), ay = Math.abs(dy), dg = Math.abs(dx - dy) * 0.7071, dh = Math.abs(dx + dy) * 0.7071, s1 = ax / 41 + ay / 11 < 1 || ax / 11 + ay / 41 < 1, s2 = dg / 29 + dh / 9 < 1 || dg / 9 + dh / 29 < 1;
           if (rc > 7.5 && (s1 || s2)) n = (s1 ? (ax > ay ? dy * dx : -dy * dx) : (dg > dh ? (dx - dy) * (dx + dy) : -(dx - dy) * (dx + dy))) > 0 ? -1 : 2;
-        } else n = Math.floor((x - cx + Q.mow / 2 + (gHash(x, y >> 1, 44) - 0.5) * 3) / Q.mow) & 1; // mown up and down, the edge of a stripe as ragged as the blades
+        } else n = (Math.floor((x - cx + Q.mow / 2 + (gHash(x, y >> 1, 44) - 0.5) * 2) / Q.mow) & 1) * 2 + (Math.floor((y - cy + Q.mow / 2 + (gHash(x >> 1, y, 46) - 0.5) * 2) / Q.mow) & 1) - 1; // mown up and down, then across (v147), the edge of a stripe as ragged as the blades
         let li = 0; for (let j = 0; j < 4; j++) { const e = 1 - Math.hypot(x - LT[j][0], (y - LT[j][1]) * 1.4) / Q.light; if (e > 0) li += e; }
         if (li + a * 0.07 + b * 0.03 > 0.42) n++; if (Math.hypot((x - cx) / hw, (y - cy) / hh) + a * 0.05 + b * 0.02 > 1.04) n--;
         if ((d >= -Q.track - 4 && d < -Q.track - 2) || (Math.abs(dx) < 1 && rc > Q.ring) || Math.abs(rc - Q.ring) < 1 || Math.abs(rc - 6) < 1 || rc < 1.5) z = 8; // the lines: round the edge, halfway, the centre ring and its spot
         if (bd < br + 1 && d < -Q.track - 3) z = bd > br - 1 ? 8 : bd > br - 5 && bd < br - 2 ? 16 << bt : z; // where a team is safe: chalk, and a band of its colour inside
+        if (Math.abs(bd - br - Q.arc) < 1 && d < -Q.track - 6 && Math.abs(dx) < Math.abs(bs[bt][0] - cx) && (Math.atan2(y - bs[bt][1], Math.abs(x - bs[bt][0])) * 26 / Math.PI + 60) % 2 < 1.2) z = 8; // and a dashed arc in front of it
+        const m = emblemAt(bt, x + 0.5 - em[bt][0], y + 0.5 - em[bt][1]); if (m > 0) z = m; else if (m < 0) n = 3;
       }
       if (q[1] > 0.1 && d > -10 * q[1] + b) n -= d > -6 * q[1] + b * 0.5 ? 3 : 1; // the far wall's shadow, shorter as the wall turns to the side
       T[k] = t; P[k] = Math.max(0, Math.min(6, n + 3)) | z; } }

@@ -475,7 +475,7 @@ function beginMatch() {
   unzoom(); artLoad(); swSay({ hold: 1 }); hudBox = null; goalObs = null; broken = false; liveT = 0; held.lh = held.tw = held.mon = false; held.pickQ = null; hillBanT = -1e9; latchShow(); $('battle').classList.toggle('rift', rift(S)); $('battle').classList.toggle('arena', MAP.id === 'arena'); cheer = 0; $('battle').classList.toggle('jg', !!S.human.pet); // the jungler's Smite button
   { if (!hasOwn(BITEMS, S.human.bi)) S.human.bi = 'potion'; const B = BITEMS[S.human.bi], b = $('itb'); b.querySelector('.ic').innerHTML = BICON[S.human.bi] || ''; b.setAttribute('aria-label', B.n + '. ' + B.d + (kbTips() ? ' (' + K('t') + ')' : '')); b.title = B.n + ' (T)'; }
   look = lookOf(st.tr, S.human.path[0][0]);
-  const keep = {}; S.mons.forEach(function (m) { m.path.forEach(function (e) { keep[e[0]] = 1; if (m === S.human && look.style) keep[scKey(e[0], look.style)] = 1; }); }); MINION.forEach(function (p) { p.forEach(function (d) { keep[d] = 1; }); }); wildSets().forEach(function (w) { keep[scKey(w[0], w[1])] = 1; }); scPrune(keep);
+  const keep = {}; keep[STL.dex] = 1; S.mons.forEach(function (m) { m.path.forEach(function (e) { keep[e[0]] = 1; if (m === S.human && look.style) keep[scKey(e[0], look.style)] = 1; }); }); MINION.forEach(function (p) { p.forEach(function (d) { keep[d] = 1; }); }); wildSets().forEach(function (w) { keep[scKey(w[0], w[1])] = 1; }); scPrune(keep);
   preload(); maReset(); maPreload(S); mPreload(S);
   $('menu').classList.add('hid'); $('bar').classList.add('hid'); $('battle').classList.remove('hid'); $('over').classList.add('hid'); overUp = false; $('paused').classList.add('hid'); $('dead').classList.add('hid'); $('board').classList.add('hid'); $('battle').classList.remove('ko');
   if (!history.state || !history.state.match) history.pushState({ pr: 1, match: 1 }, '');
@@ -551,7 +551,7 @@ function preload() {
   const H = S.human;
   if (look.style) scGet(H.M.dex, true, look.style); scGet(H.M.dex, true); S.mons.forEach(function (m) { scGet(m.M.dex, true); });
   MINION.forEach(function (p) { p.forEach(function (d) { scGet(d); }); }); wildSets().forEach(function (w) { scGet(w[0], false, w[1]); });
-  S.mons.forEach(function (m) { m.path.forEach(function (e) { scGet(e[0]); }); }); if (look.style) H.path.forEach(function (e) { scGet(e[0], false, look.style); });
+  S.mons.forEach(function (m) { m.path.forEach(function (e) { scGet(e[0]); }); }); if (look.style) H.path.forEach(function (e) { scGet(e[0], false, look.style); }); scGet(STL.dex); // and the shopkeeper (js/stall.js), last
   const dx = []; S.mons.forEach(function (m) { m.path.forEach(function (e) { dx.push(e[0]); }); }); dx.forEach(uWant); // the cut-in faces (js/assets.js)
   if (AC) { criesKeep(dx); dx.forEach(cryLoad); msndWant([H.kit.a, H.kit.b].concat(H.kit.opts[0], H.kit.opts[1]).map(function (i) { return MOVES[i].n; }).concat([H.ultMv.n]));
     S.mons.forEach(function (m) { if (m !== H && m.kit) msndWant([MOVES[m.kit.a].n, m.ultMv.n]); }); } // then everyone else's first move and Ultimate, so theirs don't start as the stand-in
@@ -1206,8 +1206,8 @@ function drainEvents() {
       case 'upg': { const u = unitById(e.id); if (u) mPreMoves(u); } if (e.id === H.id) { const m = myMove(H, e.n); toast(e.keep ? 'Move kept' : 'New move', 0, { d: e.n, i: m ? { mv: m } : 'star' }); } break;
       case 'buy': if (e.id === H.id) { sfx('buy'); const au = shopAuto === e.k; shopAuto = '';
         // what Buy for me buys in a row is told in one toast, once it stops (the HUD, hc.abL)
-        if (au) { hc.abL = (hc.abL || []).filter(function (x) { return x.k !== e.k; }); hc.abL.push({ k: e.k, t: IBY[e.k].n + (e.l > 1 ? ' (tier ' + e.l + ')' : '') }); hc.abT = S.t + 40; } /* (v122) an item raised twice is told once, at its last tier */ else toast(IBY[e.k].n, 0, { d: e.l > 1 ? 'Now tier ' + e.l : 'Bought', i: { item: e.k } }); shopGot = { k: e.k, t: performance.now() }; const u = unitById(e.id); if (u && !u.dead) { spr('v_lvlup', u.x, u.y, 2); itemPop(u, e.k, e.l); } } break; // v121: the item itself rises over you
-      case 'sell': if (e.id === H.id) { sfx('sell'); toast(IBY[e.k].n, 0, { d: 'Sold', i: { item: e.k } }); } break;
+        if (au) { hc.abL = (hc.abL || []).filter(function (x) { return x.k !== e.k; }); hc.abL.push({ k: e.k, t: IBY[e.k].n + (e.l > 1 ? ' (tier ' + e.l + ')' : '') }); hc.abT = S.t + 40; } /* (v122) an item raised twice is told once, at its last tier */ else toast(IBY[e.k].n, 0, { d: e.l > 1 ? 'Now tier ' + e.l : 'Bought', i: { item: e.k } }); shopGot = { k: e.k, t: performance.now() }; stallBuy(e.k, e.l); const u = unitById(e.id); if (u && !u.dead) { spr('v_lvlup', u.x, u.y, 2); itemPop(u, e.k, e.l); } } break; // v121: the item itself rises over you
+      case 'sell': if (e.id === H.id) { stallSold(); sfx('sell'); toast(IBY[e.k].n, 0, { d: 'Sold', i: { item: e.k } }); } break;
       case 'ultgo': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { cheer = Math.max(cheer, 0.8); cheerX = u.x; if (MAP.id === 'arena') { sfx('stir'); flashes(40, cheerX); } cry(u.M.dex, 1, 0.5); trauma = Math.min(1, trauma + 0.2); if (u.ultMv && !st.calm) cutin(u); } break; }
       case 'ko': dieFx(e); { const kb = unitById(e.by); if (kb) guardCheer(kb.team); } cheer = 1; { const ku = unitById(e.id); if (ku) cheerX = ku.x; } if (MAP.id === 'arena') { sfx('crowd'); flashes(90, cheerX); } if (e.first) { const k = unitById(e.by); if (k) banner('First KO!', k.team === H.team ? '#8fd0ff' : '#ff8a8a', { d: k === H ? 'By you' : 'By ' + (k.team === H.team ? 'your teammate ' : '') + k.M.name, i: 'ko' }); }
         koCall(e);
@@ -2748,6 +2748,7 @@ function cues(H) {
 function updateHud() {
   const H = S.human;
   setTxt('sb', String(S.score[0])); setTxt('sr', String(S.mode === 'survival' ? S.hleft : S.score[1]));
+  if (hc.wv !== S.mode) { hc.wv = S.mode; $('clock').classList.toggle('wv', S.mode === 'survival'); }
   if (S.mode === 'survival') { setTxt('clock', (vw < 500 ? 'W' : 'Wave ') + S.hw + '/' + MODES.survival.waves); /* 'Wave' ran into the panel on a phone (v117) */ hints(H); cues(H); }
   const left = S.mode === 'survival' ? 0 : Math.max(0, Math.ceil((S.end - S.t) / 60)); if (S.mode !== 'survival') setTxt('clock', Math.floor(left / 60) + ':' + ('0' + left % 60).slice(-2));
   const vo = voteOpen(); if (hc.vote !== vo) { hc.vote = vo; $('vote').classList.toggle('hid', !vo); if (vo) { sfx('tick'); say('Your team is far behind. Surrender? Press Y to surrender or N to keep playing'); } }
@@ -2835,7 +2836,7 @@ function upgPanel(u, H, ps) {
   say('Level ' + lv + ': a new move ' + (ps + 1) + '? ' + H.kit.opts[ps].map(function (i, o) { return UPG_KEYS[o] + ': ' + MOVES[i].n; }).join('. ') + (cur ? '. H: keep ' + cur.n : ''));
 }
 // The shop: what you hold, with a sell button each, and every item with what its next tier gives and costs.
-function showShop(on) { if (!on) shopTab = 'you'; if (!S || S.over) on = false; $('shop').classList.toggle('hid', !on); if (on) { hc.shop = ''; shopWas = -1; drawShop(); } else { shopArm = -1; blurIn('shop'); } }
+function showShop(on) { if (!on) shopTab = 'you'; if (!S || S.over) on = false; $('shop').classList.toggle('hid', !on); if (on) { hc.shop = ''; shopWas = -1; stallOpen(); drawShop(); } else { shopArm = -1; blurIn('shop'); } }
 // An item's effect at a level; with a second level, the numbers change in place ("+10% → +17% chance of ...").
 // With sh, in the shop's fewer words (it.ds, v121) where an item has them.
 function itemTxt(it, l, l2, sh) {
@@ -2880,8 +2881,9 @@ function itemIcon(k, cls) {
   s.dataset.ik = k; s.style.setProperty('--c', it.c); im.alt = ''; im.draggable = false; if (itemIco[k]) im.src = itemIco[k];
   s.appendChild(im); s.appendChild(el('span', 'fb', it.a)); itemIcoLoad(k); return s;
 }
-// The pictures' size: 30 sprite pixels at a whole number of screen pixels each, about 30 px on any screen.
-function itemIcoSize() { const d = window.devicePixelRatio || 1; document.documentElement.style.setProperty('--icz', (30 * Math.max(1, Math.round(d)) / d).toFixed(3) + 'px'); }
+// The pictures' size: 30 sprite pixels at a whole number of screen pixels each, about 30 px on any screen (and half that for the
+// scoreboard's, --ics, on a screen sharp enough).
+function itemIcoSize() { const d = window.devicePixelRatio || 1; const e = document.documentElement.style; e.setProperty('--icz', (30 * Math.max(1, Math.round(d)) / d).toFixed(3) + 'px'); e.setProperty('--ics', (30 * Math.max(1, Math.floor(d / 2)) / d).toFixed(3) + 'px'); }
 itemIcoSize(); addEventListener('resize', itemIcoSize);
 // An item in a few words, for the held slots and plans ("+14% Sp. Atk", "heal cut 2.5 s").
 function itemShort(it, l) { const v = it.t[l - 1]; return it.u ? it.s + ' ' + v + ' ' + it.u : itemPct(v) + ' ' + it.s; }
@@ -2939,19 +2941,18 @@ const SHOP_TABS = [['you', 'For you'], ['atk', 'Attack'], ['def', 'Defense'], ['
 let shopTab = 'you';
 // The shop is built again only when what you hold or where you stand changes. As coins come in, its rows are only
 // enabled in place, so a tap is never lost to a rebuild. Selling takes two taps: the first asks, the second sells.
-let shopArm = -1, shopRows = [], shopCoin = null, shopGot = null, shopWas = -1, shopAuto = ''; // shopAuto: what Buy for me just asked for // shopGot: the item just bought, which flashes; shopWas: the coins last shown (v121)
+let shopArm = -1, shopRows = [], shopCoin = null, shopGot = null, shopWas = -1, shopAuto = '', shopNx = ''; // shopNx: what Buy next offers // shopAuto: what Buy for me just asked for // shopGot: the item just bought, which flashes; shopWas: the coins last shown (v121)
 // An item's tier as three small squares (v121; the ●○ marks were in a font without them), with words for screen readers.
 // nx marks the tier the next purchase brings.
 function tierPips(l, nx) { const s = el('span', 'tier'); for (let i = 0; i < 3; i++) s.appendChild(el('i', i < l ? 'on' : nx && i === l ? 'nx' : '')); s.appendChild(el('span', 'sr', ', tier ' + (nx ? l + 1 : l) + ' of 3')); return s; }
 function drawShop() {
   const H = S.human, sh = canShop(H, S), key = [sh, H.items.map(function (x) { return x.k + x.l; }).join(), shopArm, shopTab, H.lvl >= MAXLV, H.pi].join('|');
   if (hc.shop !== key) { hc.shop = key; hc.shopc = -1;
-    const b = $('shop'), old = b.querySelector('.list'), top = old ? old.scrollTop : 0, fm = focusMark(b), got = shopGot && performance.now() - shopGot.t < 700 ? shopGot.k : ''; b.textContent = ''; // keeping the list where it was scrolled
+    const b = $('shop'), old = b.querySelector('.list'), top = old ? old.scrollTop : 0, fm = focusMark(b), got = shopGot && performance.now() - shopGot.t < 700 ? shopGot.k : ''; b.textContent = ''; b.classList.toggle('away', !sh); const lc = el('div', 'lc'); lc.appendChild(stallBox()); b.appendChild(lc); // keeping the list where it was scrolled
     const hd = el('div', 'hd'); hd.appendChild(el('b', '', 'Held items')); shopCoin = el('span', '', ''); hd.appendChild(shopCoin);
     const ab = el('button', 'abuy', 'Buy for me'); ab.type = 'button'; ab.setAttribute('role', 'switch'); ab.setAttribute('aria-checked', st.abuy ? 'true' : 'false'); ab.title = 'Buy the next item of your build whenever you can';
     ab.addEventListener('click', function () { st.abuy = !st.abuy; save(); pills.forEach(function (q) { q.draw(); }); hc.shop = ''; drawShop(); }); hd.appendChild(ab);
-    const x = el('button', '', '✕'); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.addEventListener('click', function () { showShop(false); }); hd.appendChild(x); b.appendChild(hd);
-    if (!sh) b.appendChild(el('div', 'note', S.mode === 'duel' ? 'Buy during each round\'s countdown.' : 'Buy at your base, or while knocked out.')); // (v122: a duel has no base)
+    const x = el('button', 'x'); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.addEventListener('click', function () { showShop(false); }); hd.appendChild(x); lc.appendChild(hd);
     const P = shopPlan(H), next = shopNext(H, P), name = H.M.name, nu = function (k) { return itemNoUse(H.path, H.kit, k, H); }, ctr0 = counterItems(H);
     const lvl = function (k) { const o = H.items.filter(function (h) { return h.k === k; })[0]; return o ? o.l : 0; };
     // v121: with every slot full and an item of your plan not held, the slot to sell for it: one of no use to you now, else
@@ -2971,9 +2972,9 @@ function drawShop() {
         d.appendChild(sb); }
       sl.appendChild(d);
     }
-    b.appendChild(sl);
+    lc.appendChild(sl);
     const tb = el('div', 'tabs'); SHOP_TABS.forEach(function (q) { const t = el('button', shopTab === q[0] ? 'on' : '', q[1]); t.type = 'button'; t.setAttribute('aria-pressed', shopTab === q[0] ? 'true' : 'false'); t.addEventListener('click', function () { shopTab = q[0]; drawShop(); }); tb.appendChild(t); }); b.appendChild(tb);
-    shopRows = [];
+    shopRows = []; shopNx = next;
     if (next) { // one tap for the next of your plan (v56); v121: its picture, and a bar filling as the coins come in
       const c = itemCost(H, next), nb = el('button', 'buynext'), nm = el('b', '', IBY[next].n), em = el('em', '', '₽' + c), lb = el('span', 'lb', 'Buy next'); nb.type = 'button'; nb.style.setProperty('--c', IBY[next].c);
       if (lvl(next)) nm.appendChild(tierPips(lvl(next), true));
@@ -2986,7 +2987,7 @@ function drawShop() {
       const now = itemNowTxt(H, it, l); m.appendChild(el('small', '', (l >= 3 ? itemTxt(it, 3, 0, 1) : l ? itemTxt(it, l, l + 1, 1) : itemTxt(it, 1, 0, 1)) + (now ? ' · ' + now : '')));
       if (no) m.appendChild(el('small', 'why nu', 'No use to ' + name + ': ' + no)); else if (why) m.appendChild(el('small', 'why', why));
       r.appendChild(m);
-      const c = itemCost(H, it.k), em = el('em', '', no ? '' : l >= 3 ? 'Max' : !c ? 'Slots full' : '₽' + c); r.appendChild(em);
+      const c = itemCost(H, it.k), em = el('em', no || l >= 3 || !c ? 'w' : '', no ? '' : l >= 3 ? 'Best' : !c ? 'Slots full' : '₽' + c); r.appendChild(em);
       r.addEventListener('click', function () { if (!nu(it.k)) held.buy = it.k; });
       ls.appendChild(r); shopRows.push({ r: r, c: c, no: !!no, em: c && !no && l < 3 ? em : null });
     };
@@ -3014,7 +3015,8 @@ function drawShop() {
   if (hc.shopc !== H.coin) { const dif = shopWas >= 0 ? H.coin - shopWas : 0; shopWas = hc.shopc = H.coin; shopCoin.textContent = '₽' + H.coin; if (Math.abs(dif) >= 20) { /* a purchase, a sale or a KO's coins: the count pops */ shopCoin.classList.remove('pop'); void shopCoin.offsetWidth; shopCoin.classList.add('pop'); }
     shopRows.forEach(function (q) { const off = q.no || !sh || !q.c || H.coin < q.c; q.r.disabled = off;
       if (q.nb) q.r.style.setProperty('--p', q.c ? Math.min(1, H.coin / q.c).toFixed(3) : '1');
-      if (q.em) { const short = sh && H.coin < q.c ? q.c - H.coin : 0; if (q.em.dataset.s !== String(short)) { q.em.dataset.s = String(short); q.em.textContent = '₽' + q.c; if (short) q.em.appendChild(el('small', '', '₽' + short + ' more')); } } }); }
+      if (q.em) { const short = sh && H.coin < q.c ? q.c - H.coin : 0; if (q.em.dataset.s !== String(short)) { q.em.dataset.s = String(short); q.em.textContent = '₽' + q.c; if (short) q.em.appendChild(el('small', '', '₽' + short + ' more')); } } if (!sh) q.r.classList.toggle('can', !q.no && !!q.c && H.coin >= q.c); }); }
+  stallTick({ team: H.team, sh: sh, duel: S.mode === 'duel', next: shopNx && IBY[shopNx].n, cost: shopNx ? itemCost(H, shopNx) : 0, coin: H.coin }); // js/stall.js
 }
 // While you carry energy and the ring you can score at is off screen, an arrow on the screen's edge points to it.
 let goalObs = null; // what the goal arrow keeps off, measured once per layout
@@ -3092,17 +3094,17 @@ function drawBoard() {
   const b = $('board'), key = S.mons.map(function (m) { return [m.M.dex, m.lvl, m.kos, m.deaths, m.assists, m.energy, m.scored, m.earned, Math.round(m.dealt / 100), m.dead ? Math.ceil(m.respawn / 60) : -1, m.items.map(function (h) { return h.k + h.l; }).join('')].join(); }).join('|') + (S.behind ? S.behind.join() : '');
   if (hc.board === key) return; hc.board = key; b.textContent = ''; b.setAttribute('role', 'table'); b.setAttribute('aria-label', 'Scoreboard');
   // v117: rows a screen reader can walk (each row is display:contents, so the grid is unchanged), and you named as you
-  const row = function () { const r = el('div', 'rw'); r.setAttribute('role', 'row'); b.appendChild(r); return r; }, cell = function (r, e, rl) { e.setAttribute('role', rl || 'cell'); r.appendChild(e); return e; };
-  [0, 1].forEach(function (t) {
+  let tb = b; const row = function (c) { const r = el('div', 'rw' + (c ? ' ' + c : '')); r.setAttribute('role', 'row'); tb.appendChild(r); return r; }, cell = function (r, e, rl) { e.setAttribute('role', rl || 'cell'); r.appendChild(e); return e; };
+  [0, 1].forEach(function (t) { tb = el('div', 'tb ' + (t ? 'r' : 'b')); tb.setAttribute('role', 'rowgroup'); b.appendChild(tb); // v147: a panel each, side by side on a phone on its side, where the last two of the red team were below the edge
     const all = S.structs.filter(function (u) { return u.team === t; }), up = all.filter(function (u) { return !u.dead; }).length, rf = !!MAP.river;
     const T = S.pers && PERS[S.pers[t]], pn = T && T.n ? ' · ' + T.n + (S.behind && S.behind[t] ? ', playing safe while behind' : '') : '';
-    cell(row(), el('div', 't ' + (t ? 'r' : 'b'), (t ? 'Red' : 'Blue') + ' team' + pn + ' · ' + S.score[t] + (rf || S.mode === 'duel' ? ' KOs' : ' points') + (all.length ? ' · ' + up + ' of ' + all.length + ' standing' : ''))); // (v122: a duel, with no structures, read "0 of 0 standing")
-    const hr = row(); ['', 'Pokémon', 'KO / out / ast', rf ? 'Role' : '◆', rf ? 'Coins' : 'Scored', 'Damage'].forEach(function (h, i) { cell(hr, el('span', i < 2 ? 'h hl' : 'h', h), 'columnheader'); });
+    cell(row('hd'), el('div', 't ' + (t ? 'r' : 'b'), (t ? 'Red' : 'Blue') + ' team' + pn + ' · ' + S.score[t] + (rf || S.mode === 'duel' ? ' KOs' : ' points') + (all.length ? ' · ' + up + ' of ' + all.length + ' standing' : ''))); // (v122: a duel, with no structures, read "0 of 0 standing")
+    const hr = row('hd'); ['', 'Pokémon', 'KO/out/ast', rf ? 'Role' : '◆', rf ? 'Coins' : 'Scored', 'Damage'].forEach(function (h, i) { cell(hr, el('span', i < 2 ? 'h hl' : 'h', h), 'columnheader'); });
     S.mons.filter(function (m) { return m.team === t; }).forEach(function (m) {
-      const c = (m === S.human ? 'me' : t ? 'r' : 'b') + (m.dead ? ' dd' : ''), im = pimg(m.M.dex), r = row(), pc = cell(r, el('i', 'pi')); if (m.dead) im.className = 'dd'; pc.appendChild(im);
-      const nm = el('b', c, m.M.name); nm.appendChild(el('small', '', 'Lv ' + m.lvl));
-      if (m.items.length) { const its = el('span', 'its'); m.items.forEach(function (h) { const it = IBY[h.k], q = el('i', '', it.a + h.l); q.style.setProperty('--c', it.c); q.title = it.n + ', tier ' + h.l; its.appendChild(q); }); nm.appendChild(its); } // held items, for counter-building (v56)
-      cell(r, nm).setAttribute('aria-label', m.M.name + (m === S.human ? ' (you)' : '') + ', level ' + m.lvl + (m.dead ? ', knocked out' : '')); cell(r, el('span', c, m.kos + ' / ' + m.deaths + ' / ' + m.assists));
+      const c = (m === S.human ? 'me' : t ? 'r' : 'b') + (m.dead ? ' dd' : ''), im = pimg(m.M.dex), r = row(m === S.human ? 'you' : ''), pc = cell(r, el('i', 'pi')); if (m.dead) im.className = 'dd'; pc.appendChild(im);
+      const nm = el('b', c); nm.appendChild(el('span', 'n', m.M.name)); nm.appendChild(el('small', '', 'Lv ' + m.lvl));
+      if (m.items.length) { const its = el('span', 'its'); m.items.forEach(function (h) { const it = IBY[h.k], q = itemIcon(h.k, 'l' + h.l); q.title = it.n + ', tier ' + h.l; q.setAttribute('role', 'img'); q.setAttribute('aria-label', q.title); its.appendChild(q); }); nm.appendChild(its); } // held items, for counter-building (v56)
+      cell(r, nm).setAttribute('aria-label', m.M.name + (m === S.human ? ' (you)' : '') + ', level ' + m.lvl + (m.dead ? ', knocked out' : '')); cell(r, el('span', c, m.kos + '/' + m.deaths + '/' + m.assists));
       cell(r, el('span', c, m.dead ? Math.ceil(m.respawn / 60) + ' s' : rf ? ROLE_NAME[m.role] || '' : String(m.energy))); cell(r, el('span', c, rf ? '₽' + m.earned : String(m.scored))); cell(r, el('span', c, (m.dealt / 1000).toFixed(1) + 'k'));
     });
   });

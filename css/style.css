@@ -14,7 +14,7 @@
 @font-face{font-family:"Press Start 2P";src:url("../fonts/pressstart2p-400.woff2") format("woff2");font-weight:400;font-display:swap}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{-webkit-text-size-adjust:100%;touch-action:manipulation}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:ui-rounded,-apple-system,BlinkMacSystemFont,"SF Pro Rounded","Segoe UI",system-ui,sans-serif;font-size:14px;overscroll-behavior:none}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);--font-txt:ui-rounded,-apple-system,BlinkMacSystemFont,"SF Pro Rounded","Segoe UI",system-ui,sans-serif;font-family:var(--font-txt);font-size:14px;overscroll-behavior:none}
 button{font:inherit;color:inherit;cursor:pointer;border:0;touch-action:manipulation;-webkit-user-select:none;user-select:none}
 .hid{display:none!important}
 h2{margin:0;font-size:22px;letter-spacing:-0.02em}
@@ -44,10 +44,10 @@ h1{margin:0;font:400 17px/1.2 var(--font-num);color:var(--acc);text-shadow:0 2px
 #resm img{flex:none;width:56px;height:56px;border-radius:14px;image-rendering:pixelated;background:rgba(255,255,255,.06)}
 #resm .pt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}#resm b{font-size:15px;color:var(--acc)}#resm span{font-size:13px;font-weight:700}#resm small{font-size:12px;color:#c5cde4}
 #resm .bs{flex:none;display:flex;flex-direction:column;gap:6px}#resm .btn{min-height:40px;padding:6px 14px;font-size:14px}#resm .btn:not(.primary){background:rgba(255,255,255,.1);color:#ff9a9a}#resm .btn.arm{background:var(--red);color:#fff}
-#vote{position:absolute;left:50%;top:calc(58px + env(safe-area-inset-top));transform:translateX(-50%);z-index:8;display:flex;align-items:center;gap:8px;padding:6px 6px 6px 14px;border-radius:14px;font-size:13px;font-weight:700;max-width:calc(100% - 24px)}
-#vote .btn{min-height:40px;padding:6px 12px;font-size:13px;white-space:nowrap}#vyes{background:var(--red);color:#fff}
-.kh{font-style:normal;font-family:var(--font-num);font-size:9px;margin-left:7px;padding:1px 4px;border:1px solid rgba(255,255,255,.45);border-radius:4px;vertical-align:1px}@media (pointer:coarse){.kh{display:none}}#vno{background:rgba(255,255,255,.14);color:#fff}
-@media (orientation:portrait) and (max-width:700px){#vote{top:auto;bottom:calc(48% + env(safe-area-inset-bottom));flex-wrap:wrap;justify-content:center;width:min(340px,calc(100% - 24px));padding:10px}#vote span{flex-basis:100%;text-align:center}#vote .btn{flex:1}}
+#vote{position:absolute;left:50%;top:calc(58px + env(safe-area-inset-top));transform:translateX(-50%);z-index:8;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:9px 8px;padding:10px;width:min(360px,calc(100% - 24px));font:400 12px/1.25 var(--font-ui)}#vote span{flex-basis:100%;text-align:center}
+#vote .btn{flex:1;min-height:44px;padding:6px 10px;border:0;border-radius:0;font:400 12px/1 var(--font-ui);white-space:nowrap;background:#26325a;box-shadow:inset 0 var(--u) 0 #46558a,inset 0 calc(var(--u)*-2) 0 #161f3c;clip-path:polygon(var(--u) 0,calc(100% - var(--u)) 0,calc(100% - var(--u)) var(--u),100% var(--u),100% calc(100% - var(--u)),calc(100% - var(--u)) calc(100% - var(--u)),calc(100% - var(--u)) 100%,var(--u) 100%,var(--u) calc(100% - var(--u)),0 calc(100% - var(--u)),0 var(--u),var(--u) var(--u))}#vote #vyes{background:var(--red);box-shadow:inset 0 var(--u) 0 #ff8a70,inset 0 calc(var(--u)*-2) 0 #7c1c14;color:#fff}
+.kh{font-style:normal;font-family:var(--font-num);font-size:9px;margin-left:7px;padding:1px 4px;border:1px solid rgba(255,255,255,.45);border-radius:4px;vertical-align:1px}@media (pointer:coarse){.kh{display:none}}
+@media (orientation:portrait) and (max-width:700px){#vote{top:auto;bottom:calc(48% + env(safe-area-inset-bottom));width:min(340px,calc(100% - 24px))}}
 /* the stage (v132, js/stage.js): the map you chose with your Pokémon on it, edge to edge, and its name plate */
 #hero{position:relative;margin:0 -12px}
 #pick{position:relative;height:clamp(196px,34vh,280px);overflow:hidden;cursor:pointer;background:#4f9444;touch-action:pan-y}
@@ -191,7 +191,7 @@ body.brawl :is(.pk,#find,#sets,#chips,#count,#grid,#rand){display:none}body.braw
 #battle.rift #mini{width:132px;height:132px;pointer-events:auto;cursor:crosshair;touch-action:none}#battle.rift #feed{top:calc(148px + env(safe-area-inset-top))}
 /* The team scores and clock are the most-read numbers; they go through Press Start 2P so they share a chunky pixel grid. */
 #score b{font-size:17px;font-weight:400;min-width:38px;text-align:center;font-family:var(--font-num);letter-spacing:.03em}#sb{color:#8fd0ff}#sr{color:#ff9a9a}
-#score div{display:flex;flex-direction:column;align-items:center;line-height:1.1;gap:3px}#clock{font-size:11px;font-family:var(--font-num);color:#fff;letter-spacing:.02em}#stretch{font-style:normal;font-size:9px;font-weight:400;color:var(--acc);font-family:var(--font-num)}
+#score div{display:flex;flex-direction:column;align-items:center;line-height:1.1;gap:3px}#clock{font-size:11px;font-family:var(--font-num);color:#fff;letter-spacing:.02em}#clock.wv{font:400 14px/1.1 var(--font-ui);letter-spacing:0;white-space:nowrap}#stretch{font-style:normal;font-size:9px;font-weight:400;color:var(--acc);font-family:var(--font-num)}
 #mini{position:absolute;right:calc(8px + env(safe-area-inset-right));top:calc(8px + env(safe-area-inset-top));width:198px;height:55px;border-radius:7px;border:0;background:#24533f;image-rendering:pixelated;pointer-events:none} /* a framed model (v145) */
 #battle.arena #mini{width:110px;height:66px} /* the stadium (v118): its map is 2000 x 1200 */
 #feed{position:absolute;right:calc(8px + env(safe-area-inset-right));top:calc(70px + env(safe-area-inset-top));display:flex;flex-direction:column;align-items:flex-end;gap:3px;pointer-events:none}
@@ -240,61 +240,69 @@ body.brawl :is(.pk,#find,#sets,#chips,#count,#grid,#rand){display:none}body.braw
 #battle #shopb.can{--rh:#fff0b0;--rm:#ffd23f;--rl:#a87410}
 /* v121: away from the shop, a coin on the button says you have enough for the next item of your build */
 #shopb.aff::after{content:'';position:absolute;top:-4px;right:-4px;width:12px;height:12px;border-radius:50%;background:#ffd23f;box-shadow:0 0 0 2px #16203a,inset 0 -2px 0 #c89a10;animation:affp 1.4s steps(2) infinite}@keyframes affp{50%{transform:translateY(-2px)}}
-#shop{position:absolute;left:50%;top:calc(176px + env(safe-area-inset-top));transform:translateX(-50%);z-index:9;width:min(380px,94vw);max-height:calc(100% - 196px - env(safe-area-inset-top));background:rgba(12,17,38,.96);overflow:hidden;padding:10px;display:flex;flex-direction:column;gap:8px;font-size:13px}
+/* The shop (v147): a market stall (js/stall.js) over square cards with cut corners, as pixel steps of --u. --cut: the cut. */
+#shop{position:absolute;left:50%;top:calc(176px + env(safe-area-inset-top));transform:translateX(-50%);z-index:9;width:min(380px,94vw);max-height:calc(100% - 196px - env(safe-area-inset-top));overflow:hidden;padding:10px;display:flex;flex-direction:column;gap:8px;font-size:13px;--cut:polygon(var(--u) 0,calc(100% - var(--u)) 0,calc(100% - var(--u)) var(--u),100% var(--u),100% calc(100% - var(--u)),calc(100% - var(--u)) calc(100% - var(--u)),calc(100% - var(--u)) 100%,var(--u) 100%,var(--u) calc(100% - var(--u)),0 calc(100% - var(--u)),0 var(--u),var(--u) var(--u))}
+#shop .lc{display:contents}
 #shop .list{flex:1 1 auto;min-height:60px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;overscroll-behavior:contain;margin:0 -4px;padding:0 4px}
+#shop :is(.it,.slot,.slot button,.tabs button,.buynext,.hd button,.ico,.sug,.it em){clip-path:var(--cut)}
+#shop button{border:0;font:400 11px/1.1 var(--font-ui);color:#fff;touch-action:manipulation}
+/* the stall: Kecleon behind the counter, and what it says */
+#shop .stall{flex:none;position:relative;height:72px;margin:-10px -10px 0;overflow:hidden;background:#2a1c29}#shop .stall canvas{position:absolute;left:0;bottom:0;display:block;image-rendering:pixelated}
+#shop .say{position:absolute;left:84px;top:23px;box-sizing:border-box;max-width:min(188px,calc(100% - 96px));padding:3px 7px 4px;background:#fff6dc;color:#2c1a20;font-size:11.5px;font-weight:600;line-height:1.2;box-shadow:0 calc(var(--u)*-1) 0 0 #fff6dc,0 var(--u) 0 0 #c6b086,calc(var(--u)*-1) 0 0 0 #fff6dc,var(--u) 0 0 0 #fff6dc,0 0 0 var(--u) #120b14,0 calc(var(--u)*-2) 0 0 #120b14,0 calc(var(--u)*2) 0 0 #120b14,calc(var(--u)*-2) 0 0 0 #120b14,calc(var(--u)*2) 0 0 0 #120b14}
+#shop .say::before{content:'';position:absolute;left:calc(var(--u)*-3);top:9px;width:calc(var(--u)*2);height:var(--u);background:#fff6dc;box-shadow:0 calc(var(--u)*-1) 0 0 #120b14,0 var(--u) 0 0 #120b14,calc(var(--u)*-1) 0 0 0 #120b14}
+#shop .say.pop{animation:sayp .16s steps(3)}@keyframes sayp{from{transform:translateX(-6px) scale(.8)}}
+.ico.fly{position:fixed;z-index:12;margin:0;pointer-events:none}
+/* the header: your coins, Buy for me (a switch), close */
+#shop .hd{display:flex;align-items:center;gap:8px}#shop .hd b{flex:1;font:400 14px/1 var(--font-ui)}#shop .hd span{color:#ffd23f;font:400 13px/1 var(--font-num);text-shadow:0 var(--u) 0 #5a3c08}
+#shop .hd span.pop{animation:cpop .18s steps(3)}@keyframes cpop{50%{transform:scale(1.25) translateY(-1px)}}
+#shop .hd button{height:32px;background:#26325a;box-shadow:inset 0 var(--u) 0 #46558a,inset 0 calc(var(--u)*-1) 0 #161f3c}
+#shop .hd .x{position:relative;width:36px;overflow:visible}#shop .hd .x::before{content:'';position:absolute;left:50%;top:50%;width:var(--u);height:var(--u);margin:calc(var(--u)*-.5);color:#fff;background:currentColor;box-shadow:calc(var(--u)*-1) calc(var(--u)*-1),calc(var(--u)*-2) calc(var(--u)*-2),var(--u) var(--u),calc(var(--u)*2) calc(var(--u)*2),calc(var(--u)*-1) var(--u),calc(var(--u)*-2) calc(var(--u)*2),var(--u) calc(var(--u)*-1),calc(var(--u)*2) calc(var(--u)*-2)}
+#shop .hd .abuy{padding:0 10px 0 30px;position:relative;color:#b8c2e0;white-space:nowrap}#shop .hd .abuy::before{content:'';position:absolute;left:9px;top:50%;width:calc(var(--u)*7);height:calc(var(--u)*4);margin-top:calc(var(--u)*-2);background:linear-gradient(90deg,#8a96bc calc(var(--u)*3),#0c1226 0);box-shadow:0 0 0 var(--u) #0c1226}
+#shop .hd .abuy[aria-checked=true]{color:#c8f8d0}#shop .hd .abuy[aria-checked=true]::before{background:linear-gradient(90deg,#1c6a38 calc(var(--u)*4),#5cf07e 0)}
+/* the three slots: a sunken socket until something is in it */
+#shop .slots{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#shop .slot{min-height:58px;padding:6px;background:linear-gradient(90deg,var(--c,transparent) calc(var(--u)*2),#1b2443 0);box-shadow:inset 0 var(--u) 0 #35436f,inset 0 calc(var(--u)*-1) 0 #0c1226;display:flex;flex-direction:column;gap:4px;font-size:11px}
+#shop .slot .st{display:flex;align-items:center;gap:6px;min-width:0}#shop .slot .st b{min-width:0;font:400 11px/1.15 var(--font-ui)}#shop .slot .st .tier{display:flex;margin:4px 0 1px}
+#shop .slot.empty{align-items:center;justify-content:center;background:#0c1226;box-shadow:inset 0 var(--u) 0 #060a18,inset 0 calc(var(--u)*-1) 0 #26325a;color:#8592bd;font:400 10px/1.2 var(--font-ui);text-align:center}
+#shop .slot button{margin-top:auto;padding:4px;min-height:44px;min-width:64px;background:#26325a;box-shadow:inset 0 var(--u) 0 #46558a,inset 0 calc(var(--u)*-2) 0 #161f3c}#shop .slot button.arm{background:#cc3a26;box-shadow:inset 0 var(--u) 0 #ff8a70,inset 0 calc(var(--u)*-2) 0 #7c1c14}
+#shop .slot .eff{font-size:10.5px;font-weight:600;color:#9fe0b0;line-height:1.2}#shop .slot .eff.hn,#shop .slot .eff.nu{color:#ffb38a}#shop .slot.hint{box-shadow:inset 0 0 0 var(--u) #c07850}
+#shop .tier{display:inline-flex;gap:3px;margin-left:6px;vertical-align:1px}#shop .tier i{width:6px;height:6px;background:#3a4262;box-shadow:0 0 0 1px #0b1024}#shop .tier i.on{background:#ffd23f}#shop .tier i.nx{background:#3a4262;box-shadow:0 0 0 1px #ffd23f}
+/* the tabs, and Buy next: a gold key, its colour filling as the coins come in */
+#shop .tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}#shop .tabs button{min-height:44px;padding:0 2px;background:#1b2443;box-shadow:inset 0 var(--u) 0 #35436f,inset 0 calc(var(--u)*-2) 0 #0c1226;color:#c3cce6}#shop .tabs button.on{background:#ffd23f;color:#16203a;box-shadow:inset 0 var(--u) 0 #fff0b0,inset 0 calc(var(--u)*-1) 0 #c8961e}
+#shop .buynext{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px;min-height:46px;padding:4px 12px 6px 6px;background:#ffd23f;color:#16203a;text-align:left;box-shadow:inset 0 var(--u) 0 #fff0b0,inset 0 calc(var(--u)*-2) 0 #b8860f}#shop .buynext div{min-width:0}#shop .buynext .lb{display:block;font:400 9.5px/1 var(--font-ui);margin-bottom:3px}#shop .buynext b{display:block;font:400 13px/1.1 var(--font-ui);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#shop .buynext em{font:400 12px/1 var(--font-num);text-align:right}
+#shop .buynext:disabled{background:linear-gradient(90deg,#8a6a1c calc(var(--p,0)*100%),#2c2a34 0);color:#fff;box-shadow:inset 0 var(--u) 0 rgba(255,240,176,.35),inset 0 calc(var(--u)*-2) 0 rgba(6,8,18,.5)}
+#shop .buynext .tier i{box-shadow:0 0 0 1px #16203a}#shop .buynext .tier i.nx{background:#fff}
+/* the goods: a card each, its price on a tag. One you can't buy yet stays readable, its tag dull (v121) */
+#shop .it{flex:none;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px;padding:6px 8px 7px 6px;background:#1b2443;text-align:left;width:100%;box-shadow:inset 0 var(--u) 0 #35436f,inset 0 calc(var(--u)*-1) 0 #0c1226}
+#shop .it b{display:block;font:400 12px/1.25 var(--font-ui)}#shop .it small{display:block;font:500 11px/1.3 var(--font-txt);color:#d3d9ea}
+#shop .it em{padding:4px 7px 5px;background:#ffd23f;color:#16203a;font:400 10px/1.1 var(--font-num);white-space:nowrap;text-align:center}#shop em small{display:block;margin-top:3px;font:400 9.5px/1 var(--font-ui)!important;color:inherit!important}#shop .it em:empty{display:none}#shop .it em.w{font:400 9.5px/1.2 var(--font-ui)}
+#shop .it:disabled{background:#151c36}#shop .it:disabled em{background:#2a3459;color:#aeb9da}#shop:not(.away) .it:disabled .ico{filter:saturate(.45) brightness(.8)}#shop.away .it.can em{background:#6a5520;color:#ffe9a8}
+#shop .it.own{background:#2c2a3e;box-shadow:inset 0 var(--u) 0 #8a7430,inset 0 calc(var(--u)*-1) 0 #0c1226}#shop .it.nouse{opacity:.5}
+#shop .it small.why{color:#9fd4ff}#shop .it small.why.nu{color:#ffb38a}
+#shop .sug{display:inline-block;margin-left:7px;padding:2px 5px;background:#4a4022;color:#ffd23f;font:400 9px/1 var(--font-ui);vertical-align:1px}#shop .sug.nx{background:#ffd23f;color:#16203a}
+#shop .sec{flex:none;display:flex;align-items:center;gap:8px;margin:6px 2px 0;font:400 10px/1.1 var(--font-ui);color:#dcab68}#shop .sec::after{content:'';flex:1;height:var(--u);background:#3a2f3c}#shop .sec:first-child{margin-top:0}
+#shop .tip{font-size:11px;color:rgba(255,255,255,.65);padding:4px 2px 2px}
+/* pressed: down a pixel; a keyboard's focus: a ring inside the cut edge (v121) */
+#shop button:not(:disabled):active{transform:translateY(var(--u))}#shop button:focus-visible{outline:2px solid #9fd4ff;outline-offset:-4px}
+/* the item just bought flies to its slot, which flashes */
+#shop .got{animation:got .5s .26s steps(5)}@keyframes got{0%{filter:brightness(2.6)}100%{filter:none}}
+#shop:not(.hid){animation:toastin .18s var(--out)}
+@media (hover:hover){#shop .it:not(:disabled):hover{background:#26325a}}
 /* an upright phone: the shop takes the screen's height, so the list shows more than one row (v117) */
 @media (orientation:portrait) and (max-width:700px){#shop{top:calc(10px + env(safe-area-inset-top));max-height:calc(100% - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}}
 @media (orientation:landscape){#shop{top:calc(56px + env(safe-area-inset-top));width:min(360px,44vw);max-height:calc(100% - 66px - env(safe-area-inset-top))}}
-/* a short landscape screen (a phone on its side): two columns, the header and your slots on the left, the tabs, Buy next
-   and the list on the right (v115). v121: the panel takes the screen's height and the list the rest of the right column;
-   until then Buy next shared a row with the slots and stretched to their height, leaving the list 52 px (one row) on an
-   iPhone 13 */
+/* a short landscape screen (a phone on its side): two columns (v115). Left: your coins, your slots, and the stall in the room
+   that leaves (none: no stall). Right: the tabs, Buy next and the list, which takes the rest of the height (v121). */
 @media (orientation:landscape) and (max-height:500px){#battle #shop{top:calc(6px + env(safe-area-inset-top));width:min(680px,calc(100vw - 120px - env(safe-area-inset-left) - env(safe-area-inset-right)));height:calc(100% - 12px - env(safe-area-inset-top) - env(safe-area-inset-bottom));max-height:none;display:grid;grid-template-columns:minmax(0,.82fr) minmax(0,1.38fr);grid-template-rows:auto auto minmax(0,1fr);column-gap:10px;row-gap:6px}
-#battle #shop>*{grid-column:1}#battle #shop>.hd{grid-row:1}#battle #shop>.note{grid-row:2}#battle #shop>.slots{grid-row:2/4;align-self:start}#battle #shop>.note~.slots{grid-row:3/4}
-#battle #shop>.tabs{grid-column:2;grid-row:1}#battle #shop>.buynext{grid-column:2;grid-row:2}#battle #shop>.list{grid-column:2;grid-row:3/4;min-height:0}#battle #shop>.list:not(.buynext~.list){grid-row:2/4}
-#battle #shop .slots{grid-template-columns:1fr}#battle #shop .slot{min-height:0;flex-direction:row;align-items:center;gap:6px;padding:4px 6px}#battle #shop .slot .st{flex:1;min-width:0}#battle #shop .slot.empty{min-height:40px}#battle #shop .slot .eff:not(.hn):not(.nu){display:none}#battle #shop .slot .eff.hn,#battle #shop .slot .eff.nu{flex-basis:100%;order:9;font-size:10px} /* v122: the sell hint and "No use now" stay */#battle #shop .slot:has(.eff.hn),#battle #shop .slot:has(.eff.nu){flex-wrap:wrap}#battle #shop .slot button{margin:0}
-#battle #shop .tabs button{font-size:11px;padding:0 2px}#battle #shop .hd b{display:none}#battle #shop .hd span{flex:1}#battle #shop .hd{flex-wrap:wrap;row-gap:4px}#battle #shop .hd .abuy{order:3} /* v122: Buy for me under the coins and ✕ when they don't fit beside it (an iPhone SE: the ✕ was squeezed under the tabs) */
+#battle #shop>.lc{grid-column:1;grid-row:1/4;display:flex;flex-direction:column;gap:6px;min-height:0}#battle #shop>.tabs{grid-column:2;grid-row:1}#battle #shop>.buynext{grid-column:2;grid-row:2}#battle #shop>.list{grid-column:2;grid-row:3/4;min-height:0}#battle #shop>.list:not(.buynext~.list){grid-row:2/4}
+#battle #shop .stall{order:3;flex:1 1 0;height:auto;min-height:0;max-height:100px;margin:auto 0 -10px -10px;container-type:size}@container (max-height:51px){#shop .stall>*{display:none!important}}#battle #shop .stall:has(+*){background:none}#battle #shop .say{top:24px;left:80px;max-width:calc(100% - 90px)}
+#battle #shop .slots{grid-template-columns:1fr}#battle #shop .slot{min-height:0;flex-direction:row;align-items:center;gap:6px;padding:4px 6px}#battle #shop .slot .st{flex:1;min-width:0}#battle #shop .slot.empty{min-height:40px}#battle #shop .slot .eff:not(.hn):not(.nu){display:none}#battle #shop .slot .eff.hn,#battle #shop .slot .eff.nu{flex-basis:100%;order:9} /* v122: the sell hint and "No use now" stay */#battle #shop .slot:has(.eff.hn),#battle #shop .slot:has(.eff.nu){flex-wrap:wrap}#battle #shop .slot button{margin:0}
+#battle #shop .hd b{display:none}#battle #shop .hd span{flex:1}#battle #shop .hd{flex-wrap:wrap;row-gap:4px;min-height:44px}#battle #shop .hd .abuy{order:3} /* v122: Buy for me under the coins and the close button when they don't fit beside it */
 #battle #shop .it small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}}
-#shop:not(.hid){animation:toastin .18s var(--out)}
-#shop .hd{display:flex;align-items:center;gap:8px}#shop .hd b{flex:1;font-size:15px}#shop .hd span{color:#ffd23f;font-weight:800;font-variant-numeric:tabular-nums}
-#shop .hd span.pop{animation:cpop .18s steps(3)}@keyframes cpop{50%{transform:scale(1.25) translateY(-1px)}}
-#shop .hd button{width:44px;height:44px;margin:-6px -4px -6px 0;border-radius:10px;border:0;background:rgba(255,255,255,.12);color:#fff;font-size:16px;font-weight:800}
-/* Buy for me (v121): a small switch in the header */
-#shop .hd button.abuy{position:relative;width:auto;height:32px;margin:0;padding:0 10px 0 25px;border-radius:99px;background:rgba(255,255,255,.1);color:rgba(255,255,255,.75);font:inherit;font-size:11px;font-weight:800;white-space:nowrap}#shop .hd .abuy::before{content:'';position:absolute;left:9px;top:50%;width:10px;height:10px;margin-top:-5px;border-radius:50%;background:rgba(255,255,255,.3)}#shop .hd .abuy::after{content:'';position:absolute;inset:-6px -2px}
-#shop .hd .abuy[aria-checked=true]{background:rgba(52,199,89,.22);color:#b8f5c8}#shop .hd .abuy[aria-checked=true]::before{background:#34c759;box-shadow:0 0 0 2px rgba(52,199,89,.35)}
-#shop .slot.hint{box-shadow:inset 0 0 0 1px rgba(255,179,138,.6)}#shop .slot .eff.hn{color:#ffb38a}
-#shop .note{font-size:12px;color:#ffcf8a;background:rgba(255,160,60,.14);padding:6px 8px;border-radius:8px}
 /* v121: each held item's picture in a sunken square of its colour (main.js itemIcon), its tier as three squares */
-.ico{position:relative;flex:none;display:grid;place-items:center;width:calc(var(--icz,30px) + 8px);height:calc(var(--icz,30px) + 8px);border-radius:8px;background:color-mix(in srgb,var(--c) 35%,#4a5580);box-shadow:inset 0 2px 0 rgba(0,0,0,.35),inset 0 -1px 0 rgba(255,255,255,.2)}
+.ico{position:relative;flex:none;display:grid;place-items:center;width:calc(var(--icz,30px) + 8px);height:calc(var(--icz,30px) + 8px);background:color-mix(in srgb,var(--c) 35%,#4a5580);box-shadow:inset 0 var(--u,2px) 0 rgba(8,10,30,.45),inset var(--u,2px) 0 0 rgba(8,10,30,.22),inset 0 calc(var(--u,2px)*-1) 0 rgba(255,255,255,.2)}
 .ico img{display:none;width:var(--icz,30px);height:var(--icz,30px);image-rendering:pixelated}.ico.ok img{display:block}.ico.ok .fb{display:none!important}
 .ico .fb{font-family:var(--font-num);font-size:10px;font-weight:400;line-height:1;color:#fff;text-shadow:0 1px 0 #000}
-#shop .tier{display:inline-flex;gap:3px;margin-left:6px;vertical-align:1px}#shop .tier i{width:6px;height:6px;background:#3a4262;box-shadow:0 0 0 1px #0b1024}#shop .tier i.on{background:#ffd23f}#shop .tier i.nx{background:#3a4262;box-shadow:0 0 0 1px #ffd23f}
-#shop .slots{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-#shop .slot{min-height:58px;padding:6px;border-radius:10px;background:rgba(255,255,255,.07);display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:700;border-left:3px solid var(--c,transparent)}
-#shop .slot .st{display:flex;align-items:center;gap:6px;min-width:0}#shop .slot .st b{min-width:0;line-height:1.2}#shop .slot .st .tier{display:flex;margin:4px 0 1px}
-#shop .slot.empty{color:rgba(255,255,255,.55);align-items:center;justify-content:center;border:1px dashed rgba(255,255,255,.18);background:transparent;font-weight:600}
-#shop .slot button{margin-top:auto;border:0;border-radius:7px;padding:4px;min-height:44px;min-width:64px;font-family:inherit;font-size:11px;font-weight:800;line-height:1;background:rgba(255,255,255,.14);color:#fff}#shop .slot button.arm{background:#cc3a26}
-#shop .tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}#shop .tabs button{min-height:44px;border:0;border-radius:8px;background:rgba(255,255,255,.08);color:rgba(255,255,255,.8);font:inherit;font-size:12px;font-weight:800}#shop .tabs button.on{background:#ffd23f;color:#16203a}
-#shop .sug{margin-left:6px;padding:1px 5px;border-radius:5px;background:rgba(255,210,63,.2);color:#ffd23f;font-size:9px;font-weight:800;vertical-align:1px}
-#shop .it{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px;padding:6px 8px 6px 6px;border-radius:10px;border:0;background:rgba(255,255,255,.06);color:#fff;text-align:left;font:inherit;width:100%}
-#shop .it b{display:block;font-size:13px}#shop .it small{display:block;font-size:11px;color:rgba(255,255,255,.82)}
-#shop .it em{font-style:normal;font-weight:800;font-variant-numeric:tabular-nums;color:#ffd23f;white-space:nowrap;text-align:right}#shop em small{display:block;font-size:10px;font-weight:700;color:rgba(255,255,255,.6)}
-/* v121: a row you can't buy yet stays readable, its price and picture dimmed, instead of the whole row at half strength */
-#shop .it:disabled{background:rgba(255,255,255,.035);color:rgba(255,255,255,.82)}#shop .it:disabled em{color:rgba(255,210,63,.55)}#shop .it:disabled .ico{filter:saturate(.45) brightness(.8)}#shop .it.own{background:rgba(255,210,63,.1)}
-#shop .it.nouse{opacity:.45;background:transparent;border:1px dashed rgba(255,255,255,.14)}
-#shop .it small.why{color:#9fd4ff}#shop .it small.why.nu,#shop .slot .eff.nu{color:#ffb38a}
-#shop .slot .eff{font-size:10px;font-weight:700;color:#9fe0b0;line-height:1.2}
-#shop .sug.nx{background:#ffd23f;color:#16203a}
-#shop .sec{margin:6px 2px 0;font-size:10px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:rgba(255,255,255,.55)}#shop .sec:first-child{margin-top:0}
-#shop .buynext{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px;min-height:44px;padding:4px 12px 4px 4px;border:0;border-radius:10px;background:#ffd23f;color:#16203a;font:inherit;text-align:left}#shop .buynext .ico{box-shadow:inset 0 2px 0 rgba(0,0,0,.45),0 0 0 2px #16203a}#shop .buynext div{min-width:0}#shop .buynext .lb{display:block;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.05em}#shop .buynext b{display:block;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#shop .buynext em{font-style:normal;font-weight:800;font-variant-numeric:tabular-nums}
-#shop .buynext:disabled{background:linear-gradient(90deg,rgba(255,210,63,.5) calc(var(--p,0)*100%),rgba(255,210,63,.16) 0);color:#fff}#shop .buynext:disabled em small{color:rgba(255,255,255,.75)}
-#shop .buynext .tier i{box-shadow:0 0 0 1px #16203a}#shop .buynext .tier i.nx{background:#fff}
-/* pressed: down a pixel; a keyboard's focus: a ring (v121) */
-#shop button:not(:disabled):active{transform:translateY(1px)}#shop .it:focus-visible,#shop .buynext:focus-visible,#shop .tabs button:focus-visible{outline:2px solid #9fd4ff;outline-offset:1px}
-/* the item just bought: a white flash and a ring that opens */
-#shop .got{animation:got .5s steps(5)}@keyframes got{0%{box-shadow:0 0 0 2px #fff,0 0 0 0 rgba(255,210,63,.9);background-color:rgba(255,255,255,.35)}100%{box-shadow:0 0 0 2px rgba(255,255,255,0),0 0 0 12px rgba(255,210,63,0)}}
-#shop .tip{font-size:11px;color:rgba(255,255,255,.6);padding:4px 2px 2px}
-@media (hover:hover){#shop .it:not(:disabled):hover{background:rgba(255,255,255,.12)}}
 #buffs{position:absolute;left:calc(60px + env(safe-area-inset-left));top:calc(80px + env(safe-area-inset-top));display:flex;flex-wrap:wrap;gap:7px;max-width:min(270px,40vw);pointer-events:none}
 #buffs i{display:flex;align-items:center;gap:5px;height:14px;padding:0 5px;border-radius:4px;background:rgba(13,17,32,.86);box-shadow:0 0 0 2px var(--ui-outline),0 0 0 3.5px var(--c);color:var(--c);font:400 10px/14px var(--font-ui);white-space:nowrap}#buffs i b{font:400 8px/14px var(--font-num);color:#fff} /* v144: the timers' style (js/timers.js) */
 #boss{position:absolute;left:50%;top:calc(54px + env(safe-area-inset-top));transform:translateX(-50%);display:flex;gap:6px;pointer-events:none;width:max-content} /* the timers (v144, js/timers.js): a chip each, its picture and how long */
@@ -327,14 +335,20 @@ body.brawl :is(.pk,#find,#sets,#chips,#count,#grid,#rand){display:none}body.braw
 @media (min-width:640px),(orientation:landscape){#coach>div{width:min(860px,100%)}.lsg{grid-template-columns:repeat(4,1fr)}.lsg[data-n="3"]{grid-template-columns:repeat(3,1fr)}.lsg[data-n="3"]>figure:first-child{grid-column:auto}}
 @media (orientation:landscape) and (max-height:520px){#coach>div{padding:9px 12px;gap:8px}.lsg{--lh:clamp(70px,24vh,104px)}.lsg.ph{--lh:clamp(50px,15vh,64px);padding-top:8px}.lsg.ph figure{flex-direction:row;align-items:center;gap:8px}.lsg.ph .lsb{flex:0 0 52%}.lsg.ph figcaption{text-align:left}}
 #paused p{margin:0;font-size:14px;color:rgba(255,255,255,.85)}#paused .btn.danger{background:var(--red);color:#fff}#quit{color:#ffa8a8}#paused .group{width:min(380px,92%)}
-#board{position:absolute;left:50%;top:calc(56px + env(safe-area-inset-top));transform:translateX(-50%);z-index:8;padding:8px 10px;width:min(560px,96vw);max-height:calc(100% - 70px);overflow-y:auto;display:grid;grid-template-columns:22px minmax(0,1fr) auto auto auto auto;gap:3px 8px;align-items:center;font-size:12px;cursor:pointer}
-#board .h{font-size:9px;text-transform:uppercase;color:rgba(255,255,255,.75);text-align:right}#board .h.hl{text-align:left}
-#board img{width:22px;height:22px;image-rendering:pixelated}#board span{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}#board b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#board b small{margin-left:5px;font-size:10px;font-weight:600;opacity:.75}
-#board .its{display:inline-flex;gap:2px;margin-left:6px;vertical-align:1px}#board .its i{font-style:normal;font-size:8px;font-weight:800;line-height:1;padding:2px 3px;border-radius:3px;background:var(--c);color:#16203a;letter-spacing:.02em}
-@media (max-width:520px){#board b small{display:block;margin:0;line-height:1.1}#board .its{display:flex;margin:2px 0 0}}
-#board .t{grid-column:1/-1;font-size:11px;font-weight:800;padding-top:4px;border-top:1px solid rgba(255,255,255,.12)}#board .rw:first-child .t{border:0;padding:0}#board .rw{display:contents}#board .pi{display:flex;align-items:center}
-#board .b{color:#8fd0ff}#board .r{color:#ff9a9a}#board .me{color:var(--acc)}#board .dd{opacity:.8}#board img.dd{opacity:.5;filter:grayscale(1)} /* v117: knocked-out rows dimmed less, so their text keeps 4.5:1 */
+/* The scoreboard: a panel for each team, a row for each Pokémon (yours on gold), its items as their pictures (v147) */
+#board{position:absolute;left:50%;top:calc(56px + env(safe-area-inset-top));transform:translateX(-50%);z-index:8;padding:8px;width:min(600px,96vw);max-height:calc(100% - 70px);overflow-y:auto;display:flex;flex-direction:column;gap:8px;font:400 11px/1.15 var(--font-ui);cursor:pointer}
+#board .tb{flex:1 1 0;min-width:0;display:grid;grid-template-columns:22px minmax(0,1fr) auto auto auto auto;column-gap:10px;row-gap:2px;align-content:start;align-items:center}
+#board .rw{display:grid;grid-template-columns:subgrid;grid-column:1/-1;align-items:center;padding:2px 6px;background:#161d38}#board .rw.you{background:#3a3318}#board .rw.hd{background:none;padding-top:0;padding-bottom:0}
+@supports not (grid-template-columns:subgrid){#board .rw{display:contents}}
+#board .h{font-size:9px;color:#a9b4d6;text-align:right}#board .h.hl{text-align:left}
+#board .n{overflow:hidden;text-overflow:ellipsis}#board .pi img{width:22px;height:22px;image-rendering:pixelated}#board .rw>span{text-align:right;white-space:nowrap;word-spacing:-.3em}#board b{font-weight:400;display:flex;align-items:center;gap:2px 7px;min-width:0;white-space:nowrap}
+#board b small{font-size:9px;color:#a9b4d6}#board .pi{display:flex;align-items:center}
+#board .its{display:inline-flex;gap:3px;margin-left:auto}#board .its .ico{--icz:var(--ics,15px);--p:33.4%;width:calc(var(--icz) + 4px);height:calc(var(--icz) + 6px);padding-bottom:2px;box-sizing:border-box;box-shadow:inset 0 -2px 0 #0c1226}#board .its .ico::after{content:'';position:absolute;left:0;bottom:0;width:var(--p);height:2px;background:#ffd23f}#board .its .l2{--p:66.7%}#board .its .l3{--p:100%}#board .its .fb{font-size:6px}
+#board .t{grid-column:1/-1;font-size:11px;padding:3px 0 2px}#board .tb.b{box-shadow:inset 0 2px 0 #3f86cc;padding-top:5px}#board .tb.r{box-shadow:inset 0 2px 0 #c94a4a;padding-top:5px}
+#board .rw .b{color:#8fd0ff}#board .rw .r{color:#ff9a9a}#board .rw .me{color:var(--acc)}#board .dd{opacity:.8}#board img.dd{opacity:.5;filter:grayscale(1)} /* v117: knocked-out rows dimmed less, so their text keeps 4.5:1 */
+@media (max-width:520px){#board b{flex-wrap:wrap}#board .n{flex-basis:100%}#board .its{margin:0}#board .tb{column-gap:7px}#board .h{font-size:8px}#board .rw{padding:3px 5px}}
+@media (max-width:350px){#board .tb{column-gap:4px}#board,#board .t{font-size:10px}}
+@media (orientation:landscape) and (max-height:500px){#board{flex-direction:row;width:min(780px,calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)))}#board b{flex-wrap:wrap}#board .n{flex-basis:100%}#board .its{margin:0}#board .tb{column-gap:8px}#board .h{font-size:8px}}
 #vs{position:absolute;inset:0;z-index:13;overflow:hidden;background:#060811;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px}
 /* v132: the screen is split between the teams, each half the map in its colour; they slide in, the names follow and VS lands */
 #vs::before,#vs::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(160deg,rgba(18,70,190,.72),rgba(8,20,70,.9)),var(--vp) 30% 40%/auto 260%;image-rendering:pixelated;clip-path:polygon(0 0,100% 0,100% 45%,0 55%)}
@@ -371,7 +385,7 @@ body.brawl :is(.pk,#find,#sets,#chips,#count,#grid,#rand){display:none}body.braw
 @media (max-height:430px){#me{width:min(220px,36vw)}#me img{width:34px;height:34px}}
 /* small phones (v115): a tighter panel, name, score box and minimap, so none of them overlap and the name isn't cut */
 @media (max-width:440px),(max-height:430px){.mn{font-size:11px;letter-spacing:0;gap:4px}.mn span{font-size:9px;letter-spacing:0}.mrow{font-size:9px;letter-spacing:0}
-  #score{gap:5px;padding:4px 7px}#score b{font-size:14px;min-width:26px}#clock{font-size:10px}}
+  #score{gap:5px;padding:4px 7px}#score b{font-size:14px;min-width:26px}#clock{font-size:10px}#clock.wv{font-size:12px}}
 @media (orientation:portrait) and (max-width:440px){#me{width:calc(100vw - 24px - min(198px,46vw) - env(safe-area-inset-left) - env(safe-area-inset-right));max-width:250px}#me img{width:32px;height:32px}}
 @media (orientation:portrait) and (max-width:340px){#me img{display:none}}
 @media (orientation:portrait) and (max-width:360px){#battle.rift #score .pips{display:none}} /* the minimap shows the same towers; here there's no room for both the panel and the markers */
@@ -594,7 +608,7 @@ button:focus-visible,#q:focus-visible,#pick:focus-visible,label.btn:focus-visibl
 html{scroll-padding-top:calc(66px + env(safe-area-inset-top));scroll-padding-bottom:calc(84px + env(safe-area-inset-bottom))}.sheet>div{scroll-padding-bottom:96px;scroll-padding-top:44px}
 /* v117: a skip link, seen only when focused, past the 560 cards to Play */
 #skip{position:fixed;left:8px;top:-60px;z-index:50;padding:10px 14px;border-radius:10px;background:#ffd23f;color:#16203a;font-weight:800;text-decoration:none}#skip:focus{top:calc(8px + env(safe-area-inset-top))}
-@media (prefers-reduced-motion:reduce){#vs:not(.hid)::before,#vs:not(.hid)::after,#vs:not(.hid) h3,#vs:not(.hid) .side>div,#shop:not(.hid),#shop .got,#shop .hd span.pop,#shopb.aff::after{animation:none!important}} /* v117: the leftovers */
+@media (prefers-reduced-motion:reduce){#vs:not(.hid)::before,#vs:not(.hid)::after,#vs:not(.hid) h3,#vs:not(.hid) .side>div,#shop .say.pop,#shop .got,#shop:not(.hid),#shop .got,#shop .hd span.pop,#shopb.aff::after{animation:none!important}} /* v117: the leftovers */
 /* v117: a duel's two new moves, chosen on the VS screen */
 #vs .vpk{display:flex;flex-direction:column;gap:6px;align-items:center;margin:6px 0;max-width:min(520px,92vw)}#vs .vpr{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:center}#vs .vpr>b{font-size:12px;min-width:34px}#vs .vpr .btn{min-height:44px;padding:6px 12px;font-size:13px;box-shadow:inset 0 0 0 2px var(--c,#fff);touch-action:manipulation}#vs .vpr .btn.on{background:var(--c,#fff);color:var(--txt)}#vs .vpk small{font-size:11px;opacity:.85;text-align:center}
 /* v126: left-handed with big buttons on a phone held sideways, the Ultimate reached up under the shop button: that goes beside pause */
@@ -668,7 +682,7 @@ html{scroll-padding-top:calc(66px + env(safe-area-inset-top));scroll-padding-bot
 /* a move choice's facts in sentence case: capitals ran "7 S COOLDOWN · REACH 260" together */
 #upg button span{font-size:11px;line-height:1.3;text-transform:none;letter-spacing:0;color:rgba(255,255,255,.85)}#upg button .fl::first-letter{text-transform:uppercase}
 /* the scoreboard: solid enough that the fight behind it doesn't show through the numbers; a narrow phone's columns closer */
-#battle #board{background:rgba(11,15,32,.98)}#mee.full{color:var(--acc)}#mek{flex:none;word-spacing:-.45em}@media (orientation:portrait) and (max-width:380px){#battle.upgm #toast.tip{visibility:hidden}}@media (max-width:430px){#board{column-gap:6px;padding:8px;font-size:11.5px}#board span{word-spacing:-.14em}#board .h{font-size:7.5px;letter-spacing:-.02em}}@media (max-width:350px){#board{column-gap:4px;font-size:11px;grid-template-columns:20px minmax(0,1fr) auto auto auto auto}#board .its i{font-size:7px;padding:2px 1px}#board .its{gap:1px}#board img{width:20px;height:20px}}
+#battle #board{background:rgba(11,15,32,.98)}#mee.full{color:var(--acc)}#mek{flex:none;word-spacing:-.45em}@media (orientation:portrait) and (max-width:380px){#battle.upgm #toast.tip{visibility:hidden}}
 /* the pause screen: the HUD's lettering, where the match stands, and gold for the way back in */
 #paused h2{font:400 20px/1.2 var(--font-num);letter-spacing:.02em;text-shadow:0 3px 0 rgba(6,8,16,.8)}#resume{background:var(--acc);color:#16203a}
 #pinfo{flex:none;display:flex;align-items:center;gap:12px;width:min(360px,90%);padding:9px 14px 9px 9px;border-radius:12px;background:rgba(13,17,32,.92);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1),0 0 0 2px var(--ui-outline),0 3px 0 0 rgba(6,8,16,.55);text-align:left}
