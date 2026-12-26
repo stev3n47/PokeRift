@@ -2,7 +2,7 @@
 // ===== Seen through whatever covers them (v144) =====
 // A Pokémon that walks behind a tree, a tower or a boss's body is still there to see: just the part of it that is covered
 // shows through, to the pixel, as its own shape in its team's colour (yours in gold). Nothing changes while nothing covers
-// it. (v117 to v143 only you showed, drawn again whole over a rim of gold whenever something stood in front of you within
+// it. Behind another body it is only the line round them: whoever is in front stays whole (v151). (v117 to v143 only you showed, drawn again whole over a rim of gold whenever something stood in front of you within
 // reach, covering you or not: near any tree or tower your colours were washed out in gold.)
 const XRAY = { n: 6, big: 40, tall: 14, col: '#ffd23f', a: 0.95, own: 0.88, foe: 0.5, foeA: 0.82, mate: 0.5, mateA: 0.6 }; // n: how many at most in a frame; big: a body at least this tall (art pixels) hides others too; tall: so does a tree or stone; own, foe, mate: how much of their own colours show
 const xrPool = []; let xrN = 0; // a small canvas for each shown in a frame
@@ -33,13 +33,14 @@ function xrDraw(list, t) {
   W.sort(function (a, b) { return a.d - b.d; });
   for (let k = 0; k < W.length && xrN < XRAY.n; k++) {
     const u = W[k].u, me = u === H, R = u.rf, P = scPick(R[0], R[1], R[2], R[3]), a = P.a, sx = P.sx, sy = P.sy, G = scGeo(a, R[0], R[4], R[5], R[6], R[7]), gx = G.x, gy = G.y, gw = G.w, gh = G.h, B = XRB;
-    B.x = gx / 2 - 1; B.y = gy / 2 - 1; B.w = Math.ceil(gw / 2) + 2; B.h = Math.ceil(gh / 2) + 2; let c = null, g = null;
+    B.x = gx / 2 - 1; B.y = gy / 2 - 1; B.w = Math.ceil(gw / 2) + 2; B.h = Math.ceil(gh / 2) + 2; let c = null, g = null, solid = me;
     for (let i = W[k].i + 1; i < list.length; i++) { const o = list[i]; if (o.pb || o.pf || o.gf || o.dy || o.rk || o.md || !xrOver(o, B, me)) continue;
-      if (!c) { c = xrCanvas(B.w, B.h); g = c.g; g.setTransform(0.5, 0, 0, 0.5, -B.x, -B.y); } xrShape(g, o, t); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
+      if (!c) { c = xrCanvas(B.w, B.h); g = c.g; g.setTransform(0.5, 0, 0, 0.5, -B.x, -B.y); } if (o.vox || o.dec || isStruct(o)) solid = true; xrShape(g, o, t); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
     if (!c) continue;
     const col = me ? XRAY.col : TEAMC[u.team]; g.globalCompositeOperation = 'source-in'; // their shape and its rim, kept only where something covers it
     g.drawImage(scRim(a, sx, sy, col), gx - 2, gy - 2, gw + 4, gh + 4);
-    g.globalCompositeOperation = 'source-atop'; g.globalAlpha = me ? XRAY.own : u.team === H.team ? XRAY.mate : XRAY.foe; g.drawImage(a.img, sx, sy, a.fw, a.fh, gx, gy, gw, gh);
-    ctx.globalAlpha = me ? XRAY.a : u.team === H.team ? XRAY.mateA : XRAY.foeA; ctx.drawImage(c, 0, 0, B.w, B.h, B.x * 2, B.y * 2, B.w * 2, B.h * 2); ctx.globalAlpha = 1;
+    if (solid) { g.globalCompositeOperation = 'source-atop'; g.globalAlpha = me ? XRAY.own : u.team === H.team ? XRAY.mate : XRAY.foe; } else g.globalCompositeOperation = 'destination-out'; // behind another body only the rim (v151): two in one place, both half there, were neither
+    g.drawImage(a.img, sx, sy, a.fw, a.fh, gx, gy, gw, gh);
+    ctx.globalAlpha = !solid ? 1 : me ? XRAY.a : u.team === H.team ? XRAY.mateA : XRAY.foeA; ctx.drawImage(c, 0, 0, B.w, B.h, B.x * 2, B.y * 2, B.w * 2, B.h * 2); ctx.globalAlpha = 1;
   }
 }

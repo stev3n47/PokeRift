@@ -21,3 +21,10 @@ test('the small canvases are used again frame after frame, wiped, and only ever 
   X.next(); const a = X.xrCanvas(20, 30), b = X.xrCanvas(10, 10); assert.notStrictEqual(a, b); X.next(); const c = X.xrCanvas(18, 30); assert.strictEqual(c, a); assert.strictEqual(c.wiped, 1); assert.deepStrictEqual([c.width, c.height], [20, 30]);
   X.next(); X.xrCanvas(40, 8); assert.deepStrictEqual([a.width, a.height], [40, 30]); assert.strictEqual(made.length, 2);
 });
+test('behind a tree a fighter shows filled in, behind another body only as a line round it; you always show filled in', function () {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'xray.js'), 'utf8'), ops = [], g = { setTransform: function () { }, clearRect: function () { }, drawImage: function () { ops.push(this.globalCompositeOperation); } }, ctx = { drawImage: function () { ops.push('shown ' + this.globalAlpha); } };
+  const H = { k: 'mon', team: 0, x: 0, y: 0 }, C = vm.createContext({ Math, S: { human: H }, RFN: 1, ctx: ctx, TEAMC: ['#00f', '#f00'], document: { createElement: function () { return { width: 0, height: 0, getContext: function () { return g; } }; } }, isStruct: function () { return false; }, twMem: function () { }, STK: { inView: function () { return true; } }, scRim: function () { return {}; }, scPick: function () { return { a: {}, sx: 0, sy: 0 }; }, scGeo: function (a, r) { return { x: 0, y: 0, w: 40, h: r.h * 2 }; } });
+  vm.runInContext(src + ';xrShape = function () { }; xrOver = function (o) { return !!o.over; }; globalThis.go = xrDraw;', C); const run = function (u, over) { ops.length = 0; C.go([u, over], 0); return ops.slice(); }, foe = { k: 'mon', team: 1, x: 9, y: 9, rf: [{ h: 20 }], rfT: 1 };
+  assert.deepStrictEqual(run(foe, { over: 1, k: 'mon' }), ['source-in', 'destination-out', 'shown 1']); assert.deepStrictEqual(run(foe, { over: 1, vox: 1 }), ['source-in', 'source-atop', 'shown 0.82']);
+  Object.assign(H, { rf: [{ h: 20 }], rfT: 1 }); assert.deepStrictEqual(run(H, { over: 1, k: 'mon' }), ['source-in', 'source-atop', 'shown 0.95']);
+});

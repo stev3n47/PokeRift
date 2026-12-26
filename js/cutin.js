@@ -11,7 +11,9 @@ let cut = null;
 function cutAt(f) { if (f < CTN.inn) { const q = 1 - Math.max(0, f) / CTN.inn; return -q * q * q; } f -= CTN.inn + CTN.hold; if (f <= 0) return 0; const q = Math.min(1, f / CTN.out); return q * q; }
 // The size of its pixels, in screen pixels: two CSS pixels each, or fewer where the band would not fit across.
 function cutPx(w, wide, dpr) { return Math.max(1, Math.min(Math.round(2 * dpr), Math.floor(wide * dpr * 0.94 / w))); }
+function cutKo() { return $('battle').classList.contains('ko'); } // you are down: that card says what happened and when you are back, so nothing slides over it (v151)
 function cutin(u) {
+  if (cutKo()) return;
   let c = $('cutin'); if (!c) { c = el('canvas'); c.id = 'cutin'; c.setAttribute('aria-hidden', 'true'); $('battle').appendChild(c); }
   const t = u.team === S.human.team ? 0 : 1, word = blockWord(u.ultMv.n.toUpperCase(), '#ffd23f'), sub = u === S.human ? 'ULTIMATE' : u.M.name.toUpperCase(), W = 47 + word.width + CTN.tail, k = cutPx(W, vw, dpr), col = TCOL[u.ultMv.t], f = function (a, b) { return kyMix(kyInt(col), a, b); };
   cut = { c: c, t: t, word: word, sub: sub, dex: u.M.dex, W: W, k: k, at: performance.now(), last: -1, R: [f(0xff140804, 0.78), f(0xff140804, 0.58), f(0xff140804, 0.36), f(0xff140804, 0.1), f(0xffffffff, 0.45)], E: CTN.team[t].map(kyInt) };
@@ -20,7 +22,7 @@ function cutin(u) {
 function cutStop() { cut = null; const c = $('cutin'); if (c) c.className = 'hid'; }
 // Once a drawn frame.
 function cutTick() {
-  if (!cut) return; const q = cut, f = Math.floor((performance.now() - q.at) * 0.06); if (f >= CTN.inn + CTN.hold + CTN.out) { cutStop(); return; } if (f === q.last) return; q.last = f; cutDraw(q, kyStill.matches ? CTN.inn + 6 : f);
+  if (!cut) return; const q = cut, f = Math.floor((performance.now() - q.at) * 0.06); if (f >= CTN.inn + CTN.hold + CTN.out || cutKo()) { cutStop(); return; } if (f === q.last) return; q.last = f; cutDraw(q, kyStill.matches ? CTN.inn + 6 : f);
 }
 function cutDraw(q, f) {
   const W = q.W, HH = q.c.height, D = q.d, R = q.R, E = q.E, top = 6, H = CTN.H, mir = q.t === 1, g = q.c.getContext('2d'), off = Math.round(cutAt(f) * W), hot = f >= CTN.inn && f < CTN.inn + 4, put = function (x, y, v) { x += off; if (x < 0 || x >= W) return; D[y * W + (mir ? W - 1 - x : x)] = v; }; D.fill(0);

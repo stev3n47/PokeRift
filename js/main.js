@@ -1465,7 +1465,7 @@ function drawUnit(u, t) {
     const bx = rx + 5 + ((t >> 4) & 1), by = ry + 3 + ((t >> 4) & 1), X = Math.round(x / 2), Y = Math.round(y / 2) + 1;
     ctx.globalAlpha = 0.95; [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (c) { const cx = X + c[0] * bx, cy = Y + c[1] * by; pxBox(ctx, c[0] < 0 ? cx : cx - 2, cy, 3, 1, '#ff3b3b'); pxBox(ctx, cx, c[1] < 0 ? cy : cy - 2, 1, 3, '#ff3b3b'); }); ctx.globalAlpha = 1; }
   // a hit flashes the sprite: first few frames a pure white silhouette like pokearena, then a decaying tint
-  const frozen = u.sts && u.sts[3] > 0, wash = hitWash(u, t) || (frozen ? 'rgba(170,220,250,.7)' : u.power > 0 && (t >> 3) % 2 ? 'rgba(255,90,60,.3)' : null);
+  const frozen = u.sts && u.sts[3] > 0, wash = hitWash(u, t) || (frozen ? 'rgba(170,220,250,.22)' : null); // power, shields and the rest are drawn on it: js/aura.js
   if (set) {
     let lx = 0, ly = 0; if (u.an === 'Attack' && !A && !u.dash && (u.once || u.wu)) { const e = t - u.at0, b = Math.max(0, 1 - Math.max(0, e - HOLD) / 9), o = u.wu ? -5 * u.wu : 12 * b * b; lx = (u.lfx || 0) * o; ly = (u.lfy || 0) * o * 0.8; } // drawn back, then thrown at what it struck and held there
     sqStep(u, t);
@@ -1503,9 +1503,11 @@ function drawUnit(u, t) {
         scDraw(ctx, set, g.an, g.t, g.row, g.x, g.y + 2 - hz, px, tc); ctx.restore(); }
     }
     const ft = u.an === 'Walk' ? u.wph || 0 : time, sy = y + 2 - z + ly - hz;
+    auraBack(ctx, u, set, u.an, ft, u.row, x + lx, sy, px, u.sq, t);
     // A rim in its team's colour (gold for you) round each Pokémon, so a crowd reads at a glance as two sides.
     if (u.k === 'mon' && !u.dead) { const ga = ctx.globalAlpha; ctx.globalAlpha = ga * 0.8; scOutline(ctx, set, u.an, ft, u.row, x + lx, sy, px, u === H ? '#ffd23f' : TEAMC[u.team], u.sq); ctx.globalAlpha = ga; }
-    scDraw(ctx, set, u.an, ft, u.row, x + lx, sy, px, wash, u.sq);
+    scDraw(ctx, set, u.an, ft, u.row, x + lx, sy, px, wash, u.sq); const worn = auraFront(ctx, u, set, u.an, ft, u.row, x + lx, sy, px, u.sq, t);
+    if (worn && !paused && seen(u.x, u.y, 60)) { emit(worn === 'out' ? 'magic' : 'ice', x, y - 14, 10, worn === 'out' ? 4 : 8, { spd: 2.4, up: 2.2, life: 18, s: 3 }); if (worn === 'broke') { vfxPush({ k: 'ripple', x: x, y: y + 2, r: 22, life: 14, max: 14 }); sfx('block'); } else if (worn === 'thaw') sfx('block'); }
     if (!u.dead) { const R = u.rf || uKeep(u, 'rf', []); R[0] = set; R[1] = u.an; R[2] = ft; R[3] = u.row; R[4] = x + lx; R[5] = sy; R[6] = px; R[7] = u.sq; R[8] = wade ? y - 4 - wl : y + 2; u.rfT = RFN; } // how it was drawn: for its reflection (v125, js/life.js) and to show through what covers it (js/xray.js)
     if (wy !== null && wi > 0.4) { ctx.save(); ctx.beginPath(); ctx.rect(x - 400, wy, 800, 8); ctx.clip(); scDraw(ctx, set, u.an, ft, u.row, x + lx, sy, px, '#ffffff', u.sq); ctx.restore(); }
     ctx.restore();
@@ -1524,22 +1526,10 @@ function drawUnit(u, t) {
     }
   } else { ctx.fillStyle = u.flash > 7 ? '#fff' : TCOL[u.ty[0] || 0]; pxOval(ctx, x, y - 14 - z, 7, 7); u.top = y - z - 34; }
   if (u === H && !u.dead && u.brush >= 0) grassEye(u, x + 22, u.top + 12);
-  if (u.shield > 0) { gA.globalAlpha = 0.22; gA.fillStyle = '#bfe6fa'; pxOval(gA, x, y - 16, 14, 15); gA.globalAlpha = 0.9; gA.fillStyle = (t >> 2) % 2 ? '#ffffff' : '#8fd0ff'; pxRing(gA, x, y - 16, 14, 15); gA.globalAlpha = 1; }
-  // Shield break: we track shield from the last frame; if it was positive and just hit zero, throw an ice-shard shatter
-  // burst so the break reads as a real moment instead of a silent recalc. No sim change -- pure render-side detection.
-  if (u.shieldLast > 0 && (!u.shield || u.shield <= 0) && !paused && seen(u.x, u.y, 60)) {
-    emit('ice', x, y - 14, 10, 12, { spd: 2.8, up: 2.6, life: 20, s: 3.5 });
-    emit('spark', x, y - 14, 10, 4, { spd: 3.2, up: 2.4, life: 10 });
-    vfxPush({ k: 'ripple', x: x, y: y + 2, r: 22, life: 14, max: 14 });
-    sfx('block');
-  }
-  u.shieldLast = u.shield || 0;
   if (!paused) {
     if (u.sts && anySt(u)) { const q = u.sts; // each status its own particles, so two at once both show
-      if (q[4] > 0 && t % 4 === 0) emit('fire', x, y, 8, 1, { spd: 0.3, up: 0.9, life: 16, s: 4, jx: 20, jz: 20 });
-      if (q[5] > 0 && t % 8 === 0) emit('magic', x, y, 14, 1, { spd: 0.2, up: 0.5, life: 22, s: 4, jx: 20, jz: 16, ty: T_POISON });
-      if (q[1] > 0 && t % 5 === 0) emit('elec', x, y, 6, 1, { spd: 0.5, life: 6, s: 3, jx: 26, jz: 28 });
-      if (q[3] > 0 && t % 6 === 0) emit('ice', x, y, 20, 1, { spd: 0.6, up: 0.5, life: 16, s: 3, jx: 22 });
+      if (q[4] > 0 && t % 9 === 0) emit('fire', x, y, 14, 1, { spd: 0.3, up: 0.9, life: 16, s: 4, jx: 20, jz: 20 });
+      if (q[1] > 0 && t % 9 === 0) emit('elec', x, y, 6, 1, { spd: 0.5, life: 6, s: 3, jx: 26, jz: 28 });
       if (q[6] > 0 && t % 7 === 0) emit('spark', x, y + 2, 2, 1, { spd: 0.3, up: 0.1, life: 14, s: 3, jx: 24, c: '#8fb8d8' }); }
     if ((u.haste > 0 || u.hg > S.t) && u.moving && t % 2 === 0) emit('wind', x - u.fx * 14, y, 4 + Math.random() * 26, 1, { dir: Math.atan2(-u.fy, -u.fx), arc: 0.2, spd: 3, life: 9 });
     if (u.dash && u.dash.mv) { const dt2 = u.dash.mv.t; for (let q = 0; q < 3; q++) trail(PKIND[TSTY[dt2]], dt2, x + (Math.random() - 0.5) * 22, y, 6 + Math.random() * 26, u.dash.dx * 4, u.dash.dy * 4); }
