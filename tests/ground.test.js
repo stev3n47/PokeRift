@@ -20,7 +20,7 @@ const ter = {}; ['skirmish', 'rift'].forEach(function (id) { const it = G.mapTer
       if (M.river ? G.laneNear(M, x, y) < M.laneW / 2 - 16 : Math.abs(y - M.LY) < M.LH - 16) { lane++; if (way.has(k)) laneOk++; }
       if (G.brushAt(M, x, y) >= 0) { tall++; if (k === TE.TALL) tallOk++; } }
     assert.ok(wet > 100 && wetOk / wet > 0.9, 'water is painted as water: ' + wetOk + '/' + wet); assert.ok(dryOk / dry > 0.985, 'and land as land: ' + dryOk + '/' + dry);
-    assert.ok(lane > 200 && laneOk / lane > (M.river ? 0.99 : 0.9), 'the lanes are bare ground (Skirmish\'s old road has grass between its ruts): ' + laneOk + '/' + lane); if (id === 'rift') assert.ok(tall > 50 && tallOk / tall > 0.85, 'tall grass where you can hide: ' + tallOk + '/' + tall);
+    assert.ok(lane > 200 && laneOk / lane > 0.9, 'the lanes are bare ground (old roads, with some grass between their ruts): ' + laneOk + '/' + lane); if (id === 'rift') assert.ok(tall > 50 && tallOk / tall > 0.85, 'tall grass where you can hide: ' + tallOk + '/' + tall);
     M.bases.forEach(function (b) { assert.strictEqual(name(at(b.x, b.y)), 'YARD', 'each fountain stands on its yard'); });
   });
 });
@@ -29,6 +29,20 @@ test('Skirmish\'s road (v140): the brook goes under it, never over, and red\'s h
   for (let y = 60; y < t.H - 60; y++) for (let x = 300; x < 800; x++) { const k = t.T[y * t.W + x], q = t.T[(t.H - 1 - y) * t.W + (t.W - 1 - x)]; if (Math.abs(y - LY) < 74 && wet.has(k)) over++; if (Math.abs(y - LY) > 90) { if (k === TE.FORD) brook++; all++; if ((k === TE.FORD) === (q === TE.FORD)) same++; } }
   assert.strictEqual(over, 0, 'no water on the road'); assert.ok(brook > 2000, 'a brook on either side of it: ' + brook); assert.ok(same / all > 0.99, same + '/' + all);
   for (let y = LY - 70; y < LY + 70; y += 5) assert.strictEqual(t.T[y * t.W + 549], TE.PAVE, 'a stone crossing over the culvert');
+});
+test('the Rift\'s tracks (v160) lead from every camp of the jungle to a lane or the next one, and never into the trees', function () {
+  const M = G.MAPS.rift, t = ter.rift, P = vm.runInContext('trackPts', c)(), camps = M.camps.filter(function (q) { return q.sz !== 'crab'; }), ends = {}; assert.strictEqual(P.length % 2, 0);
+  P.forEach(function (L, i) { L.forEach(function (p) { assert.ok(!vm.runInContext('blockedAt', c)(M, p[0] * 2, p[1] * 2), 'track ' + i + ' runs into the trees at ' + p); const k = t.T[Math.round(p[1]) * t.W + Math.round(p[0])]; assert.ok(k !== TE.DEEP && k !== TE.LEAF, 'track ' + i + ' at ' + p + ' is ' + name(k)); });
+    [L[0], L[L.length - 1]].forEach(function (p) { const x = p[0] * 2, y = p[1] * 2, j = camps.findIndex(function (q) { return Math.hypot(q.x - x, q.y - y) < 40; }); if (j >= 0) ends[j] = (ends[j] || 0) + 1; else assert.ok(G.laneNear(M, x, y) < M.laneW / 2, 'track ' + i + ' ends nowhere, at ' + [x, y]); }); });
+  camps.forEach(function (q, j) { assert.ok(ends[j] >= 1, 'no track to the camp at ' + [q.x, q.y]); });
+  const H = P.length / 2; for (let i = 0; i < H; i++) assert.deepStrictEqual(Array.from(P[i][5]), Array.from(P[i + H][5]).reverse(), 'red\'s are blue\'s reflected in the river');
+  let dirt = 0; P.forEach(function (L) { L.forEach(function (p) { if (t.T[Math.round(p[1]) * t.W + Math.round(p[0])] !== TE.LAWN) dirt++; }); }); assert.ok(dirt > 2000);
+});
+test('along the Rift\'s lanes (v160): what stands there exists, stands off the road, and each lane has its marks in order', function () {
+  const w = require('../js/wayside.js'), P = require('../js/props.js'), has = P.PROPS || P, known = ['bush', 'rock']; vm.runInContext(src('wayside.js').replace(/^if \(typeof module.*$/m, ''), c); const M = G.MAPS.rift, mk = vm.runInContext('laneMarks', c)(M);
+  w.WAYSIDE.concat([].concat.apply([], w.PLACES.map(function (p) { return p.L; }))).forEach(function (q) { assert.ok(has[q[0]] || known.indexOf(q[0]) >= 0, q[0] + ' is not a prop'); });
+  mk.forEach(function (m, i) { assert.ok(m[0] > 0 && m[0] < m[1] && m[1] < m[2], 'lane ' + i + ': ' + m); const a = vm.runInContext('laneSpot', c)(M.lanes[i], m[2], 0); assert.ok(Math.abs(a.x - a.y) < 30, 'the middle of the lane is at the river: ' + [a.x, a.y]); });
+  w.PLACES.forEach(function (p) { assert.ok(!vm.runInContext('blockedAt', c)(M, p.x, p.y) && G.laneNear(M, p.x, p.y) > 120 && G.brushAt(M, p.x, p.y) < 0, 'a place in the open: ' + [p.x, p.y]); });
 });
 test('what grows keeps to the grass, and is the same every time', function () {
   const t = ter.rift, at = function (x, y) { return x < 0 || y < 0 || x >= t.W || y >= t.H ? TE.LEAF : t.T[y * t.W + x]; }; let n = 0;

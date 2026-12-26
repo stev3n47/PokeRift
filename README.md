@@ -75,6 +75,7 @@ Left-handed controls, and attacking the weakest Pokémon in reach instead of the
 | `js/fx.js` | Particles, projectiles, beams and blasts |
 | `js/scars.js` | Arena damage: the marks moves leave on the ground |
 | `js/ground.js` | The maps' ground, painted a pixel at a time: what each art pixel is (water, sand, lawn, paving...), its colours, and where the trees and props stand |
+| `js/wayside.js` | What lies on the Rift's roads and stands beside them, and the places in its jungle |
 | `js/arena.js` | The Stadium: its pitch, the stone dais in the middle of it, track, wall, stands, and the crowd in them, each a small person seated or on their feet |
 | `js/dais.js` | The light in the Stadium's dais: it runs along the channels in the stone in the colour of whoever holds the hill |
 | `js/brush.js` | Paints a map's ground on another thread, and the towers and guardians on a second one, so a match starts sooner; where there is none, the page paints them itself |

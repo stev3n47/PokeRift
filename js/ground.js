@@ -223,6 +223,32 @@ function roadWork(M) {
     tuft: function (x, y, b) { const h = half(x), v = Math.abs((y - LY) * sg(x) - mid(h)), war = Math.max(0, Math.min(0.2, (h - 690) / 260)); if (v < 21 || v > 58) return false; return N(x / 34, y / 15, 105) * 0.72 + N(x / 8, y / 6, 106) * 0.28 - Math.abs(v - 39) * 0.009 - war > 0.56; }
   };
 }
+// ----- the Rift's roads and tracks (v160) -----
+// Its lanes were bare brown bands with ruled edges, and nothing led from them to the camps. They are old roads too now:
+// paved down the middle near the towers, broken up and trampled away toward the river, grass coming in at the sides and
+// between the ruts. And feet have worn tracks through the jungle, from the lanes to every camp and on to the dens, so you
+// can see which way it is to the next one. d: how far from the road's middle, w: from the river's, in art pixels.
+function riftRoad() {
+  const N = GRD.noise, war = function (w) { return Math.max(0, Math.min(1, (190 - w) / 110)); };
+  return {
+    creep: function (x, y) { return N(x / 38, y / 38, 141) * 9 - 2 + N(x / 11, y / 11, 142) * 3; }, // never past 10
+    stone: function (x, y, d, w) { if (d > 19 || w < 80) return false; return N(x / 32, y / 32, 143) * 0.75 + N(x / 9, y / 9, 144) * 0.35 - Math.max(0, d + (N(x / 44, y / 44, 145) - 0.5) * 9 - 8) * 0.05 - war(w) * 0.5 > 0.43; },
+    tuft: function (x, y, d, w) { if (d < 11 || d > 27) return false; return N(x / 25, y / 25, 146) * 0.74 + N(x / 7, y / 6, 147) * 0.26 - Math.abs(d - 19) * 0.013 - war(w) * 0.22 > 0.6; }
+  };
+}
+// The tracks of blue's half, in world units, each from one place to the next (red's are reflected in the river, as its camps are).
+const PATHS = [
+  [[330, 1720], [560, 1745], [820, 1700]], [[820, 1700], [905, 1830], [965, 2010], [1100, 2160]], [[1100, 2160], [930, 2235], [830, 2340], [660, 2380]], [[660, 2380], [500, 2320], [330, 2230]],
+  [[1100, 2160], [1240, 2180], [1370, 2230]], [[820, 1700], [960, 1590], [1090, 1470], [1100, 1300], [1150, 1160]], [[1440, 2500], [1330, 2400], [1240, 2360]],
+  [[1440, 2500], [1310, 2590], [1228, 2700], [1220, 2940]], [[1220, 2940], [1165, 3080], [1190, 3270]], [[1440, 2500], [1550, 2640], [1720, 2700], [1900, 2780]],
+  [[1900, 2780], [2030, 2650], [2210, 2600], [2330, 2520], [2440, 2450]], [[1900, 2780], [1860, 2930], [1930, 3090], [1900, 3270]]
+];
+// Every track as points two art pixels apart, blue's then red's: [[x, y], ...] each, bent smoothly through its places.
+function trackPts() {
+  const out = []; PATHS.forEach(function (P) { const L = []; for (let i = 0; i < P.length - 1; i++) { const a = P[i - 1] || P[i], b = P[i], c = P[i + 1], d = P[i + 2] || c, n = Math.ceil(Math.hypot(c[0] - b[0], c[1] - b[1]) / 4);
+    for (let k = 0; k < n; k++) { const t = k / n, t2 = t * t, t3 = t2 * t, f = function (j) { return (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t2 + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t3) / 4; }; L.push([f(0), f(1)]); } } out.push(L); });
+  return out.concat(out.map(function (L) { return L.map(function (p) { return [p[1], p[0]]; }); }));
+}
 // ----- what each art pixel of a map is -----
 // Returns (at the end of the generator) { W, H, T, E }: T the ground (TE), E how far a pixel lies in from the edge of its
 // water, road or boardwalk, at most 255. Painted in slices, as the rest of the map is (js/steady.js).
@@ -239,7 +265,7 @@ function* mapTer(M) {
   // the forest: a cell of it blocked is 1, blended between the cells' middles, so its outline runs round their corners
   const Q = M.walls, C = Q.C / 2, wall = gField(W, H, C, function (x, y, i, j) { const a = i - 0.5, b = j - 0.5; let s = 0; [[Math.floor(a), Math.floor(b)], [Math.ceil(a), Math.floor(b)], [Math.floor(a), Math.ceil(b)], [Math.ceil(a), Math.ceil(b)]].forEach(function (q) { const cx = Math.max(0, Math.min(Q.cols - 1, q[0])), cy = Math.max(0, Math.min(Q.rows - 1, q[1])); s += Q.g[cy * Q.cols + cx]; }); return s / 4; });
   const boss = M.camps.filter(function (c) { return c.sz === 'boss'; }), camps = M.camps.filter(function (c) { return c.sz !== 'boss' && c.sz !== 'crab'; }), RX = rift ? 0 : M.RX / 2, LY = rift ? 0 : M.LY / 2, D = M.deep;
-  const RD = rift ? null : roadWork(M); // (v140)
+  const RD = rift ? riftRoad() : roadWork(M); // (v140, the Rift's v160)
   const bend = new Float64Array(rift ? W + H : 0); for (let i = 0; i < bend.length; i++) bend[i] = 12 * Math.sin(i / 140); // the Rift's river winds: how far at each step along it
   const A = new Float32Array(W), B = new Float32Array(W), P = new Float32Array(W), DL = new Float32Array(W), SQ = new Float32Array(W), WL = new Float32Array(W);
   for (let y = 0; y < H; y++) { if (y % 90 === 89) yield; w1.row(y, A); w2.row(y, B); pv.row(y, P); dl.row(y, DL); st.row(y, SQ); wall.row(y, WL);
@@ -249,17 +275,20 @@ function* mapTer(M) {
       const dr = rift ? Math.abs(x - y - bend[x + y]) * Math.SQRT1_2 : Math.abs(x - RX), rw = rift ? M.riverW / 4 : D.w / 2, r = dr + a * 2 + b * 1.2;
       const far = rift ? Math.min(d - hl - 46, r - rw - 38) : d - hl - 22;
       t = far + a * 12 + b * 5 > 0 ? L.WOOD : L.LAWN;
-      if (WL[x] + (a * 4 + b * 2.5) * 0.5 / C > 0.5) t = L.LEAF;
+      if (WL[x] + (a * (rift ? 7 : 4) + b * (rift ? 4 : 2.5)) * 0.5 / C > 0.5) t = L.LEAF;
       // the river: water, and a beach that comes and goes along it
       const wet = r < rw - 1;
       if (wet) { e = Math.min(255, rw - 1 - r); t = e < 4 ? L.SHAL : L.DEEP; if (!rift && y * 2 > D.fn - 8 && y * 2 < D.fs + 8 + a * 6) t = L.FORD; }
       else if (r < rw + 3 + P[x] * P[x] * 17 + b * 1.5) t = L.SAND;
-      if (d < hl - (rift ? 0 : RD.creep(x, y))) { e = Math.min(255, hl - d); t = L.DIRT; if (SQ[x] + (P[x] - 0.5) * 0.7 + b * 0.12 > 0.16 || (!rift && RD.stone(x, y, b))) t = L.PAVE; else if (!rift && RD.tuft(x, y, b)) { t = L.LAWN; e = 0; } }
+      if (d < hl && (d < hl - 10 && rift || d < hl - RD.creep(x, y))) { e = Math.min(255, hl - d); t = L.DIRT; if (SQ[x] + (P[x] - 0.5) * 0.7 + b * 0.12 > 0.16 || (rift ? RD.stone(x, y, d, dr) : RD.stone(x, y, b))) t = L.PAVE; else if (rift ? RD.tuft(x, y, d, dr) : RD.tuft(x, y, b)) { t = L.LAWN; e = 0; } }
       T[k] = t; E[k] = e; } }
   yield;
   // round places, each written over what is there: the camps' trodden earth, the dens' rock, tall grass, the boardwalks, the yards
   const blob = function (cx, cy, rx, ry, rag, t, over) { const seed = Math.round(cx * 7 + cy * 13), x0 = Math.max(0, Math.floor(cx - rx * 1.3)), x1 = Math.min(W - 1, Math.ceil(cx + rx * 1.3)), y0 = Math.max(0, Math.floor(cy - ry * 1.3)), y1 = Math.min(H - 1, Math.ceil(cy + ry * 1.3));
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const dx = (x + 0.5 - cx) / rx, dy = (y + 0.5 - cy) / ry, k = y * W + x, q = Math.sqrt(dx * dx + dy * dy) + (GRD.noise(x / 13, y / 11, seed) - 0.5) * rag * 2 + (gHash(x >> 1, y >> 1, seed) - 0.5) * 0.03; if (q < 1 && (!over || over(T[k], x, y))) { T[k] = t; E[k] = 0; } } };
+  // the tracks: a way worn to bare earth, wider here and narrower there, grown over in places
+  if (rift) trackPts().forEach(function (pts, n) { for (let i = 0; i < pts.length; i += 2) { const cx = pts[i][0], cy = pts[i][1], w = 6 + GRD.noise(cx / 30, cy / 30, 151) * 4; for (let y = Math.max(0, Math.floor(cy - 11)); y <= Math.min(H - 1, cy + 11); y++) for (let x = Math.max(0, Math.floor(cx - 11)); x <= Math.min(W - 1, cx + 11); x++) {
+    const k = y * W + x, q = T[k], ex = x + 0.5 - cx, ey = (y + 0.5 - cy) * 1.1; if ((q !== L.LAWN && q !== L.WOOD && (q !== L.DIRT || E[k] !== 9)) || ex * ex + ey * ey > (w + 2.5) * (w + 2.5)) continue; const d = Math.sqrt(ex * ex + ey * ey) + (GRD.noise(x / 8, y / 7, 152) - 0.5) * 5; if (d > w) continue; if (T[k] !== L.DIRT) { if (d > 1.5 && GRD.noise(x / 13, y / 11, 153) > 0.66) continue; T[k] = L.DIRT; E[k] = 9; } if (d < w - 4 && E[k] === 9) E[k] = 24; } } });
   camps.forEach(function (c) { const w = c.sz === 'big' ? 46 : 38; blob(c.x / 2, c.y / 2, w, w * 0.68, 0.2, L.DIRT, function (t) { return t !== L.PAVE; }); });
   boss.forEach(function (c) { blob(c.x / 2, c.y / 2 + 6, 62, 52, 0.12, L.ROCK, function (t, x, y) { return t !== L.LEAF && (rift || y * 2 > D.n + gHash(x >> 2, 0, 5) * 6 || (t !== L.DEEP && t !== L.SHAL)); }); }); // (the deep water above Skirmish's den stays water: nobody can walk there)
   // a sandbar out in the river, the water deepening away from it as it does from a bank (v155: a flat ring of the palest blue)
@@ -397,17 +426,25 @@ function* landSkirm(o) {
 function tw(o, s, x, y) { return s ? [o.W - x, o.H - y] : [x, y]; }
 // On the ground: the ruts of carts either side of the causeway, slabs that have come loose, and toward the river, where
 // the armies meet, craters, puddles and arrows left standing. Then the culverts.
+// roadKit: what both maps' roads have lying on them, each at an art pixel.
+function roadKit(o) {
+  const g = o.g, D = GRD.R.dirt, K = GRD.R.rock, at = o.at, H = gHash, css = function (c) { return 'rgb(' + (c & 255) + ',' + (c >> 8 & 255) + ',' + (c >> 16 & 255) + ')'; }, box = function (x, y, w, h, c) { g.fillStyle = typeof c === 'number' ? css(c) : c; g.fillRect(Math.round(x), Math.round(y), w, h); };
+  const bare = function (x, y) { return at(x, y) === TE.DIRT; }, ell = function (cx, cy, rx, ry, c) { for (let j = -ry; j <= ry; j++) { const w = Math.round(rx * Math.sqrt(1 - j * j / (ry * ry + 0.5))); if (w > 0) box(cx - w, cy + j, w * 2, 1, c); } };
+  return { box: box, bare: bare,
+    slab: function (x, y, w) { if (!bare(x - 1, y - 1) || !bare(x + w, y + 4)) return; box(x, y + 1, w + 1, 4, D[2]); box(x, y, w, 4, K[5]); box(x, y, w, 1, K[8]); box(x, y + 3, w, 1, K[2]); box(x + w - 1, y + 1, 1, 2, K[3]); },
+    crater: function (x, y, rx, i) { const ry = Math.round(rx * 0.55); if (!bare(x, y)) return; // a lit lip, a dark hollow, the thrown earth about it
+      ell(x + 1, y + 2, rx + 3, ry + 2, D[4]); ell(x, y, rx + 3, ry + 2, D[9]); ell(x + 1, y + 1, rx + 2, ry + 1, D[7]); ell(x, y, rx, ry, D[1]); ell(x + 1, y + 1, rx - 1, ry - 1, D[6]); ell(x, y, rx - 2, ry - 2, D[3]); if (i & 1) { ell(x + 1, y + 1, rx - 5, Math.max(1, ry - 4), '#2f5f94'); box(x - rx / 3, y + 1, rx * 0.7 | 0, 1, '#6aa6da'); box(x, y, 3, 1, '#cfeaff'); } // every other one holds rain
+      for (let k = 0; k < 9; k++) { const a = k * 0.7 + H(k, i, 115), e = rx + 5 + H(k, i, 116) * 9, X = x + Math.cos(a) * e, Y = y + Math.sin(a) * e * 0.55; if (bare(X, Y)) { box(X, Y + 1, 2, 1, D[1]); box(X, Y, 2, 1, D[k & 1 ? 9 : 5]); } } },
+    arrow: function (x, y, d, l, f) { if (!bare(x, y) || !bare(x - d * 6, y - 6)) return; // shot from the other side and still standing
+      for (let k = 0; k < l; k++) { box(x + d * Math.round(k * 0.7), y - k, 1, 1, k < 2 ? '#3a2416' : '#6a4428'); box(x + d * k * -0.2 + 2 + k * 0.7, y + 1, 1, 1, 'rgba(38,26,34,.35)'); } const X = x + d * Math.round(l * 0.7), Y = y - l; box(X - 1, Y, 3, 1, '#f1f5e2'); box(X, Y - 1, 1, 2, '#f1f5e2'); box(X + d, Y - 1, 1, 2, f); } };
+}
 function roadPaint(o) {
-  const g = o.g, W = o.W, LY = o.M.LY / 2, D = GRD.R.dirt, K = GRD.R.rock, at = o.at, css = function (c) { return 'rgb(' + (c & 255) + ',' + (c >> 8 & 255) + ',' + (c >> 16 & 255) + ')'; }, box = function (x, y, w, h, c) { g.fillStyle = typeof c === 'number' ? css(c) : c; g.fillRect(Math.round(x), Math.round(y), w, h); }, H = gHash;
-  const bare = function (x, y) { const k = at(x, y); return k === TE.DIRT; }, ell = function (cx, cy, rx, ry, c) { for (let j = -ry; j <= ry; j++) { const w = Math.round(rx * Math.sqrt(1 - j * j / (ry * ry + 0.5))); if (w > 0) box(cx - w, cy + j, w * 2, 1, c); } };
+  const W = o.W, LY = o.M.LY / 2, D = GRD.R.dirt, H = gHash, q0 = roadKit(o), box = q0.box, bare = q0.bare, rd = Math.round;
   for (let s = 0; s < 2; s++) {
     for (let x = 250; x < 846; x++) for (let i = 0; i < 2; i++) { const v = (i ? 29 : -27) + Math.sin(x / 71) * 7 + Math.sin(x / 23 + i) * 1.6, n = GRD.noise(x / 17, i, 111 + s); if (n < 0.52) continue; const q = tw(o, s, x, LY + v), y = Math.round(q[1]); if (!bare(q[0], y) || !bare(q[0], y + 2)) continue; box(q[0], y, 1, n > 0.58 ? 2 : 1, D[H(x, i, 110) < 0.3 ? 3 : 4]); if (n > 0.58 && x % 5 < 4) box(q[0], y + 2, 1, 1, D[8]); }
-    for (let i = 0; i < 26; i++) { const q = tw(o, s, 280 + H(i, s, 112) * 560, LY + (H(i, s, 113) - 0.5) * 70), w = 4 + (H(i, s, 114) * 4 | 0), x = Math.round(q[0]), y = Math.round(q[1]); if (!bare(x - 1, y - 1) || !bare(x + w, y + 4)) continue; box(x, y + 1, w + 1, 4, D[2]); box(x, y, w, 4, K[5]); box(x, y, w, 1, K[8]); box(x, y + 3, w, 1, K[2]); box(x + w - 1, y + 1, 1, 2, K[3]); }
-    [[738, -36, 13], [806, 18, 16], [768, 47, 10], [826, -50, 9]].forEach(function (c, i) { const q = tw(o, s, c[0], LY + c[1]), x = Math.round(q[0]), y = Math.round(q[1]), rx = c[2], ry = Math.round(rx * 0.55); if (!bare(x, y)) return; // a crater: a lit lip, a dark hollow, the thrown earth about it
-      ell(x + 1, y + 2, rx + 3, ry + 2, D[4]); ell(x, y, rx + 3, ry + 2, D[9]); ell(x + 1, y + 1, rx + 2, ry + 1, D[7]); ell(x, y, rx, ry, D[1]); ell(x + 1, y + 1, rx - 1, ry - 1, D[6]); ell(x, y, rx - 2, ry - 2, D[3]); if (i & 1) { ell(x + 1, y + 1, rx - 5, Math.max(1, ry - 4), '#2f5f94'); box(x - rx / 3, y + 1, rx * 0.7 | 0, 1, '#6aa6da'); box(x, y, 3, 1, '#cfeaff'); } // two of them hold rain
-      for (let k = 0; k < 9; k++) { const a = k * 0.7 + H(k, i, 115), e = rx + 5 + H(k, i, 116) * 9, X = x + Math.cos(a) * e, Y = y + Math.sin(a) * e * 0.55; if (bare(X, Y)) { box(X, Y + 1, 2, 1, D[1]); box(X, Y, 2, 1, D[k & 1 ? 9 : 5]); } } });
-    for (let i = 0; i < 9; i++) { const q = tw(o, s, 712 + H(i, s, 117) * 126, LY - 58 + H(i, s, 118) * 116), x = Math.round(q[0]), y = Math.round(q[1]), d = s ? -1 : 1, l = 6 + (H(i, s, 119) * 3 | 0); if (!bare(x, y) || !bare(x - d * 6, y - 6)) continue; // arrows, shot from the other side and still standing
-      for (let k = 0; k < l; k++) { box(x + d * Math.round(k * 0.7), y - k, 1, 1, k < 2 ? '#3a2416' : '#6a4428'); box(x + d * k * -0.2 + 2 + k * 0.7, y + 1, 1, 1, 'rgba(38,26,34,.35)'); } const X = x + d * Math.round(l * 0.7), Y = y - l, f = s ? '#d65a4b' : '#3a86da'; box(X - 1, Y, 3, 1, '#f1f5e2'); box(X, Y - 1, 1, 2, '#f1f5e2'); box(X + d, Y - 1, 1, 2, f); }
+    for (let i = 0; i < 26; i++) { const q = tw(o, s, 280 + H(i, s, 112) * 560, LY + (H(i, s, 113) - 0.5) * 70); q0.slab(rd(q[0]), rd(q[1]), 4 + (H(i, s, 114) * 4 | 0)); }
+    [[738, -36, 13], [806, 18, 16], [768, 47, 10], [826, -50, 9]].forEach(function (c, i) { const q = tw(o, s, c[0], LY + c[1]); q0.crater(rd(q[0]), rd(q[1]), c[2], i); });
+    for (let i = 0; i < 9; i++) { const q = tw(o, s, 712 + H(i, s, 117) * 126, LY - 58 + H(i, s, 118) * 116); q0.arrow(rd(q[0]), rd(q[1]), s ? -1 : 1, 6 + (H(i, s, 119) * 3 | 0), s ? '#d65a4b' : '#3a86da'); }
     culvert(o, box, s ? W - CULV.x : CULV.x, s); }
 }
 // The brook goes under the road: a lip it slips beneath on the side away from you, and on the side
@@ -426,7 +463,7 @@ function culvert(o, box, X, s) {
   [[4, 3], [6, 4], [7, 5]].forEach(function (q) { box(b - q[0], yS + q[1], q[0] * 2, 1, '#0f1c33'); }); box(b - 7, yS + 6, 14, 2, '#142a4e'); box(b - 7, yS + 8, 14, 3, V[3]); box(b - 5, yS + 9, 4, 1, V[8]); box(b + 1, yS + 10, 5, 1, V[8]); box(b - 7, yS + 11, 14, 2, V[2]); for (let k = 0; k < 7; k++) box(b - 7 + k * 2 + (H(k, 8, 129) > 0.5 ? 1 : 0), yS + 13 + (k & 1), 2, 1, '#eef8ff');
 }
 // The lanterns at the four corners of each culvert (world units), which js/life.js lights at dusk with the cores' own.
-function roadLamps(M) { if (!M.lamps) { M.lamps = []; if (M.id === 'skirmish') [CULV.x, M.W / 2 - CULV.x].forEach(function (x) { [-1, 1].forEach(function (e) { M.lamps.push({ dec: 'lan', x: (x + e * 21) * 2, y: M.LY - 154 }, { dec: 'lan', x: (x + e * 24) * 2, y: M.LY + 180 }); }); }); } return M.lamps; }
+function roadLamps(M) { if (!M.lamps) { M.lamps = []; if (M.id === 'skirmish') [CULV.x, M.W / 2 - CULV.x].forEach(function (x) { [-1, 1].forEach(function (e) { M.lamps.push({ dec: 'lan', x: (x + e * 21) * 2, y: M.LY - 154 }, { dec: 'lan', x: (x + e * 24) * 2, y: M.LY + 180 }); }); }); else if (M.river) decks(M).forEach(function (d) { [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (q) { const u = q[0] * (d.hu + 9), v = q[1] * (d.hv + 4), x = d.x + d.ux * u - d.uy * v, y = d.y + d.uy * u + d.ux * v; if (!blockedAt(M, x * 2, y * 2)) M.lamps.push({ dec: 'lan', x: Math.round(x) * 2, y: Math.round(y + 4) * 2 }); }); }); } return M.lamps; } // (and at the ends of the Rift's bridges, v160)
 // Beside it: a well and a wayside shrine near the core, rail fences, lanterns at the culvert's corners, a signpost, stores
 // behind the front tower, and in front of it barricades and what broke down on the way. Along the brook reeds and stones.
 function roadSide(o) {
@@ -458,10 +495,14 @@ function* landRift(o) {
     const big = solid(jx - 16, jy - 26, jx + 16, jy + 14); if (big || solid(jx - 13, jy - 20, jx + 13, jy + 8)) { const Y = jy + (big ? 14 : 8), key = Math.round(jx / 15) + ',' + Math.round(Y / 10.7); if (taken[key]) continue; taken[key] = 1; o.tree(jx, Y, big && q > 0.1); }
     else if (solid(jx - 7, jy - 10, jx + 7, jy + 4)) put('bush', ri(5), jx, jy + 4); } }
   for (let cy = 0; cy < Q.rows; cy++) for (let cx = 0; cx < Q.cols; cx++) { if (op(cx, cy)) continue; const x = cx * C, y = cy * C, sides = [[op(cx, cy + 1), 9], [op(cx - 1, cy), 11], [op(cx + 1, cy), 11], [op(cx, cy - 1), 15]];
-    for (let k = 0; k < 4; k++) { if (!sides[k][0]) continue; for (let u = 2 + R() * 6; u < C - 1; u += sides[k][1] + R() * 5) { const j = R() * 2, X = k === 0 || k === 3 ? x + u : k === 1 ? x + 5 + j : x + C - 5 - j, Y = k === 0 ? y + C - 3 - j : k === 3 ? y + 5 + j : y + u; if (!o.near(M.bases, X, Y, M.baseR / 2 + 24)) put(R() < 0.26 ? 'fern' : 'bush', ri(5), X, Y); } } }
-  yield;
-  const free = function (x, y) { const q = at(x, y); return (q === TE.LAWN || q === TE.WOOD) && !blockedAt(M, x * 2, y * 2) && laneNear(M, x * 2, y * 2) > M.laneW / 2 + 16 && riverDist(M, x * 2, y * 2) > M.riverW / 2 + 40 && !o.near(M.camps, x, y, 62) && !o.near(M.bases, x, y, M.baseR / 2 + 40) && !o.near(M.solid, x, y, 24) && at(x, y + 12) !== TE.TALL && at(x, y - 12) !== TE.TALL && at(x - 16, y) !== TE.TALL && at(x + 16, y) !== TE.TALL; };
+    // the wood's edge comes and goes (v160: it ran along the cells' sides, so a thicket was a clipped hedge): set back here,
+    // spilling out over the grass there in low growth you walk through, rounded where two sides meet
+    for (let k = 0; k < 4; k++) { if (!sides[k][0]) continue; const flat = k === 0 || k === 3, c0 = sides[flat ? 1 : 3][0], c1 = sides[flat ? 2 : 0][0]; for (let u = 2 + R() * 6; u < C - 1; u += sides[k][1] + R() * 5) { const v = GRD.noise((x + (flat ? u : 0)) / 17, (y + (flat ? 0 : u)) / 17, 161 + k), rnd = Math.max(0, c0 ? 9 - u : 0, c1 ? 9 - (C - u) : 0), j = R() * 2 + Math.max(0, v - 0.45) * 16 + rnd * 0.7;
+      const X = flat ? x + u : k === 1 ? x + 5 + j : x + C - 5 - j, Y = k === 0 ? y + C - 3 - j : k === 3 ? y + 5 + j : y + u; if (o.near(M.bases, X, Y, M.baseR / 2 + 24)) continue; put(R() < 0.26 ? 'fern' : 'bush', ri(5), X, Y);
+      if (v < 0.4 && R() < 0.75) { const e = 5 + (0.4 - v) * 26 + R() * 4, X2 = k === 1 ? x - e : k === 2 ? x + C + e : X, Y2 = k === 0 ? y + C + e * 0.8 : k === 3 ? y - e * 0.6 : Y, q = at(X2, Y2), h = R(); if (q === TE.LAWN || q === TE.WOOD || q === TE.LEAF) put(h < 0.5 ? 'fern' : h < 0.86 ? 'bush' : h < 0.95 ? 'mushrooms' : 'rock', ri(5), X2, Y2); } } } }
+  yield; riftPaint(o); yield;
+  const free = function (x, y) { const q = at(x, y); return (q === TE.LAWN || q === TE.WOOD) && !blockedAt(M, x * 2, y * 2) && laneNear(M, x * 2, y * 2) > M.laneW / 2 + 16 && riverDist(M, x * 2, y * 2) > M.riverW / 2 + 40 && !o.near(M.camps, x, y, 62) && !o.near(M.bases, x, y, M.baseR / 2 + 40) && !o.near(M.solid, x, y, 24) && at(x, y + 12) !== TE.TALL && at(x, y - 12) !== TE.TALL && at(x - 16, y) !== TE.TALL && at(x + 16, y) !== TE.TALL && at(x - 8, y) !== TE.DIRT && at(x + 8, y) !== TE.DIRT && !placeNear(x, y, 52); };
   for (let i = 0; i < 620; i++) { const x = ri(W), y = ri(H); if (!free(x, y)) continue; const q = R(), edge = laneNear(M, x * 2, y * 2) < M.laneW / 2 + 60; put(edge ? (q < 0.4 ? 'bush' : q < 0.6 ? 'fern' : q < 0.75 ? 'rock' : q < 0.88 ? 'block' : 'pillar') : q < 0.4 ? 'fern' : q < 0.6 ? 'bush' : q < 0.74 ? 'rock' : q < 0.83 ? 'mushrooms' : q < 0.92 ? 'stump' : 'log', ri(5), x, y); }
-  yield; landBanks(o, 64);
+  yield; riftSide(o); yield; landBanks(o, 64); // js/wayside.js
 }
 if (typeof module !== 'undefined') module.exports = { GRD: GRD, TE: TE, gHash: gHash, mapTer: mapTer };

@@ -4,8 +4,8 @@
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path'), vm = require('vm');
 const read = function (f) { return fs.readFileSync(path.join(__dirname, '..', f), 'utf8'); };
 const main = read('js/main.js'), a = main.indexOf('function txtLayout(hud) {'), fn = main.slice(a, main.indexOf('\n}\n', a) + 2);
-function layout(units, list, hud) {
-  const c = vm.createContext({ Math: Math, U: units, texts: list, hud: hud }); vm.runInContext('const S = { human: U[0] }, EFFUP = {}, EFFDN = {}; function unitById(i) { return U.find(function (u) { return u.id === i; }); } function isStruct(u) { return u.k === "tow"; } function hidden(s, t, u) { return !!u.hid; }' + fn + 'txtLayout(hud);', c); return list;
+function layout(units, list, hud, bars) {
+  const c = vm.createContext(Object.assign({ Math: Math, U: units, texts: list, hud: hud }, bars ? { BARQ: bars } : {})); vm.runInContext('const S = { human: U[0] }, EFFUP = {}, EFFDN = {}; function unitById(i) { return U.find(function (u) { return u.id === i; }); } function isStruct(u) { return u.k === "tow"; } function hidden(s, t, u) { return !!u.hid; }' + fn + 'txtLayout(hud);', c); return list;
 }
 const mon = function (id, x, y, o) { return Object.assign({ id: id, k: 'mon', x: x, y: y, top: y - 60 }, o || {}); }, num = function (id, s, o) { return Object.assign({ id: id, s: s, x: 0, y: 0, w: s.length * 12, life: 40 }, o || {}); };
 const box = function (f) { const h = f.minor ? 9 : 18; return [f.gx - f.w / 2, f.gy - h / 2, f.gx + f.w / 2, f.gy + h / 2]; }, hit = function (p, q) { return p[0] < q[2] - 0.5 && q[0] < p[2] - 0.5 && p[1] < q[3] - 2.5 && q[1] < p[3] - 2.5; }; // (their dark outlines may touch)
@@ -37,6 +37,16 @@ test('numbers: under the clock, or at the top of the picture, they go down besid
   [[200, 160], [200, 130], [170, 200], [400, 90]].forEach(function (p) { const U = [mon(1, 190, 260), mon(2, p[0], p[1])], L = [num(2, '120'), num(2, '45'), num(2, '300'), num(2, '71')]; layout(U, L, hud);
     L.forEach(function (f) { const b = box(f), under = b[2] > hud.l && b[0] < hud.r; assert.ok(b[1] >= (under ? hud.b : hud.t) - 0.5, f.s + ' at ' + b + ' is under the clock, for one at ' + p); });
     for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) assert.ok(!hit(box(L[i]), box(L[j])), L[i].s + ' and ' + L[j].s + ' for one at ' + p); });
+});
+test('numbers: in a crowd they keep off everyone\'s bars, and beside their own where another\'s is over it (v160)', function () {
+  const bar = function (u) { const x = u.x / 2, y = u.top / 2 - 3; return { u: u, b: [x - 21, y - 4, x + 14, y + 7] }; };
+  [[[200, 200], [206, 176], [240, 196]], [[200, 200], [200, 178], [200, 156]], [[200, 200], [230, 200], [170, 200], [200, 176]]].forEach(function (P) { const U = [mon(1, 900, 900)].concat(P.map(function (p, i) { return mon(2 + i, p[0], p[1]); })), Q = U.slice(1).map(bar), L = [num(2, '120', { minor: true, w: 18 }), num(3, '45', { minor: true, w: 12 }), num(2, '300')];
+    for (let k = 0; k < 3; k++) { layout(U, L, null, Q); L.forEach(function (f) { Q.forEach(function (q) { assert.ok(!hit(box(f), [q.b[0], q.b[1] + 3, q.b[2], q.b[3]]), f.s + ' at ' + box(f) + ' is on the bar at ' + q.b); }); assert.ok(Math.hypot(f.gx - f.ux, f.gy - f.uy) < 60, f.s + ' stays near whom it is about: ' + [f.gx - f.ux, f.gy - f.uy]); }); }
+    for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) assert.ok(!hit(box(L[i]), box(L[j])), L[i].s + ' and ' + L[j].s); });
+});
+test('what a KO pays is told over your target, not over everyone (v160)', function () {
+  const i = main.indexOf('function koTag('), tag = main.slice(i, main.indexOf('\n', i)), c = vm.createContext({ MAP: {}, shutdown: function () { return 15; }, koBounty: function (s, u) { return u.price; } }); vm.runInContext(tag, c); const H = { team: 0 }, a = { team: 1, price: 60 }, b = { team: 1, price: 180 }, mate = { team: 0, price: 200 };
+  assert.strictEqual(c.koTag({}, a, H, a), '+15'); assert.strictEqual(c.koTag({}, b, H, a), ''); assert.strictEqual(c.koTag({}, mate, H, a), ''); c.MAP.river = 1; assert.strictEqual(c.koTag({}, a, H, a), '+60₽'); assert.strictEqual(c.koTag({}, a, H, b), ''); assert.strictEqual(c.koTag({}, b, H, a), '+180₽', 'a real price on its head');
 });
 test('numbers: they do not follow someone into the grass', function () {
   const U = [mon(1, 900, 900), mon(2, 200, 200)], f = num(2, '80'); layout(U, [f]); const at = [f.gx, f.gy]; U[1].hid = true; U[1].x = 320; U[1].top = 40; layout(U, [f]); assert.deepStrictEqual([f.gx, f.gy], at);

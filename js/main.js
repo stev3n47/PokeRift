@@ -2296,7 +2296,7 @@ function drawBar(u) {
     if (u.boss) { const bb = bossBounty(S, H.team), be = bossBounty(S, 1 - H.team); if (bb || be) ptext(g, bb ? 'BOUNTY +' + bb + '◆' : 'RED BOUNTY +' + be + '◆', mid * 2, (Y - 8) * 2, bb ? '#ffd23f' : '#ff8a8a', 5, '#101624'); }
     if (mon) {
       for (let k = 1; k < 4; k++) pxBox(g, X + Math.round(w * k / 4), Y + 1, 1, h - 1, 'rgba(16,22,36,.55)');
-      const rb = !!MAP.river, sh = u.team !== H.team ? rb ? koBounty(S, u) : shutdown(S, u) : 0; if (sh >= (rb ? 40 : 3)) ptext(g, '+' + sh + (rb ? '₽' : ''), (X + w + 2) * 2, (Y - 6) * 2, '#ffd23f', 5, '#101624', 1, -1); // what a KO on it pays extra
+      const tag = koTag(S, u, H, tgtMark); if (tag) ptext(g, tag, (X + w + 2) * 2, (Y - 6) * 2, '#ffd23f', 5, '#101624', 1, -1); // what a KO on it pays extra
       const lv = String(u.lvl), bw = lv.length * 4 + 1, OX = X - bw - 2; // the level, in a badge on the bar's left
       pxBox(g, OX, Y - 3, bw + 2, 9, '#101624'); pxBox(g, OX + 1, Y - 2, bw, 7, u === H ? '#3a4a20' : '#26365a'); ptext(g, lv, (OX + 2) * 2, (Y + 1) * 2, '#ffffff', 5, null, 1, -1);
       if (u.energy > 0) ptext(g, '◆' + u.energy, mid * 2, (Y - 7) * 2, '#8fe3ff', 5, '#101624');
@@ -2306,6 +2306,9 @@ function drawBar(u) {
   }
   return true;
 }
+// What a KO on u pays extra, beside its bar: over the one your attack is on, and over anyone with a real price on their head
+// (v160: with your team behind, the same +15 stood over every enemy at once).
+function koTag(S, u, H, tg) { if (u.team === H.team) return ''; const rb = !!MAP.river, n = rb ? koBounty(S, u) : shutdown(S, u); return n >= (u === tg ? rb ? 40 : 3 : rb ? 120 : 1e9) ? '+' + n + (rb ? '₽' : '') : ''; }
 // The river crabs' shrines (game.js SHRINE): a slow ring in the team's colour where the crab fell, while it lasts.
 // Berry bushes: a bush, with three golden berries while one is ripe. Launch pads: a ring in their team's colour with
 // chevrons running the way they throw you; the other team's are dim (only their own team can use them).
@@ -2405,17 +2408,22 @@ function effMark(x, y, w, c, sc, up) {
 // foot of the column and the older ones hop up to make room, so no number covers another, or the bar it is about. They used
 // to rise from the hit point through the bar, and two Pokémon side by side printed theirs over each other. (Numbers about you
 // keep their place beside you.) Where the column would run under the clock or off the top of the picture (hud: the clock's
-// box, l, r and b, and the picture's top edge, t), the rest stand beside the bar instead, going down. One that has slipped
+// box, l, r and b, and the picture's top edge, t), the rest stand beside the bar instead, going down. Everyone's bars are in
+// the way as well (v160): where another's bar is over this one, the number stands at its own bar's end, not on the other's. One that has slipped
 // into tall grass or fog leaves its numbers where it was last seen. txtLayout sets f.gx, f.gy, in art pixels, for each of
 // them; how it gets there is below.
 function txtLayout(hud) {
-  const H = S.human, put = [];
+  const H = S.human, put = [], BQ = typeof BARQ === 'undefined' ? [] : BARQ, own = {};
+  if (texts.length) for (let i = 0; i < BQ.length; i++) { const b = BQ[i].b, u = BQ[i].u, dx = u.barDx || 0, dy = u.barDy || 0; own[u.id] = b; put.push([(b[0] + b[2]) / 2 + dx, b[3] - 1 + dy, b[2] - b[0], b[3] - b[1] - 3]); }
   for (let i = texts.length - 1; i >= 0; i--) { const f = texts[i]; if (f.id === undefined || f.id === H.id) continue; const u = unitById(f.id);
     if (u && !u.dead && u.top !== undefined && !hidden(S, H.team, u)) { f.ux = u.x / 2 + (u.barDx || 0); f.uy = u.top / 2 + (u.barDy || 0) - (isStruct(u) ? 14 : u.energy > 0 ? 13 : 6); f.bx = u.y / 2 - 9; } else if (f.ux === undefined) { f.ux = f.x / 2; f.uy = f.y / 2 - 16; f.bx = f.y / 2 - 6; }
     const sc = f.minor ? 1 : 2, h = 9 * sc, w = (f.w || f.s.length * 6 * sc) + (EFFUP[f.c] || EFFDN[f.c] ? 9 * sc : 0); // a place: the foot of its box, clear of the ones already set
-    const free = function (x, y, dn) { for (let k = 0, n = 0; k < put.length && n < 12; k++) { const q = put[k]; if (Math.abs(q[0] - x) < (q[2] + w) / 2 && y - h + sc < q[1] - 0.01 && y > q[1] - q[3] + 0.01) { y = dn ? q[1] + h - sc : q[1] - q[3]; n++; k = -1; } } return y; }; // (from the first again: the next place may be another's)
+    const free = function (x, y, dn) { for (let k = 0, n = 0; k < put.length && n < 24; k++) { const q = put[k]; if (Math.abs(q[0] - x) < (q[2] + w) / 2 && y - h + sc < q[1] - 0.01 && y > q[1] - q[3] + 0.01) { y = dn ? q[1] + h - sc : q[1] - q[3]; n++; k = -1; } } return y; }; // (from the first again: the next place may be another's)
     const lid = function (x) { return hud ? x + w / 2 > hud.l && x - w / 2 < hud.r ? Math.max(hud.b, hud.t) : hud.t : -1e9; };
-    let x = f.ux, y = free(x, f.uy); if (y - h < lid(x)) { x += (f.ux < H.x / 2 ? -1 : 1) * (w / 2 + 26); y = free(x, Math.max(f.uy + 12, lid(x) + h), true); }
+    let x = f.ux, y = free(x, f.uy); const b = own[f.id];
+    if (b && f.uy - y > (f.side ? 3 : 7 + h)) { // pushed up past someone else's bar: to an end of its own, the nearer to free, and it stays with the end it took
+      let best = f.uy - y - (f.side ? 0 : 6), sd = 0; for (let e = 1; e >= -1; e -= 2) { const X = (e > 0 ? b[2] : b[0]) + (u && u.barDx || 0) + e * (w / 2 + 2), Y0 = b[3] + (u && u.barDy || 0) + (h - 7) / 2, Y = free(X, Y0), c = Y0 - Y + (e === f.side ? 0 : 5); if (Y - h >= lid(X) && c < best) { best = c; sd = e; x = X; y = Y; } } f.side = sd; } else f.side = 0;
+    if (y - h < lid(x)) { x += (f.ux < H.x / 2 ? -1 : 1) * (w / 2 + 26); y = free(x, Math.max(f.uy + 12, lid(x) + h), true); }
     put.push([x, y, w, h - sc]); f.gx = x; f.gy = y - h / 2; }
 }
 // Where the clock and the timers under it are, in the world, or null: [left, top, right, bottom].
