@@ -99,7 +99,7 @@ Left-handed controls, and attacking the weakest Pokémon in reach instead of the
 | `js/pad.js` | Controllers, in a match and in the menus, and vibration |
 | `js/steady.js` | Smoothness: paints the map ahead of a match, makes a match's first view in idle moments on the menu, warms up the rest behind the VS screen, and automatic graphics quality |
 | `js/hud.js` | The match screen's answers: presses that can't work, where a held move would go, who is knocked out, your health in numbers |
-| `js/pages.js` | The results' medal ceremony and a Pokémon's page |
+| `js/pages.js` | The results' medal ceremony, a Pokémon's page and your trainer page |
 | `js/wipe.js` | The change from one screen to the next: a cloth of pixel diamonds |
 | `js/lesson.js` | The rules as small live scenes: the card before a first match, and How to play |
 | `js/ahead.js` | Draws the next match's teams on the menu and fetches what they need; offline, picks from what the device keeps |

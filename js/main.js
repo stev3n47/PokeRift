@@ -106,6 +106,7 @@ function buildMenu() {
       setTimeout(function () { if (goArm && Date.now() - goArm >= 3900) { goArm = 0; $('resm').classList.remove('warn'); $('gosub').textContent = goWas; } }, 4000); return; }
     goArm = 0; $('resm').classList.remove('warn'); forfeitSaved(); startMatch(false);
   };
+  uiPx(); $('gear').replaceChildren(bicoEl('gear', '#eef1fa')); $('qx').replaceChildren(bicoEl('shut', '#aab5d8')); $('find').prepend(bicoEl('find', '#8f9ac0')); // in the game's own pixels (v148)
   $('gear').onclick = function () { openSheet('settings'); checkVersion(); };
   drawVersion(); $('verb').onclick = function () { if (newerBuild) loadBuild(newerBuild); else checkVersion(); };
   ['detail', 'settings', 'credits', 'how', 'trainer', 'backup'].forEach(function (id) { const s = $(id); s.addEventListener('click', function (e) { if (e.target === s) closeSheet(id); }); });
@@ -308,28 +309,6 @@ function drawBrawl() {
   $('gosub').textContent = oneLn('Random Pokémon · Brawl 3 v 3 · ' + st.diff + ' · ' + BRAWL.mins + ' min');
   drawTrainer();
   const r = st.rec || {}; $('recs').textContent = (r.w || r.l || r.d) ? 'Record: ' + (r.w || 0) + ' won, ' + (r.l || 0) + ' lost' + (r.d ? ', ' + r.d + ' drawn' : '') : 'Real-time Pokémon battles';
-}
-// The trainer page: level, title and what the next level brings, the first win of the day, bonds and the last matches.
-function openTrainer() {
-  const tr = st.tr, L = levelOf(tr.xp), box = $('tbox'); box.textContent = ''; box.appendChild(el('div', 'grab'));
-  const hd = el('div', 'tlvl'); hd.appendChild(el('h2', '', 'Trainer ' + L.lvl + (L.stars ? ' ★' + L.stars : ''))); hd.appendChild(el('b', '', titleOf(L.lvl))); box.appendChild(hd);
-  const bar = el('i', 'tbar'), u = el('u'); u.style.width = Math.round(L.into / L.need * 100) + '%'; bar.appendChild(u); box.appendChild(bar);
-  const nx = L.lvl + 1, next = STYLES.map(function (s) { return [s.lvl, s.n + ' style']; }).concat(TRAILS.map(function (s) { return [s.lvl, s.n + ' trail']; }), TITLES.map(function (s) { return [s.lvl, 'the title ' + s.n]; })).filter(function (q) { return q[0] === nx; }).map(function (q) { return q[1]; });
-  const road = function () { box.appendChild(el('h3', '', 'What levels bring')); box.appendChild(pgRoad(L.lvl)); }; // js/pages.js (v137)
-  box.appendChild(el('p', '', L.into + ' of ' + L.need + ' XP to ' + (L.lvl >= TRAINER.max ? 'the next star.' : 'level ' + nx + (next.length ? ', which unlocks ' + next.join(' and ') : '') + '.') + ' Every match earns XP; a good grade earns more.'));
-  const done = tr.day === today(); box.appendChild(el('p', 'daily' + (done ? ' done' : ''), 'First win of the day: +' + TRAINER.daily + ' XP' + (done ? ', earned. Another tomorrow.' : ', ready.'))); road();
-  const lines = Object.keys(tr.lines).filter(function (k) { const ln = tr.lines[k]; return ln && ln.g > 0 && LBYDEX[k]; }).sort(function (a, b) { return tr.lines[b].g - tr.lines[a].g; }).slice(0, 6);
-  if (lines.length) { box.appendChild(el('h3', '', 'Bond'));
-    lines.forEach(function (k) { const ln = tr.lines[k], r = el('div', 'brow'), t = el('div'); r.appendChild(pimg(LBYDEX[k].m.dex)); t.appendChild(el('b', '', LBYDEX[k].m.name)); t.appendChild(el('span', '', ln.g + ' played · ' + (ln.w | 0) + ' won' + (ln.bk ? ' · best ' + ln.bk + ' KOs' : '') + (ln.bg ? ' · best grade ' + ln.bg : ''))); r.appendChild(t); r.appendChild(el('em', 'bond', 'Bond ' + bondOf(ln.g))); box.appendChild(r); }); }
-  box.appendChild(el('h3', '', 'Recent matches'));
-  const hist = tr.hist || []; if (!hist.length) box.appendChild(el('p', '', 'Your last 20 matches show here.'));
-  hist.forEach(function (h) { const r = el('div', 'hrow'), L2 = LBYDEX[h.b], t = el('div'), res = h.ff ? ['l', 'Forfeit'] : h.r === 1 ? ['w', 'Win'] : h.r === -1 ? ['d', 'Draw'] : ['l', 'Loss'];
-    r.appendChild(L2 ? pimg(L2.m.dex) : el('i')); t.appendChild(el('b', res[0], res[1] + (h.m === 'rift' ? ' · Rift' : h.m === 'skirmish' ? ' · Skirmish' : h.m === 'brawl' ? ' · Brawl' : h.m === 'survival' ? ' · Survival' : h.m === 'duel' ? ' · Duel' : h.m === 'hill' ? ' · Hill' : '')));
-    t.appendChild(el('span', '', (L2 ? L2.m.name : '') + ' · ' + (h.k | 0) + ' / ' + (h.o | 0) + ' / ' + (h.a | 0) + ' · +' + (h.x | 0) + ' XP')); r.appendChild(t); r.appendChild(el('em', 'grd' + (h.g ? ' g' + h.g : ''), h.g || '–')); box.appendChild(r); });
-  const acts = el('div', 'acts'), sb = el('button', 'btn', 'Styles and trails'), cx = el('button', 'btn primary', 'Close'); sb.type = cx.type = 'button';
-  sb.onclick = function () { openDetail(LBYDEX[st.pick.base], st.pick.path, 'trainer'); }; cx.onclick = function () { closeSheet('trainer'); };
-  acts.appendChild(sb); acts.appendChild(cx); box.appendChild(acts);
-  openSheet('trainer');
 }
 // Each open sheet and each match holds one history entry, so the phone's Back button closes the sheet or pauses the match
 // instead of leaving the page.
@@ -643,9 +622,17 @@ function endMatch() { qEnd(); swFill(); liveMark(false); cancelAnimationFrame(ra
 // n art pixels or a few more, so that they come to a whole number of CSS pixels: a browser may round the canvas's size to
 // one, and a size a third of a pixel off leaves one column of art pixels thinner than the rest (v128).
 function evenPx(n) { let b = n, be = 1; for (let i = n; i < n + 24 && be > 0.004; i++) { const w = i * PXN / dpr, e = Math.abs(w - Math.round(w)); if (e < be - 0.001) { be = e; b = i; } } return b; }
+// The pages' own pixel, about 2 CSS pixels and a whole number of the screen's (v148: on the whole page, not only the match), and
+// how wide to show a 40-pixel portrait where about `want` is wanted: each of its pixels 1, 2, 3… of the screen's (or half).
+function faceW(want, d) { const r = want * d / 40; return 40 * (r < 0.75 ? 0.5 : Math.max(1, Math.round(r))) / d; }
+let uiAt = 0;
+function uiPx() {
+  const d = window.devicePixelRatio || 1; if (d === uiAt) return; uiAt = d; const s = document.documentElement.style; s.setProperty('--u', Math.max(1, Math.round(2 * d)) / d + 'px');
+  [20, 28, 32, 40, 60, 80].forEach(function (w) { s.setProperty('--p' + w, Math.round(faceW(w, d) * 1000) / 1000 + 'px'); });
+}
 function resize() {
   const bt = $('battle'); dpr = window.devicePixelRatio || 1; vw = bt.clientWidth; vh = bt.clientHeight; scW = Math.round(vw * dpr); scH = Math.round(vh * dpr); // the screen, in device pixels
-  PXN = Math.max(1, Math.round(clamp(Math.min(vw / 780, vh / 470), 0.5, 1.6) * 2 * dpr)); zoom = PXN / 2 / dpr; bt.style.setProperty('--u', Math.max(1, Math.round(2 * dpr)) / dpr + 'px'); // the nearest whole number of device pixels per art pixel
+  PXN = Math.max(1, Math.round(clamp(Math.min(vw / 780, vh / 470), 0.5, 1.6) * 2 * dpr)); zoom = PXN / 2 / dpr; uiPx(); // the nearest whole number of device pixels per art pixel
   wv.width = evenPx(Math.ceil(scW / PXN) + 2); wv.height = evenPx(Math.ceil(scH / PXN) + 2); wv.style.width = Math.round(wv.width * PXN / dpr * 64) / 64 + 'px'; wv.style.height = Math.round(wv.height * PXN / dpr * 64) / 64 + 'px'; cvAt = ''; coverN = -1; // a resized canvas is blank: draw it at once, paused or not
   mini.width = Math.round(mini.clientWidth * dpr); mini.height = Math.round(mini.clientHeight * dpr); miniN = 3; hudBox = null; goalObs = null;
 }

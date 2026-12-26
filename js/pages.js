@@ -1,8 +1,8 @@
 'use strict';
-// ===== The results and a Pokémon's page (v137) =====
-// The two pages a player reads between matches, each with a small live scene drawn in the game's own pixels: the results are
+// ===== The results, a Pokémon's page (v137) and your trainer page (v148) =====
+// The pages a player reads between matches, each with a small live scene drawn in the game's own pixels: the results are
 // a medal ceremony in the Stadium, with the match's best and you on the blocks; a Pokémon's page has it walking the map you
-// chose in the style and trail picked for it, so a choice shows at once. A scene is a canvas at the art's own size which the
+// chose in the style and trail picked for it, so a choice shows at once; on your trainer page your partners walk in a row. A scene is a canvas at the art's own size which the
 // screen scales up by a whole number of its pixels, drawn 30 times a second while it can be seen, and once in a while as a
 // still picture with "Fewer effects" (or the system's reduced motion).
 const PG = { n: 0 };
@@ -172,7 +172,7 @@ function openDetail(L, pi, from) {
   if (path.length > 1) { const ev = el('div', 'evs'); path.forEach(function (e, i) { const b = el('button', i ? '' : 'on'); b.type = 'button'; b.appendChild(pimg(e[0])); b.appendChild(el('u', '', i ? 'Lv ' + e[1] : 'Start')); b.setAttribute('aria-label', BYDEX[e[0]].name + (i ? ', from level ' + e[1] : ', what you start as')); pressed(b, !i); b.onclick = function () { cur.dex = e[0]; h2.textContent = BYDEX[e[0]].name; types(e[0]); ev.querySelectorAll('button').forEach(function (x) { pressed(x, x === b); }); audio(); sfx('swap'); }; ev.appendChild(b); }); pt.appendChild(ev); }
   sc.appendChild(cv0); sc.appendChild(pt); box.appendChild(sc);
   // three pages, with the way out always in the same corner
-  const bar = el('div', 'pkb'), seg = el('div', 'seg'), body = el('div', 'pkc'), x = el('button', 'shx', '✕'); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.onclick = function () { closeSheet('detail'); }; seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'What to show'); body.tabIndex = -1;
+  const bar = el('div', 'pkb'), seg = el('div', 'seg'), body = el('div', 'pkc'), x = el('button', 'shx'); x.appendChild(bicoEl('shut', '#eef1fa')); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.onclick = function () { closeSheet('detail'); }; seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'What to show'); body.tabIndex = -1;
   const show = function () { body.textContent = ''; body.scrollTop = 0; ({ moves: pkMoves, style: pkStyle, items: pkItems })[pkTab](body, L, path, kit, cls, fin, cur, pi); body.classList.remove('in'); void body.offsetWidth; body.classList.add('in'); };
   [['moves', 'Moves'], ['style', 'Style'], ['items', 'Items']].forEach(function (d) { const b = el('button', '', d[1]); b.type = 'button'; pressed(b, pkTab === d[0]); b.onclick = function () { if (pkTab === d[0]) return; pkTab = d[0]; seg.querySelectorAll('button').forEach(function (q) { pressed(q, q === b); }); audio(); sfx('tick'); show(); }; seg.appendChild(b); });
   bar.appendChild(seg); bar.appendChild(x); box.appendChild(bar); box.appendChild(body);
@@ -219,3 +219,61 @@ function pkItems(box, L, path, kit, cls) { box.appendChild(biRow(L, cls, kit)); 
   const end = function () { if (!s || !on) { s = null; return; } const b = box(), v = dy / Math.max(1, performance.now() - t0), q = s; s = null; on = false; b.style.transition = ''; b.style.transform = ''; if (dy > b.clientHeight * 0.25 || v > 0.6 && dy > 30) closeSheet(q.id); };
   document.addEventListener('touchend', end, { passive: true }); document.addEventListener('touchcancel', end, { passive: true });
 })();
+
+// ----- your trainer page (v148): you and your partners out for a walk -----
+// The Pokémon you have picked leads, and up to three you have played most follow in its steps, each grown as far as your
+// bond with it and in the style and trail you gave it. They stop now and then and look at you; tapped, one hops and calls.
+const HEART = ['.##.##.', '#+#####', '#+#####', '#######', '.#####.', '..###..', '...#...'];
+function heartPx(g, x, y, on) { HEART.forEach(function (r, j) { for (let i = 0; i < 7; i++) { const c = r[i]; if (c === '.') continue; g.fillStyle = !on ? '#131a34' : c === '+' ? '#ffd0e0' : j > 3 ? '#d83a72' : '#ff6a9a'; g.fillRect(x + i, y + j, 1, 1); } }); }
+// A bond as hearts, one for each step of it: those reached are lit.
+function pgHearts(n) { const c = document.createElement('canvas'), g = c.getContext('2d'), N = BOND.length; c.width = N * 9 - 2; c.height = 7; c.className = 'hrts'; c.setAttribute('aria-hidden', 'true'); for (let i = 0; i < N; i++) heartPx(g, i * 9, 0, i < n); return c; }
+function trStage(bond, len) { return clamp(bond - 1, 0, len - 1); }
+function trParty(tr, pick, n) {
+  const g = function (k) { const ln = tr.lines[k]; return ln ? ln.g | 0 : 0; }, ks = Object.keys(tr.lines).filter(function (k) { return g(k) > 0 && LBYDEX[k] && +k !== pick.base; }).sort(function (a, b) { return g(b) - g(a); }).slice(0, n - 1);
+  return [String(pick.base)].concat(ks).map(function (k) { const L = LBYDEX[k], p = L.paths[+k === pick.base ? pick.path : 0] || L.paths[0], o = lookOf(tr, +k); o.dex = p[trStage(bondOf(g(k)), p.length)][0]; return o; });
+}
+function trScene(cv, id, who) {
+  const G = STAGES[id], P = G.P, p0 = P[G.at], lead = { x: p0[0], y: p0[1], i: (G.at + 1) % P.length, row: 1 }, H = [], ps = [], hs = [], im = stgPic(id), all = who.map(function (w, i) { return { w: w, x: lead.x, y: lead.y, row: 0, hop: 0, f: i * 17, b: 0 }; }); let Z = all, d = 0, wait = 0, next = 300, cx = null, cy = 0, at = null;
+  const step = function (v) { stgStep(lead, P, v); d += v; H.push({ x: lead.x, y: lead.y, row: lead.row, d: d }); if (H.length > 900) H.splice(0, 300); }, back = function (k) { let i = H.length - 1; while (i > 0 && H[i].d > d - k) i--; return H[i]; };
+  for (let i = 0; i < 220; i++) step(1); // they are under way: each has the steps of the one in front to walk in
+  cv.addEventListener('pointerdown', function (e) { const r = cv.getBoundingClientRect(); at = [(e.clientX - r.left) / cv.z, (e.clientY - r.top) / cv.z]; audio(); });
+  pgRun(cv, function () { return !$('trainer').classList.contains('hid'); }, function (t, n, still) {
+    const box = cv.parentNode, bh = box.clientHeight; Z = bh > 340 ? all : all.slice(0, 3); const S1 = Z.map(function (z) { return scGet(z.w.dex, true, z.w.style) || scGet(z.w.dex, true); }); pgFit(cv, bh > 260 ? 3 : 2);
+    const g = cv.getContext('2d'), w = cv.width, h = cv.height; g.imageSmoothingEnabled = false;
+    if (!still) { if (wait > 0) { wait -= n; if (wait <= 0) next = 380 + Math.random() * 420; } else { step(0.42 * n); if ((next -= n) < 0) wait = 150; } }
+    const walk = !still && wait <= 0; let off = 0, mx = 0, my = 0; Z.forEach(function (z, i) { const tall = S1[i] ? S1[i].h : 24, was = i && S1[i - 1] ? S1[i - 1].h : tall; if (i) off += Math.round(12 + (tall + was) * 0.36); const q = back(off); z.x = q.x; z.y = q.y; z.row = walk ? q.row : 0; z.tall = tall; z.f += n; if (z.hop > 0) z.hop -= n; mx += z.x; my += z.y; });
+    mx /= Z.length; my /= Z.length; if (cx === null || still) { cx = mx; cy = my; } else { const k = 1 - Math.pow(0.94, n); cx += (mx - cx) * k; cy += (my - cy) * k; } // the view follows the middle of the row, softly round the corners
+    const vx = Math.round(clamp(cx - w / 2, 0, Math.max(0, im.width - w))), vy = Math.round(clamp(cy - h * 0.62, 0, Math.max(0, im.height - h))); g.fillStyle = '#4f9444'; g.fillRect(0, 0, w, h); if (im.ok) g.drawImage(im, vx, vy, w, h, 0, 0, w, h);
+    if (at) { let b = null, bd = 30; Z.forEach(function (z) { const q = Math.hypot(z.x - vx - at[0], z.y - vy - z.tall * 0.4 - at[1]); if (q < bd) { bd = q; b = z; } }); at = null; if (b) { cry(b.w.dex, 1, 0.4); if (!still) { b.hop = 22; for (let i = 0; i < 3; i++) hs.push({ x: b.x + (i - 1) * 9, y: b.y - b.tall * 0.8, t: -i * 5 }); } } }
+    Z.map(function (z, i) { return i; }).sort(function (a, b) { return Z[a].y - Z[b].y || b - a; }).forEach(function (i) {
+      const z = Z[i], set = S1[i], sx = Math.round(z.x - vx), sy = Math.round(z.y - vy), sw = clamp(Math.round(z.tall * 0.34), 7, 26), up = z.hop > 0 ? Math.round(Math.sin((22 - z.hop) / 22 * Math.PI) * 11) : 0; g.fillStyle = 'rgba(8,16,24,.3)'; for (let k = -2; k <= 2; k++) { const r = Math.round((sw - up * 0.3) * Math.sqrt(1 - k * k / 7)); g.fillRect(sx - r, sy + k, r * 2, 1); }
+      const T = TRAILS.find(function (q) { return q.id === z.w.trail; }); if (walk && T && T.c.length && Math.random() < 0.25 * n) pgSpark(ps, z.x + (Math.random() - 0.5) * 12, z.y - Math.random() * 4, (Math.random() - 0.5) * 0.3, -0.12, 40, T.c[Math.random() * T.c.length | 0], Math.random() < 0.4 ? 2 : 1, (TRAILG[z.w.trail] || 0) * 0.35);
+      if (set) scDraw(g, set, walk ? 'Walk' : 'Idle', still ? 0 : z.f, z.row, sx, sy - up, 1, null);
+    });
+    g.save(); g.translate(-vx, -vy); if (!still) pgSparks(g, ps, n); for (let i = hs.length - 1; i >= 0; i--) { const q = hs[i]; q.t += n; if (q.t > 46) { hs.splice(i, 1); continue; } if (q.t >= 0 && (q.t < 38 || (q.t | 0) % 4 < 2)) heartPx(g, Math.round(q.x - 3 + Math.sin(q.t * 0.2 + i) * 2), Math.round(q.y - q.t * 0.42), true); } g.restore();
+  }, function () { // closed: let go of the sheets only it used
+    if (S || !$('trainer').classList.contains('hid')) return; const keep = {}; STG.line.forEach(function (x) { keep[scKey(x)] = 1; }); who.forEach(function (w) { [scKey(w.dex, w.style), scKey(w.dex)].forEach(function (k) { if (!keep[k] && SC[k] && SC[k].st !== 0) delete SC[k]; }); });
+  });
+}
+const RESN = { rift: 'Rift', skirmish: 'Skirmish', brawl: 'Brawl', survival: 'Survival', duel: 'Duel', hill: 'Hill' };
+// Level, title and what the next level brings, the first win of the day, bonds and the last matches.
+function openTrainer() {
+  const tr = st.tr, L = levelOf(tr.xp), box = $('tbox'), sc = el('div', 'pks'), cv0 = document.createElement('canvas'), body = el('div', 'pkc'); box.textContent = ''; box.className = 'pkm trp'; cv0.setAttribute('aria-hidden', 'true'); sc.appendChild(cv0); box.appendChild(sc); box.appendChild(body); body.tabIndex = -1;
+  const hd = el('div', 'tlvl'), bd = el('div', 'lvb'), bar = el('i', 'tbar'), u = el('u'); bd.setAttribute('aria-hidden', 'true'); bd.appendChild(el('small', '', 'Level')); bd.appendChild(el('b', '', String(L.lvl))); u.style.width = Math.round(L.into / L.need * 100) + '%'; bar.appendChild(u);
+  hd.appendChild(bd); hd.appendChild(el('h2', '', 'Trainer ' + L.lvl + (L.stars ? ' ★' + L.stars : ''))); hd.appendChild(el('b', 'ttl', titleOf(L.lvl))); hd.appendChild(bar); hd.appendChild(el('small', 'txp', L.into + ' / ' + L.need + ' XP')); body.appendChild(hd);
+  const nx = L.lvl + 1, next = STYLES.map(function (s) { return [s.lvl, s.n + ' style']; }).concat(TRAILS.map(function (s) { return [s.lvl, s.n + ' trail']; }), TITLES.map(function (s) { return [s.lvl, 'the title ' + s.n]; })).filter(function (q) { return q[0] === nx; }).map(function (q) { return q[1]; });
+  body.appendChild(el('p', '', L.need - L.into + ' XP more for ' + (L.lvl >= TRAINER.max ? 'the next star.' : 'level ' + nx + (next.length ? ', which unlocks ' + next.join(' and ') : '') + '.') + ' Every match earns XP; a good grade earns more.'));
+  const done = tr.day === today(); body.appendChild(el('p', 'daily' + (done ? ' done' : ''), 'First win of the day: +' + TRAINER.daily + ' XP' + (done ? ', earned. Another tomorrow.' : ', ready.'))); body.appendChild(el('h3', '', 'What levels bring')); body.appendChild(pgRoad(L.lvl));
+  const lines = Object.keys(tr.lines).filter(function (k) { const ln = tr.lines[k]; return ln && ln.g > 0 && LBYDEX[k]; }).sort(function (a, b) { return tr.lines[b].g - tr.lines[a].g; }).slice(0, 6);
+  body.appendChild(el('h3', '', 'Partners')); if (!lines.length) body.appendChild(el('p', '', 'Play with a Pokémon and your bond with it grows. The ones you play most walk with you here, and evolve as the bond does.'));
+  lines.forEach(function (k) { const ln = tr.lines[k], r = el('div', 'brow'), t = el('div'), e = el('em', 'bond'), n = bondOf(ln.g); r.appendChild(pimg(LBYDEX[k].m.dex)); t.appendChild(el('b', '', LBYDEX[k].m.name)); t.appendChild(el('span', '', ln.g + ' played · ' + (ln.w | 0) + ' won' + (ln.bk ? ' · best ' + ln.bk + ' KOs' : '') + (ln.bg ? ' · best grade ' + ln.bg : ''))); r.appendChild(t); e.appendChild(pgHearts(n)); e.appendChild(document.createTextNode('Bond ' + n)); r.appendChild(e); body.appendChild(r); });
+  body.appendChild(el('h3', '', 'Recent matches'));
+  const hist = tr.hist || []; if (!hist.length) body.appendChild(el('p', '', 'Your last 20 matches show here.'));
+  hist.forEach(function (h) { const L2 = LBYDEX[h.b], res = h.ff ? ['l', 'Forfeit'] : h.r === 1 ? ['w', 'Win'] : h.r === -1 ? ['d', 'Draw'] : ['l', 'Loss'], r = el('div', 'hrow ' + res[0]), t = el('div');
+    r.appendChild(L2 ? pimg(L2.m.dex) : el('i')); t.appendChild(el('b', '', res[1] + (RESN[h.m] ? ' · ' + RESN[h.m] : '')));
+    t.appendChild(el('span', '', (L2 ? L2.m.name : '') + ' · ' + (h.k | 0) + ' / ' + (h.o | 0) + ' / ' + (h.a | 0) + ' · +' + (h.x | 0) + ' XP')); r.appendChild(t); r.appendChild(el('em', 'grd' + (h.g ? ' g' + h.g : ''), h.g || '–')); body.appendChild(r); });
+  const acts = el('div', 'acts'), sb = el('button', 'btn', 'Styles and trails'), cx = el('button', 'btn primary', 'Close'); sb.type = cx.type = 'button';
+  sb.onclick = function () { openDetail(LBYDEX[st.pick.base], st.pick.path, 'trainer'); }; cx.onclick = function () { closeSheet('trainer'); };
+  acts.appendChild(sb); acts.appendChild(cx); box.appendChild(acts); body.classList.add('in');
+  openSheet('trainer'); trScene(cv0, stageOf(), trParty(tr, st.pick, 4));
+}

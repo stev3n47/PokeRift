@@ -147,6 +147,9 @@ const BICO = {
   sun: ['....#....', '.#.....#.', '...###...', '..#+++#..', '#.#+++#.#', '..#+++#..', '...###...', '.#.....#.', '....#....'],
   sand: ['..#####..', '.#++####-', '..####-..', '...-.....', '#####-...', '.++###-..', '...-.....', '.####-...', '..--.....'],
   fog: ['.........', '..#####..', '-........', '.#######.', '.......--', '#####+++.', '-........', '..######.', '.....--..'],
+  gear: ['....#....', '.#.###.#.', '..#####..', '.###.###.', '###...###', '.###.###.', '..#####..', '.-.###.-.', '....-....'],
+  shut: ['##...##', '###.###', '.#####.', '..###..', '.#####.', '###.###', '--...--'],
+  find: ['..####....', '.#++..#...', '#+.....#..', '#+.....#..', '#......#..', '#......#..', '.#....#...', '..####-#..', '.......##-', '........-#'],
   evo: ['....+....', '....#....', '.#..#..#.', '..#...#..', '+##.#.##+', '..#...#..', '.#..#..#.', '....#....', '....+....']
 };
 const BICO_AT = {};
@@ -159,3 +162,5 @@ function bico(k, c) {
   G.forEach(function (r, y) { for (let x = 0; x < w; x++) if (tone[r[x]]) { g.fillStyle = tone[r[x]]; g.fillRect(x + 1, y + 1, 1, 1); } });
   return (BICO_AT[id] = cv0);
 }
+// One of its own for a button that keeps it (the gear, a page's close button), where bico's is moved from banner to banner (v148).
+function bicoEl(k, c) { const q = bico(k, c), o = document.createElement('canvas'); o.width = q.width; o.height = q.height; o.className = 'bico'; o.style.setProperty('--w', q.width); o.setAttribute('aria-hidden', 'true'); o.getContext('2d').drawImage(q, 0, 0); return o; }
