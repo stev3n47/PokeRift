@@ -403,7 +403,7 @@ body.brawl :is(.pk,#find,#sets,#chips,#count,#grid,#rand){display:none}body.braw
 @media (orientation:portrait) and (max-width:340px){#me img{display:none}}
 @media (orientation:portrait) and (max-width:360px){#battle.rift #score .pips{display:none}} /* the minimap shows the same towers; here there's no room for both the panel and the markers */
 @media (orientation:landscape) and (max-width:700px){#me{width:min(200px,33vw);padding:6px;gap:5px}#me img{width:var(--p28);height:var(--p28)}.pips.lanes i{width:4px;height:4px}#mini{width:min(198px,28vw);height:calc(min(198px,28vw) * .278)}#battle.rift #mini{width:min(132px,23vw);height:min(132px,23vw)}}
-@media (orientation:portrait) and (max-width:700px){#banner,#banner.big{font-size:15px}#battle.rift #banner{top:calc(84px + min(132px,34vw) + env(safe-area-inset-top))}#feed{transition:transform .2s}#battle.rift:has(#banner:not(.hid)) #feed{transform:translateY(50px)}} /* v130: under the minimap and the boss's line, the KO feed moving down for it */
+@media (orientation:portrait) and (max-width:700px){#banner,#banner.big{font-size:15px}#battle.rift #banner{top:calc(84px + min(132px,34vw) + env(safe-area-inset-top))}#feed{transition:transform .2s}#battle.rift:is(.ko,.upgm):has(#banner:not(.hid)) #feed{transform:translateY(50px)}} /* v130: under the minimap and the boss's line, the KO feed moving down for it */
 @media (orientation:portrait) and (max-width:700px){#score{left:auto;right:calc(8px + env(safe-area-inset-right));transform:none}#mini{top:calc(54px + env(safe-area-inset-top));width:min(198px,46vw);height:calc(min(198px,46vw) * .278)}#feed{top:calc(60px + 13vw + env(safe-area-inset-top))}#boss{left:auto;right:calc(10px + env(safe-area-inset-right));transform:none;top:calc(64px + 13vw + env(safe-area-inset-top))}#board{top:calc(54px + env(safe-area-inset-top))}
   #battle.rift #mini{width:min(132px,34vw);height:min(132px,34vw)}#battle.rift #feed{top:calc(96px + min(132px,34vw) + env(safe-area-inset-top))}#battle.rift #boss{top:calc(64px + min(132px,34vw) + env(safe-area-inset-top))}}
 /* ---- the touch controls ----
@@ -677,20 +677,24 @@ html{scroll-padding-top:calc(66px + env(safe-area-inset-top));scroll-padding-bot
 #tms.wide .tc u{display:block;position:absolute;left:-2px;right:-2px;bottom:-11px;height:4px;background:#1c2440;box-shadow:0 0 0 2px var(--ui-outline)}#tms.wide .tc.out u{visibility:hidden}#tms .tc u i{display:block;height:100%;background:#4aa8ff;box-shadow:inset 0 -1px 0 #1a4a90}#tms .tc u i.low{background:#ff8a5a;box-shadow:inset 0 -1px 0 #a03a1a}
 #tms.wide .tc.ult::after{content:'';position:absolute;right:-5px;top:-5px;width:8px;height:8px;background:#ffd23f;box-shadow:0 0 0 2px #0a0e1e;transform:rotate(45deg)}
 @media (orientation:landscape) and (max-height:320px){#tms{left:calc(12px + env(safe-area-inset-left));top:calc(132px + env(safe-area-inset-top))}}@media (orientation:landscape) and (max-height:460px){#battle.lefty.big #tms{left:calc(12px + env(safe-area-inset-left));top:calc(132px + env(safe-area-inset-top))}}
-@media (orientation:portrait) and (max-width:700px){#tms{left:calc(12px + env(safe-area-inset-left));top:calc(188px + env(safe-area-inset-top))}#battle:has(#banner:not(.hid)) #tms{visibility:hidden}}#battle.upgm:has(#toast:not(.hid)) #tms{visibility:hidden}
+@media (orientation:portrait) and (max-width:700px){#tms{left:calc(12px + env(safe-area-inset-left));top:calc(188px + env(safe-area-inset-top))}#battle:is(.ko,.upgm):has(#banner:not(.hid)) #tms{visibility:hidden}}#battle.upgm:has(#toast:not(.hid)) #tms{visibility:hidden}
 /* where the shop button sits beside the pause button (the lowest screens; left-handed with bigger buttons) it covered your status
    chips: they go past it. And there a banner and a long tip share one place: the banner goes first */
 @media (orientation:landscape) and (max-height:320px){#buffs{left:calc(174px + env(safe-area-inset-left));max-width:28vw}#battle:has(#banner:not(.hid)) #toast{visibility:hidden}}@media (orientation:landscape) and (max-height:460px){#battle.lefty.big #buffs{left:calc(174px + env(safe-area-inset-left));max-width:28vw}}
 /* held upright: the boss's line kept its place under the minimap while the KO feed was laid over it; the feed goes below it,
-   and only its newest line stays while a banner is up */
+   and only its newest line stays while a banner is up there */
 @media (orientation:portrait) and (max-width:700px){#feed{top:calc(86px + 13vw + env(safe-area-inset-top))}#battle.arena #boss{top:calc(130px + env(safe-area-inset-top))}#battle.arena #feed{top:calc(153px + env(safe-area-inset-top))}
-  #battle:not(.rift):has(#banner:not(.hid)) #feed div:not(:last-child){display:none}
+  #battle:is(.ko,.upgm):not(.rift):has(#banner:not(.hid)) #feed div:not(:last-child){display:none}
 /* tips: in the clear corner over the stick, not across the ground at your feet */
   #toast,#battle.upgon #toast{left:calc(12px + env(safe-area-inset-left));right:auto;margin:0;max-width:calc(100vw - 38px - var(--A) / 2 - var(--Ro) * .5 - var(--s) / 2)}
   #toast{bottom:calc(22px + var(--A) / 2 + var(--Ro) * .5 + var(--s) / 2 + env(safe-area-inset-bottom))}#battle.lefty #toast,#battle.lefty.upgon #toast{left:auto;right:calc(12px + env(safe-area-inset-right))}
   #battle.jg #toast,#battle.jg.upgon #toast{max-width:calc(100vw - 38px - var(--A) / 2 - var(--Ro) * .7071 - var(--s) / 2)}}
+/* (v159) News comes where the tips do, by the stick, not across the lane above you where the enemy comes from; one at a time. Knocked out or choosing a move, it stays up top */
+@media (orientation:portrait) and (max-width:700px){#battle{--nw:calc(100vw - 38px - var(--A) / 2 - var(--Ro) * .5 - var(--s) / 2)}#battle.jg{--nw:calc(100vw - 38px - var(--A) / 2 - var(--Ro) * .7071 - var(--s) / 2)}
+  #battle:not(.ko):not(.upgm) #banner{top:auto;bottom:calc(22px + var(--A) / 2 + var(--Ro) * .5 + var(--s) / 2 + env(safe-area-inset-bottom));left:calc(12px + var(--nw) / 2 + env(safe-area-inset-left));max-width:var(--nw);padding:8px 10px 8px 8px;gap:8px;font-size:14px}#battle.lefty:not(.ko):not(.upgm) #banner{left:calc(100vw - 12px - var(--nw) / 2 - env(safe-area-inset-right))}
+  #battle:has(#banner:not(.hid)) #toast{visibility:hidden}}
 @media (orientation:portrait) and (max-width:700px){#battle.upgm #toast{max-width:calc(100vw - 100px)}}
-@media (orientation:portrait) and (max-width:380px){#toast{bottom:calc(22px + var(--A) / 2 + var(--Ro) * .7274 + var(--s) / 2 + env(safe-area-inset-bottom))}}
+@media (orientation:portrait) and (max-width:380px){#toast,#battle:not(.ko):not(.upgm) #banner{bottom:calc(22px + var(--A) / 2 + var(--Ro) * .7274 + var(--s) / 2 + env(safe-area-inset-bottom))}}
 /* on a wide screen a move choice is beside the buttons, so a message keeps its place at the foot of the screen (it was lifted
    above the choice, which put it across your own Pokémon) */
 @media (orientation:landscape) and (min-height:521px){#battle.upgon #toast{bottom:calc(26px + var(--ctop) + env(safe-area-inset-bottom));right:calc(320px + var(--cx) + var(--s) / 2 + env(safe-area-inset-right))}#battle.lefty.upgon #toast{right:12px;left:calc(320px + var(--cx) + var(--s) / 2 + env(safe-area-inset-left))}}

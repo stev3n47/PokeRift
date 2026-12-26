@@ -46,32 +46,36 @@ const SCARS = [], SCAR_MAX = 44;
 // Paints one mark. R: its radius in art pixels. Returns the canvases and where the centre sits in them.
 // The marks' fixed colours, made once rather than as a new array for every pixel painted (v115).
 const SCK = [[22, 14, 10, 0.78], [34, 22, 14, 0.62], [52, 34, 20, 0.45], [60, 40, 24, 0.35], [255, 214, 70, 1], [255, 140, 42, 1], [224, 70, 26, 1], [240, 90, 30, 0.55], [30, 86, 190, 0.8], [58, 132, 226, 0.72], [22, 44, 40, 0.34], [200, 236, 255, 0.95], [96, 36, 120, 0.72], [140, 60, 160, 0.62], [40, 20, 40, 0.32], [224, 168, 236, 0.9], [255, 255, 255, 0.8], [255, 255, 255, 0.95], [60, 20, 70, 0.6], [236, 248, 255, 0.6], [212, 238, 255, 0.5], [196, 230, 252, 0.42], [255, 255, 255, 0.6], [26, 20, 14, 0.75], [40, 30, 18, 0.5], [255, 255, 230, 1], [176, 136, 88, 0.95], [120, 92, 60, 0.95], [168, 173, 182, 0.95], [106, 110, 120, 0.95], [40, 28, 18, 0.42], [52, 38, 24, 0.3], [236, 218, 180, 0.4], [30, 20, 12, 0.45], [0, 0, 0, 0.35], [44, 32, 22, 0.32], [0, 0, 0, 0.1], [0, 0, 0, 0.28], [255, 255, 255, 1], [20, 12, 28, 0.3]];
-const SCWET = { puddle: { damp: [30, 34, 30, 0.26], edge: [40, 44, 48, 0.55], bank: [56, 92, 122, 0.94], body: [94, 150, 188, 0.92], light: [142, 194, 220, 0.92], hl: [226, 242, 250, 1], drop: '#dcefff' }, sludge: { damp: [44, 28, 44, 0.28], edge: [40, 22, 44, 0.6], bank: [70, 34, 86, 0.95], body: [122, 60, 142, 0.93], light: [156, 90, 174, 0.93], hl: [232, 188, 244, 1], drop: '#c890dc' } };
+const SCWET = { puddle: { damp: [30, 34, 30, 0.26], edge: [40, 44, 48, 0.55], bank: [36, 66, 104, 0.94], body: [56, 106, 156, 0.92], light: [96, 154, 198, 0.92], hl: [226, 242, 250, 1], drop: '#dcefff' }, sludge: { damp: [44, 28, 44, 0.28], edge: [40, 22, 44, 0.6], bank: [70, 34, 86, 0.95], body: [116, 56, 136, 0.93], light: [156, 90, 174, 0.93], hl: [232, 188, 244, 1], drop: '#c890dc' } };
 // Lying water (v158), as the rain leaves it (js/weather.js): one pool where the blow came down and smaller ones thrown out
 // round it, on ground dark with wet. It dries as water does, the pools drawing in and the small ones going first, and the
 // wet ground last (SCDRY: how far along its life each lower water line is). Until v158 it was one slab with pointed ends
-// that faded like a sheet of glass.
+// that faded like a sheet of glass. The sky lies on it in broken streaks, not as one pale half (v159: on a bridge that
+// was a cut-out of blue paper); and boards drink it (SCSOAK): they darken, with a film of wet shining between the seams.
+const SCSOAK = { damp: [70, 28, 8, 0.38], film: 0.3, sky: 0.8 };
 const SCDRY = [0.3, 0.52, 0.76], SCLVL = [1, 2.1, 5];
 function poolList(R) { // [x, y, r]: the middle one first; heights are flattened by 0.55 when painted
   const r0 = Math.min(18, R * 0.62), L = [[0, 0, r0]], n = R > 14 ? 5 : R > 8 ? 4 : 2, a0 = Math.random() * 6.28; for (let i = 0; i < n; i++) { const a = a0 + (i + Math.random() * 0.5) / n * 6.2832, r = r0 * (0.26 + Math.random() * 0.26), d = r0 * (0.75 + Math.random() * 0.35) + r * (i & 1 ? 0.5 : 1.3); L.push([Math.cos(a) * d, Math.sin(a) * d, r]); }
   for (let i = 0; i < n; i++) { const a = a0 + i * 2.4, d = r0 * 1.5 + Math.random() * R * 0.4; L.push([Math.cos(a) * d, Math.sin(a) * d, 1 + Math.random() * 0.9]); } return L;
 }
-function paintPools(st, R) {
-  const W = SCWET[st], L = poolList(R), hx = Math.ceil(Math.max.apply(null, L.map(function (q) { return Math.abs(q[0]) + q[2] * 1.5; }))) + 4, hy = Math.ceil(hx * 0.62) + 2, w = hx * 2 + 1, h = hy * 2 + 1, F = new Float32Array(w * h), p = Math.random() * 6.28;
+function paintPools(st, R, wood) {
+  const W = SCWET[st], thin = function (c, a) { return [c[0], c[1], c[2], a]; }, film = thin(W.body, SCSOAK.film), sky = thin(W.hl, SCSOAK.sky), L = poolList(R), hx = Math.ceil(Math.max.apply(null, L.map(function (q) { return Math.abs(q[0]) + q[2] * 1.5; }))) + 4, hy = Math.ceil(hx * 0.62) + 2, w = hx * 2 + 1, h = hy * 2 + 1, F = new Float32Array(w * h), p = Math.random() * 6.28;
   L.forEach(function (q, i) { const r = q[2] * 1.6 + 1, x0 = Math.max(0, Math.floor(hx + q[0] - r)), x1 = Math.min(w - 1, Math.ceil(hx + q[0] + r)), y0 = Math.max(0, Math.floor(hy + (q[1] - r) * 0.55)), y1 = Math.min(h - 1, Math.ceil(hy + (q[1] + r) * 0.55)); // each pool adds to what lies about it: two that touch run into one
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const dx = x - hx - q[0], dy = (y - hy) / 0.55 - q[1], e = dx * dx + dy * dy; if (e > r * r) continue; const k = q[2] * (1 + 0.09 * Math.sin(3 * Math.atan2(dy, dx) + p + i)); F[y * w + x] += k * k / (e + 0.3); } });
-  const B = pbuf(w, h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const f = F[y * w + x]; if (f > 0.62 || (f > 0.42 && dith(x, y, (f - 0.42) * 4))) pput(B, x, y, W.damp); }
+  const B = pbuf(w, h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const f = F[y * w + x]; if (f > 0.62 || (f > 0.42 && dith(x, y, (f - 0.42) * 4))) pput(B, x, y, wood ? SCSOAK.damp : W.damp); }
   const wet = SCLVL.map(function (lv, q) {
     const C = pbuf(w, h), on = function (x, y) { return x >= 0 && y >= 0 && x < w && y < h && F[y * w + x] > lv; };
+    if (wood) { for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (on(x, y)) { const v = Math.sin(x * 0.34 + y * 1.9 + p); pput(C, x, y, (y + (x >> 3)) % 3 || !on(x - 1, y) || !on(x + 1, y) ? film : v > 0.75 ? sky : v > 0.1 ? W.light : film); }
+      L.forEach(function (d, i) { if (i < 2 || (i + q) % 3 > 1 - (q >> 1)) return; const x = hx + Math.round(d[0]), y = hy + Math.round(d[1] * 0.55); if (x < 2 || y < 2 || x > w - 4 || y > h - 4) return; pput(C, x, y, W.light); pput(C, x + 1, y, W.body); pput(C, x, y + 1, W.body); pput(C, x + 1, y + 1, W.bank); if (i & 1) pput(C, x, y, W.hl); }); return pcanvas(C); } // drops standing on the boards
     for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) { if (!on(x, y)) { if (on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1)) pput(C, x, y, W.edge); continue; } if (on(x, y - 1)) continue; let n = 1; while (on(x, y + n)) n++; // a column of water, top to bottom
-      for (let k = 0; k < n; k++) pput(C, x, y + k, k < (n > 5 ? 2 : n > 1 ? 1 : 0) ? W.bank : k + 0.5 > n * 0.62 + Math.sin(x * 0.45 + p) * 0.9 ? W.light : W.body); }
+      for (let k = 0; k < n; k++) pput(C, x, y + k, k < (n > 5 ? 2 : n > 1 ? 1 : 0) ? W.bank : k + 0.5 > n * 0.5 && (n < 5 || ((y + k) % 3 && Math.sin(x * 0.3 + (y + k) * 1.3 + p) > -0.35)) ? W.light : W.body); }
     const m = L[0][2] / Math.sqrt(lv); if (m > 2.5) [[-0.5, -0.12, 0.6], [0.05, 0.16, 0.42], [-0.3, 0.3, 0.2]].slice(0, m > 9 ? 3 : 2).forEach(function (g) { const y = hy + Math.round(m * g[1]), n = Math.max(2, Math.round(m * g[2])); for (let k = 0; k < n; k++) { const x = hx + Math.round(m * g[0]) + k; if (on(x, y) && on(x, y - 1)) pput(C, x, y, W.hl); } }); // the sky, in streaks
     return pcanvas(C); });
   return { c: pcanvas(B), w: wet, h: null, ox: hx, oy: hy, sp: [], m: L[0][2] };
 }
 const SCICE = [[148, 194, 230, 0.84], [168, 208, 238, 0.84], [130, 180, 222, 0.84], [198, 226, 246, 0.88], [84, 130, 184, 0.92], [244, 251, 255, 0.95], [40, 60, 92, 0.42]]; // plates' shades, the thick edge, the cracks and far rim, the shadow it casts
-function paintScar(st, ty, R) {
-  if (SCWET[st]) return paintPools(st, R);
+function paintScar(st, ty, R, wood) {
+  if (SCWET[st]) return paintPools(st, R, wood);
   const rx = R, ry = Math.max(2, Math.round(R * 0.66)), wide = st === 'frost' ? 1.85 : 1.6, hx = Math.ceil(R * wide) + 2, hy = Math.ceil(R * wide * 0.66) + 3, cx = hx, cy = hy;
   const B = pbuf(hx * 2 + 1, hy * 2 + 1); let H = null; const sp = [];
   const hot = function () { return H || (H = pbuf(B.w, B.h)); };
@@ -146,8 +150,8 @@ const SCQ = [], SCV = {}; let SCVn = 0;
 function scarPaint() {
   const t0 = performance.now();
   while (SCQ.length) { const s = SCQ.shift(); if (s.c || SCARS.indexOf(s) < 0) continue;
-    const key = s.R >= 16 ? s.st + ':' + s.ty + ':' + s.R : '', V = key ? SCV[key] || (SCV[key] = []) : null; let P;
-    if (V && V.length >= 3) P = V[Math.random() * V.length | 0]; else { P = paintScar(s.st, s.ty, s.R); if (V) { V.push(P); if (++SCVn > 90) { for (const k in SCV) delete SCV[k]; SCVn = 0; } } }
+    const wood = !!SCWET[s.st] && typeof groundAt === 'function' && groundAt(s.x, s.y) === 'wood', key = s.R >= 16 ? s.st + ':' + s.ty + ':' + s.R + (wood ? 'w' : '') : '', V = key ? SCV[key] || (SCV[key] = []) : null; let P;
+    if (V && V.length >= 3) P = V[Math.random() * V.length | 0]; else { P = paintScar(s.st, s.ty, s.R, wood); if (V) { V.push(P); if (++SCVn > 90) { for (const k in SCV) delete SCV[k]; SCVn = 0; } } }
     s.c = P.c; s.h = P.h; s.ox = P.ox; s.oy = P.oy; s.sp = P.sp; s.w = P.w; s.m = P.m; if (performance.now() - t0 > 1) break; }
 }
 function clearScars() { SCARS.length = 0; SCQ.length = 0; }

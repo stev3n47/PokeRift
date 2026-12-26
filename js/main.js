@@ -2567,7 +2567,7 @@ function render() {
   drawFlocks(t, 1); if (!paused) bflyTick(t, lp); drawBflies(t);
   drawAim();
   drawAmbient(); tickMotes(t); drawMotes(t); drawSlashes(); drawMoveAnims(); mdDraw(); drawVfx(); drawParts();
-  fxBlit(fxA); fxBlit(fxL, 'lighter', 0.45 + 0.55 * BRT); xrThrough(t); // and whoever is under a heap of them (js/xray.js)
+  fxBlit(fxA); fxBlit(fxL, 'screen', 0.45 + 0.55 * BRT); /* (not added: an orange flame over grass stays orange, where adding made it yellow-white, v159) */ xrThrough(t); // and whoever is under a heap of them (js/xray.js)
   drawFog(ix, iy); drawWeather(t, ix, iy); if (CONF.length) { ctx.setTransform(1, 0, 0, 1, 0, 0); drawConfetti(); ctx.setTransform(0.5, 0, 0, 0.5, -ix, -iy); }
   drawBars(list, ax, ay); drawCampTimers(); drawPing(); drawTexts(ax, ay); drawMyBar();
   // over all of it: an Ultimate's hush while it winds up, and a big hit's colour for a few frames

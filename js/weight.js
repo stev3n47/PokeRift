@@ -49,9 +49,13 @@ function rushFx(u, x, y, t, rx) {
 // white cut-out from start to finish: a blow within HITGAP ticks of the last one only pales it, steadily. So does one
 // within WHITEGAP of the last white (v149): a boss with a team on it was blinking white four times a second, a third of
 // the screen at once. Nobody now flashes more than two and a half times in one, and the big ones never turn solid white,
-// nor does anyone with "Fewer effects" on or reduced motion asked for.
-const WHITE = 3, HITGAP = 14, WHITEGAP = 24;
+// nor does anyone with "Fewer effects" on or reduced motion asked for. And in a crowd only two at a time do (v159), you and
+// whoever you attack always among those who may: a blast that caught five left five white holes in the picture.
+const WHITE = 3, HITGAP = 14, WHITEGAP = 24, WHITES = 2, WHN = [];
+function whiteRoom(u, t) { // room for one more white body at this moment?
+  if ((typeof S !== 'undefined' && S && u === S.human) || (typeof tgtMark !== 'undefined' && u === tgtMark && u)) return true; while (WHN.length && (t - WHN[0] > 5 || WHN[0] > t)) WHN.shift(); if (WHN.length >= WHITES) return false; WHN.push(t); return true;
+}
 function hitWash(u, t) {
-  const f = u.flash || 0, was = u.wf || 0; if (f > was || (f && t < u.wt)) { const soft = (u.wt !== undefined && t >= u.wt && t - u.wt < HITGAP && f >= 5) || (u.wb !== undefined && t >= u.wb && t - u.wb < WHITEGAP) || st.calm; u.wn = soft ? WHITE + 3 : 0; if (!soft) u.wb = t; u.wt = t; } u.wf = f; if (f < 2) return null; if (!paused) u.wn++;
+  const f = u.flash || 0, was = u.wf || 0; if (f > was || (f && t < u.wt)) { const soft = (u.wt !== undefined && t >= u.wt && t - u.wt < HITGAP && f >= 5) || (u.wb !== undefined && t >= u.wb && t - u.wb < WHITEGAP) || st.calm, full = !soft && !u.boss && !u.ram && !u.hb && !whiteRoom(u, t); u.wn = soft ? WHITE + 3 : full ? WHITE : 0; if (!soft && !full) u.wb = t; u.wt = t; } u.wf = f; if (f < 2) return null; if (!paused) u.wn++;
   return u.wn <= WHITE && f > 3 ? u.boss || u.ram || u.hb ? 'rgba(255,255,255,.5)' : '#ffffff' : u.wn <= WHITE + 3 ? u.boss || u.ram || u.hb ? 'rgba(255,255,255,.22)' : 'rgba(255,255,255,.55)' : f > 4 ? 'rgba(255,255,255,.22)' : null;
 }

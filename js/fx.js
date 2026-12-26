@@ -28,11 +28,16 @@ function fxFrame() {
 function fxFree() { if (fxA) { fxA.width = fxA.height = fxL.width = fxL.height = 0; fW = fH = 0; } if (lightC) { lightC.width = lightC.height = 0; lW = lH = 0; } if (typeof TODW !== 'undefined' && TODW) { TODW.width = TODW.height = 0; TODW = null; } }
 function fxBlit(c, op, al) { ctx.globalAlpha = al || 1; ctx.globalCompositeOperation = op || 'source-over'; ctx.drawImage(c, vL, vT, fW * PXS, fH * PXS); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; }
 function light(x, y, r, rgb, a) { if (lightsNext.length < 300) lightsNext.push(x, y, r, rgb, a * BRT); }
-// Lights add into a small buffer (one pixel per 4 world units) that is then added to the scene at LMAX. The buffer can't
-// pass full brightness, so however many lights stack (an Ultimate, a tower falling and a crowd of hits at once) they
-// add at most LMAX: before v115 they summed without limit and washed the fight out to white. Each colour's glow is a
-// cached sprite rather than a new gradient per light per frame.
-const LK = 4, LMAX = 0.5; let lightC = null, lightG = null, lW = 0, lH = 0, lightSpr = {}, lightSprN = 0;
+// Lights add into a small buffer (one pixel per 4 world units), on black, which can't pass full brightness however many
+// stack: an Ultimate, a tower falling and a crowd of hits at once. The scene is then lit by it as a lamp lights things
+// (v159, 'overlay'): what is dark or middling gets brighter in the light's colour, at most 1.7 times (LGAIN); black stays
+// black and pale things go only part of what is left to white, so outlines, the grain of the ground, the plates of an ice
+// sheet and the danger areas can still be read in the middle of it, and a red thing is a brighter red. Toward evening some is added
+// on top as well, as a glow in the air (LDUSK): the ground is then too dark for a lamp to show by brightening it. Before,
+// all of it was added: that put a milk-white pool on the ground by day, and toward evening and in the rain, when it falls
+// on everyone too, turned a big fight and all in it to pastel. Each colour's glow is a cached sprite rather than a new
+// gradient per light per frame.
+const LK = 4, LGAIN = 0.35, LFULL = 0.34, LDUSK = 0.3; const LGREY = '#' + Math.round(127.5 / (1 - LGAIN)).toString(16).repeat(3); let lightC = null, lightG = null, lW = 0, lH = 0, lightSpr = {}, lightSprN = 0;
 function lightSprite(rgb) {
   let c = lightSpr[rgb]; if (c) return c; if (++lightSprN > 64) { lightSpr = {}; lightSprN = 1; }
   c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -46,15 +51,15 @@ function drawLights() {
   if (lights.length) {
     if (!lightC) { lightC = document.createElement('canvas'); lightG = lightC.getContext('2d'); }
     const w = Math.ceil(fW * PXS / LK) + 2, h = Math.ceil(fH * PXS / LK) + 2, g = lightG; if (w !== lW || h !== lH) { lW = lightC.width = w; lH = lightC.height = h; }
-    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, lW, lH);
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.fillStyle = '#000'; g.fillRect(0, 0, lW, lH);
     g.setTransform(1 / LK, 0, 0, 1 / LK, -vL / LK, -vT / LK); g.globalCompositeOperation = 'lighter';
     const nb = Math.ceil(lH / LB); if (!lBand || lBand.length !== nb * 2) lBand = new Int32Array(nb * 2); for (let k = 0; k < nb; k++) { lBand[k * 2] = lW; lBand[k * 2 + 1] = 0; }
     for (let i = 0; i < lights.length; i += 5) { const x = lights[i], y = lights[i + 1], r = lights[i + 2], x0 = Math.max(0, Math.floor((x - r - vL) / LK) - 2), x1 = Math.min(lW, Math.ceil((x + r - vL) / LK) + 2), y0 = Math.max(0, Math.floor((y - r * 0.66 - vT) / LK) - 2), y1 = Math.min(lH, Math.ceil((y + r * 0.66 - vT) / LK) + 2); if (x0 >= x1 || y0 >= y1) continue; // out of the view
       for (let k = Math.floor(y0 / LB); k * LB < y1; k++) { if (x0 < lBand[k * 2]) lBand[k * 2] = x0; if (x1 > lBand[k * 2 + 1]) lBand[k * 2 + 1] = x1; }
-      g.globalAlpha = Math.min(1, lights[i + 4] / LMAX); g.drawImage(lightSprite(lights[i + 3]), x - r, y - r * 0.66, r * 2, r * 1.32); }
+      g.globalAlpha = Math.min(1, lights[i + 4] / LFULL); g.drawImage(lightSprite(lights[i + 3]), x - r, y - r * 0.66, r * 2, r * 1.32); }
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
     if (lightLate) { lights = lightsNext; lightsNext = []; return; }
-    lightBlit(LMAX);
+    lightBlit(1);
   }
   lights = lightsNext; lightsNext = [];
 }
@@ -62,16 +67,20 @@ function drawLights() {
 // as the lights in it. Smoothing the whole view up was the dearest pass of a fight on a phone without a graphics chip to
 // spare. Cut out by a clip, not taken as pieces, so what is smoothed is the same and no seam shows.
 const LB = 16; let lBand = null;
-function lightBlit(a) {
-  const sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = true; ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a;
-  for (let k = 0, n = lBand.length / 2; k < n; k++) { const x0 = lBand[k * 2], x1 = lBand[k * 2 + 1]; if (x0 >= x1) continue; let e = k + 1; while (e < n && lBand[e * 2] === x0 && lBand[e * 2 + 1] === x1) e++;
-    ctx.save(); ctx.beginPath(); ctx.rect(vL + x0 * LK, vT + k * LB * LK, (x1 - x0) * LK, (Math.min(lH, e * LB) - k * LB) * LK); ctx.clip(); ctx.drawImage(lightC, vL, vT, lW * LK, lH * LK); ctx.restore(); k = e - 1; }
+function lightBlit(a) { // a: how strong, 1 by day, 1.8 at night
+  const hz = LDUSK * Math.min(1, Math.max(0, a - 1) / 0.8), g = lightG; if (hz > 0.01) lightLay('lighter', hz);
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1 - LGAIN; g.fillStyle = LGREY; g.fillRect(0, 0, lW, lH); g.globalAlpha = 1; lightLay('overlay', 1); // no light is now middle grey, which changes nothing, and full light LGAIN above it
+}
+function lightLay(op, a) {
+  const sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = true; ctx.globalCompositeOperation = op; ctx.globalAlpha = a;
+  for (let q = 0, n = lBand.length / 2; q < n; q++) { const x0 = lBand[q * 2], x1 = lBand[q * 2 + 1]; if (x0 >= x1) continue; let e = q + 1; while (e < n && lBand[e * 2] === x0 && lBand[e * 2 + 1] === x1) e++;
+    ctx.save(); ctx.beginPath(); ctx.rect(vL + x0 * LK, vT + q * LB * LK, (x1 - x0) * LK, (Math.min(lH, e * LB) - q * LB) * LK); ctx.clip(); ctx.drawImage(lightC, vL, vT, lW * LK, lH * LK); ctx.restore(); q = e - 1; }
   ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.imageSmoothingEnabled = sm;
 }
-// The frame's lights added at a times LMAX (v125, js/life.js: in the evening, over everyone and stronger).
+// The frame's lights, a times as strong (v125, js/life.js: in the evening, over everyone and stronger).
 function lightsAgain(a) {
   if (a <= 0.01 || !lightFresh || !lightC || !lW) return;
-  lightBlit(Math.min(1, LMAX * a));
+  lightBlit(a);
 }
 function disc(g, x, y, r) { pxDisc(g, x, y, r); }
 function P2(o) { if (parts.length < 720) parts.push(o); }

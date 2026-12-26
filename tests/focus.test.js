@@ -34,3 +34,7 @@ test('you stand in the middle of what the panels leave clear', function () {
   assert.deepStrictEqual(B([], 1280, 720), [0, 720]);
   const small = [[355, 174, 399, 218], [400, 8, 560, 60]]; assert.deepStrictEqual(B(small, 568, 320), [0, 320], 'on the smallest phones the buttons are still at the side');
 });
+test('news on a phone held upright comes by the stick, where the tips do, and they take turns', function () {
+  const css = require('fs').readFileSync(require('path').join(__dirname, '../css/style.css'), 'utf8'), i = css.indexOf('#battle:not(.ko):not(.upgm) #banner{top:auto'), at = css.lastIndexOf('@media', i); assert.ok(i > 0 && /^@media \(orientation:portrait\) and \(max-width:700px\)/.test(css.slice(at, i)));
+  const b = css.slice(i, css.indexOf('}', i)), t = css.slice(css.indexOf('#toast{bottom:calc(22px + var(--A)')), foot = function (s) { return /bottom:(calc\(.*?safe-area-inset-bottom\)\))/.exec(s)[1]; }; assert.strictEqual(foot(b), foot(t), 'on the same line'); assert.ok(/max-width:var\(--nw\)/.test(b), 'clear of the buttons'); assert.ok(css.slice(i, css.indexOf('\n}', i) + 1 || i + 900).includes('#battle:has(#banner:not(.hid)) #toast{visibility:hidden}'));
+});

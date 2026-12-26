@@ -54,6 +54,11 @@ test('the water a move leaves: pools with a shaded bank and a light near side, t
     assert.ok(N[0] > N[1] && N[1] > N[2] && N[2] > 0, k + ' ' + R + ' dries: ' + N); assert.ok(P.oy * 2 < h + 1 && w < 110, 'never a lake: ' + w); }
   for (let i = 0; i < 40; i++) { const L = D.poolList(30); assert.ok(L[0][2] <= 18 && L.slice(1).every(function (q) { return q[2] < L[0][2] * 0.6; }), 'one main pool, the rest small'); }
 });
+test('water on a bridge soaks in: the boards show through dark, with drops standing on them', function () {
+  const D = page(); vm.runInContext(cut(src('scars.js'), 'const BAYER', '// What each type leaves') + cut(src('scars.js'), 'const SCK', '\n') + '\n' + cut(src('scars.js'), 'const SCWET', '// A mark at (x, y)') + ';this.paintScar = paintScar; this.SCWET = SCWET;', D);
+  for (let i = 0; i < 24; i++) { const R = [5, 9, 16, 30][i % 4], st = i & 4 ? 'sludge' : 'puddle', P = D.paintScar(st, 10, R, true), w = P.c.width, h = P.c.height, N = P.w.map(function (C) { let all = 0, solid = 0; C.px.forEach(function (v, k) { const a = v >>> 24; if (!a) return; const x = k % w; assert.ok(x > 0 && x < w - 1 && k > w && k < w * (h - 1), 'fits its picture'); all++; if (a > 220) solid++; }); if (R > 8) assert.ok(solid < all * 0.5, st + ' ' + R + ': the boards show through: ' + solid + '/' + all); return all; }); assert.ok(N[0] > N[2], 'dries: ' + N);
+    let dark = 0; P.c.px.forEach(function (v) { if (v >>> 24) { dark++; assert.ok((v & 255) < 90 && (v >>> 24) < 128, 'dark wet wood, still wood'); } }); assert.ok(dark > 8); }
+});
 test('the ice a move leaves: plates in their own shades, white cracks, a thick near edge', function () {
   const D = page(); vm.runInContext(cut(src('scars.js'), 'const BAYER', '// What each type leaves') + cut(src('scars.js'), 'const SCK', '\n') + '\n' + cut(src('scars.js'), 'const SCWET', '// A mark at (x, y)') + ';this.paintScar = paintScar; this.SCICE = SCICE;', D);
   for (let q = 0; q < 60; q++) { const R = [6, 10, 26][q % 3], P = D.paintScar('frost', 14, R), w = P.c.width, h = P.c.height, is = function (v, c) { return Math.abs((v & 255) - c[0]) < 3 && Math.abs((v >> 8 & 255) - c[1]) < 3 && Math.abs((v >> 16 & 255) - c[2]) < 3; }, seen = new Set(); let thick = 0, tn = 0, crack = 0, all = 0;

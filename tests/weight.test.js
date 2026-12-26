@@ -89,6 +89,11 @@ test('weight: nobody strobes: at most two and a half white flashes a second, a b
   assert.strictEqual(run('Math.max.apply(null, hits({ boss: 1 }, 15).map(V))'), 0.5); assert.ok(run('hits({}, 40).indexOf("#ffffff") >= 0'), 'a single blow still lands white');
   run('st.calm = true'); assert.strictEqual(run('Math.max.apply(null, hits({}, 40).map(V))'), 0.22);
 });
+test('weight: a blast that catches a crowd turns two of them white, you and your target always, the rest pale', function () {
+  const run = stage(['js/weight.js'], 'let S = { human: null }, tgtMark = null;'); run('const M = []; for (let i = 0; i < 6; i++) M.push({ flash: 10 }); S.human = M[4]; tgtMark = M[5]; const A = M.map(function (u) { return hitWash(u, 200); });');
+  assert.deepStrictEqual(JSON.parse(run('JSON.stringify(A)')), ['#ffffff', '#ffffff', 'rgba(255,255,255,.55)', 'rgba(255,255,255,.55)', '#ffffff', '#ffffff']);
+  assert.strictEqual(run('const z = { flash: 10 }; hitWash(z, 206)'), '#ffffff', 'a moment later there is room again'); assert.strictEqual(run('WHN.length = 0; WHN.push(9000, 9001); hitWash({ flash: 10 }, 30)'), '#ffffff', 'and a new match starts afresh');
+});
 
 test('weight: a move\'s animation never draws a body far from its ring, or for long after the blow', function () {
   const src = read('js/moveanim.js'), cut = function (a, b) { const i = src.indexOf(a); assert.ok(i >= 0, a); return src.slice(i, src.indexOf(b, i) + b.length); };
