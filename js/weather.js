@@ -12,10 +12,10 @@
 // (To v151 it was one flat tint over the view, with ninety dots of rain or eighty of sand stuck to the screen.)
 // Drawing only: nothing here is seen by the match. Where a thing falls is worked out from the tick, so it is the same on
 // every drawing of it and the pause holds it still.
-const WXK = { lead: 300, fade: 90, wet: 480, dry: 1500, fall: 14, drop: 32, bolt: 840, wake: 100, tw: 256, th: 128 }; // ticks: it gathers before it starts, comes and goes, puddles fill and dry, a drop falls, falls again, between thunderclaps, how long fog stays parted; the bank picture's size
+const WXK = { lead: 300, fade: 90, wet: 480, dry: 1500, fall: 14, drop: 32, bolt: 840, wake: 100, tw: 384, th: 192 }; // ticks: it gathers before it starts, comes and goes, puddles fill and dry, a drop falls, falls again, between thunderclaps, how long fog stays parted; the banks' picture
 const WXC = { // the light it is seen by (multiplied), how dark that is for the lamps, and how hard the wind blows
-  rain: { c: [158, 178, 214], dark: 0.62, wind: 0.7 }, sun: { c: [255, 246, 216], dark: 0, wind: 0 }, sand: { c: [252, 216, 152], dark: 0.3, wind: 1.7 }, fog: { c: [198, 208, 224], dark: 0.42, wind: 0 } };
-const WX = { S: null, k: '', a: 0, t: 0, wet: 0, wind: 0, dark: 0, clap: -1, wake: [] };
+  rain: { c: [158, 178, 214], dark: 0.62, wind: 0.7 }, sun: { c: [255, 246, 216], dark: 0, wind: 0 }, sand: { c: [252, 216, 152], dark: 0.3, wind: 1.7 }, fog: { c: [218, 228, 244], dark: 0.42, wind: 0 } };
+const WX = { S: null, k: '', a: 0, t: 0, wet: 0, wind: 0, dark: 0, clap: -1, wake: [], gaps: [] };
 let TODL = 0; // how dark it is, by the hour or the weather: what the lamps and lights go by
 function wxH(i, c) { let n = Math.imul(i + 1, 0x9e3779b1) ^ Math.imul(c + 7, 0x85ebca6b); n = Math.imul(n ^ n >>> 15, 0xc2b2ae35); n = Math.imul(n ^ n >>> 13, 0x27d4eb2f); return ((n ^ n >>> 16) >>> 0) / 4294967296; }
 function wxMod(a, n) { return ((a % n) + n) % n; }
@@ -32,21 +32,27 @@ function wxTint(c, part) { const C = WXC[WX.k]; if (!C || WX.a <= 0) return c; c
 function wxDry() { return WX.a > 0.2 && WX.k !== 'sun' ? 0 : 1; } // out come the butterflies and the birds
 function wxRays() { return WX.k === 'sun' ? 1 + WX.a * 0.2 : 1 - WX.a; } // the light through the trees
 
-// ----- a bank of dust or fog -----
-// One picture that repeats: heaps of cloud lit from the top left, in three steps of thickness dithered into each other. Made a
-// few rows a frame while the weather is on its way. Two colours: [lit, shaded].
-const WXT = { cv: {}, row: 0, h: null };
-function wxNoise(x, y) { // 0 to 1, and it repeats every WXK.tw by WXK.th
-  let s = 0, m = 0; for (let o = 0, n = 32, a = 1; o < 3; o++, n >>= 1, a *= 0.5) { const W = WXK.tw / n, H = WXK.th / n * 2, fx = x / n, fy = y / n * 2, X = Math.floor(fx), Y = Math.floor(fy), u = fx - X, v = fy - Y, p = u * u * (3 - 2 * u), q = v * v * (3 - 2 * v), g = function (i, j) { return wxH((X + i) % W + ((Y + j) % H) * 64, o * 9); };
-    s += a * ((g(0, 0) * (1 - p) + g(1, 0) * p) * (1 - q) + (g(0, 1) * (1 - p) + g(1, 1) * p) * q); m += a; } return s / m;
+// ----- banks of dust and fog -----
+// (v157; until then a noise dithered into the picture, which greyed everything and gave the eye nothing to hold on to.) Each
+// is a low heap of rounded lobes with a body: a bright crest where the light from the upper left strikes it, two flat tones
+// under that, its foot torn into streaks. One picture of them repeats over the ground, under everyone, so whoever stands in
+// it stands out of it. Made a few rows a frame while the weather is on its way.
+const WXR = { fog: [['#ffffff', 255], ['#eef5fc', 226], ['#cfdef0', 196], ['#9fb8d8', 164]], sand: [['#fff2cc', 255], ['#f3d193', 222], ['#d8a75e', 190], ['#a87439', 158]] }; // crest, lit, body, shade: colour and how solid
+const WXT = { cv: {}, row: 0, L: null, im: null };
+// The lobes of a bank len to each side and th high about (cx, cy): [x, y, half-width, half-height]
+function wxHeap(L, cx, cy, len, th, seed) { for (let x = -len, i = 0; x <= len; x += 8 + Math.floor(wxH(i, seed) * 5), i++) { const e = Math.pow(1 - x * x / (len * len + 60), 0.7) || 0, r = th * e * (0.72 + 0.5 * wxH(i, seed + 1)); if (r > 2.5) L.push([cx + x, cy - r * 0.35 + Math.floor(wxH(i, seed + 2) * 5) - 2, r * 1.25, r * 0.8]); } return L; }
+// Which tone lies at (x, y), 0 to 3, or -1 for none. w and h: the picture repeats this often (0: it doesn't).
+function wxTone(L, x, y, w, h) {
+  let z = -1, z2 = -1, nx = 0, ny = 0; for (let i = 0; i < L.length; i++) { const l = L[i]; let dx = x - l[0], dy = y - l[1]; if (w) { dx = wxMod(dx + w / 2, w) - w / 2; dy = wxMod(dy + h / 2, h) - h / 2; } dx /= l[2]; dy /= l[3]; const q = dx * dx + dy * dy; if (q >= 1) continue; const v = l[3] * Math.sqrt(1 - q) + l[1] % 7 * 0.12; if (v > z) { z2 = z; z = v; nx = dx; ny = dy; } else if (v > z2) z2 = v; }
+  if (z < 0) return -1; if (ny > 0.05) { const X = w ? wxMod(x + Math.floor(wxH(y, 61) * 40), w) : x + 200 + Math.floor(wxH(y, 61) * 40); if (wxH(X >> 3, 700 + (y >> 1)) < (ny - 0.05) * 1.15) return -1; } // its foot, in streaks
+  const v = -nx * 0.5 - ny * 0.86; return v > 0.7 ? 0 : v > 0.08 && z - z2 > 0.35 ? 1 : v > -0.5 ? 2 : 3;
 }
+function wxHex(s) { const n = parseInt(s.slice(1), 16); return [n >> 16, n >> 8 & 255, n & 255]; }
 function wxTile() {
-  const w = WXK.tw, h = WXK.th; if (WXT.row >= h + 1) return true; if (!WXT.h) WXT.h = new Float32Array(w * h);
-  for (let k = 0; k < 4 && WXT.row < h; k++, WXT.row++) for (let x = 0; x < w; x++) WXT.h[WXT.row * w + x] = wxNoise(x, WXT.row); if (WXT.row < h) return false;
-  [['fog', '#f2f7fc', '#cdd9e8'], ['sand', '#f3d79a', '#cf9f5c']].forEach(function (q) { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), im = g.createImageData(w, h), D = im.data, C = [q[1], q[2]].map(function (s) { const n = parseInt(s.slice(1), 16); return [n >> 16, n >> 8 & 255, n & 255]; });
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const n = WXT.h[y * w + x], up = WXT.h[wxMod(y - 3, h) * w + wxMod(x - 3, w)], v = Math.min(3, Math.floor(clamp((n - 0.42) / 0.26, 0, 1) * 3 + (PXB[(y & 3) << 2 | x & 3] + 0.5) / 16)); if (v <= 0) continue; const o = (y * w + x) * 4, c1 = C[n >= up ? 0 : 1]; D[o] = c1[0]; D[o + 1] = c1[1]; D[o + 2] = c1[2]; D[o + 3] = [0, 70, 130, 190][v]; }
-    g.putImageData(im, 0, 0); WXT.cv[q[0]] = c; });
-  WXT.row = h + 1; WXT.h = null; return true;
+  const w = WXK.tw, h = WXK.th; if (WXT.row > h) return true; if (!WXT.L) { WXT.L = []; const nx = 5, ny = 7; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const n = j * nx + i; wxHeap(WXT.L, (i + (j & 1) * 0.5 + (wxH(n, 31) - 0.5) * 0.5) * w / nx, (j + 0.5 + (wxH(n, 32) - 0.5) * 0.5) * h / ny, 22 + wxH(n, 33) * 34, 10 + wxH(n, 34) * 8, 100 + n * 5); } WXT.im = {}; }
+  const K = ['fog', 'sand'].map(function (k) { if (!WXT.im[k]) { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); WXT.im[k] = { c: c, g: g, im: g.createImageData(w, h), C: WXR[k].map(function (q) { return wxHex(q[0]).concat(q[1]); }) }; } return WXT.im[k]; });
+  for (let k = 0; k < 4 && WXT.row < h; k++, WXT.row++) { const y = WXT.row, R = WXT.L.filter(function (l) { return Math.abs(wxMod(y - l[1] + h / 2, h) - h / 2) < l[3]; }); for (let x = 0; x < w; x++) { const v = wxTone(R, x, y, w, h); if (v < 0) continue; const o = (y * w + x) * 4; K.forEach(function (q) { const C = q.C[v], D = q.im.data; D[o] = C[0]; D[o + 1] = C[1]; D[o + 2] = C[2]; D[o + 3] = C[3]; }); } } if (WXT.row < h) return false;
+  ['fog', 'sand'].forEach(function (k) { const q = WXT.im[k]; q.g.putImageData(q.im, 0, 0); WXT.cv[k] = q.c; }); WXT.row = h + 1; WXT.L = WXT.im = null; return true;
 }
 function wxLay(g, cv, ox, oy, W, H) { ox = wxMod(Math.floor(ox), cv.width); oy = wxMod(Math.floor(oy), cv.height); for (let y = -oy; y < H; y += cv.height) for (let x = -ox; x < W; x += cv.width) g.drawImage(cv, x, y); }
 
@@ -80,7 +86,7 @@ function wxGround(t, ix, iy) {
   if (k === 'rain') { const W = wv.width + 48, H = wv.height + 48, n = wxCount(300); ctx.fillStyle = '#eaf5ff'; // where a drop has just landed it jumps up again
     for (let i = 0; i < n; i++) { const T = t + i * 11, c = Math.floor(T / WXK.drop), e = T % WXK.drop - WXK.fall; if (e < 0 || e > 8) continue; const X = ix - 24 + wxMod(Math.floor(wxH(i, c) * W) - ix, W), Y = iy - 24 + wxMod(Math.floor(wxH(i, c + 999) * H) - iy, H), T0 = terAt(X * 2, Y * 2); if (T0 === TE.DEEP || T0 === TE.SHAL) continue; // (the river has its own rings)
       ctx.globalAlpha = e < 5 ? 0.85 : 0.5; if (e < 2) ctx.fillRect((X - 1) * 2, Y * 2, 6, 2); else { const s = e < 5 ? 2 : 3, u = e < 4 ? 2 : e < 7 ? 3 : 1; ctx.fillRect((X - s) * 2, (Y - u) * 2, 2, 2); ctx.fillRect((X + s) * 2, (Y - u) * 2, 2, 2); if (e < 5) ctx.fillRect(X * 2, (Y - u - 2) * 2, 2, 2); } } ctx.globalAlpha = 1; }
-  else if (k === 'sand' && WXT.cv.sand) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 0.55 * WX.a; wxLay(ctx, WXT.cv.sand, ix - t * 1.7, iy - t * 0.22, wv.width, wv.height); ctx.globalAlpha = 1; ctx.setTransform(0.5, 0, 0, 0.5, -ix, -iy); } // the dust low on the ground goes by behind everyone
+  else if ((k === 'sand' || k === 'fog') && WXT.cv[k]) wxLow(k, t, ix, iy);
   if (k === 'sand' && !st.calm && QL < 2 && WX.a > 0.3) for (let i = 0; i < 2; i++) wxWeed(i, t, ix, iy);
 }
 // Tumbleweed: a ball of dry sticks bowling downwind in long hops, its shadow under it.
@@ -96,9 +102,22 @@ function wxWeed(i, t, ix, iy) { // round and round the view, crossing it, and on
 }
 
 // ----- in the air, over everyone -----
-let WXV = null, WXO = {}; // the fog's own canvas; the round it is parted by
-function wxHole(r) { // a round with a stepped edge
-  if (WXO[r]) return WXO[r]; const c = document.createElement('canvas'); c.width = r * 2; c.height = r * 2; const g = c.getContext('2d'); for (let y = 0; y < r * 2; y++) for (let x = 0; x < r * 2; x++) { const d = Math.hypot(x + 0.5 - r, (y + 0.5 - r) * 1.35) / r, v = Math.floor(clamp((1 - d) * 2.4, 0, 1) * 4 + (PXB[(y & 3) << 2 | x & 3] + 0.5) / 16); if (v > 0) { g.globalAlpha = Math.min(1, v / 4); g.fillRect(x, y, 1, 1); } } return (WXO[r] = c);
+let WXV = null, WXO = {}; // the low banks' own canvas; the rounds they are parted by
+function wxHole(r, col) { // a gap r wide to each side: rounded bites, not a compass circle. In white it is the crest that curls round it
+  const id = r + (col || ''); if (WXO[id]) return WXO[id]; const c = document.createElement('canvas'), g = c.getContext('2d'), H = Math.ceil(r * 0.72); c.width = r * 2; c.height = H * 2; g.fillStyle = col || '#000'; for (let y = 0; y < H * 2; y++) for (let x = 0; x < r * 2; x++) { const dx = (x + 0.5 - r) / r, dy = (y + 0.5 - H) / H, a = Math.atan2(dy, dx); if (Math.hypot(dx, dy) < 0.86 + 0.13 * Math.abs(Math.sin(a * 3.5 + r))) g.fillRect(x, y, 1, 1); } return (WXO[id] = c);
+}
+// The banks low on the ground, under everyone: fog lies nearly still and parts round whoever walks, sand goes by.
+function wxLow(k, t, ix, iy) {
+  const W = wv.width, H = wv.height, H0 = S.human, a = WX.a; if (k === 'sand') { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 0.6 * a; wxLay(ctx, WXT.cv.sand, ix - t * 1.7, iy - t * 0.22, W, H); ctx.globalAlpha = 1; ctx.setTransform(0.5, 0, 0, 0.5, -ix, -iy); return; }
+  if (!WXV) { WXV = document.createElement('canvas'); WXV.g = WXV.getContext('2d'); } const c = WXV, g = c.g; if (c.width !== W || c.height !== H) { c.width = W; c.height = H; } g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.clearRect(0, 0, W, H); wxLay(g, WXT.cv.fog, ix - t * 0.11, iy - t * 0.02, W, H);
+  const Q = WX.gaps, w = WX.wake; Q.length = 0; for (let i = 0; i < S.units.length; i++) { const u = S.units[i]; if (u.dead || isStruct(u) || !seen(u.x, u.y, 160) || (u.team !== H0.team && (fogged(u.x, u.y) || hidden(S, H0.team, u)))) continue; Q.push(u.x, u.y, u === H0 ? 34 : u.k === 'mon' ? 24 : 15); if (WX.new && !paused && u.moving && u.k !== 'min' && (t + u.id * 3) % 9 === 0) w.push(u.x, u.y, t); }
+  const n = Q.length; while (w.length && (t - w[2] > WXK.wake || w.length > 150 || w[2] > t)) w.splice(0, 3); for (let i = 0; i < w.length; i += 3) { const q = 1 - (t - w[i + 2]) / WXK.wake; Q.push(w[i], w[i + 1], q > 0.75 ? 22 : q > 0.5 ? 18 : q > 0.25 ? 13 : 8); } // where someone has just walked it is slow to close
+  wxPart(g, Q, ix, iy, 3, function (r) { return r; }); Q.length = n; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 0.86 * a; ctx.drawImage(c, 0, 0); ctx.globalAlpha = 1; ctx.setTransform(0.5, 0, 0, 0.5, -ix, -iy);
+}
+// Gaps in what is on g round everyone in Q ([x, y, how wide, ...]), a bright crest curling round each, rim pixels wide
+function wxPart(g, Q, ix, iy, rim, size) {
+  const put = function (q, r, col) { const im = wxHole(r, col); g.drawImage(im, Math.round(Q[q] / 2 - ix - r), Math.round(Q[q + 1] / 2 - iy - im.height / 2)); };
+  g.globalCompositeOperation = 'source-atop'; for (let q = 0; q < Q.length; q += 3) put(q, size(Q[q + 2]) + rim, '#ffffff'); g.globalCompositeOperation = 'destination-out'; for (let q = 0; q < Q.length; q += 3) put(q, size(Q[q + 2])); g.globalCompositeOperation = 'source-over';
 }
 function drawWeather(t, ix, iy) {
   const k = WX.k, a = WX.a; if (a <= 0.01) return; const W = wv.width, H = wv.height; ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -124,17 +143,12 @@ function wxSun(t, ix, iy, W, H, a) {
   ctx.fillStyle = '#fff8d8'; for (let i = 0; i < n >> 1; i++) { const T = t + i * 53, c = Math.floor(T / 90), e = T % 90; if (e > 19) continue; const X = wxMod(Math.floor(wxH(i, c + 70) * TW) - ix, TW) - 10, Y = wxMod(Math.floor(wxH(i, c + 80) * TH) - iy, TH) - 10, r = e < 5 ? 0 : e < 9 ? 1 : e < 13 ? 2 : e < 16 ? 1 : 0; ctx.globalAlpha = 0.9 * a; ctx.fillRect(X - r, Y, r * 2 + 1, 1); if (r) ctx.fillRect(X, Y - r, 1, r * 2 + 1); }
 }
 function wxSand(t, ix, iy, W, H, a) {
-  const cv = WXT.cv.sand; ctx.globalAlpha = 0.13 * a; ctx.fillStyle = '#d9a75c'; ctx.fillRect(0, 0, W, H);
-  if (cv && QL < 2) { ctx.globalAlpha = 0.3 * a; wxLay(ctx, cv, ix * 1.2 - t * 3.3 + 90, iy * 1.2 + 64 - t * 0.35, W, H); }
+  const cv = WXT.cv.sand; ctx.globalAlpha = 0.11 * a; ctx.fillStyle = '#d9a75c'; ctx.fillRect(0, 0, W, H);
+  if (cv && QL < 2) { ctx.globalAlpha = 0.15 * a; wxLay(ctx, cv, ix * 1.2 - t * 3.3 + 90, iy * 1.2 + 64 - t * 0.35, W, H); }
   const n = wxCount(620), TW = W + 40, TH = H + 20; for (let L = 0; L < 2; L++) { ctx.fillStyle = L ? '#fff3cf' : '#e7bf7c'; ctx.globalAlpha = (L ? 0.85 : 0.7) * Math.min(1, a * 1.5); const v = L ? 7.5 : 4.5; for (let i = L; i < n; i += L ? 3 : 2) { const X = wxMod(Math.floor(wxH(i, 1) * TW + t * v * (0.85 + 0.3 * wxH(i, 3))) - ix, TW) - 20, Y = wxMod(Math.floor(wxH(i, 2) * TH + Math.sin(t * 0.05 + i) * 3 + t * v * 0.07) - iy, TH) - 10; ctx.fillRect(X, Y, L ? 9 : 4, 1); if (L) ctx.fillRect(X - 5, Y - 1, 5, 1); } }
 }
+// A few banks higher up drift over the trees, and give everyone you can see a wide berth.
 function wxFog(t, ix, iy, W, H, a) {
-  const cv = WXT.cv.fog, H0 = S.human; if (!cv) { ctx.globalAlpha = 0.25 * a; ctx.fillStyle = '#dfe7f0'; ctx.fillRect(0, 0, W, H); return; }
-  if (!WXV) { WXV = document.createElement('canvas'); WXV.g = WXV.getContext('2d'); } const c = WXV, g = c.g; if (c.width !== W || c.height !== H) { c.width = W; c.height = H; } g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.clearRect(0, 0, W, H);
-  g.globalAlpha = 0.3; g.fillStyle = '#dbe5ef'; g.fillRect(0, 0, W, H); g.globalAlpha = 0.95; wxLay(g, cv, ix - t * 0.16, iy - t * 0.03, W, H); if (QL < 1) { g.globalAlpha = 0.7; wxLay(g, cv, ix * 1.15 + 120 - t * 0.3, iy * 1.15 + 60, W, H); }
-  g.globalCompositeOperation = 'destination-out'; g.globalAlpha = 1; const cut = function (x, y, r, k) { const im = wxHole(r); g.globalAlpha = k; g.drawImage(im, Math.round(x / 2 - ix - r), Math.round(y / 2 - iy - r)); };
-  const w = WX.wake; for (let i = 0; i < S.units.length; i++) { const u = S.units[i]; if (u.dead || isStruct(u) || !seen(u.x, u.y, 60) || (u.team !== H0.team && (fogged(u.x, u.y) || hidden(S, H0.team, u)))) continue; cut(u.x, u.y - 14, u === H0 ? 64 : u.k === 'mon' ? 30 : 20, u === H0 ? 0.95 : 0.8); if (WX.new && !paused && u.moving && u.k !== 'min' && (t + u.id * 3) % 9 === 0) w.push(u.x, u.y - 8, t); }
-  while (w.length && (t - w[2] > WXK.wake || w.length > 150 || w[2] > t)) w.splice(0, 3); for (let i = 0; i < w.length; i += 3) { const q = 1 - (t - w[i + 2]) / WXK.wake; cut(w[i], w[i + 1], q > 0.6 ? 26 : q > 0.3 ? 20 : 14, pxA(q) * 0.8); } // where someone has just walked it is slow to close
-  ctx.globalAlpha = 0.8 * a; ctx.drawImage(c, 0, 0);
+  const cv = WXT.cv.fog; if (!cv || QL > 0 || !WXV) return; const c = WXV, g = c.g; g.clearRect(0, 0, W, H); wxLay(g, cv, ix * 1.12 + 170 - t * 0.26, iy * 1.12 + 88 - t * 0.03, W, H); wxPart(g, WX.gaps, ix, iy, 2, function (r) { return r === 34 ? 74 : r === 24 ? 46 : 26; }); ctx.globalAlpha = 0.18 * a; ctx.drawImage(c, 0, 0);
 }
 if (typeof module !== 'undefined') module.exports = { WXK: WXK, WXC: WXC, wxH: wxH, wxMod: wxMod };

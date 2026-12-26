@@ -24,6 +24,14 @@ test('numbers: yours keep their place beside you, and those of someone who has j
   const y = of.gy; U[1].dead = true; U[1].x = 999; layout(U, [of]); assert.strictEqual(of.gy, y); assert.strictEqual(of.gx, 100);
   const late = num(7, '30', { x: 80, y: 120 }); layout(U, [late]); assert.ok(Number.isFinite(late.gx) && Number.isFinite(late.gy), 'of someone not in the match any more');
 });
+test('numbers: other fights run up in one per Pokémon, yours never do with theirs', function () {
+  const b = main.indexOf('const TALLY = {'), e = main.indexOf('// Damage and healing numbers: they pop in big', b), c = vm.createContext({ S: { t: 10, human: { id: 1 } }, texts: [] }); vm.runInContext('const TXTN = /^(\\+?)(\\d+)(!?)$/;' + main.slice(b, e), c);
+  const say = function (id, s, col, me) { const ev = { id: id, s: s, c: col, me: me ? 1 : 0 }; if (!c.txtMerge(ev)) c.texts.push({ id: id, s: s, c: col, life: 45, minor: !me, t0: c.S.t }); }, on = function () { return c.texts.map(function (f) { return f.s; }).join(' '); };
+  say(2, '40', 'white'); say(2, '90', 'red'); say(2, '30!', 'white'); assert.strictEqual(on(), '160!'); assert.strictEqual(c.texts[0].c, 'red', 'the colour of the hardest'); say(2, '+25', 'green'); assert.strictEqual(on(), '160! +25', 'healing apart');
+  say(2, '50', 'white', true); say(2, '10', 'white'); assert.strictEqual(on(), '170! +25 50', 'yours stands by itself'); say(3, '10', 'white'); assert.strictEqual(on(), '170! +25 50 10');
+  c.texts[3].life = 20; say(3, '15', 'white'); assert.strictEqual(on(), '170! +25 50 10 15', 'a new blow after a lull starts again'); c.texts[4].t0 = -200; say(3, '5', 'white'); assert.ok(/15 5$/.test(on()), 'and a long beating is told in parts');
+  say(5, '7', 'white'); say(4, 'BLOCK', 'grey'); assert.ok(!/BLOCK/.test(on()), 'no room for their words'); say(4, 'BLOCK', 'grey', true); assert.ok(/BLOCK$/.test(on()), 'always for yours');
+});
 test('numbers: under the clock, or at the top of the picture, they go down beside the bar and still never cover each other', function () {
   const hud = { l: 60, r: 140, b: 44, t: 10 };
   [[200, 160], [200, 130], [170, 200], [400, 90]].forEach(function (p) { const U = [mon(1, 190, 260), mon(2, p[0], p[1])], L = [num(2, '120'), num(2, '45'), num(2, '300'), num(2, '71')]; layout(U, L, hud);

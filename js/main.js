@@ -1177,7 +1177,7 @@ function drainEvents() {
       case 'land': if (vis) { const lu = unitById(e.id); if (!pfxAdd('land', e.x, e.y, { s: lu ? unitPx(lu) / 2 : 1 })) emit('dust', e.x, e.y + 2, 2, 8, { spd: 1.6, up: 0.4, life: 20, s: 5 }); } break; // off a launch pad
       case 'ram': if (seen(e.x, e.y)) { spr('dust', e.x, e.y + 16, 1.7); spr('boom', e.x, e.y + 14, 1.7); for (let i = 0; i < 2; i++) emit('debris', e.x, e.y + 4, 30, 9, { spd: 3.2, up: 4.5, life: 36, s: 4.5, jx: 50, c: OBC[i] }); novaFx({ x: e.x, y: e.y, r: 170, ty: 5, ult: true }); trauma = Math.min(1, trauma + 0.6); } sfx(e.team === H.team ? 'good' : 'bad'); break;
       case 'aid': { const a = unitById(e.to); if (a && !a.dead && seen(a.x, a.y)) { spr('v_heal', a.x + (Math.random() - 0.5) * 12, a.y - 34, 1.6); } break; }
-      case 'txt': if (vis && !txtMerge(e) && texts.length < 70) { let y = e.y, x = e.x, al = 0; if (e.id === H.id && !H.dead) { txtSide = -txtSide; x = H.x + txtSide * 22; y = H.y - 14; al = -txtSide; } /* numbers about you start beside you, not on your bar (v117) */ for (let i = 0; i < texts.length; i++) { const f = texts[i]; if (f.life > 33 && Math.abs(f.x - x) < 34 && Math.abs(f.y - y) < 16) y = f.y - 16; } texts.push({ x: x, y: y, s: e.s, c: e.c, big: e.big, life: 45, id: e.id, minor: e.id !== undefined && !e.me, al: al }); }
+      case 'txt': if (vis && !txtMerge(e) && texts.length < 70) { let y = e.y, x = e.x, al = 0; if (e.id === H.id && !H.dead) { txtSide = -txtSide; x = H.x + txtSide * 22; y = H.y - 14; al = -txtSide; } /* numbers about you start beside you, not on your bar (v117) */ for (let i = 0; i < texts.length; i++) { const f = texts[i]; if (f.life > 33 && Math.abs(f.x - x) < 34 && Math.abs(f.y - y) < 16) y = f.y - 16; } texts.push({ x: x, y: y, s: e.s, c: e.c, big: e.big, life: 45, id: e.id, minor: e.id !== undefined && !e.me, al: al, t0: S.t }); }
         if (vis) { if (e.hs && !st.calm) stopT = Math.max(stopT, e.hs); if (e.s && e.s.endsWith('!')) critFx(e);
         // Crit damage numbers end in '!' in game.js; on one that is big (2x), splash a brief gold edge flash so the hit reads
         // as punishing even if the camera isn't on it, but only for hits you dealt or took: other fights' crits just pop.
@@ -1422,8 +1422,9 @@ function drawDying(d, t) { const e = t - d.t0, T = d.T || DIE_T, k = e / T, F = 
 // Something kept on a unit for drawing alone, out of the saved match (js/game.js snapshot).
 function uKeep(u, k, v) { Object.defineProperty(u, k, { value: v, writable: true, configurable: true, enumerable: false }); return v; }
 function drawUnit(u, t) {
-  const A = u.air, x = Math.round(u.x / 2) * 2, y = Math.round(u.y / 2) * 2, foe = u.team !== 0, H = S.human;
-  let z = 0, under = false; // under: dug into the ground
+  const out = u.k === 'min' ? marchOff(u, t) : null; if (out && out.k < 0) return; // a minion leaping out of its base, or not out yet (js/guard.js)
+  const A = u.air, x = Math.round(u.x / 2) * 2 + (out ? out.x : 0), y = Math.round(u.y / 2) * 2 + (out ? out.y : 0), foe = u.team !== 0, H = S.human;
+  let z = out ? out.z : 0, under = false; // under: dug into the ground
   if (A) { const k = A.t / A.T; if (A.k === 'leap') z = 190 * k * (1 - k); else if (A.k === 'pad') z = 320 * k * (1 - k); else if (A.k === 'air') z = k < 0.25 ? 80 * k / 0.25 : k > 0.8 ? 80 * (1 - k) / 0.2 : 80; else under = A.t > 8 && A.t < A.T - 6; }
   if (under) { gA.fillStyle = '#6a5030'; gA.globalAlpha = 0.85; pxOval(gA, x, y + 3, 10 + Math.round(Math.sin(t * 0.5)), 4); gA.globalAlpha = 1; if (!paused) emit('debris', x, y, 2, 1, { spd: 1.6, up: 2.6, life: 20, s: 3, jx: 20, c: '#8a6a44' }); return; }
   const set = unitSet(u), px = 2, time = animOf(u, t, set);
@@ -1466,7 +1467,7 @@ function drawUnit(u, t) {
     const bx = rx + 5 + ((t >> 4) & 1), by = ry + 3 + ((t >> 4) & 1), X = Math.round(x / 2), Y = Math.round(y / 2) + 1;
     ctx.globalAlpha = 0.95; [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (c) { const cx = X + c[0] * bx, cy = Y + c[1] * by; pxBox(ctx, c[0] < 0 ? cx : cx - 2, cy, 3, 1, '#ff3b3b'); pxBox(ctx, cx, c[1] < 0 ? cy : cy - 2, 1, 3, '#ff3b3b'); }); ctx.globalAlpha = 1; }
   // a hit flashes the sprite: first few frames a pure white silhouette like pokearena, then a decaying tint
-  const frozen = u.sts && u.sts[3] > 0, wash = hitWash(u, t) || (frozen ? 'rgba(170,220,250,.22)' : null); // power, shields and the rest are drawn on it: js/aura.js
+  const frozen = u.sts && u.sts[3] > 0, wash = out && out.k < 0.4 ? 'rgba(255,255,255,' + (out.k < 0.2 ? 0.95 : 0.6) + ')' : hitWash(u, t) || (frozen ? 'rgba(170,220,250,.22)' : null); // power, shields and the rest are drawn on it: js/aura.js
   if (set) {
     let lx = 0, ly = 0; if (u.an === 'Attack' && !A && !u.dash && (u.once || u.wu)) { const e = t - u.at0, b = Math.max(0, 1 - Math.max(0, e - HOLD) / 9), o = u.wu ? -5 * u.wu : 12 * b * b; lx = (u.lfx || 0) * o; ly = (u.lfy || 0) * o * 0.8; } // drawn back, then thrown at what it struck and held there
     sqStep(u, t);
@@ -2270,7 +2271,7 @@ function drawMyBar() {
 function drawBar(u) {
   const H = S.human, g = ctx;
   {
-    if (u.dec || u.dead || u.top === undefined || (u.air && u.air.k === 'burrow') || (u.camp !== undefined && denLate(u, S.t))) return false;
+    if (u.dec || u.dead || u.top === undefined || (u.air && u.air.k === 'burrow') || (u.camp !== undefined && denLate(u, S.t)) || (u.k === 'min' && marchLate(u, S.t))) return false;
     const isS = isStruct(u), mon = u.k === 'mon', w = isS ? (u.k === 'core' ? 48 : 38) : mon ? 26 : u.k === 'wild' ? (u.boss ? 42 : 22) : u.big ? 16 : 12, h = isS || mon ? 3 : 2;
     const aside = mon || u.boss, dy = aside ? u.barDy || 0 : 0, mid = Math.round(u.x / 2) + (aside ? u.barDx || 0 : 0), X = mid - (w >> 1), Y = Math.round(u.top / 2) - h + dy, fw = Math.ceil(w * clamp(u.hp / u.mhp, 0, 1));
     if (dy < -3) pxBox(g, Math.round(u.x / 2), Y + h + 1, 1, -dy - 2, 'rgba(16,22,36,.7)'); /* moved up out of a crowd: a thread back down to its owner */
@@ -2369,8 +2370,19 @@ function drawCampTimers() {
 // stacking another: a flurry or a burn reads as one rising total rather than a column of digits over the fight.
 const TXTN = /^(\+?)(\d+)(!?)$/;
 let txtSide = 1, hillBanT = -1e9;
+// Other fights (v157): what lands on one Pokémon runs up in a single number that stays while the blows keep coming, in the
+// colour of the hardest, and healing in another. A big fight had thirty numbers over it at once, two in three of them not
+// yours. Their words (BLOCK) only show while there is room. True: nothing more to add.
+const TALLY = { gap: 22, most: 150, words: 6 };
+function txtTally(e, m) {
+  let n = 0; for (let i = texts.length - 1; i >= 0; i--) { const f = texts[i]; if (f.minor) n++; if (f.id !== e.id || !f.minor) continue; if (!m) { if (f.s === e.s || texts.length > TALLY.words) return true; continue; }
+    const q = TXTN.exec(f.s); if (!q || q[1] !== m[1] || f.life < 45 - TALLY.gap || S.t - f.t0 > TALLY.most) continue;
+    if (+m[2] > (f.hard || +q[2])) { f.hard = +m[2]; f.c = e.c; } else f.hard = f.hard || +q[2]; f.s = m[1] + (+q[2] + +m[2]) + (q[3] || m[3]); f.life = Math.max(f.life, 32); return true; }
+  return !m && n >= TALLY.words;
+}
 function txtMerge(e) {
   if (e.id === undefined) return false; const m = TXTN.exec(e.s);
+  if (!e.me && e.id !== S.human.id) return txtTally(e, m);
   if (!m) { for (let i = texts.length - 1; i >= 0; i--) { const f = texts[i]; if (f.id === e.id && f.s === e.s && f.life >= 30) { if (e.me) f.minor = false; return true; } } return false; } // five BLOCKs on one Pokémon read as one (v117)
   for (let i = texts.length - 1; i >= 0; i--) { const f = texts[i]; if (f.id !== e.id || f.c !== e.c || f.life < 30) continue;
     const n = TXTN.exec(f.s); if (!n) return false; const crit = n[3] || m[3];
@@ -2531,7 +2543,7 @@ function render() {
     const kb = bg.width / MAP.W, x0 = Math.max(0, ix * 2 - 4), y0 = Math.max(0, iy * 2 - 4), x1 = Math.min(MAP.W, (ix + wv.width) * 2 + 4), y1 = Math.min(MAP.H, (iy + wv.height) * 2 + 4);
     if (x1 > x0 && y1 > y0) { ctx.drawImage(bg, x0 * kb, y0 * kb, (x1 - x0) * kb, (y1 - y0) * kb, x0, y0, x1 - x0, y1 - y0); drawTrees(t, x0, y0, x1, y1); drawCheer(t, x0, y0, x1, y1); if (bg.seats) { drawFlags(t); drawFlashes(); } } }
   drawBrink(ix, iy, wv.width, wv.height, true);
-  const lp = lifePushers(); drawCrests(t, ix, iy); drawReflect(t); drawWater(t, ix, iy); drawGlints(t); drawFloat(t, lp); wxGround(t, ix, iy); drawPrints(t, lp); drawBoards(lp); drawDens(t); drawScars(t); drawShrines(t); drawPads(t); drawBerries(t); drawDais();
+  const lp = lifePushers(); drawCrests(t, ix, iy); drawReflect(t); drawWater(t, ix, iy); drawGlints(t); drawFloat(t, lp); wxGround(t, ix, iy); drawPrints(t, lp); drawBoards(lp); marchFrame(); drawDens(t); drawScars(t); drawShrines(t); drawPads(t); drawBerries(t); drawDais();
   fxFrame(); if (!paused) { tickParts(); }
   drawLights();
   drawMeadow(t, ix, iy, lp); tickFlocks(t, lp); drawFlocks(t, 0);

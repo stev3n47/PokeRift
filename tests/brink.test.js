@@ -25,6 +25,15 @@ test('they climb out of the nest, drop in or glide down, and end where they stan
   assert.ok(at('camp', -4, 60) >= 60 && at('camp', 0, 60) >= 60, 'out of sight below'); let top = 0; for (let q = 0; q < R.camp; q++) top = Math.min(top, at('camp', q, 60)); assert.ok(top <= -20 && top >= -30, 'a hop');
   const step = function (k, q) { return at(k, q + 1, 60) - at(k, q, 60); }; assert.ok(at('drop', 0, 60) < -400); assert.ok(step('drop', R.drop - 2) > 4 * step('drop', 2), 'faster and faster'); assert.ok(step('glide', 2) > step('glide', R.glide - 3), 'slower and slower');
 });
+test('a wave leaps out of its base one after another, and each comes down where it stands by the rules', function () {
+  const core = { k: 'core', team: 0, x: 400, y: 500 }, S = { t: 100, wave: 3, nextWave: 101, structs: [core], units: [] }, log = { dust: 0, hop: 0 };
+  const v = load(['ground.js', 'towers.js', 'guard.js'], '{ MARCH: MARCH, frame: marchFrame, off: marchOff, late: marchLate }', { clamp: function (x, a, b) { return Math.max(a, Math.min(b, x)); }, S: S, st: { calm: false }, paused: false, WAVE_EVERY: 1500, dist: function (a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }, emit: function () { log.dust++; }, foHop: function () { log.hop++; } }), O = v.O, M = O.MARCH;
+  const mk = function (i, o) { return Object.assign({ id: i, k: 'min', team: 0, ln: 0, r: 13, x: 480 + i * 20, y: 520 }, o); }; O.frame(); S.units = [0, 1, 2].map(function (i) { return mk(i); }).concat([mk(9, { x: 2000 })]); S.wave = 4; S.t = 101; S.nextWave = 101 + 1500; O.frame();
+  assert.strictEqual(core.crF, 101, 'its crystal flares'); assert.strictEqual(O.off(S.units[3], 101), null, 'one already on the road stays there'); assert.ok(O.off(S.units[2], 103).k < 0, 'the third is still inside');
+  let high = 0; for (let q = 0; q < M.hop; q++) { const m = O.off(S.units[0], 101 + q); assert.ok(m.x % 2 === 0 && m.y % 2 === 0 && m.z % 2 === 0, 'whole art pixels'); high = Math.max(high, m.z); if (!q) assert.ok(480 + m.x === 400 && m.z >= 20, 'from the base'); if (q === M.hop - 1) assert.ok(Math.abs(m.x) <= 6 && m.z <= 12, 'nearly down'); } assert.ok(high >= 50);
+  assert.ok(O.late(S.units[0], 101 + M.hop - 1), 'its bar waits'); assert.strictEqual(O.off(S.units[0], 101 + M.hop), null); assert.ok(log.dust >= 5 && log.hop === 1 && !O.late(S.units[0], 101 + M.hop)); O.off(S.units[0], 101 + M.hop + 1); assert.strictEqual(log.hop, 1, 'lands once');
+  S.units.push(mk(20)); S.wave = 5; S.t = 3000; S.nextWave = 4000; O.frame(); assert.strictEqual(O.off(S.units[4], 3000), null, 'a wave from before you looked is simply there');
+});
 test('leaves and straw: four ways each lies, in pixels it has colours for', function () {
   const O = load(['fx.js'], '{ s: LFSHP, b: LEAFB, w: STRW }').O; ['s', 'b', 'w'].forEach(function (k) { assert.strictEqual(O[k].length, 4); O[k].forEach(function (R) { R.forEach(function (r) { assert.ok(/^[.lcdk]+$/.test(r), r); assert.strictEqual(r.length, R[0].length); }); }); });
 });

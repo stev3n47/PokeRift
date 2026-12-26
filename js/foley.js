@@ -105,6 +105,7 @@ function allyLow(H) {
 }
 // A press that cannot work (js/hud.js pressNo): a dull double knock, so it was heard.
 function foStraw(x) { spot(clamp((x - camX) * zoom / (vw / 2), -1, 1) * 0.7, 0.8, 0.94 + Math.random() * 0.12); snd(function () { for (let i = 0; i < 4; i++) nz(0.07, 0.09 - i * 0.015, 'bandpass', 3200 - i * 300, 1700, 1.1, i * 0.045); }); spot(); } // straw thrown aside: a camp's Pokémon is back (v156)
+function foHop(x, y, big) { spot(clamp((x - camX) * zoom / (vw / 2), -1, 1) * 0.7, foLevel(x, y, S.human) * 0.8, 0.94 + Math.random() * 0.14); snd(function () { tn(big ? 150 : 230, big ? 70 : 120, 0.07, 'triangle', 0.09); nz(0.05, 0.05, 'lowpass', big ? 500 : 900); }); spot(); } // a minion lands outside its base
 function foNo() { const n = performance.now(); if (n - FO.noAt < 180) return; FO.noAt = n; snd(function () { tn(196, 165, 0.05, 'triangle', 0.13); tn(185, 147, 0.07, 'triangle', 0.13, 0.07); }); }
 // The heartbeat below 25% health is loud at first and settles, so a long fight at low health isn't a drum.
 function foBeat(H, low) { if (!low) { FO.beats = 0; return; } spot(0, [1, 1, 0.85, 0.7, 0.6][Math.min(4, FO.beats++)], 1); sfx('beat'); spot(); }

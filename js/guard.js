@@ -185,6 +185,22 @@ function denRise(u, t, h) {
   if (hard) { trauma = Math.max(trauma, 0.42); emit('debris', u.x, u.y + 4, 6, 14, { spd: 4.4, up: 4.6, life: 46, s: 5, jx: 70, c: '#6e6a78' }); vfxPush({ k: 'ripple', x: u.x, y: u.y + 4, r: 120, life: 18, max: 18 }); sfx('crumble'); } else if (kind === 'glide') trauma = Math.max(trauma, 0.12);
   return 0;
 }
+// ----- a wave sets out (v157) -----
+// Minions leap out of their base's core one after another, white for a moment as they leave it, and land in a puff of
+// whatever they land on, while its crystal flares (until v157 a wave was simply there). Only the drawing: they are on
+// their way by the rules from the first tick, so each comes down where it has got to.
+const MARCH = { hop: 24, apart: 5, high: 52, door: 26 }, MINOUT = new WeakMap(), MARCHN = { S: null, n: 0 }, MOF = { x: 0, y: 0, z: 0, k: 0 };
+function marchFrame() { // every frame: has a wave set out?
+  if (MARCHN.S !== S) { MARCHN.S = S; MARCHN.n = S.wave; } if (MARCHN.n === S.wave) return; MARCHN.n = S.wave; const at = S.nextWave - WAVE_EVERY, C = [], I = {}; if (st.calm || S.t - at > 20 || S.t < at) return;
+  for (let i = 0; i < S.structs.length; i++) { const s = S.structs[i]; if (s.k === 'core' && !s.dead) { C[s.team] = s; s.crF = S.t; } }
+  for (let i = 0; i < S.units.length; i++) { const u = S.units[i]; if (u.k !== 'min' || u.dead || !C[u.team] || MINOUT.has(u) || dist(u, C[u.team]) > 420) continue; const l = u.team + ':' + (u.ln || 0), n = I[l] = (I[l] || 0) + 1; MINOUT.set(u, { t: at + (n - 1) * MARCH.apart, c: C[u.team], in: false }); }
+}
+function marchLate(u, t) { const m = MINOUT.get(u); return !!m && !m.in && t - m.t < MARCH.hop; } // still in the air: its bar waits
+// Where a minion on its way out is drawn, from where it stands: { x, y, z (up), k (0 to 1; below 0: still inside) }, or null once it has landed
+function marchOff(u, t) {
+  const m = MINOUT.get(u); if (!m || m.in || u.dead) return null; const k = (t - m.t) / MARCH.hop; if (k >= 1 || k < -4) { if (paused) return null; m.in = true; if (k > 1.6 || k < 0) return null; u.sq = u.big ? 0.3 : 0.22; const n = u.big ? 8 : 5; for (let i = 0; i < n; i++) { const a = i * 6.2832 / n + 0.4; emit('dust', u.x + Math.cos(a) * u.r * 0.8, u.y + 3 + Math.sin(a) * u.r * 0.45, 1, 1, { dir: a, arc: 0.25, spd: u.big ? 2.8 : 1.9, life: 20, s: u.big ? 6 : 4 }); } foHop(u.x, u.y, u.big); return null; }
+  const e = 1 - Math.max(0, k); MOF.x = Math.round((m.c.x - u.x) * e / 2) * 2; MOF.y = Math.round((m.c.y + 10 - u.y) * e / 2) * 2; MOF.z = Math.round((MARCH.high * 4 * k * e + MARCH.door * e) / 2) * 2; MOF.k = k; return MOF;
+}
 function strawUp(c, n, spd, up) { for (let k = 0; k < n; k++) emit('straw', c.x, c.y + 6, 4, 1, { spd: spd, up: up, life: 62, s: 3, jx: 34, jy: 16, c: STRAW[3 + k % 3] }); }
 function drawDens(t) {
   for (let i = 0; i < S.camps.length; i++) { const cp = S.camps[i], c = cp.c, vis = seen(c.x, c.y, 120); let m = DENM.get(cp); // (who comes and goes is kept track of out of sight too)
@@ -198,4 +214,4 @@ function drawDens(t) {
     for (let k = 0; k < 8; k++) { if (k >= n) break; const p = denRune(k), fresh = !up && k === Math.floor(n), beat = st.calm ? 0.5 : 0.5 + 0.5 * Math.sin(t * (soon ? 0.25 : 0.07) - k * 0.785); if (fresh && (t >> 3) & 1) continue; twPut(runePic(K, k, beat > 0.72 || (soon && beat > 0.4) ? 2 : 1), X + p[0], Y + p[1]); if (!paused) light((X + p[0]) * 2, (Y + p[1]) * 2, 34, DENC[K][3], (0.14 + 0.16 * beat) * (up || soon ? 1.5 : 1)); }
     if ((up || soon) && !paused && !st.calm && Math.random() < 0.1) { const p = denRune(Math.random() * 8 | 0); emit('spark', (X + p[0]) * 2, (Y + p[1]) * 2, 2, 1, { spd: 0.2, up: 1.1, life: 30, c: DENC[K][1] }); } }
 }
-if (typeof module !== 'undefined') Object.assign(module.exports, { guardPaint: guardPaint, denPaint: denPaint, campPaint: campPaint, crabPaint: crabPaint, RUNES: RUNES, denRune: denRune, RISE: RISE, riseAt: riseAt });
+if (typeof module !== 'undefined') Object.assign(module.exports, { guardPaint: guardPaint, denPaint: denPaint, campPaint: campPaint, crabPaint: crabPaint, RUNES: RUNES, denRune: denRune, RISE: RISE, riseAt: riseAt, MARCH: MARCH, MINOUT: MINOUT, marchFrame: marchFrame, marchOff: marchOff, marchLate: marchLate });
