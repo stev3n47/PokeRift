@@ -34,7 +34,7 @@ function warnFill(w, k, col, all, part, th) {
 // with: the other circles of the same volley. What lies inside one of those is left out of the edge, so six strikes that
 // overlap read as one patch of ground to be off, not as a tangle of rings.
 function warnCircle(x, y, r, k, w, col, others, heat) { // heat: worked out already, for a circle that is one of a row
-  const g = ctx, X = Math.round(x / 2) * 2, Y = Math.round(y / 2) * 2, R = Math.round(r / 2) * 2, th = w ? 0 : heat !== undefined ? heat : warnHeat(Math.hypot(S.human.x - x, S.human.y - y) - r, k), e = warnEdge(k, w, th), q = Math.round(R * k / 2) * 2, thin = !w && th < 0.3;
+  const g = ctx, X = Math.round(x / 2) * 2, Y = Math.round(y / 2) * 2, R = Math.round(r / 2) * 2, th = w ? 0 : heat !== undefined ? heat : warnHeat(hyp(S.human.x - x, S.human.y - y) - r, k), e = warnEdge(k, w, th), q = Math.round(R * k / 2) * 2, thin = !w && th < 0.3;
   if (others && others.length > 1) return warnPatch(X, Y, R, k, w, col, e, others, th);
   if (w === 2) { g.fillStyle = pxTone(WARNC[2][1], 8); pxCircle(g, X, Y + 2, R, 1, [10, 8, S.t * 0.5]); g.fillStyle = e; pxCircle(g, X, Y, R, 1, [10, 8, S.t * 0.5]); return; }
   warnFill(w, k, col, function (g) { pxOval(g, X, Y, R / 2 - 1, R / 2 - 1); }, function (g) { pxOval(g, X, Y, q / 2, q / 2); }, th);
@@ -54,7 +54,7 @@ function warnPatch(X, Y, R, k, w, col, e, others, th) {
 // A spray, a swing or a volley: a slice of a circle, h either side of the way a. It takes whoever has their middle inside
 // its sides, and anyone touching whoever makes it (br: how wide they are).
 function warnFan(x, y, r, a, h, k, w, col, br) {
-  const da = Math.abs(((Math.atan2(S.human.y - y, S.human.x - x) - a) % 6.2832 + 9.4248) % 6.2832 - 3.1416), hd = Math.hypot(S.human.x - x, S.human.y - y), th = w ? 0 : warnHeat(hd < (br || 0) + (S.human.r || 18) ? -1 : Math.max(hd - r, da > h ? hd * Math.sin(Math.min(1.5708, da - h)) + (S.human.r || 18) : -1), k), thin = !w && th < 0.3;
+  const da = Math.abs(((Math.atan2(S.human.y - y, S.human.x - x) - a) % 6.2832 + 9.4248) % 6.2832 - 3.1416), hd = hyp(S.human.x - x, S.human.y - y), th = w ? 0 : warnHeat(hd < (br || 0) + (S.human.r || 18) ? -1 : Math.max(hd - r, da > h ? hd * Math.sin(Math.min(1.5708, da - h)) + (S.human.r || 18) : -1), k), thin = !w && th < 0.3;
   const g = ctx, e = warnEdge(k, w, th), P = function (R) { const p = [x, y], n = Math.max(3, Math.ceil(h * 2 * R / 14)); for (let i = 0; i <= n; i++) { const b = a - h + h * 2 * i / n; p.push(x + Math.cos(b) * R, y + Math.sin(b) * R); } return p; };
   const side = function (g, R, th, o) { [a - h, a + h].forEach(function (b, i) { const m = i ? -o : o; pxSeg(g, x + Math.sin(b) * m, y - Math.cos(b) * m, x + Math.cos(b) * R + Math.sin(b) * m, y + Math.sin(b) * R - Math.cos(b) * m, th); }); };
   if (w === 2) { g.fillStyle = e; pxCircle(g, x, y, r, 1, [10, 8, S.t * 0.5], a - h, a + h); [a - h, a + h].forEach(function (b) { pxLine(g, x, y, x + Math.cos(b) * r, y + Math.sin(b) * r, 1, [10, 8]); }); return; }
@@ -69,7 +69,7 @@ function warnFan(x, y, r, a, h, k, w, col, br) {
 // round and hw wide that goes from s0 to s1. Without them it is a beam: that takes whoever has their middle between its
 // ends, and its light is drawn 8 wider than it hurts.
 function warnLane(x, y, ax, ay, p, q, hw, k, w, col, s0, s1) {
-  const hx = S.human.x - x, hy = S.human.y - y, al = hx * ax + hy * ay, th = w ? 0 : warnHeat(s1 === undefined ? Math.max(Math.max(p - al, al - q) + (S.human.r || 18), Math.abs(hy * ax - hx * ay) - hw + 8) : Math.hypot(Math.max(0, s0 - al, al - s1), hy * ax - hx * ay) - hw, k), thin = !w && th < 0.3;
+  const hx = S.human.x - x, hy = S.human.y - y, al = hx * ax + hy * ay, th = w ? 0 : warnHeat(s1 === undefined ? Math.max(Math.max(p - al, al - q) + (S.human.r || 18), Math.abs(hy * ax - hx * ay) - hw + 8) : hyp(Math.max(0, s0 - al, al - s1), hy * ax - hx * ay) - hw, k), thin = !w && th < 0.3;
   const g = ctx, e = warnEdge(k, w, th), nx = -ay, ny = ax, C = function (d, o) { return [x + ax * d + nx * o, y + ay * d + ny * o]; }, box = function (d0, d1, o) { return C(d0, o).concat(C(d1, o), C(d1, -o), C(d0, -o)); };
   const line = function (g, o, th, dash) { [o, -o].forEach(function (m) { const s = C(p, m), t = C(q, m); if (dash) pxLine(g, s[0], s[1], t[0], t[1], th, dash); else pxSeg(g, s[0], s[1], t[0], t[1], th); }); };
   if (w === 2) { g.fillStyle = e; line(g, hw, 1, [10, 8]); return; }
@@ -81,7 +81,7 @@ function warnLane(x, y, ax, ay, p, q, hw, k, w, col, s0, s1) {
 }
 // Where a wall of rock will come up: its rocks' places, cracking open. It hurts along the whole row, a little past the rocks.
 function warnWall(x, y, ax, ay, n, gap, r, k, w) {
-  const hx = S.human.x - x, hy = S.human.y - y, th = w ? 0 : warnHeat(Math.max(Math.hypot(hx, hy) - (n - 1) / 2 * gap - r - 20, Math.abs(hx * ax + hy * ay) - r - 6), k);
+  const hx = S.human.x - x, hy = S.human.y - y, th = w ? 0 : warnHeat(Math.max(hyp(hx, hy) - (n - 1) / 2 * gap - r - 20, Math.abs(hx * ax + hy * ay) - r - 6), k);
   for (let i = 0; i < n; i++) { const o = (i - (n - 1) / 2) * gap; warnCircle(x - ay * o, y + ax * o, r, k, w, WARNC[w][0], null, th); }
 }
 // A heal on its way, a teammate's or your own: a broken ring that turns slowly, and crosses standing in it.
@@ -100,7 +100,7 @@ function drawWarns() {
 }
 function warnCast(u, C) {
   const mv = C.mv, q = mv.q, m = mv.k, k = 1 - C.t / C.t0, w = warnWho(u), tc = xCol(mv), an = Math.atan2(C.ay, C.ax), x = u.x, y = u.y;
-  const to = function () { let tx = C.tx, ty = C.ty; const d = Math.hypot(tx - x, ty - y); if (d > q.reach) { tx = x + (tx - x) / d * q.reach; ty = y + (ty - y) / d * q.reach; } return [tx, ty]; };
+  const to = function () { let tx = C.tx, ty = C.ty; const d = hyp(tx - x, ty - y); if (d > q.reach) { tx = x + (tx - x) / d * q.reach; ty = y + (ty - y) / d * q.reach; } return [tx, ty]; };
   if (w && (m === 'rally' || m === 'heal')) warnHelp(x, y, q.ally || 260, k);
   if (m === 'nova' || m === 'rally') { if (w !== 2 || m === 'nova') warnCircle(x, y, q.r, k, w, tc); }
   else if (m === 'cone') warnFan(x, y, q.range, an, q.half, k, w, tc, u.r);

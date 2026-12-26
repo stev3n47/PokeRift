@@ -1,7 +1,7 @@
 // Past the map's edge (js/brink.js), how wild Pokémon come back (js/guard.js) and the leaves and straw in the air (js/fx.js).
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path'), vm = require('vm');
 const src = function (f) { return fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'); };
-const load = function (files, out, more) { const v = vm.createContext(Object.assign({ Math: Math, console: console, WeakMap: WeakMap, WeakSet: WeakSet, Map: Map }, more)); vm.runInContext(files.map(function (f) { return src(f).replace(/^if \(typeof module.*$/m, ''); }).join(';\n') + ';\nglobalThis.O = ' + out, v); return v; };
+const load = function (files, out, more) { const v = vm.createContext(Object.assign({ hyp: Math.hypot, supple: function (o) { return o; }, Math: Math, console: console, WeakMap: WeakMap, WeakSet: WeakSet, Map: Map }, more)); vm.runInContext(files.map(function (f) { return src(f).replace(/^if \(typeof module.*$/m, ''); }).join(';\n') + ';\nglobalThis.O = ' + out, v); return v; };
 const B = load(['ground.js', 'brink.js'], '{ BRK: BRK, brkSides: brkSides, brkEnds: brkEnds, brkTrees: brkTrees }').O;
 
 test('the view runs past the edge on the buttons\' side, as far as they reach', function () {

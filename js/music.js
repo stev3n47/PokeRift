@@ -48,7 +48,7 @@ function musicBoss(S, H) {
   for (let i = 0; i < S.units.length; i++) {
     const u = S.units[i]; if (u.dead) continue;
     if (u.hb) return true;
-    if (u.boss && u.k === 'wild' && S.t - u.lastHurt < 240 && (!H || Math.hypot(u.x - H.x, u.y - H.y) < 900)) return true;
+    if (u.boss && u.k === 'wild' && S.t - u.lastHurt < 240 && (!H || hyp(u.x - H.x, u.y - H.y) < 900)) return true;
   }
   return false;
 }
@@ -58,7 +58,7 @@ function musicFinal(S) {
   if (S.mode === 'hill' && Math.max(S.score[0], S.score[1]) >= MODES.hill.win * 0.75) return true;
   if (S.end - S.t <= Math.min(120 * 60, S.end * 0.25)) return true;
   // a core open to attack, with an enemy Pokémon at it
-  return S.structs.some(function (s) { return s.k === 'core' && !s.dead && exposed(S, s) && S.mons.some(function (m) { return m.team !== s.team && !m.dead && Math.hypot(m.x - s.x, m.y - s.y) < 900; }); });
+  return S.structs.some(function (s) { return s.k === 'core' && !s.dead && exposed(S, s) && S.mons.some(function (m) { return m.team !== s.team && !m.dead && hyp(m.x - s.x, m.y - s.y) < 900; }); });
 }
 // The opening: the Rift's first 4 minutes, Survival's first three waves, a fifth of anything else (at most 90 s); a duel has none.
 function musicEarly(S) {

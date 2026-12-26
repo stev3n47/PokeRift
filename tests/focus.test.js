@@ -1,6 +1,7 @@
 // The camera that keeps a fight out from under the touch buttons (js/focus.js) and the people in the Stadium's stands
 // (js/arena.js), v143.
 'use strict';
+globalThis.hyp = Math.hypot; // js/maps.js's, for the files required alone
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path'), vm = require('vm'), F = require('../js/focus.js');
 const src = function (f) { return fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'); };
 // A phone on its side: the panel, score and minimap along the top, the buttons on the right, the stick on the left.
@@ -22,7 +23,7 @@ test('at the map\'s edge, where the view can\'t follow, it reckons with what wil
   const E = Object.assign({}, V, { x1: 1000 }), q = F.fcBest([{ x: 1250, y: 600, w: 3 }, ME], O, E, [0, 0]); assert.ok(q[0] <= 0, 'no use going right'); assert.ok(hid({ x: 1250, y: 600 }, q, E) < 0.1, 'so it goes up or down');
 });
 test('the fans: every row as wide as its picture, in colours it has, and the standing ones taller', function () {
-  const C = vm.createContext({ Math: Math }); vm.runInContext(src('arena.js') + ';globalThis.A = { FAN: FAN, FAN_W: FAN_W, FAN_H: FAN_H };', C); const N = C.A.FAN;
+  const C = vm.createContext({ hyp: Math.hypot, supple: function (o) { return o; }, Math: Math }); vm.runInContext(src('arena.js') + ';globalThis.A = { FAN: FAN, FAN_W: FAN_W, FAN_H: FAN_H };', C); const N = C.A.FAN;
   Object.keys(N).forEach(function (k) { const w = N[k][0].length; N[k].forEach(function (r) { assert.strictEqual(r.length, w, k); assert.ok(/^[.hHsSemcCwl]+$/.test(r), k + ' ' + r); }); });
   ['front', 'side', 'back'].forEach(function (k) { assert.ok(N[k][0].length < C.A.FAN_W, 'a gap between them'); assert.ok(N[k].length <= C.A.FAN_H); assert.strictEqual(N[k + '2'][0].length, N[k][0].length + 2, 'an arm on each side'); assert.ok(N[k + '2'].length > N[k].length); }); assert.strictEqual(N.scarf[0].length, N.front2[0].length);
 });

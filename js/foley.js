@@ -6,7 +6,7 @@
 // How loud things are to you: evSpot() sets the level, the pan and a little pitch for each event before main.js plays it.
 // What you do and what is done to you is at full level; anyone else's is 3 dB down beside you and 8 dB at the screen's edge,
 // so in a five-a-side fight your own blows come through.
-const FO = { S: null, pid: {}, rep: {}, w: 0, wk: 0, tk: 0, tt: 0, tw: 0, hot: 0, hitAt: 0, takeAt: 0, st: 0, x: 0, y: 0, ft: 0, wet: 0, tall: false, cds: [0, 0], bi: 0, coin: 0, coinAt: 0, low: {}, lowAt: -1e9, beats: 0, noAt: 0, rec: null, run: 0, gr: '', bn: undefined, px: 0, py: 0 };
+const FO = { S: null, pid: {}, rep: Object.create(null), w: 0, wk: 0, tk: 0, tt: 0, tw: 0, hot: 0, hitAt: 0, takeAt: 0, st: 0, x: 0, y: 0, ft: 0, wet: 0, tall: false, cds: [0, 0], bi: 0, coin: 0, coinAt: 0, low: {}, lowAt: -1e9, beats: 0, noAt: 0, rec: null, run: 0, gr: '', bn: undefined, px: 0, py: 0 };
 function foNew() { FO.S = S; FO.pid = {}; FO.rep = {}; FO.w = FO.tw = FO.hot = FO.st = 0; const H = S.human; FO.x = H.x; FO.y = H.y; FO.cds = [H.cds[0], H.cds[1]]; FO.bi = H.biCd; FO.coin = H.coin; FO.low = {}; FO.lowAt = S.t; FO.beats = 0; FO.bn = undefined; chanStop(); }
 // The same sound again within a third of a second (a zone's blast 12 times a second, a volley landing) is a texture, not
 // a row of blows: each repeat is quieter, down to a quarter, and one in the same instant is left out.
@@ -14,7 +14,7 @@ function foAgain(k) {
   const r = FO.rep[k] || (FO.rep[k] = { t: -1e9, n: 0 }), d = S.t - r.t; if (d >= 0 && d < 2) return 0;
   r.n = d < 20 ? Math.min(6, r.n + 1) : Math.max(0, r.n - Math.floor(d / 20)); r.t = S.t; return Math.max(0.25, Math.pow(0.72, r.n));
 }
-function foLevel(x, y, H) { const d = Math.hypot(x - H.x, y - H.y); return d < 16 ? 1 : Math.max(0.4, 0.72 - Math.max(0, d - 80) * 0.0008); }
+function foLevel(x, y, H) { const d = hyp(x - H.x, y - H.y); return d < 16 ? 1 : Math.max(0.4, 0.72 - Math.max(0, d - 80) * 0.0008); }
 function evSpot(e, H) {
   if (FO.S !== S) foNew();
   if (e.x === undefined) { spot(0, 1, 1); return; }
@@ -101,7 +101,7 @@ function chink(n) { const k = Math.min(1, 0.55 + n / 120); spot(0, k, 0.97 + Mat
 function allyLow(H) {
   for (let i = 0; i < S.mons.length; i++) { const m = S.mons[i]; if (m.team !== H.team || m === H) continue; const f = m.hp / m.mhp;
     if (m.dead || f > 0.5) { FO.low[m.id] = 0; continue; }
-    if (f < 0.3 && !FO.low[m.id] && !H.dead && S.t - m.lastHurt < 60 && S.t - FO.lowAt > 480 && Math.hypot(m.x - H.x, m.y - H.y) < 900) { FO.low[m.id] = 1; FO.lowAt = S.t; spot(clamp((m.x - camX) * zoom / (vw / 2), -1, 1) * 0.8, 1, 1); snd(function () { [0, 0.13].forEach(function (d) { tn(988, 932, 0.1, 'triangle', 0.075, d); tn(494, 466, 0.1, 'triangle', 0.05, d); }); }); spot(); } }
+    if (f < 0.3 && !FO.low[m.id] && !H.dead && S.t - m.lastHurt < 60 && S.t - FO.lowAt > 480 && hyp(m.x - H.x, m.y - H.y) < 900) { FO.low[m.id] = 1; FO.lowAt = S.t; spot(clamp((m.x - camX) * zoom / (vw / 2), -1, 1) * 0.8, 1, 1); snd(function () { [0, 0.13].forEach(function (d) { tn(988, 932, 0.1, 'triangle', 0.075, d); tn(494, 466, 0.1, 'triangle', 0.05, d); }); }); spot(); } }
 }
 // A press that cannot work (js/hud.js pressNo): a dull double knock, so it was heard.
 function foStraw(x) { spot(clamp((x - camX) * zoom / (vw / 2), -1, 1) * 0.7, 0.8, 0.94 + Math.random() * 0.12); snd(function () { for (let i = 0; i < 4; i++) nz(0.07, 0.09 - i * 0.015, 'bandpass', 3200 - i * 300, 1700, 1.1, i * 0.045); }); spot(); } // straw thrown aside: a camp's Pokémon is back (v156)
@@ -124,7 +124,7 @@ function chanStop() { const r = FO.rec; FO.rec = null; if (!r || !AC) return; tr
 // little softer and lower than the right. What flies or hovers has no feet.
 function foGround(x, y) { const k = terAt(x, y); return k === TE.TALL || k === TE.LEAF ? 'tall' : groundAt(x, y); }
 function steps(H) {
-  const dx = H.x - FO.x, dy = H.y - FO.y, d = Math.hypot(dx, dy); FO.x = H.x; FO.y = H.y;
+  const dx = H.x - FO.x, dy = H.y - FO.y, d = hyp(dx, dy); FO.x = H.x; FO.y = H.y;
   if (H.dead || H.air || H.dash || d > 14 || !H.moving || st.world === false) { FO.st = 14; if (!H.moving) FO.run = 0; return; }
   const h = H.M.h || 8, L = clamp(30 + h * 0.8, 32, 64); FO.st += d; if (FO.st < L) return; FO.st -= L; FO.ft = 1 - FO.ft;
   const g = foGround(H.x, H.y), fly = H.M.lo === 'f' || H.M.lo === 'h'; FO.run = g !== FO.gr ? Math.min(FO.run, 4) : FO.run + 1; FO.gr = g; if (fly && g !== 'tall') return;
@@ -148,7 +148,7 @@ function footstep(g, h) {
 // silence it, and beds silent for two seconds are stopped, so they cost nothing.
 // Each bed is a loop made once, off the main thread, from noises through filters that breathe slowly: running those filters
 // live took the audio thread 28 ms of every second (rendered on the test machine), the loops take 6.
-const BED = { on: null, off: 0, next: 0, cr: 0, buf: {} };
+const BED = { on: null, off: 0, next: 0, cr: 0, buf: Object.create(null) };
 // A bed's noises: filter, its frequency and width, the noise's speed, how fast and how deep its level breathes, how far that moves the filter, its share.
 const BEDS = {
   river: [['bandpass', 520, 0.7, 0.8, 0.31, 0.22, 90, 1], ['bandpass', 1900, 0.9, 1.1, 0.83, 0.4, 420, 0.45]],

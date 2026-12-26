@@ -5,7 +5,7 @@ const test = require('node:test'), assert = require('node:assert'), fs = require
 const read = function (f) { return fs.readFileSync(path.join(__dirname, '..', f), 'utf8'); };
 
 function stage(files, more) {
-  const c = vm.createContext({ Math: Math, console: console });
+  const c = vm.createContext({ hyp: Math.hypot, supple: function (o) { return o; }, Math: Math, console: console });
   vm.runInContext('const R = [], E = [], P = []; const G = { set fillStyle(v) { this.c = v; }, get fillStyle() { return this.c; }, fillRect: function (x, y, w, h) { R.push([x, y, w, h, this.c]); }, beginPath: function () { }, fill: function () { } }; G.rect = G.fillRect;' +
     'let paused = false, trauma = 0; const st = { calm: false, shake: true }, ctx = G, gA = G, gL = G, TCOL = Array(18).fill("#a0a0a0"), TLT = TCOL, TDK = TCOL, TRGB = Array(18).fill("1,1,1"), TEAMC = ["#00f", "#f00"];' +
     'function emit(k, x, y, z, n, o) { E.push([k, n, o]); } function spr(k) { P.push(k); } function mdRing() { P.push("ring"); } function light() { } function groundAt() { return "dirt"; } function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); } const GBITS = { dirt: ["#c9a26d", "#79553b"] };' + (more || ''), c);

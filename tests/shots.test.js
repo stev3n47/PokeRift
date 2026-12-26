@@ -2,7 +2,7 @@
 // basic one whose picture isn't in, the minions' own pictures asked for in time, and the Stadium's mown grass.
 const { test } = require('node:test'), assert = require('node:assert'), vm = require('vm'), fs = require('fs'), path = require('path'), G = require('./load').load();
 const read = function (f) { return fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'), 'utf8').replace(/^if \(typeof module.*$/m, ''); };
-const C = vm.createContext({ Math, console, Uint32Array, Uint8ClampedArray, Float32Array, Float64Array, Int32Array, Uint8Array, Int8Array, WeakMap, MAP: { id: 'rift' } });
+const C = vm.createContext({ hyp: Math.hypot, supple: function (o) { return o; }, Math, console, Uint32Array, Uint8ClampedArray, Float32Array, Float64Array, Int32Array, Uint8Array, Int8Array, WeakMap, MAP: { id: 'rift' } });
 vm.runInContext(['maps', 'ground', 'arena', 'blast'].map(read).join(';\n') + ';globalThis.B = { PUFN, PUFR, CMN, CMTEAM, puffPx, puffLobes, puffRamp, cometPx, cometRamp, GRD, TE, MAPS, arenaTer, pitchOpts, DAIS };', C); const B = C.B;
 const run = function (it) { let q; do q = it.next(); while (!q.done); return q.value; };
 function puffAt(c, r, v, f) { const n = Math.ceil(r * 1.75) * 2 + 2, D = new Uint32Array(n * n); B.puffPx(D, n, B.puffRamp(c), B.puffLobes(r, v, f), r); return { n, D, on: Array.from(D).reduce(function (L, q, i) { if (q) L.push(i); return L; }, []) }; }
@@ -25,7 +25,7 @@ test('comets: a white-hot head in a closed rim, its tail behind it, whichever wa
     assert.strictEqual(seen.size, B.CMN, 'it moves'); } }); });
 });
 test('what the minions throw is asked for as a match starts', function () {
-  const D = vm.createContext({ Math, Map, DataView, Uint8Array, Promise, encodeURIComponent, setTimeout: function () { return 1; }, clearTimeout: function () { }, MOVES: G.get('MOVES'), MINION: G.get('MINION'), HORDE: G.get('HORDE'), BYDEX: G.get('BYDEX'), srcParam: function (n, d) { return d; } }); D.window = D; vm.runInContext(read('mdfx') + ';globalThis.T = mbThrown; globalThis.B = MDB;', D);
+  const D = vm.createContext({ hyp: Math.hypot, supple: function (o) { return o; }, Math, Map, DataView, Uint8Array, Promise, encodeURIComponent, setTimeout: function () { return 1; }, clearTimeout: function () { }, MOVES: G.get('MOVES'), MINION: G.get('MINION'), HORDE: G.get('HORDE'), BYDEX: G.get('BYDEX'), srcParam: function (n, d) { return d; } }); D.window = D; vm.runInContext(read('mdfx') + ';globalThis.T = mbThrown; globalThis.B = MDB;', D);
   const at = function (dex) { return D.BYDEX[dex].ty[0]; }, has = function (L, dex) { return L.indexOf(D.B[at(dex)].t) >= 0 && L.indexOf(D.B[at(dex)].h) >= 0; }, lane = Array.from(D.T({ mode: '' })), horde = Array.from(D.T({ mode: 'survival' }));
   assert.ok(has(lane, D.MINION[0][1]) && has(lane, D.MINION[1][1]) && lane.length === 4); D.HORDE.ranged.forEach(function (d) { assert.ok(has(horde, d), d); });
   assert.ok(/S\.mons\.forEach\(mPreMoves\); if \(mdOk\(\)\) mbThrown\(S\)\.forEach\(mdWant\)/.test(read('main')), 'after the fighters\' own');

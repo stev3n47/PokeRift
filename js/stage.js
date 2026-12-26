@@ -14,7 +14,7 @@ const STG = { cv: null, wk: null, z: 0, id: '', im: {}, line: [], at: 0, i: 0, x
 function stgRow(dx, dy) { return ((Math.round((Math.PI / 2 - Math.atan2(dy, dx)) / (Math.PI / 4)) % 8) + 8) % 8; }
 // n frames along the loop P from where o (x, y, i: the point walked to) is, at v art pixels a frame.
 function stgStep(o, P, v) {
-  for (let left = v, n = 0; left > 0 && n < 9; n++) { const q = P[o.i], dx = q[0] - o.x, dy = q[1] - o.y, d = Math.hypot(dx, dy); if (d > left) { o.x += dx / d * left; o.y += dy / d * left; o.row = stgRow(dx, dy); return; } o.x = q[0]; o.y = q[1]; o.i = (o.i + 1) % P.length; left -= d; }
+  for (let left = v, n = 0; left > 0 && n < 9; n++) { const q = P[o.i], dx = q[0] - o.x, dy = q[1] - o.y, d = hyp(dx, dy); if (d > left) { o.x += dx / d * left; o.y += dy / d * left; o.row = stgRow(dx, dy); return; } o.x = q[0]; o.y = q[1]; o.i = (o.i + 1) % P.length; left -= d; }
 }
 function stgPic(id) {
   let im = STG.im[id]; if (im) return im; const f = STAGES[id].f; im = STG.im[id] = new Image(); im.ok = false;

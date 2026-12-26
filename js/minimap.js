@@ -12,11 +12,11 @@ const MM = {
   inhib: ['..o..', '.oLo.', 'oLLMo', 'oLMDo', '.oMo.', 'osssO', 'ooooo'],
   core: ['....o....', '...oLo...', '..oLLMo..', '.oLLMMDo.', '.oLMMDDo.', '..oMDDo..', '.oosssoo.', 'oSSsssddo', 'ooooooooo'],
   ruin: ['...o...', '.oosoo.', 'osSdsdo', 'ooooooo'],
-  camp: ['.o.', 'oLo', '.o.'],
+  camp: ['.o.', 'oLo', '.o.'], min: ['MM.', 'MMo', 'ooo'],
   team: [{ L: '#b8e4ff', M: '#4aa3ff', D: '#1f5cc0' }, { L: '#ffc4b4', M: '#ff5a50', D: '#a8262e' }], stone: { o: '#0a0f20', O: '#0a0f20', S: '#aeb4c0', s: '#868c99', d: '#565c69', L: '#ffe27a' }, // o: the dark edge that sets it off the ground
   oak: [['#1d4a30', '#2f7040', '#4e9a4c', '#86c45c'], ['#234a2a', '#3c7a3a', '#68a844', '#a8d45a'], ['#173f38', '#245a48', '#388058', '#5fae6a']] // canopies: shade to light
 };
-let mmBase = null, mmLow = null, mmFog = null, mmTok = {}, lastSeen = {}; const mmHurt = new WeakMap();
+let mmBase = null, mmLow = null, mmFog = null, mmTok = Object.create(null), lastSeen = {}; const mmHurt = new WeakMap();
 // The size of its pixels, in device pixels: about one CSS pixel each.
 function mmPx() { return Math.max(1, Math.round(dpr)); }
 // The map C (its canvas, with .ter) as an mw by mh picture. Its water's pixels are kept (.wet), for the glints.
@@ -27,7 +27,7 @@ function mmPaint(C, map, mw, mh) {
     let b = 0, v = 3; for (let k = 0; k < 13; k++) if (n[k] * wt[k] > b) { b = n[k] * wt[k]; v = k; } G[y * mw + x] = v; }
   const g = c.getContext('2d'), im = g.createImageData(mw, mh), D = new Uint32Array(im.data.buffer), wet = [], arena = map.id === 'arena', F = map.field || (typeof ARENA === 'undefined' ? null : ARENA);
   const at = function (x, y) { return x < 0 || y < 0 || x >= mw || y >= mh ? TE.LEAF : G[y * mw + x]; }, water = function (v) { return v === TE.DEEP || v === TE.SHAL || v === TE.FORD; }, bare = function (v) { return v === TE.DIRT || v === TE.PAVE || v === TE.YARD || v === TE.PLANK; };
-  const near = function (x, y) { const X = x * kx * 2, Y = y * ky * 2, a = map.bases[0], b = map.bases[1]; return Math.hypot(X - a.x, Y - a.y) < Math.hypot(X - b.x, Y - b.y) ? 0 : 1; };
+  const near = function (x, y) { const X = x * kx * 2, Y = y * ky * 2, a = map.bases[0], b = map.bases[1]; return hyp(X - a.x, Y - a.y) < hyp(X - b.x, Y - b.y) ? 0 : 1; };
   for (let y = 0; y < mh; y++) for (let x = 0; x < mw; x++) {
     const i = y * mw + x, v = G[i], h = gHash(x, y, 141), up = at(x, y - 1), dn = at(x, y + 1), lf = at(x - 1, y); let r = R.grass, t = 5;
     if (arena && F) { const d = arenaSd(F, x * kx, y * ky)[0]; if (d > 1) { const s = Math.abs(x * kx * 2 - map.W / 2) < 100 ? 2 : x * kx * 2 < map.W / 2 ? 0 : 1; D[i] = d < kx ? R.rock[8] : s === 2 ? R.rock[(d / kx / 2) & 1 ? 3 : 2] : R.ink[s][(d / kx / 2) & 1 ? 1 : 3 + (h > 0.66 ? 3 : h < 0.12 ? -1 : 0)]; continue; } }
@@ -35,7 +35,7 @@ function mmPaint(C, map, mw, mh) {
     else if (v === TE.SAND) { r = R.sand; t = 6; }
     else if (v === TE.PLANK) { r = R.plank; t = ((x + (map.river ? y : 0)) & 1) ? 8 : 6; if (water(up) || water(dn)) t = 3; }
     else if (v === TE.DIRT) { r = R.dirt; t = 7 + (h > 0.8 ? 1 : h < 0.12 ? -1 : 0); if (!bare(up)) t = 4; else if (!bare(dn)) t = 9; else if (!bare(lf)) t = 6; }
-    else if (v === TE.PAVE || v === TE.YARD) { r = arena && Math.hypot(x * kx - W / 2, y * ky - (F.y0 + F.y1) / 4) < DAIS.r + 6 ? R.dais : near(x, y) ? R.red : R.blue; t = 6 + ((x + y) & 1); if (!bare(up)) t = 3; }
+    else if (v === TE.PAVE || v === TE.YARD) { r = arena && hyp(x * kx - W / 2, y * ky - (F.y0 + F.y1) / 4) < DAIS.r + 6 ? R.dais : near(x, y) ? R.red : R.blue; t = 6 + ((x + y) & 1); if (!bare(up)) t = 3; }
     else if (v === TE.ROCK) { r = R.rock; t = !bare(up) && up !== TE.ROCK ? 8 : 5; }
     else if (v === TE.LEAF) { r = R.leaf; t = 3; }
     else { r = v === TE.WOOD ? R.wood : v === TE.TALL ? R.tall : R.grass; const q = GRD.noise(x / 9, y / 7, 77); t = v === TE.TALL ? 4 + (h > 0.5 ? 2 : 0) : Math.round(4.2 + q * 2.4 + (h > 0.86 ? 1 : h < 0.1 ? -1 : 0)); if (at(x, y - 1) === TE.LEAF) t = 2; /* the wood's shade */ }
@@ -47,13 +47,21 @@ function mmPaint(C, map, mw, mh) {
   g.putImageData(im, 0, 0);
   c.wet = wet; return c;
 }
-// One of the small pictures above, its foot's middle at (x, y).
-function mmPut(g, L, x, y, team, tint) {
-  const w = L[0].length, X = Math.round(x) - (w >> 1), Y = Math.round(y) - L.length + 2, P = team === undefined ? MM.stone : MM.team[team];
-  for (let j = 0; j < L.length; j++) for (let i = 0; i < w; i++) { const k = L[j][i]; if (k === '.') continue; g.fillStyle = tint && k !== 'o' && k !== 'O' ? tint : P[k] || MM.stone[k]; g.fillRect(X + i, Y + j, 1, 1); }
+// One of the small pictures above, its foot's middle at (x, y). Each is made once in each colour (v162: the Rift's sixty
+// towers were put down pixel by pixel, 2,500 of them, every time: a slow phone's frame was 12 ms longer, eight times a second).
+const mmPics = new Map();
+function mmPic(L, team, tint) {
+  let m = mmPics.get(L); if (!m) mmPics.set(L, m = Object.create(null)); const id = (team === undefined ? '-' : team) + tint; if (m[id]) return m[id];
+  const w = L[0].length, P = team === undefined ? MM.stone : MM.team[team], c = document.createElement('canvas'), g = c.getContext('2d'); c.width = w; c.height = L.length;
+  for (let j = 0; j < L.length; j++) for (let i = 0; i < w; i++) { const k = L[j][i]; if (k === '.') continue; g.fillStyle = tint && k !== 'o' && k !== 'O' ? tint : P[k] || MM.stone[k]; g.fillRect(i, j, 1, 1); }
+  return (m[id] = c);
 }
+function mmPut(g, L, x, y, team, tint) { g.drawImage(mmPic(L, team, tint || ''), Math.round(x) - (L[0].length >> 1), Math.round(y) - L.length + 2); }
 // A ring r pixels out from (x, y), a pixel wide.
-function mmRing(g, x, y, r, col) { x = Math.round(x); y = Math.round(y); r = Math.max(1, Math.round(r)); g.fillStyle = col; let a = r, b = 0, e = 1 - r; while (a >= b) { [[a, b], [b, a], [-b, a], [-a, b], [-a, -b], [-b, -a], [b, -a], [a, -b]].forEach(function (q) { g.fillRect(x + q[0], y + q[1], 1, 1); }); b++; if (e < 0) e += 2 * b + 1; else { a--; e += 2 * (b - a) + 1; } } }
+function mmRing(g, x, y, r, col) { x = Math.round(x); y = Math.round(y); r = Math.max(1, Math.round(r)); g.fillStyle = col; let a = r, b = 0, e = 1 - r; while (a >= b) { for (let q = 0; q < 8; q++) { const u = q & 1 ? a : b, v = q & 1 ? b : a; g.fillRect(x + (q & 2 ? -u : u), y + (q & 4 ? -v : v), 1, 1); } b++; if (e < 0) e += 2 * b + 1; else { a--; e += 2 * (b - a) + 1; } } }
+// A filled disc r pixels in radius, once made: what one pair of eyes takes out of the fog.
+const mmDiscs = [];
+function mmDisc(r) { if (mmDiscs[r]) return mmDiscs[r]; const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = r * 2 + 1; for (let j = -r; j <= r; j++) { const e = mmHalf(r, j); g.fillRect(r - e, r + j, e * 2 + 1, 1); } return (mmDiscs[r] = c); }
 // How far a disc of radius r reaches to either side, j rows from its middle.
 function mmHalf(r, j) { return Math.floor(Math.sqrt(Math.max(0, (r + 0.4) * (r + 0.4) - j * j))); }
 // Someone's portrait, cut to a disc r pixels in radius, in a ring of colour ring with a dark edge; kept once made. Until the portrait is in: the disc and an initial.
@@ -69,25 +77,30 @@ function mmMon(u, x, y, r, ring, a) { // x, y: in the miniature's pixels
   const p = mmPx(), c = mmToken(u.M.dex, u.M.name, r, ring, TEAMC[u.team]), n = c.width / p, e = n >> 1, X = Math.max(0, Math.min(Math.ceil(mini.width / p) - n, Math.round(x) - e)), Y = Math.max(0, Math.min(Math.ceil(mini.height / p) - n, Math.round(y) - e)); // whole, even at the map's edge
   mg.globalAlpha = a; mg.drawImage(c, X * p, Y * p); mg.globalAlpha = 1;
 }
-function mmFree() { mmTok = {}; mmBase = null; if (mmLow) mmLow.width = mmLow.height = 0; if (mmFog) mmFog.width = mmFog.height = 0; mmLow = mmFog = null; }
+function mmFree() { mmTok = Object.create(null); mmBase = null; if (mmLow) mmLow.width = mmLow.height = 0; if (mmFog) mmFog.width = mmFog.height = 0; mmLow = mmFog = null; }
 // Was s hurt a moment ago? Seen from its HP, so that nothing is added to the match's own state.
 function mmHit(s) { let m = mmHurt.get(s); if (!m) mmHurt.set(s, m = { hp: s.hp, t: -1e9 }); if (s.hp < m.hp) m.t = S.t; m.hp = s.hp; return !s.dead && S.t - m.t < MM.hit; }
 function mmMake() { const p = mmPx(), w = Math.ceil(mini.width / p), h = Math.ceil(mini.height / p); if (!bg || !w || !h) return false; if (!mmBase || mmBase.width !== w || mmBase.height !== h || mmBase.src !== bg) { mmBase = mmPaint(bg, MAP, w, h); mmBase.src = bg; mmLow = document.createElement('canvas'); mmLow.width = w; mmLow.height = h; mmFog = document.createElement('canvas'); mmFog.width = w; mmFog.height = h; mmFog.t = -99; } return true; }
+// What your team can't see, dimmed: made in a frame of its own, halfway between two drawings of the map (main.js).
+function mmFogged() {
+  if (!S.fog || !mmMake()) return; const k = mini.width / mmPx() / MAP.W, q = mmFog.getContext('2d'), w = mmFog.width, h = mmFog.height; mmFog.t = S.t;
+  q.globalCompositeOperation = 'source-over'; q.clearRect(0, 0, w, h); q.fillStyle = 'rgba(8,12,36,.52)'; q.fillRect(0, 0, w, h); q.globalCompositeOperation = 'destination-out';
+  for (let i = 0; i < FOGSRC.length; i += 3) { const r = Math.round(FOGSRC[i + 2] * k); q.drawImage(mmDisc(r), Math.round(FOGSRC[i] * k) - r, Math.round(FOGSRC[i + 1] * k) - r); }
+}
 function drawMini() {
   if (!mmMake()) return; const p = mmPx(), w = mmBase.width, h = mmBase.height, k = mini.width / p / MAP.W, g = mmLow.getContext('2d'), t = S.t, ht = S.human.team, u0 = S.units;
   g.drawImage(mmBase, 0, 0);
   if (!st.calm) { const L = mmBase.wet, D = L.length; g.fillStyle = '#d6f2ff'; for (let i = 0; i < 7 && D; i++) { const f = t / 34 + i / 7 * 5, n = Math.floor(f); if (f - n > 0.3) continue; const q = L[Math.floor(gHash(n, i, 17) * D)]; g.fillRect(q % w, (q / w) | 0, f - n < 0.15 ? 2 : 1, 1); } } // the sun on the water
   if (TODK > 0.02) { g.fillStyle = 'rgba(22,24,84,' + (0.34 * TODK).toFixed(3) + ')'; g.fillRect(0, 0, w, h); } // and dusk
   if (S.fog) { // what your team can't see is dim
-    if (Math.abs(t - mmFog.t) >= 6) { mmFog.t = t; const q = mmFog.getContext('2d'); q.globalCompositeOperation = 'source-over'; q.clearRect(0, 0, w, h); q.fillStyle = 'rgba(8,12,36,.52)'; q.fillRect(0, 0, w, h); q.globalCompositeOperation = 'destination-out'; q.fillStyle = '#000';
-      for (let i = 0; i < FOGSRC.length; i += 3) { const X = Math.round(FOGSRC[i] * k), Y = Math.round(FOGSRC[i + 1] * k), r = Math.round(FOGSRC[i + 2] * k); for (let j = -r; j <= r; j++) { const e = mmHalf(r, j); q.fillRect(X - e, Y + j, e * 2 + 1, 1); } } }
+    if (Math.abs(t - mmFog.t) >= 30) mmFogged();
     g.drawImage(mmFog, 0, 0); }
   if (MAP.pads) MAP.pads.forEach(function (q) { if (q.team === ht) mmRing(g, q.x * k, q.y * k, 2, MM.team[q.team].L); }); // your launch pads
   if (S.hill) { const q = S.hill, o = q.own; mmRing(g, q.x * k, q.y * k, Math.max(4, q.r * k), o === 0 || o === 1 ? MM.team[o].M : o === 2 ? '#ffd23f' : '#fff'); } // the hill
   S.shrines.forEach(function (q) { if (t < q.until) mmRing(g, q.x * k, q.y * k, SHRINE.r * k, MM.team[q.team].L); }); // crab shrines
   for (let i = 0; i < u0.length; i++) { const u = u0[i]; if (!isStruct(u)) continue; const L = u.dead ? MM.ruin : u.k === 'core' ? MM.core : u.k === 'inhib' ? MM.inhib : MM.tow; mmPut(g, L, u.x * k, u.y * k, u.dead ? undefined : u.team, mmHit(u) && t % 16 < 8 ? '#ffffff' : ''); }
   const boss = []; for (let i = 0; i < u0.length; i++) { const u = u0[i]; if (u.dead || isStruct(u) || u.k === 'mon' || (S.fog && hidden(S, ht, u))) continue; const x = Math.round(u.x * k), y = Math.round(u.y * k);
-    if (u.k === 'min') { g.fillStyle = '#0a0f20'; g.fillRect(x - 1, y, 3, 2); g.fillStyle = MM.team[u.team].M; g.fillRect(x - 1, y - 1, 2, 2); } else if (u.boss) boss.push(u); else mmPut(g, MM.camp, x, y + 1); }
+    if (u.k === 'min') mmPut(g, MM.min, x, y, u.team); else if (u.boss) boss.push(u); else mmPut(g, MM.camp, x, y + 1); }
   if (S.loot) S.loot.forEach(function (q) { g.fillStyle = '#0a0f20'; g.fillRect(Math.round(q.x * k) - 1, Math.round(q.y * k), 3, 2); g.fillStyle = '#ffd23f'; g.fillRect(Math.round(q.x * k) - 1, Math.round(q.y * k) - 1, 2, 2); }); // Pay Day's coins
   if (S.berries) S.berries.forEach(function (q) { if (t >= q.at) { g.fillStyle = '#7a1c3c'; g.fillRect(Math.round(q.x * k) - 1, Math.round(q.y * k), 3, 2); g.fillStyle = '#ff8ab0'; g.fillRect(Math.round(q.x * k) - 1, Math.round(q.y * k) - 1, 2, 2); } }); // ripe berries
   // what you see now: its corners, and a faint line between them

@@ -31,7 +31,9 @@ function mdOver(x, y, r, f) { // f(cell, dx, dy, distance) for each cell within 
   for (let cy = Math.floor((y - r * 0.8) / 8); cy <= Math.floor((y + r * 0.8) / 8); cy++) for (let cx = Math.floor((x - r) / 12); cx <= Math.floor((x + r) / 12); cx++) { const dx = cx * 12 + 6 - x, dy = cy * 8 + 4 - y, d = Math.sqrt(dx * dx + dy * dy * 1.56); if (d > r) continue; const i = mdCell(cx, cy, true); if (i >= 0) f(i, dx, dy, d); }
 }
 // Someone standing or walking in it: it parts round them, leans the way they go and stays trodden a moment behind them.
-function mdBody(x, y, vx, vy, r) { mdOver(x, y, r, function (i, dx, dy, d) { const q = 1 - d / r, u = d || 1; MD.vx[i] += (dx / u * 4.6 * q + vx * 1.1 * q - MD.ux[i]) * 0.3; MD.vy[i] += (dy / u * 3.4 * q + vy * 1.1 * q - MD.uy[i]) * 0.3; if (q * 1.15 > MD.pr[i]) MD.pr[i] = Math.min(1, q * 1.15); mdWake(i); }); }
+function mdBody(x, y, vx, vy, r) { // (mdOver, written out: this one runs for everybody on the grass, every step)
+  for (let cy = Math.floor((y - r * 0.8) / 8), y1 = Math.floor((y + r * 0.8) / 8); cy <= y1; cy++) for (let cx = Math.floor((x - r) / 12), x1 = Math.floor((x + r) / 12); cx <= x1; cx++) { const dx = cx * 12 + 6 - x, dy = cy * 8 + 4 - y, d = Math.sqrt(dx * dx + dy * dy * 1.56); if (d > r) continue; const i = mdCell(cx, cy, true); if (i < 0) continue; const q = 1 - d / r, u = d || 1; MD.vx[i] += (dx / u * 4.6 * q + vx * 1.1 * q - MD.ux[i]) * 0.3; MD.vy[i] += (dy / u * 3.4 * q + vy * 1.1 * q - MD.uy[i]) * 0.3; if (q * 1.15 > MD.pr[i]) MD.pr[i] = Math.min(1, q * 1.15); mdWake(i); }
+}
 function mdPush(x, y, r, fx, fy, pr) { mdOver(x, y, r, function (i, dx, dy, d) { const q = 1 - d / r; MD.vx[i] += fx * q; MD.vy[i] += fy * q; if (pr && pr * q > MD.pr[i]) MD.pr[i] = pr * q; mdWake(i); }); }
 function mdRing(x, y, R, f) { if (!bg || !bg.grow || st.calm) return; if (MD.rings.length > 9) MD.rings.shift(); MD.rings.push({ x: x, y: y, r: 0, R: R, f: f }); } // a blow running out through it
 // What a mark on the ground (js/scars.js addScar) does to what grows there. R: its radius in art pixels.
@@ -53,7 +55,7 @@ function mdBit(x, y, k) { // a leaf or a petal knocked loose at (x, y), if anyth
 }
 function mdTick(lp) { // one step of the field
   MD.t++;
-  for (let i = 0; i < lp.length; i++) { const u = lp[i], t = terAt(u.x, u.y); if (t !== TE.LAWN && t !== TE.TALL && t !== TE.WOOD) { u.mdx = undefined; continue; } const vx = u.mdx === undefined ? 0 : u.x - u.mdx, vy = u.mdx === undefined ? 0 : u.y - u.mdy, v = Math.hypot(vx, vy); u.mdx = u.x; u.mdy = u.y;
+  for (let i = 0; i < lp.length; i++) { const u = lp[i], t = terAt(u.x, u.y); if (t !== TE.LAWN && t !== TE.TALL && t !== TE.WOOD) { u.mdx = undefined; continue; } const vx = u.mdx === undefined ? 0 : u.x - u.mdx, vy = u.mdx === undefined ? 0 : u.y - u.mdy, v = hyp(vx, vy); u.mdx = u.x; u.mdy = u.y;
     if (v > 40) continue; const r = u.k === 'minion' ? 18 : Math.min(40, 14 + (u.r || 14)); mdBody(u.x, u.y, Math.max(-4, Math.min(4, vx)), Math.max(-4, Math.min(4, vy)), r);
     if (v > 1.5 && t === TE.TALL && Math.random() < 0.05) mdBit(u.x, u.y - 4, 0.7); } // a leaf kicked up on the way through
   for (let k = MD.bits.length - 1; k >= 0; k--) { const b = MD.bits[k]; for (let i = 0; i < b[3]; i++) { const a = Math.random() * 6.2832, d = Math.sqrt(Math.random()) * b[2]; mdBit(b[0] + Math.cos(a) * d, b[1] + Math.sin(a) * d * 0.8, 1.2); } } MD.bits.length = 0;

@@ -101,7 +101,7 @@ test('pixelfx: every Pokémon move has a look: each effect in js/pixelfx.js, eac
   assert.ok(at('crossmoves.js') < at('movefx.js') && at('movefx.js') < at('pixelfx.js'), 'loaded after crossmoves.js (its ramps) and before main.js');
 });
 test('pixelfx: the painted copies of effects (and those cut from the colour pictures) are let go: the longest unused past the budget, and all as a match starts', function () {
-  const main = fs.readFileSync(path.join(ROOT, 'js/main.js'), 'utf8'), a = main.indexOf('const xLuts = {}'), b = main.indexOf('\n', main.indexOf('function xClear('));
+  const main = fs.readFileSync(path.join(ROOT, 'js/main.js'), 'utf8'), a = main.indexOf('const xLuts = Object.create(null)'), b = main.indexOf('\n', main.indexOf('function xClear('));
   assert.ok(a > 0 && b > a && /pfxs\.length = 0; xClear\(\);/.test(main), 'beginMatch clears them');
   // the cache's own code, painting into stand-in canvases of 8 MB each
   const canvas = function () { const c = { width: 0, height: 0, getContext: function () { return { drawImage: function () { }, putImageData: function () { }, getImageData: function () { return { data: new Uint8ClampedArray(c.width * c.height * 4) }; } }; } }; return c; };

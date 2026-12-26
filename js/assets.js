@@ -295,7 +295,7 @@ function scKeep1(k, c) { SCS.set(k, c); scSilPx += c.width * c.height; while (sc
 function scSilClear() { SCS.clear(); scSilPx = 0; SCB.clear(); scBigPx = 0; } // a match's end frees them (v117)
 // A wash with alpha ('rgba(255,255,255,.72)') is the sprite with its opaque colour's silhouette drawn over it at that alpha,
 // so the three steps of a hit flash share one white silhouette instead of making three.
-const WASH = {};
+const WASH = Object.create(null);
 function washOf(w) { let o = WASH[w]; if (!o) { const m = /^rgba\(([^,]+),([^,]+),([^,]+),([^)]+)\)$/.exec(w.replace(/\s/g, '')); o = WASH[w] = m ? { c: 'rgb(' + m[1] + ',' + m[2] + ',' + m[3] + ')', a: +m[4] } : { c: w, a: 1 }; } return o; }
 function scDraw(g, set, name, time, row, x, y, sc, wash, sq) {
   const P = scPick(set, name, time, row), a = P.a, G = scGeo(a, set, x, y, sc, sq);
@@ -335,7 +335,7 @@ function scCredit(dex) {
   });
 }
 // Portraits: downloaded once and kept as object URLs. The menu's list fetches them a few rows ahead (main.js listMore).
-const pURL = {}, pP = {};
+const pURL = Object.create(null), pP = {};
 function purl(dex) {
   if (!pP[dex]) pP[dex] = scAsset(portrait(dex)).then(function (r) { return r.blob(); }).then(function (b) { return (pURL[dex] = URL.createObjectURL(b)); }, function (e) { delete pP[dex]; throw e; });
   return pP[dex];

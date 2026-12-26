@@ -96,18 +96,18 @@ function pxSeg(g, x0, y0, x1, y1, th) {
     if (flat) g.fillRect(a * 2, (r - o) * 2, (i + 1 - a) * 2, t * 2); else g.fillRect((r - o) * 2, a * 2, t * 2, (i + 1 - a) * 2); a = i + 1; r = q; }
 }
 // A filled shape from its corners (x, y, x, y, ...), row by row: a pixel is in it if its middle is.
+const PXCUT = []; // where a row crosses the shape's sides
 function pxPoly(g, p) {
   let lo = 1e9, hi = -1e9; const n = p.length; for (let i = 1; i < n; i += 2) { if (p[i] < lo) lo = p[i]; if (p[i] > hi) hi = p[i]; }
-  for (let Y = Math.floor(lo / 2), E = Math.ceil(hi / 2); Y < E; Y++) { const c = Y * 2 + 1, xs = [];
-    for (let i = 0, j = n - 2; i < n; j = i, i += 2) { const ya = p[j + 1], yb = p[i + 1]; if (ya <= c !== yb <= c) xs.push(p[j] + (c - ya) / (yb - ya) * (p[i] - p[j])); }
-    xs.sort(function (a, b) { return a - b; });
-    for (let k = 0; k + 1 < xs.length; k += 2) { const a = Math.round(xs[k] / 2), b = Math.round(xs[k + 1] / 2); if (b > a) g.fillRect(a * 2, Y * 2, (b - a) * 2, 2); } }
+  for (let Y = Math.floor(lo / 2), E = Math.ceil(hi / 2); Y < E; Y++) { const c = Y * 2 + 1, xs = PXCUT; let m = 0;
+    for (let i = 0, j = n - 2; i < n; j = i, i += 2) { const ya = p[j + 1], yb = p[i + 1]; if (ya <= c !== yb <= c) { const v = p[j] + (c - ya) / (yb - ya) * (p[i] - p[j]); let k = m++; while (k > 0 && xs[k - 1] > v) { xs[k] = xs[k - 1]; k--; } xs[k] = v; } } // (kept in order as they come)
+    for (let k = 0; k + 1 < m; k += 2) { const a = Math.round(xs[k] / 2), b = Math.round(xs[k + 1] / 2); if (b > a) g.fillRect(a * 2, Y * 2, (b - a) * 2, 2); } }
 }
 // Fades go down in five steps, like a hand-drawn effect's, instead of a new shade every frame.
 function pxA(a) { return a <= 0 ? 0 : a >= 1 ? 1 : Math.ceil(a * 5) / 5; }
 // A shade by pattern instead of by see-through: col on n of every 16 pixels, in an even 4 x 4 grid laid on the world's own
 // pixels, so it stays put as the view slides over it. For fillStyle, under a transform where one art pixel is two units.
-const PXT = {}, PXB = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]; let pxtN = 0;
+const PXT = Object.create(null), PXB = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]; let pxtN = 0;
 function pxTone(col, n) {
   n = Math.round(n); if (n >= 16) return col; if (n <= 0) return 'rgba(0,0,0,0)'; const k = col + n; let p = PXT[k]; if (p) return p;
   if (++pxtN > 300) { for (const q in PXT) delete PXT[q]; pxtN = 1; }
@@ -173,7 +173,7 @@ function ptext(g, s, x, y, col, f, ol, sc, al) {
   g.drawImage(c, X * 2, Y * 2, w * 2, h * 2); return w;
 }
 // A colour a little lighter, for the top row of a bar.
-const LITC = {};
+const LITC = Object.create(null);
 function lit(col) {
   let v = LITC[col]; if (v) return v;
   const m = /^#([0-9a-f]{6})$/i.exec(col); if (!m) return (LITC[col] = col);

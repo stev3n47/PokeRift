@@ -62,7 +62,7 @@ function todGrade() {
 // fading with depth. The rows are moved, cut and tinted in one pass over the pixels on a canvas kept in memory (a draw
 // call a row cost a slowed phone 8 ms a frame), and the cut is kept while the box doesn't move. At most RFL_N a frame,
 // nearest the camera first.
-const RFL_N = 5, RFL = {};
+const RFL_N = 5, RFL = { a: null, b: null };
 function rflCanvas(k, w, h) {
   let c = RFL[k]; if (!c) { c = RFL[k] = document.createElement('canvas'); c.width = c.height = 8; c.g = c.getContext('2d', { willReadFrequently: true }); }
   if (c.width < w || c.height < h) { c.width = Math.max(c.width, w); c.height = Math.max(c.height, h); c.g = c.getContext('2d', { willReadFrequently: true }); }
@@ -88,7 +88,7 @@ function rflOne(u, t) {
   // the water, cell by cell, fading with depth (a box that hasn't moved keeps its cut)
   const x0 = ax - 2, key = x0 + ',' + ty + ',' + W + ',' + Hh; let M = u.rfM;
   if (!M || M.key !== key || M.map !== MAP.id) {
-    M = uKeep(u, 'rfM', { key: key, map: MAP.id, a: new Uint8Array(W * Hh), any: false });
+    M = u.rfM = { key: key, map: MAP.id, a: new Uint8Array(W * Hh), any: false };
     for (let r = r0; r < Hh; r++) { const al = r - r0 < 3 ? 255 : Math.max(64, Math.round(255 * (1 - 0.75 * (r - r0) / (Hh - r0)) / 32) * 32); for (let c = 0; c < W; c++) if (rflWet(x0 + c, ty + r)) { M.a[r * W + c] = al; M.any = true; } } }
   if (!M.any) return;
   // the sprite upside down: its row y lands on row ay + ah - y of the box
@@ -130,7 +130,7 @@ function drawGlints(t) {
 // gold at the golden hour and is gone by dusk, when the fireflies take over.
 const RAYL = 88, RAYSK = 0.5, RAYG = 300, RAYB = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 const RAYS = [[[-15, 3], [-7, 8], [6, 4], [14, 2]], [[-13, 7], [-1, 3], [8, 5]], [[-16, 2], [-9, 4], [0, 9], [13, 3]]]; // each beam: how far to the side of the middle, how wide
-const RAYC = {}; let RAYM = null, SHAFT = [], SH_N = 0;
+const RAYC = Object.create(null); let RAYM = null, SHAFT = [], SH_N = 0;
 function raySpr(key, W, H, wk, at) { // at(x, y): how bright, 0 to 1; drawn in four steps, dithered from one to the next
   key += wk; if (RAYC[key]) return RAYC[key]; const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), im = g.createImageData(W, H), D = im.data, k = wk / 4;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = Math.floor(at(x, y) * 4 + (RAYB[((y & 3) << 2) | (x & 3)] + 0.5) / 16); if (v <= 0) continue; const o = (y * W + x) * 4; D[o] = 255; D[o + 1] = Math.round(232 - 52 * k); D[o + 2] = Math.round(142 - 66 * k); D[o + 3] = Math.min(255, v * 64); }
@@ -138,7 +138,7 @@ function raySpr(key, W, H, wk, at) { // at(x, y): how bright, 0 to 1; drawn in f
 }
 function rayBeam(w, wk) { const W = w + 2 + Math.ceil(RAYL * RAYSK) + 2; return raySpr('b' + w + '|', W, RAYL, wk, function (x, y) { const x0 = Math.round(y * RAYSK), x1 = x0 + w + (y > RAYL * 0.55 && w > 2 ? 1 : 0); if (x < x0 || x >= x1) return 0; const e = w > 3 && (x === x0 || x === x1 - 1) ? 0.5 : 1; return e * Math.min(1, y / 34) * Math.min(1, 0.35 + (RAYL - y) / 26); }); }
 function rayPool(v, wk) { // the dapples: one patch where each beam lands, a few smaller about them
-  return raySpr('p' + v + '|', 56, 22, wk, function (x, y) { let m = 0; const R = RAYS[v]; for (let i = 0; i < R.length + 3; i++) { const b = R[i], px = b ? 28 + b[0] + b[1] / 2 : 8 + ((i * 17 + v * 11) % 40), py = b ? 10 + (i & 1) * 3 : 4 + ((i * 7 + v * 5) % 14), rx = b ? b[1] * 0.75 + 2 : 2.4, ry = b ? b[1] * 0.35 + 1.4 : 1.4, d = Math.hypot((x + 0.5 - px) / rx, (y + 0.5 - py) / ry); if (d < 1) m = Math.max(m, Math.min(1, (1 - d) * 2.4) * (b ? 1 : 0.6)); } return m; });
+  return raySpr('p' + v + '|', 56, 22, wk, function (x, y) { let m = 0; const R = RAYS[v]; for (let i = 0; i < R.length + 3; i++) { const b = R[i], px = b ? 28 + b[0] + b[1] / 2 : 8 + ((i * 17 + v * 11) % 40), py = b ? 10 + (i & 1) * 3 : 4 + ((i * 7 + v * 5) % 14), rx = b ? b[1] * 0.75 + 2 : 2.4, ry = b ? b[1] * 0.35 + 1.4 : 1.4, d = hyp((x + 0.5 - px) / rx, (y + 0.5 - py) / ry); if (d < 1) m = Math.max(m, Math.min(1, (1 - d) * 2.4) * (b ? 1 : 0.6)); } return m; });
 }
 // Where they stand on a map: at most one in each 300-unit square, on open ground with trees up the way the light comes.
 function raySpots(M) {
@@ -174,9 +174,9 @@ function bflyTick(t, lp) {
   for (let i = BFLY.length - 1; i >= 0; i--) { const b = BFLY[i];
     if (Math.abs(b.x - camX) > hw + 160 || Math.abs(b.y - camY) > hh + 160) { BFLY.splice(i, 1); continue; }
     let near = null; for (let j = 0; j < lp.length; j++) { const u = lp[j]; if (Math.abs(u.x - b.x) < 60 && Math.abs(u.y - b.y) < 45) { near = u; break; } }
-    if (near && b.fl <= 0) { const dx = b.x - near.x, dy = b.y - near.y, l = Math.hypot(dx, dy) || 1; b.tx = b.x + dx / l * 220; b.ty = b.y + dy / l * 160; b.fl = 70; b.land = 0; } // up and away
+    if (near && b.fl <= 0) { const dx = b.x - near.x, dy = b.y - near.y, l = hyp(dx, dy) || 1; b.tx = b.x + dx / l * 220; b.ty = b.y + dy / l * 160; b.fl = 70; b.land = 0; } // up and away
     if (b.land > 0) { b.land--; b.z = Math.max(0, b.z - 1); if (b.land <= 0) { b.tx = b.x + (Math.random() - 0.5) * 240; b.ty = b.y + (Math.random() - 0.5) * 160; } continue; }
-    const sp = b.fl > 0 ? 2.2 : 0.75, dx = b.tx - b.x, dy = b.ty - b.y, l = Math.hypot(dx, dy); if (b.fl > 0) b.fl--;
+    const sp = b.fl > 0 ? 2.2 : 0.75, dx = b.tx - b.x, dy = b.ty - b.y, l = hyp(dx, dy); if (b.fl > 0) b.fl--;
     b.x += dx / (l || 1) * Math.min(sp, l) + Math.sin(t * 0.13 + b.ph) * 0.6; b.y += dy / (l || 1) * Math.min(sp, l) + Math.cos(t * 0.17 + b.ph) * 0.4;
     b.z += ((b.fl > 0 ? 40 : 14 + 8 * Math.sin(t * 0.05 + b.ph)) - b.z) * 0.08;
     if (l < 4 && b.fl <= 0) { if (groundAt(b.x, b.y) === 'grass' && Math.random() < 0.6) b.land = 90 + Math.random() * 160; else { b.tx = b.x + (Math.random() - 0.5) * 240; b.ty = b.y + (Math.random() - 0.5) * 160; } } }

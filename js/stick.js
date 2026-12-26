@@ -7,12 +7,12 @@
 const SKL = { px: 2, cap: ['#1b2444', '#34416e', '#57679c', '#8797c8', '#bccaf0', '#eef4ff'], rim: ['#1d2647', '#39466f', '#5d6b98', '#93a2cc', '#d3def8'], lit: ['#2f74c8', '#6fb4ff', '#c8e6ff'], gold: '#ffd23f', arrow: 'rgba(222,234,255,.5)' };
 let skKey = '', skAt = [0, 0];
 // Which of the 16 ways and how hard: [way or -1, 0 to 2].
-function skWay(x, y) { const d = Math.hypot(x, y); return d < 0.12 ? [-1, 0] : [(Math.round(Math.atan2(y, x) / (Math.PI / 8)) + 16) % 16, d > 0.85 ? 2 : 1]; }
+function skWay(x, y) { const d = hyp(x, y); return d < 0.12 ? [-1, 0] : [(Math.round(Math.atan2(y, x) / (Math.PI / 8)) + 16) % 16, d > 0.85 ? 2 : 1]; }
 // The well and its rim, N pixels across.
 function skBase(g, N, way, f) {
   const c = (N - 1) / 2, R = N / 2 - 1, a0 = way * Math.PI / 8, box = function (x, y, col) { g.fillStyle = col; g.fillRect(x, y, 1, 1); }; g.clearRect(0, 0, N, N);
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const dx = x - c, dy = y - c, d = Math.hypot(dx, dy); if (d > R + 0.4) continue; let q = 0; if (f) { let e = Math.abs(Math.atan2(dy, dx) - a0) % (2 * Math.PI); if (e > Math.PI) e = 2 * Math.PI - e; q = e < 0.86 ? 2 : e < 1.25 ? 1 : 0; }
+    const dx = x - c, dy = y - c, d = hyp(dx, dy); if (d > R + 0.4) continue; let q = 0; if (f) { let e = Math.abs(Math.atan2(dy, dx) - a0) % (2 * Math.PI); if (e > Math.PI) e = 2 * Math.PI - e; q = e < 0.86 ? 2 : e < 1.25 ? 1 : 0; }
     if (d > R - 0.7) box(x, y, '#0a0f20'); // the dark edge
     else if (d > R - 2.7) { const l = (-dx * 0.5 - dy) / d; box(x, y, q === 2 && f === 2 ? SKL.lit[2] : q ? SKL.lit[q === 2 ? 1 : 0] : SKL.rim[l > 0.75 ? 4 : l > 0.2 ? 3 : l > -0.5 ? 2 : 1]); } // the rim, lit from above
     else if (d > R - 3.7) box(x, y, 'rgba(8,12,28,.85)');
@@ -26,7 +26,7 @@ function skBase(g, N, way, f) {
 // The stick itself, M pixels across: its foot, the cap over it leaning (lx, ly) pixels, pressed or not.
 function skKnob(g, M, lx, ly, on) {
   const c = (M - 1) / 2, R = M / 2 - 4, K = SKL.cap; g.clearRect(0, 0, M, M);
-  const disc = function (X, Y, r, f) { for (let y = Math.floor(Y - r); y <= Y + r + 1; y++) for (let x = Math.floor(X - r); x <= X + r + 1; x++) { const d = Math.hypot(x - X, y - Y); if (d <= r + 0.3) { const q = f(x - X, y - Y, d); if (q) { g.fillStyle = q; g.fillRect(x, y, 1, 1); } } } };
+  const disc = function (X, Y, r, f) { for (let y = Math.floor(Y - r); y <= Y + r + 1; y++) for (let x = Math.floor(X - r); x <= X + r + 1; x++) { const d = hyp(x - X, y - Y); if (d <= r + 0.3) { const q = f(x - X, y - Y, d); if (q) { g.fillStyle = q; g.fillRect(x, y, 1, 1); } } } };
   disc(c, c + 3, R + 0.5, function () { return 'rgba(5,8,20,.45)'; }); // its shadow in the well
   disc(c, c + 1, R - 1, function () { return '#0a0f20'; }); disc(c, c + 1, R - 2, function (x, y) { return y > 2 ? K[0] : K[1]; }); // the neck
   const X = c + lx, Y = c - (on ? 0 : 1) + ly;

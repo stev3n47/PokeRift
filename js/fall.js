@@ -10,16 +10,16 @@ let dying = [];
 // Which way the last blow on somebody at (x, y) went: the shot or strike that landed there just now, or away from the
 // nearest of the other side.
 function fallWay(u, x, y) {
-  let b = 70, w = null; for (let i = 0; i < IMPS.length; i++) { const q = IMPS[i], d = Math.hypot(q.x - x, q.y - y), v = Math.hypot(q.vx || 0, q.vy || 0); if (S.t - q.t < 12 && d < b && v > 0.5) { b = d; w = [q.vx / v, q.vy / v]; } } if (w) return w;
-  b = 420; let n = null; S.units.forEach(function (m) { if (m.team === u.team || m.dead || m === u) return; const d = Math.hypot(m.x - x, m.y - y) * (m.k === 'mon' ? 0.6 : 1); if (d < b && d > 1) { b = d; n = m; } });
-  if (!n) return [-(u.fx || 0), -(u.fy || 0)]; const l = Math.hypot(x - n.x, y - n.y) || 1; return [(x - n.x) / l, (y - n.y) / l];
+  let b = 70, w = null; for (let i = 0; i < IMPS.length; i++) { const q = IMPS[i], d = hyp(q.x - x, q.y - y), v = hyp(q.vx || 0, q.vy || 0); if (S.t - q.t < 12 && d < b && v > 0.5) { b = d; w = [q.vx / v, q.vy / v]; } } if (w) return w;
+  b = 420; let n = null; S.units.forEach(function (m) { if (m.team === u.team || m.dead || m === u) return; const d = hyp(m.x - x, m.y - y) * (m.k === 'mon' ? 0.6 : 1); if (d < b && d > 1) { b = d; n = m; } });
+  if (!n) return [-(u.fx || 0), -(u.fy || 0)]; const l = hyp(x - n.x, y - n.y) || 1; return [(x - n.x) / l, (y - n.y) / l];
 }
 function dieFx(e) {
   const u = unitById(e.id); if (!u || isStruct(u) || !seen(u.x, u.y) || hidden(S, S.human.team, u)) return; const set = unitSet(u); if (!set) return;
   const big = u.boss || u.ram || u.hb, K = big ? FALL.boss : u.k === 'mon' ? FALL.mon : FALL.min, x = Math.round(e.x / 2) * 2, y = Math.round(e.y / 2) * 2; let w = st.calm ? [0, 0] : fallWay(u, x, y), far = st.calm ? 0 : K.far;
   while (far > 4 && MAP.walls && blockedAt(MAP, x + w[0] * far, y + w[1] * far)) far -= 12; if (far < 4) far = 0; // not into the trees
   const air = st.calm ? 0 : K.air, faint = set.an.Faint ? Math.round(set.an.Faint.tot) : 0;
-  dying.push({ dy: true, set: set, x: x, y: y, x0: x, y0: y, wx: w[0] * far, wy: w[1] * far * 0.75, up: air ? K.up : 0, air: air, K: K, row: u.row || 0, t0: S.t, big: big, c: FALLC[u.k === 'wild' ? 2 : u.team], spin: K === FALL.min && air > 0, at: air + Math.max(faint, st.calm ? 8 : K.bounce) + K.lie, lt: -1 });
+  dying.push({ dy: true, set: set, x: x, y: y, x0: x, y0: y, wx: w[0] * far, wy: w[1] * far * 0.75, up: air ? K.up : 0, air: air, K: K, row: u.row || 0, t0: S.t, big: big, c: FALLC[u.k === 'wild' ? 2 : u.team], spin: K === FALL.min && air > 0, at: air + Math.max(faint, st.calm ? 8 : K.bounce) + K.lie, lt: -1, T: 0, down: false, pn: undefined, pic: null });
   const d = dying[dying.length - 1]; d.T = d.at + K.go; if (dying.length > 24) dying.shift();
 }
 // Eight stages of coming apart: a mask of what is gone by then, in clumps of a few pixels.

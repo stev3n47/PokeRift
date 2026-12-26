@@ -53,7 +53,7 @@ function icoPic(I, ult) {
   const N = ICO_PX, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), n = ICO_AT[I.k]; g.drawImage(icoIm.im, (n % ICO_COLS) * N, Math.floor(n / ICO_COLS) * N, N, N, 0, 0, N, N);
   try {
     const im = g.getImageData(0, 0, N, N), a = im.data, lut = PFX_GREY[PFX[I.k].s] && XPAL[I.pal] ? xLut(I.pal, false) : null, R = (XPAL[I.g] || XPAL.cream || XPAL.white).slice(0, 4).map(function (h) { const v = parseInt(h.slice(1), 16); return [v >> 16, (v >> 8) & 255, v & 255]; }), BY = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = (y * N + x) * 4, d = Math.hypot(x - 15.5, y - 13) / 21, q = clamp(2.7 - d * 2.7 + (ult ? icoRay(x - 15.5, y - 13, Math.min(1, d * 3)) : 0) + (BY[(y & 3) * 4 + (x & 3)] / 16 - 0.5) * 0.9, 0, 3) | 0, B = R[q], al = a[i + 3] / 255; // the ground: the ramp's dark steps, dithered, lit from the middle
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = (y * N + x) * 4, d = hyp(x - 15.5, y - 13) / 21, q = clamp(2.7 - d * 2.7 + (ult ? icoRay(x - 15.5, y - 13, Math.min(1, d * 3)) : 0) + (BY[(y & 3) * 4 + (x & 3)] / 16 - 0.5) * 0.9, 0, 3) | 0, B = R[q], al = a[i + 3] / 255; // the ground: the ramp's dark steps, dithered, lit from the middle
       let r = a[i], gg = a[i + 1], b = a[i + 2]; if (lut) { const j = r * 3; r = lut[j]; gg = lut[j + 1]; b = lut[j + 2]; }
       a[i] = Math.max(B[0], r) * al + B[0] * (1 - al); a[i + 1] = Math.max(B[1], gg) * al + B[1] * (1 - al); a[i + 2] = Math.max(B[2], b) * al + B[2] * (1 - al); a[i + 3] = 255; }
     g.putImageData(im, 0, 0);
@@ -76,7 +76,7 @@ let icoN = 0;
 // Since v141 a move plays the effect drawn for it (js/mdfx.js), so its icon is cut from that: the part that says most about
 // the move, in the frame with the most to see, an art pixel to a pixel, over the same dithered ground in its type's
 // colours. The icon above stands in until the picture is here, and where it can't be had.
-const ICM_PX = 40, icmC = {}, ICM_OX = 2; // ICM_OX: the middle of the art sits this much above the icon's, clear of the name
+const ICM_PX = 40, icmC = Object.create(null), ICM_OX = 2; // ICM_OX: the middle of the art sits this much above the icon's, clear of the name
 // The parts that can stand for a move of each kind, the first it has: its own before one lent it.
 const ICM_ROLE = { shot: 'tsahxk', multi: 'tshxak', hex: 'tshxak', hook: 'tshxak', melee: 'khxatc', flurry: 'khxatc', blink: 'khxac', dash: 'khxatc', beam: 'b', cone: 'tsahxk', nova: 'axzkhs', rally: 'axzkhs', rain: 'azxkhs', erupt: 'axzkhs', air: 'xkahz', leap: 'xkahz', burrow: 'xkahz', heal: 'caxkh', power: 'caxkh', guard: 'caxkh', haste: 'caxkh', wall: 'caxkh' };
 // Chosen by eye where that isn't the best: the part, or another move's that says it better.
@@ -114,7 +114,7 @@ function icmPic(I, mv) {
   draw(best.t, w); const A = g.getImageData(x0, y0, M, M), a = A.data, BY = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5], lit = best.l < 70, near = new Uint8Array(M * M); // near: how close to the art, 5 beside it to 0
   for (let i = 0; i < M * M; i++) if (a[i * 4 + 3] > 40) near[i] = 6; for (let q = 5; q > 0; q--) for (let i = 0; i < M * M; i++) if (!near[i] && ((i % M && near[i - 1] === q + 1) || ((i + 1) % M && near[i + 1] === q + 1) || near[i - M] === q + 1 || near[i + M] === q + 1)) near[i] = q;
   const R = [0.17, 0.3, 0.45, 0.6, 0.76].map(function (m) { return T.map(function (v) { return Math.min(240, (v * 0.92 + 10) * m * (lit ? 1.3 : 1) + (lit ? 30 : 4)); }); }); // the type's colour, lit from the middle and by the art; dark art goes over a lighter one
-  for (let y = 0; y < M; y++) for (let x = 0; x < M; x++) { const i = (y * M + x) * 4, d = Math.hypot(x + 0.5 - M / 2, y + 0.5 - M * 0.44) / M, q = clamp(2.5 - d * 3.6 + near[i >> 2] * 0.36 + (mv.ult ? icoRay(x + 0.5 - M / 2, y + 0.5 - M * 0.44, Math.min(1, d * 3.4)) : 0) + (BY[(y & 3) * 4 + (x & 3)] / 16 - 0.5) * 0.9, 0, 4) | 0, al = Math.pow(a[i + 3] / 255, 0.6); for (let j = 0; j < 3; j++) a[i + j] = a[i + j] * al + R[q][j] * (1 - al); a[i + 3] = 255; }
+  for (let y = 0; y < M; y++) for (let x = 0; x < M; x++) { const i = (y * M + x) * 4, d = hyp(x + 0.5 - M / 2, y + 0.5 - M * 0.44) / M, q = clamp(2.5 - d * 3.6 + near[i >> 2] * 0.36 + (mv.ult ? icoRay(x + 0.5 - M / 2, y + 0.5 - M * 0.44, Math.min(1, d * 3.4)) : 0) + (BY[(y & 3) * 4 + (x & 3)] / 16 - 0.5) * 0.9, 0, 4) | 0, al = Math.pow(a[i + 3] / 255, 0.6); for (let j = 0; j < 3; j++) a[i + j] = a[i + j] * al + R[q][j] * (1 - al); a[i + 3] = 255; }
   k.width = k.height = M; k.getContext('2d').putImageData(A, 0, 0); return (icmC[key] = k);
 }
 // How much there is to see in a frame (detail over flat colour, and most of it within N x N), and the N x N that shows
@@ -154,7 +154,7 @@ const BICO = {
   find: ['..####....', '.#++..#...', '#+.....#..', '#+.....#..', '#......#..', '#......#..', '.#....#...', '..####-#..', '.......##-', '........-#'],
   evo: ['....+....', '....#....', '.#..#..#.', '..#...#..', '+##.#.##+', '..#...#..', '.#..#..#.', '....#....', '....+....']
 };
-const BICO_AT = {};
+const BICO_AT = Object.create(null);
 function bico(k, c) {
   const id = k + c; let cv0 = BICO_AT[id]; if (cv0) return cv0; // one banner shows at a time, so each picture is kept and used again
   const G = BICO[k] || BICO.star, w = G[0].length, h = G.length;

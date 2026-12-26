@@ -37,9 +37,9 @@ function light(x, y, r, rgb, a) { if (lightsNext.length < 300) lightsNext.push(x
 // all of it was added: that put a milk-white pool on the ground by day, and toward evening and in the rain, when it falls
 // on everyone too, turned a big fight and all in it to pastel. Each colour's glow is a cached sprite rather than a new
 // gradient per light per frame.
-const LK = 4, LGAIN = 0.35, LFULL = 0.34, LDUSK = 0.3; const LGREY = '#' + Math.round(127.5 / (1 - LGAIN)).toString(16).repeat(3); let lightC = null, lightG = null, lW = 0, lH = 0, lightSpr = {}, lightSprN = 0;
+const LK = 4, LGAIN = 0.35, LFULL = 0.34, LDUSK = 0.3; const LGREY = '#' + Math.round(127.5 / (1 - LGAIN)).toString(16).repeat(3); let lightC = null, lightG = null, lW = 0, lH = 0, lightSpr = Object.create(null), lightSprN = 0;
 function lightSprite(rgb) {
-  let c = lightSpr[rgb]; if (c) return c; if (++lightSprN > 64) { lightSpr = {}; lightSprN = 1; }
+  let c = lightSpr[rgb]; if (c) return c; if (++lightSprN > 64) { lightSpr = Object.create(null); lightSprN = 1; }
   c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
   gr.addColorStop(0, 'rgba(' + rgb + ',1)'); gr.addColorStop(1, 'rgba(' + rgb + ',0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return (lightSpr[rgb] = c);
 }
@@ -88,7 +88,7 @@ function P2(o) { if (parts.length < 720) parts.push(o); }
 function emit(kind, x, y, z, n, o) {
   o = o || {}; if (typeof st !== 'undefined' && st.calm || typeof QL !== 'undefined' && QL > 1) n = Math.ceil(n / 2); // Fewer effects, or a device that can't keep up (js/steady.js)
   for (let i = 0; i < n; i++) { const a = o.dir !== undefined ? o.dir + (Math.random() * 2 - 1) * (o.arc || 0.4) : Math.random() * 6.2832, sp = (o.spd === undefined ? 2 : o.spd) * (0.35 + Math.random() * 0.85), life = (o.life || 24) * (0.6 + Math.random() * 0.7);
-    P2({ k: kind, x: x + (o.jx ? (Math.random() - 0.5) * o.jx : 0), y: y + (o.jy ? (Math.random() - 0.5) * o.jy : 0), z: z + (o.jz ? Math.random() * o.jz : 0), vx: Math.cos(a) * sp + (o.vx || 0), vy: Math.sin(a) * sp * 0.7 + (o.vy || 0), vz: (o.up || 0) * (0.5 + Math.random()), life: life, max: life, s: (o.s || 3) * 0.8 * (0.7 + Math.random() * 0.6), ty: o.ty || 0, c: o.c, d: o.delay ? Math.floor(Math.random() * o.delay) : 0 }); }
+    P2({ k: kind, x: x + (o.jx ? (Math.random() - 0.5) * o.jx : 0), y: y + (o.jy ? (Math.random() - 0.5) * o.jy : 0), z: z + (o.jz ? Math.random() * o.jz : 0), vx: Math.cos(a) * sp + (o.vx || 0), vy: Math.sin(a) * sp * 0.7 + (o.vy || 0), vz: (o.up || 0) * (0.5 + Math.random()), life: life, max: life, s: (o.s || 3) * 0.8 * (0.7 + Math.random() * 0.6), ty: o.ty || 0, c: o.c, d: o.delay ? Math.floor(Math.random() * o.delay) : 0, f: undefined, g: undefined, v: undefined, gs: undefined }); }
 }
 function tickParts() {
   for (let i = parts.length - 1; i >= 0; i--) { const p = parts[i]; if (p.d > 0) { p.d--; continue; }
@@ -106,8 +106,8 @@ function tickParts() {
 const RKC = new Map();
 function rock(g, c, n, x, y, f, v) {
   f &= 7; v = v % 3; const k = c + n + '.' + f + v; let p = RKC.get(k); if (!p) { if (RKC.size > 500) RKC.clear(); p = document.createElement('canvas'); const W = p.width = p.height = n + 4, h = p.getContext('2d'), m = (W - 1) / 2, C = [mix(c, 0.5), mix(c, 0.14), mix(c, -0.24), mix(c, -0.45)], in1 = function (X, Y) { // which facet of the stone (X, Y) is in, or -1
-      const dx = X - m, dy = Y - m, a = (Math.atan2(dy, dx) / 6.28319 + 2 - f / 8) % 1 * 6, i = a | 0, r0 = 0.8 + 0.2 * RKR[v][i], r1 = 0.8 + 0.2 * RKR[v][(i + 1) % 6], q = a - i; return Math.hypot(dx, dy) <= n / 2 * (r0 + (r1 - r0) * q) * (1 - 0.1 * Math.sin(q * 3.1416)) + 0.2 ? i : -1; };
-    for (let Y = 0; Y < W; Y++) for (let X = 0; X < W; X++) { const i = in1(X, Y); let col = null; if (i < 0) { if (n > 2 && (in1(X - 1, Y) >= 0 || in1(X + 1, Y) >= 0 || in1(X, Y - 1) >= 0 || in1(X, Y + 1) >= 0)) col = mix(c, -0.72); } else { const s = Math.cos((i + 0.5) / 6 * 6.28319 + f / 8 * 6.28319 + 2.2), d = Math.hypot(X - m, Y - m) / n; col = n < 3 ? C[Y < m && X < m ? 0 : Y > m ? 2 : 1] : d < 0.13 ? C[1] : C[s > 0.55 ? 0 : s > -0.1 ? 1 : s > -0.75 ? 2 : 3]; } if (col) { h.fillStyle = col; h.fillRect(X, Y, 1, 1); } } RKC.set(k, p); }
+      const dx = X - m, dy = Y - m, a = (Math.atan2(dy, dx) / 6.28319 + 2 - f / 8) % 1 * 6, i = a | 0, r0 = 0.8 + 0.2 * RKR[v][i], r1 = 0.8 + 0.2 * RKR[v][(i + 1) % 6], q = a - i; return hyp(dx, dy) <= n / 2 * (r0 + (r1 - r0) * q) * (1 - 0.1 * Math.sin(q * 3.1416)) + 0.2 ? i : -1; };
+    for (let Y = 0; Y < W; Y++) for (let X = 0; X < W; X++) { const i = in1(X, Y); let col = null; if (i < 0) { if (n > 2 && (in1(X - 1, Y) >= 0 || in1(X + 1, Y) >= 0 || in1(X, Y - 1) >= 0 || in1(X, Y + 1) >= 0)) col = mix(c, -0.72); } else { const s = Math.cos((i + 0.5) / 6 * 6.28319 + f / 8 * 6.28319 + 2.2), d = hyp(X - m, Y - m) / n; col = n < 3 ? C[Y < m && X < m ? 0 : Y > m ? 2 : 1] : d < 0.13 ? C[1] : C[s > 0.55 ? 0 : s > -0.1 ? 1 : s > -0.75 ? 2 : 3]; } if (col) { h.fillStyle = col; h.fillRect(X, Y, 1, 1); } } RKC.set(k, p); }
   g.drawImage(p, Math.round((x - p.width) / 2) * 2, Math.round((y - p.height) / 2) * 2, p.width * 2, p.height * 2);
 }
 const RKR = [[0.9, 0.1, 1, 0.3, 0.8, 0.5], [0.2, 1, 0.5, 0.9, 0, 0.8], [1, 0.6, 0.1, 0.7, 1, 0.2]]; // how far out each corner of a stone is
@@ -115,15 +115,18 @@ const RKR = [[0.9, 0.1, 1, 0.3, 0.8, 0.5], [0.2, 1, 0.5, 0.9, 0, 0.8], [1, 0.6, 
 // own colour, d its shaded side, k a dark edge that shows it against ground of the same colour.
 const LFSHP = [['.lc', 'lcd', 'cd.'], ['lcc', '.dd'], ['.l', 'cc', 'd.'], ['cc.', '.ld']], LEAFB = [['..ll.', '.lccd', 'lccd.', 'cdd..'], ['.lcc.', 'lccdd', '.dd..'], ['.l.', 'lcd', 'ccd', '.d.'], ['.cl..', 'dccl.', '.dccl', '..dd.']];
 const STRW = [['lcccl', 'kkkkk'], ['...lk', '..ck.', '.ck..', 'lk...'], ['lk', 'ck', 'ck', 'lk'], ['lk...', '.ck..', '..ck.', '...lk']], LFPIC = new Map();
-function leafPic(kd, c, f, big) {
-  const id = kd + c + f + big; let P = LFPIC.get(id); if (P) return P; if (LFPIC.size > 240) LFPIC.clear();
+// Each kind in each colour is a strip of its four turns, all on one sheet (v162: each was a canvas of its own, made in the
+// frame it was first needed: a gust through the trees cost a slow phone up to 40 ms).
+const LFS = { c: null, g: null, n: 0 };
+function leafPic(kd, c, big) {
+  const id = kd + c + big; let P = LFPIC.get(id); if (P) return P; if (LFS.n >= 240) { LFPIC.clear(); LFS.n = 0; } if (!LFS.c) { LFS.c = document.createElement('canvas'); LFS.c.width = 240; LFS.c.height = 120; LFS.g = LFS.c.getContext('2d'); }
   if (c[0] !== '#') c = '#' + c.match(/\d+/g).slice(0, 3).map(function (v) { return (256 + Math.round(+v)).toString(16).slice(1); }).join(''); // (the paler and deeper tones are kept as rgb)
-  const R = kd === 'straw' ? STRW[f] : big ? LEAFB[f] : LFSHP[f], C = { l: mix(c, 0.38), c: c, d: mix(c, -0.32), k: 'rgba(38,22,18,.72)' }; P = document.createElement('canvas'); P.width = R[0].length; P.height = R.length; const g = P.getContext('2d');
-  R.forEach(function (r, y) { for (let x = 0; x < r.length; x++) if (r[x] !== '.') { g.fillStyle = C[r[x]]; g.fillRect(x, y, 1, 1); } }); LFPIC.set(id, P); return P;
+  const R = kd === 'straw' ? STRW : big ? LEAFB : LFSHP, C = { l: mix(c, 0.38), c: c, d: mix(c, -0.32), k: 'rgba(38,22,18,.72)' }, g = LFS.g; P = { x: LFS.n % 10 * 24, y: (LFS.n / 10 | 0) * 5, R: R }; LFS.n++; g.clearRect(P.x, P.y, 24, 5);
+  R.forEach(function (F, f) { F.forEach(function (r, y) { for (let x = 0; x < r.length; x++) if (r[x] !== '.') { g.fillStyle = C[r[x]]; g.fillRect(P.x + f * 6 + x, P.y + y, 1, 1); } }); }); LFPIC.set(id, P); return P;
 }
 function leafDraw(p, i, k, y) {
-  if (p.z > 0.5) p.f = (p.max - p.life) / (p.k === 'straw' ? 4 : 7) | 0; const P = leafPic(p.k, p.c || '#58a85a', ((p.f | 0) + (p.max | 0)) & 3, p.s > 2.5); // it lies as it fell
-  gA.globalAlpha = pxA(k * 5); gA.drawImage(P, (Math.round(p.x / 2) - (P.width >> 1)) * 2, (Math.round(y / 2) - (P.height >> 1)) * 2, P.width * 2, P.height * 2); gA.globalAlpha = 1;
+  if (p.z > 0.5) p.f = (p.max - p.life) / (p.k === 'straw' ? 4 : 7) | 0; const P = leafPic(p.k, p.c || '#58a85a', p.s > 2.5), f = ((p.f | 0) + (p.max | 0)) & 3, w = P.R[f][0].length, h = P.R[f].length; // it lies as it fell
+  gA.globalAlpha = pxA(k * 5); gA.drawImage(LFS.c, P.x + f * 6, P.y, w, h, (Math.round(p.x / 2) - (w >> 1)) * 2, (Math.round(y / 2) - (h >> 1)) * 2, w * 2, h * 2); gA.globalAlpha = 1;
 }
 function drawParts() {
   for (let i = 0; i < parts.length; i++) { const p = parts[i]; if (p.d > 0) continue; const k = p.life / p.max, kd = p.k, y = p.y - p.z;
@@ -166,7 +169,7 @@ function trail(kd, ty, x, y, z, vx, vy) {
 const LEAF = [1.1, 0, 0.4, 0.4, -0.5, 0.35, -1.1, 0, -0.5, -0.35, 0.4, -0.4]; // a leaf's corners, in its shot's radii
 function drawShot(p, t) {
   const ty = p.mv.t, sty = TSTY[ty], kd = PKIND[sty], x = p.x, y = p.y, c = p.hex ? p.c : TCOL[ty], lt = TLT[ty], dk = TDK[ty];
-  const sp = Math.hypot(p.vx, p.vy) || 1, ux = p.vx / sp, uy = p.vy / sp, nx = -uy, ny = ux, r = p.small ? 7 : Math.max(8, p.r * 1.15), fl = 1 + Math.sin(t * 1.3 + x * 0.1) * 0.18;
+  const sp = hyp(p.vx, p.vy) || 1, ux = p.vx / sp, uy = p.vy / sp, nx = -uy, ny = ux, r = p.small ? 7 : Math.max(8, p.r * 1.15), fl = 1 + Math.sin(t * 1.3 + x * 0.1) * 0.18;
   light(x, y + 12, r * 5.5, TRGB[ty], p.small ? 0.22 : 0.34);
   gA.globalAlpha = 0.22; gA.fillStyle = '#000'; pxOval(gA, x, y + 13, Math.round(r / 2), Math.max(1, Math.round(r * 0.22))); gA.globalAlpha = 1;
   const poly = function (g, col, pts) { const q = []; for (let i = 0; i < pts.length; i += 2) q.push(x + ux * pts[i] + nx * pts[i + 1], y + uy * pts[i] + ny * pts[i + 1]); g.fillStyle = col; pxPoly(g, q); };
@@ -232,12 +235,12 @@ function brokenRing(g, x, y, rx, ry, th, gap, sd) {
   g.fill();
 }
 let vfx = []; const VFX_MAX = 48;
-function vfxPush(o) { if (vfx.length < VFX_MAX) vfx.push(o); } // one-stop gate: drops impacts beyond the frame budget so a teamfight can't stall rendering
+function vfxPush(o) { if (vfx.length < VFX_MAX) vfx.push({ k: o.k, x: o.x, y: o.y, r: o.r, q: o.q, a: o.a, life: o.life, max: o.max, c: o.c, dk: o.dk, rgb: o.rgb, ty: o.ty, ult: o.ult, dim: o.dim, big: o.big, u: o.u, ik: o.ik, im: o.im, l: o.l }); } // one-stop gate: drops impacts beyond the frame budget so a teamfight can't stall rendering
 // A blast erupts as particles in a wave from the centre outward, behind a fast shock ring, and lights the ground.
 function novaFx(e) { // e.lite: the move has its own animation (js/moveanim.js), so this only marks the blast's reach
   const ty = e.ty, sty = TSTY[ty], kd = PKIND[sty], R = e.r, m = e.ult ? 1.6 : 1, x = e.x, y = e.y, L = e.lite ? 0.3 : 1; // an ultimate is made of the Pokemon's own element
   vfxPush({ k: 'shock', x: x, y: y, r: R, q: 1, life: 20, max: 20, c: TLT[ty], dk: TDK[ty], rgb: TRGB[ty], ult: e.ult, dim: e.ult || e.dim }); /* v117: an Ultimate's or a tower's shock is a ring in the type colour, half as bright (it whited out the view) */ if (e.ult) vfxPush({ k: 'pillar', x: x, y: y, life: 30, max: 30, ty: ty });
-  const ring = function (kind, n, o) { n = Math.round(n * L); for (let i = 0; i < n; i++) { const a = Math.random() * 6.2832, q = Math.sqrt(Math.random()), rr = R * q * 0.92, sw = o.swirl || 0, lf = (o.life || 26) * (0.6 + Math.random() * 0.7); P2({ k: kind, x: x + Math.cos(a) * rr, y: y + Math.sin(a) * rr * 0.9, z: o.z || 2, vx: Math.cos(a) * (o.out || 0.6) - Math.sin(a) * sw, vy: (Math.sin(a) * (o.out || 0.6) + Math.cos(a) * sw) * 0.66, vz: (o.up || 2) * (0.5 + Math.random()), life: lf, max: lf, s: (o.s || 4) * (0.7 + Math.random() * 0.6), ty: ty, c: pcol(kind, ty, i), d: Math.floor(q * (o.wave || 9)) }); } };
+  const ring = function (kind, n, o) { n = Math.round(n * L); for (let i = 0; i < n; i++) { const a = Math.random() * 6.2832, q = Math.sqrt(Math.random()), rr = R * q * 0.92, sw = o.swirl || 0, lf = (o.life || 26) * (0.6 + Math.random() * 0.7); P2({ k: kind, x: x + Math.cos(a) * rr, y: y + Math.sin(a) * rr * 0.9, z: o.z || 2, vx: Math.cos(a) * (o.out || 0.6) - Math.sin(a) * sw, vy: (Math.sin(a) * (o.out || 0.6) + Math.cos(a) * sw) * 0.66, vz: (o.up || 2) * (0.5 + Math.random()), life: lf, max: lf, s: (o.s || 4) * (0.7 + Math.random() * 0.6), ty: ty, c: pcol(kind, ty, i), d: Math.floor(q * (o.wave || 9)), f: undefined, g: undefined, v: undefined, gs: undefined }); } };
   if (e.ult) ring('spark', 30, { up: 5, out: 4, life: 18 });
   if (e.lite === 2) { ring('spark', 30, { up: 3, out: 3, life: 14 }); return; }
   if (kd === 'fire') { ring('fire', Math.round(95 * m), { up: 2.2, life: 26, s: 5 }); ring('smoke', 14, { up: 0.8, life: 34, s: 6, wave: 22 }); ring('spark', 16, { up: 4, out: 3, life: 16 }); }
@@ -253,7 +256,7 @@ function novaFx(e) { // e.lite: the move has its own animation (js/moveanim.js),
 function sprayFx(e) { // a spray fills its whole cone, sweeping outward (e.lite: thinner, the move has its own animation)
   const ty = e.ty; if (e.lite === 2) { light(e.x + Math.cos(e.a) * e.r * 0.5, e.y + Math.sin(e.a) * e.r * 0.5, e.r * 0.9, TRGB[ty], 0.35); return; } const kd0 = PKIND[TSTY[ty]], kd = kd0 === 'spark' && TSTY[ty] !== 2 ? 'dust' : kd0, sp = e.r / 13;
   for (let i = 0, n = e.lite ? 40 : 110; i < n; i++) { const a = e.a + (Math.random() * 2 - 1) * e.h, q = Math.random(), d0 = 14 + q * e.r * 0.8, lf = 9 + Math.random() * 9;
-    P2({ k: kd, x: e.x + Math.cos(a) * d0, y: e.y + Math.sin(a) * d0 * 0.8, z: 8 + Math.random() * 14, vx: Math.cos(a) * sp * (0.5 + Math.random() * 0.6), vy: Math.sin(a) * sp * 0.8 * (0.5 + Math.random() * 0.6), vz: kd === 'water' || kd === 'debris' || kd === 'ice' ? 1.4 : 0.25, life: lf, max: lf, s: 3 + Math.random() * 2, ty: ty, c: pcol(kd, ty, i), d: Math.floor(q * 7) }); }
+    P2({ k: kd, x: e.x + Math.cos(a) * d0, y: e.y + Math.sin(a) * d0 * 0.8, z: 8 + Math.random() * 14, vx: Math.cos(a) * sp * (0.5 + Math.random() * 0.6), vy: Math.sin(a) * sp * 0.8 * (0.5 + Math.random() * 0.6), vz: kd === 'water' || kd === 'debris' || kd === 'ice' ? 1.4 : 0.25, life: lf, max: lf, s: 3 + Math.random() * 2, ty: ty, c: pcol(kd, ty, i), d: Math.floor(q * 7), f: undefined, g: undefined, v: undefined, gs: undefined }); }
   const mk = kd === 'fire' ? 'smoke' : kd === 'ice' || kd === 'water' ? 'mist' : kd === 'wind' || kd === 'leaf' ? 'dust' : null;
   if (mk) for (let i = 0; i < 12; i++) { const a = e.a + (Math.random() * 2 - 1) * e.h, d0 = e.r * (0.3 + Math.random() * 0.6); emit(mk, e.x + Math.cos(a) * d0, e.y + Math.sin(a) * d0 * 0.8, 12, 1, { spd: 0.8, up: 0.5, life: 26, s: 7, delay: 10 }); }
   light(e.x + Math.cos(e.a) * e.r * 0.5, e.y + Math.sin(e.a) * e.r * 0.5, e.r * 0.9, TRGB[ty], 0.4);
@@ -263,7 +266,7 @@ function drawVfx() {
     if (f.k === 'pulse') light(f.x, f.y, f.r * (0.52 + 1.04 * e), f.rgb, k * k * (f.big ? 0.75 : 0.55)); // a flashbulb on the ground (until v137 also two flat discs of light over whoever stood there)
     else if (f.k === 'shock') { light(f.x, f.y, f.r * 1.4, f.rgb, (f.dim ? 0.24 : 0.4) * k); waveRing(f, k, f.r * e); }
     else if (f.k === 'bolts') { for (let j = 0; j < 9; j++) { const a = j * 0.698 + f.x, ex = f.x + Math.cos(a) * f.r * 0.95, ey = f.y + Math.sin(a) * f.r * 0.62; gL.fillStyle = j % 2 ? '#fffbd0' : TCOL[f.ty]; let lx = f.x, ly = f.y - 14; for (let q = 1; q <= 5; q++) { const X = q < 5 ? f.x + (ex - f.x) * q / 5 + (Math.random() - 0.5) * 22 : ex, Y = q < 5 ? f.y - 14 + (ey - f.y + 14) * q / 5 + (Math.random() - 0.5) * 16 : ey; pxSeg(gL, lx, ly, X, Y, j % 2 ? 1 : 2); lx = X; ly = Y; } } }
-    else if (f.k === 'pillar') { light(f.x, f.y, 220, '255,230,150', 0.6 * k); if (!paused) { const kd = PKIND[TSTY[f.ty]], pk = kd === 'fire' || kd === 'ice' || kd === 'magic' || kd === 'shade' ? kd : kd === 'spark' && TSTY[f.ty] === 2 ? 'elec' : 'magic'; for (let q = 0; q < 9; q++) P2({ k: pk, x: f.x + (Math.random() - 0.5) * 70 * k, y: f.y + (Math.random() - 0.5) * 20, z: Math.random() * 40, vx: 0, vy: 0, vz: 7 + Math.random() * 6, life: 22, max: 22, s: 4, ty: f.ty, d: 0 }); emit('spark', f.x, f.y, 4, 2, { spd: 3, up: 6, life: 16 }); } }
+    else if (f.k === 'pillar') { light(f.x, f.y, 220, '255,230,150', 0.6 * k); if (!paused) { const kd = PKIND[TSTY[f.ty]], pk = kd === 'fire' || kd === 'ice' || kd === 'magic' || kd === 'shade' ? kd : kd === 'spark' && TSTY[f.ty] === 2 ? 'elec' : 'magic'; for (let q = 0; q < 9; q++) P2({ k: pk, x: f.x + (Math.random() - 0.5) * 70 * k, y: f.y + (Math.random() - 0.5) * 20, z: Math.random() * 40, vx: 0, vy: 0, vz: 7 + Math.random() * 6, life: 22, max: 22, s: 4, ty: f.ty, c: undefined, d: 0, f: undefined, g: undefined, v: undefined, gs: undefined }); emit('spark', f.x, f.y, 4, 2, { spd: 3, up: 6, life: 16 }); } }
     else if (f.k === 'flash') { const s = f.r * (1.25 - k * 0.55); light(f.x, f.y + 12, f.r * 4, f.rgb, 0.7 * k); gL.globalAlpha = pxA(k * 1.6) * BRT; gL.fillStyle = '#ffffff'; for (let j = 0; j < 4; j++) { const an = f.a + 0.785 + j * 1.5708, l2 = s * (j % 2 ? 1.7 : 1.1), c = Math.cos(an), q = Math.sin(an); pxSeg(gL, f.x + c * s * 0.3, f.y + q * s * 0.3, f.x + c * l2, f.y + q * l2, k > 0.5 ? 2 : 1); } gL.fillStyle = f.c; disc(gL, f.x, f.y, s * 0.62 * k); gL.fillStyle = '#ffffff'; disc(gL, f.x, f.y, s * 0.4 * k); gL.globalAlpha = 1; }
     else if (f.k === 'ripple') { gA.globalAlpha = pxA(k * 0.8); gA.fillStyle = '#e8f6ff'; pxBand(gA, f.x, f.y, f.r * e, f.r * e * 0.6, 1); pxBand(gA, f.x, f.y, f.r * e * 0.55, f.r * e * 0.33, 1); gA.globalAlpha = 1; }
     else if (f.k === 'frost') { gL.globalAlpha = pxA(k * 2); gL.fillStyle = '#e6f8ff'; for (let j = 0; j < 6; j++) { const an = f.a + j * 1.0472, l2 = f.r * e, bx = f.x + Math.cos(an) * l2 * 0.6, by = f.y + Math.sin(an) * l2 * 0.6; pxSeg(gL, f.x, f.y, f.x + Math.cos(an) * l2, f.y + Math.sin(an) * l2); pxSeg(gL, bx, by, bx + Math.cos(an + 0.8) * l2 * 0.3, by + Math.sin(an + 0.8) * l2 * 0.3); pxSeg(gL, bx, by, bx + Math.cos(an - 0.8) * l2 * 0.3, by + Math.sin(an - 0.8) * l2 * 0.3); } gL.globalAlpha = 1; }
@@ -291,7 +294,7 @@ function cutFx(e) { const ty = e.ty < 0 || e.ty === undefined ? 0 : e.ty; vfxPus
 // A heal or a team-wide ultimate: a rising ring of green light.
 function rallyFx(e) {
   vfxPush({ k: 'shock', x: e.x, y: e.y, r: e.r, q: 1, life: 24, max: 24, c: '#8ff0a8', dk: '#1f7a4a', rgb: '143,240,168', dim: 1 });
-  for (let i = 0; i < 26; i++) { const a = Math.random() * 6.2832, rr = Math.sqrt(Math.random()) * e.r * 0.9; P2({ k: 'magic', x: e.x + Math.cos(a) * rr, y: e.y + Math.sin(a) * rr * 0.66, z: 2, vx: 0, vy: 0, vz: 1 + Math.random() * 1.5, life: 30, max: 30, s: 4, ty: T_GRASS, d: Math.floor(Math.random() * 12) }); }
+  for (let i = 0; i < 26; i++) { const a = Math.random() * 6.2832, rr = Math.sqrt(Math.random()) * e.r * 0.9; P2({ k: 'magic', x: e.x + Math.cos(a) * rr, y: e.y + Math.sin(a) * rr * 0.66, z: 2, vx: 0, vy: 0, vz: 1 + Math.random() * 1.5, life: 30, max: 30, s: 4, ty: T_GRASS, c: undefined, d: Math.floor(Math.random() * 12), f: undefined, g: undefined, v: undefined, gs: undefined }); }
 }
 // Evolution: a white column and a shower of sparkles.
 function evoFx(x, y) { vfxPush({ k: 'pillar', x: x, y: y, life: 40, max: 40, ty: 17 }); vfxPush({ k: 'shock', x: x, y: y, r: 120, life: 24, max: 24, c: '#ffffff', rgb: '255,255,255' }); emit('spark', x, y, 20, 30, { spd: 4, up: 4, life: 24 }); }
@@ -300,7 +303,7 @@ function evoFx(x, y) { vfxPush({ k: 'pillar', x: x, y: y, life: 40, max: 40, ty:
 // None for a buyer who is knocked out.
 function itemPop(u, k, l) { if (u.dead) return; for (let i = 0; i < vfx.length; i++) if (vfx[i].k === 'item' && vfx[i].u === u) vfx[i].life = Math.min(vfx[i].life, 10); /* the one before it fades */ if (typeof itemIcoLoad === 'function') itemIcoLoad(k); /* (v122) its picture is fetched here too: it was only when the shop was opened, so with Buy for me the pop was a disc */ vfxPush({ k: 'item', u: u, ik: k, x: u.x, y: u.y, im: typeof itemIm !== 'undefined' && itemIm[k] || null, c: IBY[k].c, l: l, life: 66, max: 66 }); emit('spark', u.x, u.y, 70, 12, { spd: 3.4, up: 2.4, life: 18 }); }
 // A goal: energy streaming up out of the ring.
-function scoreFx(x, y, team) { const c = team ? '255,120,120' : '120,190,255'; vfxPush({ k: 'shock', x: x, y: y, r: 160, life: 26, max: 26, c: team ? '#ffb0b0' : '#b0dcff', rgb: c }); for (let i = 0; i < 34; i++) { const a = Math.random() * 6.2832, rr = Math.random() * 120; P2({ k: 'magic', x: x + Math.cos(a) * rr, y: y + Math.sin(a) * rr * 0.6, z: 4, vx: -Math.cos(a) * 1.2, vy: -Math.sin(a) * 0.8, vz: 3 + Math.random() * 4, life: 34, max: 34, s: 5, ty: team ? 9 : 10, d: Math.floor(Math.random() * 14) }); } }
+function scoreFx(x, y, team) { const c = team ? '255,120,120' : '120,190,255'; vfxPush({ k: 'shock', x: x, y: y, r: 160, life: 26, max: 26, c: team ? '#ffb0b0' : '#b0dcff', rgb: c }); for (let i = 0; i < 34; i++) { const a = Math.random() * 6.2832, rr = Math.random() * 120; P2({ k: 'magic', x: x + Math.cos(a) * rr, y: y + Math.sin(a) * rr * 0.6, z: 4, vx: -Math.cos(a) * 1.2, vy: -Math.sin(a) * 0.8, vz: 3 + Math.random() * 4, life: 34, max: 34, s: 5, ty: team ? 9 : 10, c: undefined, d: Math.floor(Math.random() * 14), f: undefined, g: undefined, v: undefined, gs: undefined }); } }
 // ----- melee slashes (v133) -----
 // A crescent swept across the swing, worked out pixel by pixel at the size it is seen: a white leading edge, the type's
 // light and own colour inside it, and a dithered tail that breaks up as it goes. Lying on the ground (0.7 as tall as

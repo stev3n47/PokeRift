@@ -736,7 +736,7 @@ function stkShake(x, y, r, big) {
   for (let b = Math.max(0, Math.floor((y - R) / Q.G)), b1 = Math.min(Q.rows - 1, Math.floor((y + R) / Q.G)); b <= b1; b++) for (let a = Math.max(0, Math.floor((x - R) / Q.G)), a1 = Math.min(Q.cols - 1, Math.floor((x + R) / Q.G)); a <= a1; a++) { const C = Q.cells[b * Q.cols + a]; if (C) for (let i = 0; i < C.length; i++) if (C[i].m.sway) K.push(C[i]); }
   K.sort(function (a, b) { return a.y - b.y; });
   for (let i = 0; i < K.length; i++) { const p = K[i], dx = p.x - x, dy = p.y - y; if (dx > R || dx < -R || dy > R || dy < -R) continue;
-    const d = Math.hypot(dx, dy * 1.3); if (d > R) continue; const a = (big ? 4.5 : 3) * (1 - d / R) * (p.m.k === 'bush' ? 0.7 : 1); if (a < 0.6 || a < Math.abs(p.wob)) continue;
+    const d = hyp(dx, dy * 1.3); if (d > R) continue; const a = (big ? 4.5 : 3) * (1 - d / R) * (p.m.k === 'bush' ? 0.7 : 1); if (a < 0.6 || a < Math.abs(p.wob)) continue;
     p.wob = (dx < 0 ? -a : a); p.wv = 0; p.wd = Math.round(d / (big ? 6 : 5));
     if (leaves > 0 && p.m.leaf && Math.random() < 0.7 && seen(p.x, p.y, 0)) { leaves--; emit('leaf', p.x, p.y, p.m.h * 1.5, big ? 3 : 2, { spd: 0.6, up: 0.1, life: 80, s: 3, jx: p.m.wide * 1.2, jz: p.m.h * 0.5, delay: p.wd, c: p.m.leaf }); } }
 }
@@ -819,7 +819,7 @@ function attackTarget(H) {
 }
 function playerInput() {
   const H = S.human;
-  let mx = held.rt - held.lf, my = held.dn - held.up; const kl = Math.hypot(mx, my); if (kl > 1) { mx /= kl; my /= kl; }
+  let mx = held.rt - held.lf, my = held.dn - held.up; const kl = hyp(mx, my); if (kl > 1) { mx /= kl; my /= kl; }
   if (!kl) { mx = held.sx; my = held.sy; }
   // Pressed moves queue (two at most): each waits up to half a second for the one before it to finish, so Q then E fires both,
   // and leaves the queue once it has started or can't be used (js/hud.js castQueue: one pressed just early waits for its cooldown).
@@ -830,14 +830,14 @@ function playerInput() {
   if (held.ff) { held.ff = false; inp.ff = true; } // agreed to surrender
   if (held.item) { held.item = 0; if (!H.dead && H.biCd > 0) { pressNo('itb'); toast(BITEMS[H.bi].n, 80, { d: 'Ready in ' + Math.ceil(H.biCd / 60) + ' s', i: { btn: 'itb' } }); } else inp.item = true; }
   if (held.smite) { held.smite = 0; const t = H.pet ? smiteTarget(S, H, false) : null; if (t) inp.smite = t.id; else if (H.pet) { pressNo('smb'); if (!(H.smiteCd > 0)) toast('Smite', 80, { d: 'Nothing in reach', i: { btn: 'smb' } }); } } // the best target in reach (game.js smiteTarget)
-  if (inp.basic) { const T = attackTarget(H); inp.only = T.only; if (T.t) { inp.target = T.t.id; const d = dist(H, T.t) - T.t.r; if (T.walk && d > H.range && !mx && !my) { let gx = T.t.x, gy = T.t.y; if (MAP.walls) { WK.x = H.x; WK.y = H.y; WK.r = H.r; const p = route(S, WK, gx, gy); gx = p.x; gy = p.y; } const l = Math.hypot(gx - H.x, gy - H.y) || 1; inp.mx = (gx - H.x) / l; inp.my = (gy - H.y) / l; } } } // walk into reach, around thickets and deep water
+  if (inp.basic) { const T = attackTarget(H); inp.only = T.only; if (T.t) { inp.target = T.t.id; const d = dist(H, T.t) - T.t.r; if (T.walk && d > H.range && !mx && !my) { let gx = T.t.x, gy = T.t.y; if (MAP.walls) { WK.x = H.x; WK.y = H.y; WK.r = H.r; const p = route(S, WK, gx, gy); gx = p.x; gy = p.y; } const l = hyp(gx - H.x, gy - H.y) || 1; inp.mx = (gx - H.x) / l; inp.my = (gy - H.y) / l; } } } // walk into reach, around thickets and deep water
   if (held.basicT > 0) held.basicT--;
   if (held.recT > 0) { if (mx || my || H.dead || H.recall) held.recT = 0; else if (!(H.cast || H.flurry || H.dash || H.beam || H.air)) held.recT--; } // a recall tapped mid-move waits for it to end; walking drops it
   held.pick = null;
   if (inp.cast >= 0 && cq.aim) inp.aim = cq.aim; // dragged on its button
-  else if (useMouse && mouseAim && inp.cast >= 0) { const wx = (mouseAim.x - vw / 2) / zoom + camX, wy = (mouseAim.y - vh / 2) / zoom + camY, dx = wx - H.x, dy = wy - (H.y - 14), d = Math.hypot(dx, dy); if (d > 6) inp.aim = { x: dx / d, y: dy / d, d: d }; }
+  else if (useMouse && mouseAim && inp.cast >= 0) { const wx = (mouseAim.x - vw / 2) / zoom + camX, wy = (mouseAim.y - vh / 2) / zoom + camY, dx = wx - H.x, dy = wy - (H.y - 14), d = hyp(dx, dy); if (d > 6) inp.aim = { x: dx / d, y: dy / d, d: d }; }
   else if (inp.cast >= 0) { const mv = inp.cast === 2 ? H.ultMv : H.mv[inp.cast], kx = (held.rt ? 1 : 0) - (held.lf ? 1 : 0), ky = (held.dn ? 1 : 0) - (held.up ? 1 : 0); // keyboard only: a dash, leap, blink, Fly or Dig goes the way you hold, so it can get you out (v117)
-    if (mv && (kx || ky) && MOBK[mv.k]) { const l = Math.hypot(kx, ky); inp.aim = { x: kx / l, y: ky / l, d: mv.q.reach || 200 }; } }
+    if (mv && (kx || ky) && MOBK[mv.k]) { const l = hyp(kx, ky); inp.aim = { x: kx / l, y: ky / l, d: mv.q.reach || 200 }; } }
   return inp;
 }
 const WK = { x: 0, y: 0, r: 0, way: null }; // where the walk to a target last found its path (game.js route)
@@ -854,7 +854,7 @@ function bindAim(i) {
   const b = $('m' + i); let pid = null, x0 = 0, y0 = 0, A = null;
   const room = function (ux, uy) { const W = window.innerWidth, Hh = window.innerHeight; let t = 1e9; if (ux > 0.01) t = Math.min(t, (W - 2 - x0) / ux); if (ux < -0.01) t = Math.min(t, (x0 - 2) / -ux); if (uy > 0.01) t = Math.min(t, (Hh - 2 - y0) / uy); if (uy < -0.01) t = Math.min(t, (y0 - 2) / -uy); return t; };
   const upd = function (e) {
-    const dx = e.clientX - x0, dy = e.clientY - y0, d = Math.hypot(dx, dy);
+    const dx = e.clientX - x0, dy = e.clientY - y0, d = hyp(dx, dy);
     if (!A) { if (d <= AIM_DZ) return; A = { s: i, x: 0, y: 0, k: 0, cancel: false }; }
     aimUI = A; A.cancel = d <= AIM_DZ;
     if (!A.cancel) { A.x = dx / d; A.y = dy / d; const full = clamp(room(A.x, A.y) - 12, AIM_DZ + 20, 90); A.k = clamp((d - AIM_DZ) / (full - AIM_DZ), 0.08, 1); }
@@ -931,7 +931,7 @@ function bindInput() {
   const seat = function (x, y) { const z = zone.getBoundingClientRect(), h = stick.offsetWidth / 2; scx = clamp(x, Math.max(z.left, 0) + h + 4, Math.min(z.right, window.innerWidth) - h - 4); scy = clamp(y, z.top + h, Math.min(z.bottom, window.innerHeight) - h - 4); stick.style.transform = 'translate(' + (scx - hx) + 'px,' + (scy - hy) + 'px)'; };
   // v137: past its rim by more than a little, the stick follows the thumb, so turning back takes the width of the stick and
   // not all the way the thumb had wandered.
-  const mv = function (e) { const m = stick.offsetWidth / 2 - 14; if (turned) { turned = false; home(); seat(e.clientX, e.clientY); } let dx = e.clientX - scx, dy = e.clientY - scy, d = Math.hypot(dx, dy); if (d > m + 20) { const q = (d - m - 20) / d; seat(scx + dx * q, scy + dy * q); dx = e.clientX - scx; dy = e.clientY - scy; d = Math.hypot(dx, dy); } const k = d > m ? m / d : 1; knob.style.transform = 'translate(' + dx * k + 'px,' + dy * k + 'px)'; const dz = d < 8 ? 0 : Math.min(1, d / m); held.sx = d ? dx / d * dz : 0; held.sy = d ? dy / d * dz : 0; stickPaint(held.sx, held.sy, true); };
+  const mv = function (e) { const m = stick.offsetWidth / 2 - 14; if (turned) { turned = false; home(); seat(e.clientX, e.clientY); } let dx = e.clientX - scx, dy = e.clientY - scy, d = hyp(dx, dy); if (d > m + 20) { const q = (d - m - 20) / d; seat(scx + dx * q, scy + dy * q); dx = e.clientX - scx; dy = e.clientY - scy; d = hyp(dx, dy); } const k = d > m ? m / d : 1; knob.style.transform = 'translate(' + dx * k + 'px,' + dy * k + 'px)'; const dz = d < 8 ? 0 : Math.min(1, d / m); held.sx = d ? dx / d * dz : 0; held.sy = d ? dy / d * dz : 0; stickPaint(held.sx, held.sy, true); };
   zone.addEventListener('pointerdown', function (e) {
     if (e.pointerType === 'mouse') return canvasDown(e);
     e.preventDefault(); audio(); sid = e.pointerId; try { zone.setPointerCapture(sid); } catch (err) { } useMouse = false; // a new thumb takes the stick over, even if the last one was never seen to lift
@@ -1042,7 +1042,7 @@ function layoutZone() {
 // The enemy under the mouse (clicking it locks your attacks onto it), or 0.
 function unitAt(cx, cy) {
   const wx = (cx - vw / 2) / zoom + camX, wy = (cy - vh / 2) / zoom + camY; let best = 0, bd = 1e9;
-  for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.team === S.human.team || !targetable(w) || hidden(S, S.human.team, w)) continue; const isS = isStruct(w), d = Math.hypot(w.x - wx, (w.y - (isS ? 60 : 18)) - wy); if (d < (isS ? 70 : w.r + 22) && d < bd) { bd = d; best = w.id; } }
+  for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.team === S.human.team || !targetable(w) || hidden(S, S.human.team, w)) continue; const isS = isStruct(w), d = hyp(w.x - wx, (w.y - (isS ? 60 : 18)) - wy); if (d < (isS ? 70 : w.r + 22) && d < bd) { bd = d; best = w.id; } }
   return best;
 }
 // Each kind of match has its own card, shown before its first match (Settings, Tips, shows them all again).
@@ -1128,9 +1128,9 @@ function seen(x, y, m) { return Math.abs(x - camX) < vw / 2 / zoom + (m || 120) 
 function unitById(id) { return byId(S, id); }
 // A healing move: green crosses rise over the healer's team mates in reach (the healer stands at the centre).
 function healCrosses(e) {
-  let c = null, cd = 1e9; for (let i = 0; i < S.mons.length; i++) { const m = S.mons[i], d = Math.hypot(m.x - e.x, m.y - e.y); if (!m.dead && d < cd) { cd = d; c = m; } }
+  let c = null, cd = 1e9; for (let i = 0; i < S.mons.length; i++) { const m = S.mons[i], d = hyp(m.x - e.x, m.y - e.y); if (!m.dead && d < cd) { cd = d; c = m; } }
   if (!c) return; let n = 0;
-  for (let i = 0; i < S.mons.length && n < 5; i++) { const m = S.mons[i]; if (m.dead || m.team !== c.team || Math.hypot(m.x - e.x, m.y - e.y) > e.r || !seen(m.x, m.y, 0)) continue; n++; spr('v_heal', m.x + (Math.random() - 0.5) * 16, m.y - 34, 2); }
+  for (let i = 0; i < S.mons.length && n < 5; i++) { const m = S.mons[i]; if (m.dead || m.team !== c.team || hyp(m.x - e.x, m.y - e.y) > e.r || !seen(m.x, m.y, 0)) continue; n++; spr('v_heal', m.x + (Math.random() - 0.5) * 16, m.y - 34, 2); }
 }
 function drainEvents() {
   sfxN = 0; const H = S.human;
@@ -1149,7 +1149,7 @@ function drainEvents() {
           // Push two ripples (slightly offset) and seed a half-dozen water particles so the strike feels wet.
           if (ty === T_WATER && watWet(e.x, e.y)) emit('water', e.x, e.y, 4, 8, { spd: 1.6, up: 2.2, life: 22, s: 3, c: '#e8f6ff' });
           shoveMotes(e.x, e.y, 110, 1.8);
-          const sp = Math.hypot(e.vx || 0, e.vy || 0); // melee/zone impacts carry no velocity, so skip recoil for those
+          const sp = hyp(e.vx || 0, e.vy || 0); // melee/zone impacts carry no velocity, so skip recoil for those
           if (sp > 0.5) { recoilVX += (e.vx / sp) * 3.2 * 0.6; recoilVY += (e.vy / sp) * 2.2 * 0.6; recoilVX = clamp(recoilVX, -4.5, 4.5); recoilVY = clamp(recoilVY, -3.2, 3.2); recoilT = Math.max(recoilT, 7); }
           if (punchT < 5) { punchT = 5; punchK = 0.02; }
         } } break;
@@ -1159,12 +1159,12 @@ function drainEvents() {
             if (e.ult) { flashO = { life: 5, max: 5, c: TLT[ty] }; punchT = 8; punchK = 0.035; }
           } } break;
       case 'spray': scarEvent(e); if (vis) { const xs = xEvent(e); sprayFx(xs || maHas(e.mn) ? Object.assign({}, e, { lite: xs === 2 ? 2 : true }) : e); } break;
-      case 'cut': maImpact(e); if (vis) { /* a melee fighter cut a shot out of the air (v118): no impact follows. (x, y) is where the shot was drawn, 16 over the ground */ const u = unitById(e.id); cutFx({ x: e.x, y: e.y + 16, ty: e.ty, a: u ? Math.atan2(e.y + 16 - u.y, e.x - u.x) + 1.5708 : -0.6 }); if (seen(e.x, e.y, 0)) { sfx('cut'); if (e.id === H.id && texts.length < 70) texts.push({ x: e.x, y: e.y - 30, s: 'Cut!', c: '#ffffff', life: 45 }); } } break;
+      case 'cut': maImpact(e); if (vis) { /* a melee fighter cut a shot out of the air (v118): no impact follows. (x, y) is where the shot was drawn, 16 over the ground */ const u = unitById(e.id); cutFx({ x: e.x, y: e.y + 16, ty: e.ty, a: u ? Math.atan2(e.y + 16 - u.y, e.x - u.x) + 1.5708 : -0.6 }); if (seen(e.x, e.y, 0)) { sfx('cut'); if (e.id === H.id && texts.length < 70) textPut(e.x, e.y - 30, 'Cut!', '#ffffff', false, 45); } } break;
       case 'swing': if (vis && !xEvent(e) && !maHas(e.mn)) slashFx(e.x, e.y - 14, e.a, clamp(e.r, 46, 130), e.ty); break; // a move with its own look or animation needs no slash
       case 'cast': if (vis || (!S.fog && seen(e.tx, e.ty))) maCast(e); if (vis) xEvent(e); break; // in the fog, only casts you can see the caster of
       case 'shot': maShot(e); mShot(e); { // small visual kickback on the caster: 1-2 px opposite the projectile, springs out over 6 frames
         const u = unitById(e.id), p = S.proj.find(function (pj) { return pj.id === e.pid; });
-        if (u && p && !st.calm) { const sp = Math.hypot(p.vx, p.vy) || 1; u.kick = { dx: -p.vx / sp, dy: -p.vy / sp, t: 6, max: 6 }; }
+        if (u && p && !st.calm) { const sp = hyp(p.vx, p.vy) || 1; u.kick = { dx: -p.vx / sp, dy: -p.vy / sp, t: 6, max: 6 }; }
       } break;
       case 'rally': if (vis) { rallyFx(e); healCrosses(e); } break;
       case 'hook': { tethers.push({ id: e.id, to: e.to, T: e.T, t0: S.t, c: TCOL[e.ty] }); const b = unitById(e.to); if (b && seen(b.x, b.y) && !fogged(b.x, b.y)) { sfx('dash'); emit('dust', b.x, b.y, 2, 6, { spd: 1.4, up: 0.3, life: 16, s: 4 }); } break; }
@@ -1177,7 +1177,7 @@ function drainEvents() {
       case 'land': if (vis) { const lu = unitById(e.id); if (!pfxAdd('land', e.x, e.y, { s: lu ? unitPx(lu) / 2 : 1 })) emit('dust', e.x, e.y + 2, 2, 8, { spd: 1.6, up: 0.4, life: 20, s: 5 }); } break; // off a launch pad
       case 'ram': if (seen(e.x, e.y)) { spr('dust', e.x, e.y + 16, 1.7); spr('boom', e.x, e.y + 14, 1.7); for (let i = 0; i < 2; i++) emit('debris', e.x, e.y + 4, 30, 9, { spd: 3.2, up: 4.5, life: 36, s: 4.5, jx: 50, c: OBC[i] }); novaFx({ x: e.x, y: e.y, r: 170, ty: 5, ult: true }); trauma = Math.min(1, trauma + 0.6); } sfx(e.team === H.team ? 'good' : 'bad'); break;
       case 'aid': { const a = unitById(e.to); if (a && !a.dead && seen(a.x, a.y)) { spr('v_heal', a.x + (Math.random() - 0.5) * 12, a.y - 34, 1.6); } break; }
-      case 'txt': if (vis && !txtMerge(e) && texts.length < 70) { let y = e.y, x = e.x, al = 0; if (e.id === H.id && !H.dead) { txtSide = -txtSide; x = H.x + txtSide * 22; y = H.y - 14; al = -txtSide; } /* numbers about you start beside you, not on your bar (v117) */ for (let i = 0; i < texts.length; i++) { const f = texts[i]; if (f.life > 33 && Math.abs(f.x - x) < 34 && Math.abs(f.y - y) < 16) y = f.y - 16; } texts.push({ x: x, y: y, s: e.s, c: e.c, big: e.big, life: 45, id: e.id, minor: e.id !== undefined && !e.me, al: al, t0: S.t }); }
+      case 'txt': if (vis && !txtMerge(e) && texts.length < 70) { let y = e.y, x = e.x, al = 0; if (e.id === H.id && !H.dead) { txtSide = -txtSide; x = H.x + txtSide * 22; y = H.y - 14; al = -txtSide; } /* numbers about you start beside you, not on your bar (v117) */ for (let i = 0; i < texts.length; i++) { const f = texts[i]; if (f.life > 33 && Math.abs(f.x - x) < 34 && Math.abs(f.y - y) < 16) y = f.y - 16; } textPut(x, y, e.s, e.c, e.big, 45, e.id, e.id !== undefined && !e.me, al); }
         if (vis) { if (e.hs && !st.calm) stopT = Math.max(stopT, e.hs); if (e.s && e.s.endsWith('!')) critFx(e);
         // Crit damage numbers end in '!' in game.js; on one that is big (2x), splash a brief gold edge flash so the hit reads
         // as punishing even if the camera isn't on it, but only for hits you dealt or took: other fights' crits just pop.
@@ -1189,7 +1189,7 @@ function drainEvents() {
         if (e.id === H.id) { sfx('lvl'); const b = UNLOCK[e.lvl] === 'b', m = b ? H.mv[1] : UNLOCK[e.lvl] === 'ult' ? H.ultMv : null; if (m) toast(b ? 'Second move' : 'Ultimate unlocked', 0, { d: m.n, i: { mv: m }, at: b ? 'm1' : 'm2' }); else say('Level ' + e.lvl); /* a level that brings nothing new shows on you and in the panel (v145) */ } break;
       case 'unlock': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { spr('v_crit', u.x, u.y - 22, 1.6); spr('sparkle', u.x, u.y - 10, 1.2); emit('magic', u.x, u.y, 14, 18, { spd: 2, up: 2.4, life: 24, s: 4, jx: 24, ty: 17 }); } if (e.id === H.id) sfx('evo'); break; } // ult unlocked: a silent moment before; now a sparkle and a cry
       case 'rebuilt': { const s = unitById(e.id); if (s && seen(s.x, s.y)) { spr('sparkle', s.x, s.y + 8, 1.3); spr('dust', s.x, s.y + 12, 1.3); emit('spark', s.x, s.y, 20, 14, { spd: 3, up: 3, life: 22 }); } sfx(e.team === H.team ? 'good' : 'tick'); break; } // an inhibitor rebuilds: a little sparkle and a note
-      case 'evo': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { evoFx(u.x, u.y); spr('sparkle', u.x, u.y + 10, 1.4); if (e.heal > 0 && texts.length < 70) texts.push({ x: u.x, y: u.y - 40, s: '+' + e.heal, c: '#8ff0a8', big: true, life: 50 }); /* evolving heals 30% (v118) */ cry(e.to, 1, 0.45); } scGet(e.to, true); if (e.id === H.id) { if (look.style) scGet(e.to, true, look.style); sfx('evo'); banner(BYDEX[e.to].name + '!', '#ffffff', { d: BYDEX[e.from].name + ' evolved', i: 'evo', big: 1 }); pset($('mep'), e.to); $('mep').dataset.dex = e.to; } break; }
+      case 'evo': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { evoFx(u.x, u.y); spr('sparkle', u.x, u.y + 10, 1.4); if (e.heal > 0 && texts.length < 70) textPut(u.x, u.y - 40, '+' + e.heal, '#8ff0a8', true, 50); /* evolving heals 30% (v118) */ cry(e.to, 1, 0.45); } scGet(e.to, true); if (e.id === H.id) { if (look.style) scGet(e.to, true, look.style); sfx('evo'); banner(BYDEX[e.to].name + '!', '#ffffff', { d: BYDEX[e.from].name + ' evolved', i: 'evo', big: 1 }); pset($('mep'), e.to); $('mep').dataset.dex = e.to; } break; }
       case 'upg': { const u = unitById(e.id); if (u) mPreMoves(u); } if (e.id === H.id) { const m = myMove(H, e.n); toast(e.keep ? 'Move kept' : 'New move', 0, { d: e.n, i: m ? { mv: m } : 'star' }); } break;
       case 'buy': if (e.id === H.id) { sfx('buy'); const au = shopAuto === e.k; shopAuto = '';
         // what Buy for me buys in a row is told in one toast, once it stops (the HUD, hc.abL)
@@ -1345,7 +1345,7 @@ function sqStep(u, t) {
 function hitDirOf(u, t) {
   for (let i = IMPS.length - 1; i >= 0; i--) { const m = IMPS[i]; if (t - m.t > 2 || m.t > t) break; // m.t > t: left over from the last match
     const dx = u.x - m.x, dy = u.y - m.y; if (dx * dx + dy * dy > 40 * 40) continue;
-    let vx = m.vx || 0, vy = m.vy || 0; if (!vx && !vy) { vx = dx; vy = dy; } const d = Math.hypot(vx, vy); if (d > 0.01) return { x: vx / d, y: vy / d }; }
+    let vx = m.vx || 0, vy = m.vy || 0; if (!vx && !vy) { vx = dx; vy = dy; } const d = hyp(vx, vy); if (d > 0.01) return { x: vx / d, y: vy / d }; }
   let best = null, bd = 220 * 220;
   for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.team === u.team) continue;
     const dx = u.x - w.x, dy = u.y - w.y, d2 = dx * dx + dy * dy; if (d2 < bd && d2 > 1) { bd = d2; best = { x: dx, y: dy }; } }
@@ -1369,7 +1369,7 @@ function gazeFind(u, t) {
     if (hidden(S, u.team, w) || hidden(S, H.team, w) || (w.team !== H.team && fogged(w.x, w.y))) continue;
     const dx = w.x - u.x, dy = w.y - u.y, d2 = dx * dx + dy * dy; if (d2 < bd) { bd = d2; best = w; } }
   u.lkFoe = !!best;
-  if (best) { u.gl = null; const dx = best.x - u.x, dy = best.y - u.y, d = Math.hypot(dx, dy) || 1; return { x: dx / d, y: dy / d }; }
+  if (best) { u.gl = null; const dx = best.x - u.x, dy = best.y - u.y, d = hyp(dx, dy) || 1; return { x: dx / d, y: dy / d }; }
   const g = u.gl; // nobody near: rest a few seconds, glance aside for a second, look back
   if (!g || t >= g.until) u.gl = g && !g.on ? { on: true, until: t + 40 + Math.random() * 50, s: Math.random() < 0.5 ? 1 : -1 } : { on: false, until: t + (g ? 150 + Math.random() * 200 : Math.random() * 300) };
   if (!u.gl.on) return null;
@@ -1409,8 +1409,6 @@ function trailFx(id, x, y, n, sp, t) {
     else if (id === 'shade') emit('shade', x, y, 2 + Math.random() * 20, 1, { spd: 0.3 * sp, up: 0.7, life: 24, s: 5, jx: 16 * sp, ty: T_GHOST });
     else emit('bub', x, y, 2 + Math.random() * 10, 1, { spd: 0.2 * sp, up: 0.7, life: 30, s: id === 'bubble' ? 5 : 4, jx: 16 * sp, c: c }); } // bubbles and the rainbow rise as coloured squares
 }
-// Something kept on a unit for drawing alone, out of the saved match (js/game.js snapshot).
-function uKeep(u, k, v) { Object.defineProperty(u, k, { value: v, writable: true, configurable: true, enumerable: false }); return v; }
 function drawUnit(u, t) {
   const out = u.k === 'min' ? marchOff(u, t) : null; if (out && out.k < 0) return; // a minion leaping out of its base, or not out yet (js/guard.js)
   const A = u.air, x = Math.round(u.x / 2) * 2 + (out ? out.x : 0), y = Math.round(u.y / 2) * 2 + (out ? out.y : 0), foe = u.team !== 0, H = S.human;
@@ -1486,7 +1484,7 @@ function drawUnit(u, t) {
     // (still for 0.4 s, then 0.95 s to climb 40 art pixels), each row white as it lands.
     const wi = u.beamIn !== undefined && t >= u.beamIn ? (t - u.beamIn) / 60 : 9, wy = wi < 1.35 ? y + 2 - (1 - Math.cos(Math.PI * clamp((wi - 0.4) / 0.95, 0, 1))) / 2 * 80 * px / 2 : null;
     if (wy !== null) { ctx.beginPath(); ctx.rect(x - 400, wy, 800, 800); ctx.clip(); }
-    const md = u.lx === undefined ? 0 : Math.hypot(u.x - u.lx, u.y - u.ly); u.lx = u.x; u.ly = u.y; if (md < 30 && !paused) u.wph = (u.wph || 0) + Math.min(md / 2.3, 1.8);
+    const md = u.lx === undefined ? 0 : hyp(u.x - u.lx, u.y - u.ly); u.lx = u.x; u.ly = u.y; if (md < 30 && !paused) u.wph = (u.wph || 0) + Math.min(md / 2.3, 1.8);
     // Dash afterimage: a dashing Pokémon leaves 3 fading silhouettes of where it was a few frames ago, tinted with its move's
     // type colour, so the trail reads as motion blur without blurring anything. Only drawn units get here, so a crowd of
     // dashes off screen costs nothing.
@@ -1502,7 +1500,7 @@ function drawUnit(u, t) {
     if (u.k === 'mon' && !u.dead) { const ga = ctx.globalAlpha; ctx.globalAlpha = ga * 0.8; scOutline(ctx, set, u.an, ft, u.row, x + lx, sy, px, u === H ? '#ffd23f' : TEAMC[u.team], u.sq); ctx.globalAlpha = ga; }
     scDraw(ctx, set, u.an, ft, u.row, x + lx, sy, px, wash, u.sq); const worn = auraFront(ctx, u, set, u.an, ft, u.row, x + lx, sy, px, u.sq, t);
     if (worn && !paused && seen(u.x, u.y, 60)) { emit(worn === 'out' ? 'magic' : 'ice', x, y - 14, 10, worn === 'out' ? 4 : 8, { spd: 2.4, up: 2.2, life: 18, s: 3 }); if (worn === 'broke') { vfxPush({ k: 'ripple', x: x, y: y + 2, r: 22, life: 14, max: 14 }); sfx('block'); } else if (worn === 'thaw') sfx('block'); }
-    if (!u.dead && up <= 0) { const R = u.rf || uKeep(u, 'rf', []); R[0] = set; R[1] = u.an; R[2] = ft; R[3] = u.row; R[4] = x + lx; R[5] = sy; R[6] = px; R[7] = u.sq; R[8] = wade ? y - 4 - wl : y + 2; u.rfT = RFN; } // how it was drawn: for its reflection (v125, js/life.js) and to show through what covers it (js/xray.js)
+    if (!u.dead && up <= 0) { const R = u.rf || (u.rf = []); R[0] = set; R[1] = u.an; R[2] = ft; R[3] = u.row; R[4] = x + lx; R[5] = sy; R[6] = px; R[7] = u.sq; R[8] = wade ? y - 4 - wl : y + 2; u.rfT = RFN; } // how it was drawn: for its reflection (v125, js/life.js) and to show through what covers it (js/xray.js)
     if (wy !== null && wi > 0.4) { ctx.save(); ctx.beginPath(); ctx.rect(x - 400, wy, 800, 8); ctx.clip(); scDraw(ctx, set, u.an, ft, u.row, x + lx, sy, px, '#ffffff', u.sq); ctx.restore(); }
     ctx.restore();
     if (pk) { pfxDraw(pk, 'f', pf, pX, pY, ps, false); pfxDraw(pk, 'l', pf, pX, pY, ps, false); }
@@ -1639,7 +1637,7 @@ function xCol(mv, i) { const L = mv && XLOOK[mv.n]; return L && XPAL[L.pal] ? XP
 // Painted effects are kept while they are in use, up to about 44 MB, enough for ten crossover fighters at once (a match
 // of them painted 52 MB in all, and once each match's were never let go): past that the longest unused go and are
 // painted again if needed, and a match starts with none, so what one match painted is not kept through the next.
-const xLuts = {}, xTints = {}, X_TINT_MAX = 44e6; let xTintB = 0, xUse = 0;
+const xLuts = Object.create(null), xTints = Object.create(null), X_TINT_MAX = 44e6; let xTintB = 0, xUse = 0;
 function xLut(pal, lt) {
   const key = pal + (lt ? '+' : ''); if (xLuts[key]) return xLuts[key];
   const R = XPAL[pal].map(function (c) { const n = parseInt(c.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }), o = new Uint8ClampedArray(768), g0 = typeof PFX_GREY0 !== 'undefined' ? PFX_GREY0 : 0;
@@ -1725,7 +1723,7 @@ const M_LINE = { thorns: 1, spikes: 1 }; // a row standing up out of the ground,
 // How big an effect is drawn where something is hit (1: as baked); the light of one that spreads wide is dimmed.
 const M_HITS = { pop: 0.4, dirt: 0.4, slam: 0.4, burst: 0.5, dark: 0.4, clap: 0.45, fring: 0.5, wave: 0.45, geyser: 0.5, spike: 0.45, quake: 0.4, leaves: 0.7, gas: 0.5, thorns: 0.55, spikes: 0.45, smite: 0.4, stars: 0.5, strike: 0.35, pillar: 0.4, twist: 0.5, sweep: 0.8, feather: 0.8, hammer: 0.8, spore: 0.55, hit: 1.3, punch: 1.25, claw: 1.5, cleave: 0.8 };
 const M_WIDE = { pop: 1, slam: 1, burst: 1, dark: 1, pillar: 1, strike: 1, twist: 1, smite: 1, stars: 1, wave: 1, geyser: 1, clap: 1, fring: 1, quake: 1, spike: 1, dirt: 1, leaves: 1, gas: 1, thorns: 1, spikes: 1 };
-const MLOOK = {}, mShooter = {}, mHits = []; let mByName = null, mTintBad = false;
+const MLOOK = Object.create(null), mShooter = {}, mHits = []; let mByName = null, mTintBad = false;
 function mMove(mn) { if (!mByName) { mByName = {}; MOVES.forEach(function (m) { mByName[m.n] = m; }); } return mByName[mn]; }
 // Move mn's look: its type's, with what the move has of its own over it, each effect checked to be in js/pixelfx.js.
 function mLook(mn) {
@@ -1779,7 +1777,7 @@ function mHit(R, x, y, o) { o.s = (M_HITS[R.k] || 1) * (o.s || 1); return mAt(R,
 // Life drawn from (x, y) back to unit id: the stream runs from its far end (104 art pixels along, 24 up) to the feet.
 function mDrain(mn, x, y, id) {
   const R = mRole(mn, 'drain'), u = id !== undefined && unitById(id); if (!R || !u || u.dead) return;
-  const dx = x - u.x, dy = y - u.y, d = Math.hypot(dx, dy); if (d < 8) return; const a = Math.atan2(dy, dx), left = dx < 0;
+  const dx = x - u.x, dy = y - u.y, d = hyp(dx, dy); if (d < 8) return; const a = Math.atan2(dy, dx), left = dx < 0;
   pfxAdd(R.k, u.x, u.y, { pal: R.pal, id: u.id, fl: left, rot: left ? a - Math.PI - 0.23 : a + 0.23, sx: clamp(d / 214, 0.35, 3), h: 6 });
 }
 // A draining move's hit, whatever else it plays: the life it draws back, from where its shot landed or from each one its blow hit.
@@ -1847,7 +1845,7 @@ function critFx(e) { let b = null, bd = 50 * 50;
 // as a few flat tones over the painted water (a lit crest, a bright band, a dark trough, foam), so it stays as crisp as the
 // art, and only over the box the waves have reached; once the water has settled, it sleeps. Cosmetic: Math.random, and
 // only what your team can see makes waves.
-const WAT = { map: '', W: 0, H: 0, gx: 0, gy: 0, h: null, v: null, m: null, r0: null, r1: null, img: null, u: null, cv: null, g: null, x0: 0, y0: 0, x1: -1, y1: -1, any: false, n: 0 }, WMG = 32;
+const WAT = { map: '', W: 0, H: 0, gx: 0, gy: 0, h: null, v: null, m: null, r0: null, r1: null, img: null, u: null, cv: null, g: null, x0: 0, y0: 0, x1: -1, y1: -1, any: false, n: 0, B: null }, WMG = 32;
 const WCOL = (function () { const c = function (r, g, b, a) { return ((a << 24) | (b << 16) | (g << 8) | r) >>> 0; }; return { crest: c(226, 246, 255, 200), lit: c(150, 210, 244, 120), trough: c(14, 52, 110, 105), foam: c(255, 255, 255, 215) }; })();
 // The water as painted: the map's own record of what each art pixel is (bg.ter, js/ground.js), so the waves meet the
 // banks where you see them. (Until v133 it was worked out from the river's outline, and kept, a little each frame.)
@@ -1928,7 +1926,7 @@ function watSources(t) {
   const H = S.human;
   for (let i = 0; i < S.units.length; i++) { const u = S.units[i]; if (u.dead || u.air || isStruct(u) || !seen(u.x, u.y, 80)) { u.wwx = undefined; continue; }
     if (!watWet(u.x, u.y) || hidden(S, H.team, u) || fogged(u.x, u.y)) { u.wwx = undefined; continue; }
-    const px = u.wwx === undefined ? u.x : u.wwx, py = u.wwx === undefined ? u.y : u.wwy, sx = u.x - px, sy = u.y - py, s = Math.hypot(sx, sy); u.wwx = u.x; u.wwy = u.y;
+    const px = u.wwx === undefined ? u.x : u.wwx, py = u.wwx === undefined ? u.y : u.wwy, sx = u.x - px, sy = u.y - py, s = hyp(sx, sy); u.wwx = u.x; u.wwy = u.y;
     const r = Math.min(24, (u.r || 14) * 0.8);
     if (s > 0.4 && s < 30) { const k = Math.min(s, 4); watPush(u.x + sx / s * r * 0.8, u.y + sy / s * r * 0.5, 4, 0.05 * k); if ((t + u.id * 5) % 6 === 0) watPush(u.x - sx / s * 4, u.y - 2 - sy / s * 4, 6, -0.32 * k); } // a crest pushed ahead; a ring dropped at each stride
     else if ((t + u.id * 13) % 50 === 0) watPush(u.x, u.y - 2, 4, -0.9);
@@ -1988,7 +1986,7 @@ function padsInit() {
   for (let k = 0; k < 3000 && PADS.L.length < n; k++) {
     let x, y; if (MAP.river) { const u = 300 + Math.random() * (MAP.W * 2 - 600), s = Math.random() < 0.5 ? -1 : 1, d = 24 * Math.sin(u / 280) + s * (34 + Math.random() * 10) * Math.SQRT2; x = (u + d) / 2; y = (u - d) / 2; }
     else { x = MAP.RX + (Math.random() < 0.5 ? -1 : 1) * (36 + Math.random() * 14); y = Math.random() < 0.3 ? 20 + Math.random() * 70 : MAP.deep.s + 20 + Math.random() * (MAP.H - MAP.deep.s - 40); }
-    if (!watWet(x, y) || !watWet(x + 10, y + 10) || !watWet(x - 10, y - 10) || MAP.camps.some(function (c) { return Math.hypot(c.x - x, c.y - y) < 190; }) || (MAP.laneW && laneNear(MAP, x, y) < MAP.laneW / 2 + 70)) continue;
+    if (!watWet(x, y) || !watWet(x + 10, y + 10) || !watWet(x - 10, y - 10) || MAP.camps.some(function (c) { return hyp(c.x - x, c.y - y) < 190; }) || (MAP.laneW && laneNear(MAP, x, y) < MAP.laneW / 2 + 70)) continue;
     const m = 1 + ((Math.random() * 3) | 0); // a few together
     for (let j = 0; j < m; j++) { const px = x + (Math.random() - 0.5) * 30, py = y + (Math.random() - 0.5) * 18; if (watWet(px, py)) PADS.L.push({ ax: px, ay: py, x: px, y: py, vx: 0, vy: 0, s: (Math.random() * FLT.P.length) | 0 }); }
   }
@@ -2015,7 +2013,7 @@ function drawPrints(t, pushers) {
   if (!paused) for (let i = 0; i < pushers.length; i++) { const u = pushers[i]; if (u.k === 'minion' && PRINTS.length > 150) continue;
     if (watWet(u.x, u.y)) { u.wetT = t; u.fpx = u.x; u.fpy = u.y; continue; }
     if (u.fpx === undefined) { u.fpx = u.x; u.fpy = u.y; continue; }
-    const dx = u.x - u.fpx, dy = u.y - u.fpy, d = Math.hypot(dx, dy); if (d > 60) { u.fpx = u.x; u.fpy = u.y; continue; } if (d < 10) continue;
+    const dx = u.x - u.fpx, dy = u.y - u.fpy, d = hyp(dx, dy); if (d > 60) { u.fpx = u.x; u.fpy = u.y; continue; } if (d < 10) continue;
     u.fpx = u.x; u.fpy = u.y; if (groundAt(u.x, u.y) !== 'sand') continue;
     const sd = (u.fps = !u.fps) ? 1 : -1, nx = -dy / d, ny = dx / d, w = (u.r || 14) > 18 ? 5 : 3;
     PRINTS.push({ x: u.x + nx * w * sd, y: u.y + ny * w * sd, t: t, wet: t - (u.wetT === undefined ? -1e9 : u.wetT) < 300, big: w > 3 }); if (PRINTS.length > 220) PRINTS.shift(); }
@@ -2074,7 +2072,7 @@ function drawFloat(t, pushers) {
   if (live && WAT.any && --fishT <= 0) { fishT = 300 + Math.random() * 360;
     for (let k = 0; k < 40; k++) { const cx = WMG + ((Math.random() * (WAT.W - WMG * 2)) | 0), cy = WMG + ((Math.random() * (WAT.H - WMG * 2)) | 0); if (WAT.m[cy * WAT.W + cx] !== 1) continue;
       const x = (WAT.gx + cx) * 2, y = (WAT.gy + cy) * 2, dx = (Math.random() < 0.5 ? -1 : 1) * (26 + Math.random() * 18);
-      if (!watWet(x + dx, y) || Math.abs(x - camX) > vw * 0.35 / zoom || Math.abs(y - camY) > vh * 0.35 / zoom || fogged(x, y) || S.units.some(function (u) { return !u.dead && Math.hypot(u.x - x, u.y - y) < 140; })) continue;
+      if (!watWet(x + dx, y) || Math.abs(x - camX) > vw * 0.35 / zoom || Math.abs(y - camY) > vh * 0.35 / zoom || fogged(x, y) || S.units.some(function (u) { return !u.dead && hyp(u.x - x, u.y - y) < 140; })) continue;
       FISH.push({ x: x, y: y, dx: dx, t: 0, T: 24 + ((Math.random() * 8) | 0) }); watPush(x, y, 4, -1.1); emit('water', x, y, 2, 4, { spd: 1, up: 2, life: 16, s: 3, c: '#e8f6ff' }); if (seen(x, y, 0)) sfx('plip'); break; } }
   for (let i = FISH.length - 1; i >= 0; i--) { const f = FISH[i]; if (live) f.t++;
     const k = f.t / f.T, X = f.x + f.dx * k, Z = Math.sin(k * Math.PI) * 28;
@@ -2168,8 +2166,8 @@ const FLOCKS = []; let flockT = 0;
 function flockSpot(hw, hh) {
   for (let k = 0; k < 12; k++) { const x = camX + (Math.random() * 1.6 - 0.8) * hw, y = camY + (Math.random() * 1.6 - 0.8) * hh;
     if (x < 80 || y < 80 || x > MAP.W - 80 || y > MAP.H - 80 || fogged(x, y) || watWet(x, y) || blockedAt(MAP, x, y) || blockedAt(MAP, x + 30, y) || blockedAt(MAP, x - 30, y)) continue;
-    if ((MAP.brush && brushAt(MAP, x, y) >= 0) || (MAP.laneW && laneNear(MAP, x, y) < MAP.laneW / 2 + 10) || MAP.bases.some(function (b) { return Math.hypot(b.x - x, b.y - y) < MAP.baseR + 40; })) continue;
-    if (S.units.some(function (u) { return !u.dead && Math.hypot(u.x - x, u.y - y) < 240; })) continue; // only where nobody is, seen or not
+    if ((MAP.brush && brushAt(MAP, x, y) >= 0) || (MAP.laneW && laneNear(MAP, x, y) < MAP.laneW / 2 + 10) || MAP.bases.some(function (b) { return hyp(b.x - x, b.y - y) < MAP.baseR + 40; })) continue;
+    if (S.units.some(function (u) { return !u.dead && hyp(u.x - x, u.y - y) < 240; })) continue; // only where nobody is, seen or not
     return [x, y]; }
   return null;
 }
@@ -2187,14 +2185,14 @@ function tickFlocks(t, pushers) {
   for (let k = FLOCKS.length - 1; k >= 0; k--) { const F = FLOCKS[k]; F.t++;
     if (F.out ? F.t > 160 : Math.abs(F.x - camX) > hw * 2.2 + 200 || Math.abs(F.y - camY) > hh * 2.2 + 200) { FLOCKS.splice(k, 1); continue; } // flown, or left far behind
     if (!F.out) { let tx = null, ty = 0; // what puts it up: a Pokémon you see coming near, or a hit close by
-      for (let i = 0; i < pushers.length && tx === null; i++) { const u = pushers[i]; if (Math.hypot(u.x - F.x, u.y - F.y) < 130) { tx = u.x; ty = u.y; } }
-      for (let i = IMPS.length - 1; i >= 0 && tx === null; i--) { const m = IMPS[i]; if (t - m.t < 8 && !fogged(m.x, m.y) && Math.hypot(m.x - F.x, m.y - F.y) < 220) { tx = m.x; ty = m.y; } }
+      for (let i = 0; i < pushers.length && tx === null; i++) { const u = pushers[i]; if (hyp(u.x - F.x, u.y - F.y) < 130) { tx = u.x; ty = u.y; } }
+      for (let i = IMPS.length - 1; i >= 0 && tx === null; i--) { const m = IMPS[i]; if (t - m.t < 8 && !fogged(m.x, m.y) && hyp(m.x - F.x, m.y - F.y) < 220) { tx = m.x; ty = m.y; } }
       if (tx !== null) { F.out = true; F.t = 0;
         for (let i = 0; i < F.B.length; i++) { const b = F.B[i], a = Math.atan2(b.y - ty, b.x - tx) + (Math.random() - 0.5) * 1.2, v = 4.5 + Math.random() * 1.8;
           b.st = 2; b.dl = (Math.random() * 10) | 0; b.vx = Math.cos(a) * v; b.vy = Math.sin(a) * v * 0.7; b.vz = 2 + Math.random(); b.f = b.vx < 0 ? -1 : 1; }
         if (seen(F.x, F.y, -20)) sfx('flock'); } }
     for (let i = 0; i < F.B.length; i++) { const b = F.B[i];
-      if (b.st === 0) { const dx = b.hx - b.x, dy = b.hy - b.y, d = Math.hypot(dx, dy), v = Math.min(d, d < 70 ? 1.6 : 4); // flying in
+      if (b.st === 0) { const dx = b.hx - b.x, dy = b.hy - b.y, d = hyp(dx, dy), v = Math.min(d, d < 70 ? 1.6 : 4); // flying in
         if (d < 2) { b.st = 1; b.x = b.hx; b.y = b.hy; b.z = 0; } else { b.x += dx / d * v; b.y += dy / d * v; b.z = Math.min(b.z, d * 0.22); b.f = dx < 0 ? -1 : 1; } }
       else if (b.st === 1) { if (b.pk > 0) b.pk--; else if (Math.random() < 0.012) b.pk = 10; // pecking, now and then a hop
         if (Math.random() < 0.004) { b.x += (Math.random() < 0.5 ? -4 : 4); if (Math.random() < 0.5) b.f = -b.f; } }
@@ -2318,7 +2316,7 @@ function drawBerries(t) {
 const PADW = 19, PADH = 12, padPics = [], padHit = {};
 function padPic(team) {
   if (padPics[team]) return padPics[team]; const R = GRD.R, W = PADW * 2 + 1, H = PADH * 2 + 4, c = document.createElement('canvas'), st0 = team ? R.red : R.blue, ink = R.ink[team]; c.width = W; c.height = H; const g = c.getContext('2d'), im = g.createImageData(W, H), d = new Uint32Array(im.data.buffer);
-  const e = function (x, y) { return Math.hypot((x - PADW) / (PADW + 0.4), (y - PADH) / (PADH + 0.4)); };
+  const e = function (x, y) { return hyp((x - PADW) / (PADW + 0.4), (y - PADH) / (PADH + 0.4)); };
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = e(x, y); let r = st0, n;
     if (v > 1) { let k = 0; while (k < 3 && e(x, y - k - 1) > 1) k++; if (k > 2 || y - k < 1) continue; n = k ? 0.5 : 1.5; } // its thickness, below the near edge
     else { const s = Math.floor((Math.atan2((y - PADH) * 1.6, x - PADW) / 6.2832 + 0.5) * 16), up = y < PADH; // sixteen stones round
@@ -2329,7 +2327,7 @@ function padPic(team) {
 }
 function drawPads(t) {
   const P = MAP.pads; if (!P) return;
-  for (let i = 0; i < P.length; i++) { const p = P[i]; if (!seen(p.x, p.y, 90)) continue; const mine = p.team === S.human.team, dx = p.tx - p.x, dy = p.ty - p.y, l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l;
+  for (let i = 0; i < P.length; i++) { const p = P[i]; if (!seen(p.x, p.y, 90)) continue; const mine = p.team === S.human.team, dx = p.tx - p.x, dy = p.ty - p.y, l = hyp(dx, dy) || 1, ux = dx / l, uy = dy / l;
     const hit = padHit[i] !== undefined ? t - padHit[i] : 99, X = Math.round(p.x / 2), Y = Math.round(p.y / 2) + (hit >= 0 && hit < 9 ? 1 : 0), I = GRD.R.ink[p.team], css = function (n) { const v = I[n]; return 'rgb(' + (v & 255) + ',' + (v >> 8 & 255) + ',' + (v >> 16 & 255) + ')'; };
     ctx.drawImage(padPic(p.team), (X - PADW) * 2, (Y - PADH) * 2, (PADW * 2 + 1) * 2, (PADH * 2 + 4) * 2);
     const on = !mine ? -1 : hit >= 0 && hit < 26 ? 9 : (t >> 3) % 5; // which arrow is lit: one, two, three and a rest
@@ -2338,7 +2336,7 @@ function drawPads(t) {
     if (hit >= 0 && hit < 20) { const k = hit / 20; ctx.fillStyle = css(10); ctx.globalAlpha = 1 - k; pxRing(ctx, p.x, p.y, Math.round(PADW + 3 + k * 16), Math.round(PADH + 2 + k * 10)); if (k < 0.5) pxRing(ctx, p.x, p.y, Math.round(PADW + 1 + k * 10), Math.round(PADH + 1 + k * 6)); ctx.globalAlpha = 1; }
     if (mine && !paused) light(p.x, p.y, hit < 20 ? 110 : 60, TEAMRGB[p.team], hit < 20 ? 0.5 - hit * 0.018 : on === 2 ? 0.2 : 0.12); }
 }
-function padThrow(x, y) { const P = MAP.pads || []; for (let i = 0; i < P.length; i++) if (Math.hypot(P[i].x - x, P[i].y - y) < 80) padHit[i] = S.t; }
+function padThrow(x, y) { const P = MAP.pads || []; for (let i = 0; i < P.length; i++) if (hyp(P[i].x - x, P[i].y - y) < 80) padHit[i] = S.t; }
 function drawShrines(t) {
   for (let i = 0; i < S.shrines.length; i++) { const h = S.shrines[i]; if (S.t >= h.until || !seen(h.x, h.y, SHRINE.r)) continue; const fade = Math.min(1, (h.until - S.t) / 300);
     ctx.fillStyle = TEAMC[h.team]; ctx.globalAlpha = (0.25 + 0.15 * Math.sin(t * 0.08)) * fade; pxCircle(ctx, h.x, h.y, SHRINE.r, 2, [8, 6, t * 0.3]);
@@ -2373,6 +2371,7 @@ function txtTally(e, m) {
     if (+m[2] > (f.hard || +q[2])) { f.hard = +m[2]; f.c = e.c; } else f.hard = f.hard || +q[2]; f.s = m[1] + (+q[2] + +m[2]) + (q[3] || m[3]); f.life = Math.max(f.life, 32); return true; }
   return !m && n >= TALLY.words;
 }
+function textPut(x, y, s, c, big, life, id, minor, al) { texts.push({ x: x, y: y, s: s, c: c, big: big, life: life, id: id, minor: minor || false, al: al || 0, t0: S.t, w: 0, ux: undefined, uy: undefined, bx: undefined, side: 0, gx: undefined, gy: undefined, py: undefined, px: undefined, hard: undefined }); }
 function txtMerge(e) {
   if (e.id === undefined) return false; const m = TXTN.exec(e.s);
   if (!e.me && e.id !== S.human.id) return txtTally(e, m);
@@ -2581,11 +2580,11 @@ function render() {
   const thump = punchT > 2 && !paused && !st.calm && st.shake ? -PXN : 0, at = 'translate(' + Math.round((ix - ax) * PXN) / dpr + 'px,' + (Math.round((iy - ay) * PXN) + thump) / dpr + 'px)';
   if (at !== cvAt) cv.style.transform = cvAt = at;
   drawCrest(); if (fnl) finDraw(); cutTick(); // js/finale.js, js/cutin.js
-  if (++miniN >= (QL > 0 ? 8 : 4)) { miniN = 0; drawMini(); } // 15 times a second is plenty for a map that small (a resize draws it at once)
+  if (++miniN >= (QL > 0 ? 8 : 4)) { miniN = 0; drawMini(); } else if (miniN === (QL > 0 ? 4 : 2)) mmFogged(); // 15 times a second is plenty for a map that small (a resize draws it at once)
 }
 let miniN = 0; // the minimap itself: js/minimap.js
 // A small portrait, the menu's (purl), or null until it has downloaded.
-const miniPic = {};
+const miniPic = Object.create(null);
 function miniIcon(dex) {
   let p = miniPic[dex];
   if (!p) { p = miniPic[dex] = { im: null }; purl(dex).then(function (u) { const im = new Image(); im.onload = function () { p.im = im; }; im.src = u; }, function () { }); }
@@ -2593,7 +2592,7 @@ function miniIcon(dex) {
 }
 
 // ----- HUD -----
-const hc = {};
+const hc = { feedSaid: undefined, uf: undefined };
 // Your Pokémon's name in the panel: a smaller size until it fits, then cut with a full stop (v117: the pixel font draws
 // '…' as a low bar, so 'Charmander' read 'CHARMAND_'). False while the panel is not laid out yet.
 function fitName(e, t) {
@@ -2787,7 +2786,7 @@ function itemNowTxt(H, it, l) { const q = ITEM_STAT[it.k]; if (!q) return ''; re
 // come to about 6 kB) and shown at a whole number of screen pixels per sprite pixel (--icz). Covert Cloak is there only as a
 // 160 px render, so it is cut down to 28 px with a hard edge and a dark outline like the rest. Until a picture comes (or
 // offline, before one ever has) the item shows its two-letter code on its colour.
-const ITEM_ICO_BASE = srcParam('items', 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/'), itemIco = {}, itemIm = {};
+const ITEM_ICO_BASE = srcParam('items', 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/'), itemIco = Object.create(null), itemIm = Object.create(null);
 function itemIcoLoad(k) {
   if (itemIco[k] !== undefined || !IBY[k]) return; itemIco[k] = null;
   const img = function (u) { return new Promise(function (ok, no) { const im = new Image(); im.onload = function () { ok(im); }; im.onerror = no; im.src = u; }); };

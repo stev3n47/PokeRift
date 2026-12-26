@@ -50,7 +50,7 @@ function xrShape(g, u, t) {
 // Who shows: you first, then the nearest to you, enemies before friends. list: everything drawn, back to front.
 function xrDraw(list, t) {
   const H = S.human, W = XRW; W.length = 0; xrN = 0;
-  for (let i = 0; i < list.length; i++) { const u = list[i]; if (u.k === 'mon' && !u.dead && u.rf && u.rfT === RFN) W.push({ u: u, i: i, d: u === H ? -1e9 : Math.hypot(u.x - H.x, u.y - H.y) + (u.team === H.team ? 400 : 0) }); }
+  for (let i = 0; i < list.length; i++) { const u = list[i]; if (u.k === 'mon' && !u.dead && u.rf && u.rfT === RFN) W.push({ u: u, i: i, d: u === H ? -1e9 : hyp(u.x - H.x, u.y - H.y) + (u.team === H.team ? 400 : 0) }); }
   W.sort(function (a, b) { return a.d - b.d; });
   for (let k = 0; k < W.length && xrN < XRAY.n; k++) {
     const u = W[k].u, me = u === H, R = u.rf, P = scPick(R[0], R[1], R[2], R[3]), a = P.a, sx = P.sx, sy = P.sy, G = scGeo(a, R[0], R[4], R[5], R[6], R[7]), gx = G.x, gy = G.y, gw = G.w, gh = G.h, B = XRB;

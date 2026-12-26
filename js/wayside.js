@@ -32,7 +32,7 @@ const PLACES = [
   { x: 2020, y: 2960, L: [['crates', 0, -16, -10], ['cart', 0, 14, -12], ['log', 0, -10, 10], ['log', 1, 16, 12], ['wheel', 0, 32, -2], ['stump', 0, -32, 4]] } // a traveller's camp
 ];
 // Is art pixel (x, y) within d of one of them? What is strewn about at random keeps out.
-function placeNear(x, y, d) { return PLACES.some(function (P) { return Math.hypot(P.x / 2 - x, (P.y / 2 - y) * 1.4) < d || Math.hypot(P.y / 2 - x, (P.x / 2 - y) * 1.4) < d; }); }
+function placeNear(x, y, d) { return PLACES.some(function (P) { return hyp(P.x / 2 - x, (P.y / 2 - y) * 1.4) < d || hyp(P.y / 2 - x, (P.x / 2 - y) * 1.4) < d; }); }
 function riftSide(o) {
   const M = o.M, has = STK.models(), hl = M.laneW / 4, MK = laneMarks(M), at = o.at;
   roadLamps(M).forEach(function (q) { o.put('lantern', 0, q.x / 2, q.y / 2); });

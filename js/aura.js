@@ -45,7 +45,7 @@ function aurBubble(rx, ry, n) {
   return aurKeep('b' + rx + ',' + ry + ',' + n, rx * 2 + 1, ry * 2 + 1, function (dot) {
     const C = AURC.glass;
     for (let j = -ry; j <= ry; j++) { const w = ovalW(rx, ry, j); for (let i = -w; i <= w; i++) {
-      const edge = Math.abs(i) === w || Math.abs(i) > ovalW(rx, ry, j + (j < 0 ? -1 : 1)), d = Math.hypot(i / rx, j / ry), s = (i / rx + j / ry) / (d || 1); // s: from the light (-1.41) to away from it
+      const edge = Math.abs(i) === w || Math.abs(i) > ovalW(rx, ry, j + (j < 0 ? -1 : 1)), d = hyp(i / rx, j / ry), s = (i / rx + j / ry) / (d || 1); // s: from the light (-1.41) to away from it
       if (edge) dot(i + rx, j + ry, s < -0.9 ? C[0] : s < 0.5 ? C[1] : C[2]);
       else if (d > 0.86) dot(i + rx, j + ry, s < 0.4 ? C[2] : C[3], s < 0.4 ? 0.3 : 0.5); else if (d > 0.7 && s > 0.9) dot(i + rx, j + ry, C[2], 0.35);
       else if (d > 0.62 && d < 0.8 && s < -1.2) dot(i + rx, j + ry, C[0], 0.95); else if (d > 0.62 && d < 0.8 && i < 0 && j < 0 && s > -1.1 && s < -0.95) dot(i + rx, j + ry, C[0], 0.7);

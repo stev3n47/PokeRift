@@ -31,7 +31,7 @@ function uRnd(i, s) { const v = Math.sin(i * 127.1 + s * 311.7) * 43758.5453; re
 // A drawing frame turned the way a move goes: along (a) and across (b, up on the screen where that means anything) from
 // (x, y), in units of r. p fills a shape, ring one with a hole in it, both with a dark edge a pixel wide if asked.
 function uFrame(x, y, dx, dy, r) {
-  const l = Math.hypot(dx, dy) || 1, c = dx / l, s = dy / l, up = c < -0.05 ? 1 : -1;
+  const l = hyp(dx, dy) || 1, c = dx / l, s = dy / l, up = c < -0.05 ? 1 : -1;
   const at = function (a, b) { return [x + (c * a - s * b * up) * r, y + (s * a + c * b * up) * r]; }, F = { r: r, c: c, s: s, left: c < 0, at: at,
     pts: function (q) { const o = []; for (let i = 0; i < q.length; i += 2) { const v = at(q[i], q[i + 1]); o.push(v[0], v[1]); } return o; },
     p: function (g, col, q, dk) { const o = F.pts(q); if (dk) { g.fillStyle = dk; for (let k = 0; k < 4; k++) { const m = o.slice(), X = k === 0 ? 2 : k === 1 ? -2 : 0, Y = k === 2 ? 2 : k === 3 ? -2 : 0; for (let i = 0; i < m.length; i += 2) { m[i] += X; m[i + 1] += Y; } pxPoly(g, m); } } g.fillStyle = col; pxPoly(g, o); },

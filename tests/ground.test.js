@@ -3,7 +3,7 @@
 'use strict';
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path'), vm = require('vm');
 const L = require('./load.js'), src = function (f) { return fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'); };
-const c = vm.createContext({ Math: Math, console: console, module: undefined }); vm.runInContext(src('maps.js') + ';\n' + src('ground.js') + ';\nthis.G = { MAPS: MAPS, TE: TE, GRD: GRD, mapTer: mapTer, waterAt: waterAt, deepAt: deepAt, brushAt: brushAt, wallAt: wallAt, laneNear: laneNear, buildProps: typeof buildProps };', c);
+const c = vm.createContext({ hyp: Math.hypot, supple: function (o) { return o; }, Math: Math, console: console, module: undefined }); vm.runInContext(src('maps.js') + ';\n' + src('ground.js') + ';\nthis.G = { MAPS: MAPS, TE: TE, GRD: GRD, mapTer: mapTer, waterAt: waterAt, deepAt: deepAt, brushAt: brushAt, wallAt: wallAt, laneNear: laneNear, buildProps: typeof buildProps };', c);
 const G = c.G, TE = G.TE, name = function (k) { return Object.keys(TE).find(function (n) { return TE[n] === k; }); };
 const ter = {}; ['skirmish', 'rift'].forEach(function (id) { const it = G.mapTer(G.MAPS[id]); let r; do r = it.next(); while (!r.done); ter[id] = r.value; });
 
@@ -63,7 +63,7 @@ test('no picture the game no longer uses is listed for download', function () {
 });
 // (v137) the towers are cast in code (js/towers.js), so their pictures can be checked without a canvas
 test('every tower is one whole picture on its foot, and damage only takes stone away', function () {
-  const v = vm.createContext({ Math: Math, console: console, WeakMap: WeakMap, module: { exports: {} } }); vm.runInContext(src('ground.js').replace(/^if \(typeof module.*$/m, '') + ';\n' + src('towers.js'), v); const T = v.module.exports, count = function (P) { let n = 0; for (let i = 0; i < P.m.length; i++) if (P.m[i]) n++; return n; };
+  const v = vm.createContext({ hyp: Math.hypot, supple: function (o) { return o; }, Math: Math, console: console, WeakMap: WeakMap, module: { exports: {} } }); vm.runInContext(src('ground.js').replace(/^if \(typeof module.*$/m, '') + ';\n' + src('towers.js'), v); const T = v.module.exports, count = function (P) { let n = 0; for (let i = 0; i < P.m.length; i++) if (P.m[i]) n++; return n; };
   T.TWB.forEach(function (D, lv) { let last = 1e9; for (let s = 0; s < 5; s++) { const P = T.towerPaint(lv, s), at = function (x, y) { return P.m[y * P.w + x]; }, n = count(P), k = 'tower ' + lv + ' stage ' + s;
     assert.strictEqual(P.m.length, P.w * P.h, k); assert.ok(P.ax > 0 && P.ax < P.w && P.ay > 0 && P.ay < P.h, k + ' stands inside its picture'); assert.ok(at(P.ax, P.ay), k + ' has stone at its foot');
     for (let y = 0; y < P.h; y++) assert.ok(!at(0, y) && !at(P.w - 1, y), k + ' is not cut off at a side'); for (let x = 0; x < P.w; x++) assert.ok(!at(x, 0) && !at(x, P.h - 1), k + ' is not cut off above or below');
@@ -71,14 +71,14 @@ test('every tower is one whole picture on its foot, and damage only takes stone 
   ['stone', 'tile', 'gold', 'dark', 'glow', 'moss'].forEach(function (k) { assert.ok(T.TWR[k].length >= 1, k); T.TWR[k].forEach(function (r) { assert.ok(r.length === 7 && r.every(function (q) { return /^#[0-9a-f]{6}$/.test(q); }), k + ' is seven tones'); }); });
 });
 test('every tower a match can show, at every stage of damage and as a ruin, is painted before the match', function () {
-  const v = vm.createContext({ Math: Math, console: console, WeakMap: WeakMap, module: { exports: {} } }); vm.runInContext(src('ground.js').replace(/^if \(typeof module.*$/m, '') + ';\n' + src('towers.js') + ';\n' + src('brush.js'), v);
+  const v = vm.createContext({ hyp: Math.hypot, supple: function (o) { return o; }, Math: Math, console: console, WeakMap: WeakMap, module: { exports: {} } }); vm.runInContext(src('ground.js').replace(/^if \(typeof module.*$/m, '') + ';\n' + src('towers.js') + ';\n' + src('brush.js'), v);
   v.map = { decor: [], structDefs: [0, 1].map(function (t) { const x = t ? 3000 : 0; return [{ k: 'tow', o: 0, x: x + 900, y: 0 }, { k: 'tow', o: 1, x: x + 500, y: 0 }, { k: 'core', x: x, y: 0 }, { k: 'inhib', x: x + 200, y: 0 }]; }) }; v.got = {}; v.first = []; v.rest = [];
   vm.runInContext('towerPic = function (t, lv, g) { got[t + ":" + lv + ":" + g] = 1; }; towerShade = function () { }; towerSlice = function () { return true; }; towersWarm(map, function (d) { return d.x < 600; }, function (f) { first.push(f); }, function (f) { rest.push(f); }); first.forEach(function (f) { f(); });', v);
   assert.deepStrictEqual(Object.keys(v.got).sort(), ['0:1:0', '0:2:0', '0:3:0', '1:1:0', '1:2:0', '1:3:0'], 'the kinds in view where the match starts come first, whole (v144)'); v.rest.forEach(function (f) { f(); });
   assert.strictEqual(Object.keys(v.got).length, 40, Object.keys(v.got).join(' ')); // two teams, four kinds, whole to ruin
 });
 // (v138) the guardians, the dens' seals and the camps' nests (js/guard.js) are carved and painted in code too
-const carve = function () { const v = vm.createContext({ Math: Math, console: console, WeakMap: WeakMap, module: { exports: {} } }); vm.runInContext(src('ground.js').replace(/^if \(typeof module.*$/m, '') + ';\n' + src('towers.js') + ';\n' + src('guard.js'), v); return v; };
+const carve = function () { const v = vm.createContext({ hyp: Math.hypot, supple: function (o) { return o; }, Math: Math, console: console, WeakMap: WeakMap, module: { exports: {} } }); vm.runInContext(src('ground.js').replace(/^if \(typeof module.*$/m, '') + ';\n' + src('towers.js') + ';\n' + src('guard.js'), v); return v; };
 test('a guardian is one whole picture on its foot, with its eyes, its star and its fire bowl where they are drawn', function () {
   const v = carve(), P = v.module.exports.guardPaint(), at = function (x, y) { return P.m[(P.ay - y) * P.w + P.ax + x]; }, tone = function (x, y) { return P.n[(P.ay - y) * P.w + P.ax + x]; }, M = vm.runInContext('TWM', v);
   assert.strictEqual(P.m.length, P.w * P.h); for (let y = 0; y < P.h; y++) assert.ok(!P.m[y * P.w] && !P.m[y * P.w + P.w - 1], 'not cut off at a side'); for (let x = 0; x < P.w; x++) assert.ok(!P.m[x] && !P.m[(P.h - 1) * P.w + x], 'not cut off above or below');

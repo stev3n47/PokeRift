@@ -20,7 +20,7 @@ const MA_EASE = {
   linear: function (p) { return p; }, swing: function (p) { return 0.5 - Math.cos(p * Math.PI) / 2; },
   accel: function (p) { return p * p; }, decel: function (p) { return 1 - (1 - p) * (1 - p); },
 };
-const maRec = {}, maImg = {}, maLive = [], maOff = {};
+const maRec = Object.create(null), maImg = {}, maLive = [], maOff = {};
 let maLastT = -1;
 function maId(n) { return typeof XMOVES !== 'undefined' && XMOVES[n] ? '' : String(n || '').toLowerCase().replace(/[^a-z0-9]/g, ''); } // a crossover fighter's move (js/crossmoves.js) is drawn by js/main.js, not by a Pokémon move of the same name
 // js/moveanims.js is a fifteenth of the scripts' parsing and a tenth of their download, and the menu needs none of it: it is
@@ -114,7 +114,7 @@ function maCast(e) {
   const q = u.cast.mv.q, k = e.k, tick = 1000 / 60, self = moveRange(u.cast.mv) > 5000;
   let ms = e.w; // ticks from the start of the cast to the hit
   if (k === 'air' || k === 'leap' || k === 'burrow') ms += q.T; else if (k === 'rain' || k === 'erupt') ms += 18; else if (k === 'dash') ms += q.t >> 1;
-  else if (k === 'shot' || k === 'multi' || k === 'hex') ms += Math.hypot(e.tx - u.x, e.ty - u.y) / q.spd;
+  else if (k === 'shot' || k === 'multi' || k === 'hex') ms += hyp(e.tx - u.x, e.ty - u.y) / q.spd;
   ms *= tick;
   const rate = clamp(rec.hit / Math.max(ms, 1), 1, 2), t0 = Math.max(0, rec.hit - ms * rate);
   const tg = e.tg ? byId(S, e.tg) : null;
@@ -137,8 +137,8 @@ function maFrame(a) {
   if (!a.fixA && !u.dead) { ax = a.ax = u.x; ay = a.ay = u.y; }
   let tx = a.tx, ty = a.ty;
   if (a.self) { tx = ax; ty = ay; } else if (a.tg && !a.tg.dead) { tx = a.tx = a.tg.x; ty = a.ty = a.tg.y; }
-  let dx = tx - ax, dy = ty - ay, len = Math.hypot(dx, dy);
-  if (len < 30) { dx = a.fx || 1; dy = a.fy || 0; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l; len = a.self ? 0 : 60; } else { dx /= len; dy /= len; }
+  let dx = tx - ax, dy = ty - ay, len = hyp(dx, dy);
+  if (len < 30) { dx = a.fx || 1; dy = a.fy || 0; const l = hyp(dx, dy) || 1; dx /= l; dy /= l; len = a.self ? 0 : 60; } else { dx /= len; dy /= len; }
   return { ax: ax, ay: ay, ux: dx, uy: dy, nx: -dy, ny: dx, len: len };
 }
 function maMap(F, x, y, z) { const al = z / 200 * F.len, ac = x * MA_K; return { x: F.ax + F.ux * al + F.nx * ac, y: F.ay + F.uy * al + F.ny * ac, h: y * MA_K }; }
@@ -153,7 +153,7 @@ function maFxAt(f, t) {
   const sc0 = s.scale === undefined ? 1 : s.scale, sc1 = e.scale === undefined ? sc0 : e.scale;
   const o = { x: lerp(s.x || 0, e.x || 0, k), y: lerp(s.y || 0, e.y || 0, k), z: lerp(s.z || 0, e.z || 0, k), arc: maArc(f.tr) * 4 * p * (1 - p),
     xs: lerp(s.xscale === undefined ? sc0 : s.xscale, e.xscale === undefined ? sc1 : e.xscale, k), ys: lerp(s.yscale === undefined ? sc0 : s.yscale, e.yscale === undefined ? sc1 : e.yscale, k),
-    op: lerp(s.opacity === undefined ? 1 : s.opacity, e.opacity === undefined ? 1 : e.opacity, k), arcLen: Math.hypot((e.x || 0) - (s.x || 0), (e.z || 0) - (s.z || 0)) };
+    op: lerp(s.opacity === undefined ? 1 : s.opacity, e.opacity === undefined ? 1 : e.opacity, k), arcLen: hyp((e.x || 0) - (s.x || 0), (e.z || 0) - (s.z || 0)) };
   const over = t - e.time;
   if (over > 0) {
     if (f.after === 'fade') { if (over > 100) return null; o.op *= 1 - over / 100; }
@@ -180,7 +180,7 @@ const MA_LUNGE = 24, MA_LEAN = 10, MA_FLINCH = 12, MA_BACK = 170, MA_MOVES = { d
 function maNudge(F, q, base, t, id, max, env) {
   if (!id || !q.length || env <= 0) return;
   const p = maSprAt(q, base, t), P = maMap(F, p.x, p.y, p.z), B = maMap(F, base.x, base.y, base.z);
-  let dx = P.x - B.x, dy = P.y - B.y; const l = Math.hypot(dx, dy); const k = l > max ? max / l * env : env;
+  let dx = P.x - B.x, dy = P.y - B.y; const l = hyp(dx, dy); const k = l > max ? max / l * env : env;
   maOff[id] = { x: Math.round(dx * k / 2) * 2, y: Math.round(dy * k / 2) * 2, h: Math.round(clamp(P.h - B.h, -6, max > MA_LEAN ? 16 : 8) * env / 2) * 2, a: 1 - (1 - clamp(p.opacity, 0.3, 1)) * env };
 }
 // Each frame: advance the clocks, nudge the Pokémon, and draw every effect.

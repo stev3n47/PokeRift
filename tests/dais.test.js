@@ -2,7 +2,7 @@
 // The Stadium's stone dais (js/arena.js) and the light in it (js/dais.js), v150.
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path'), vm = require('vm');
 const read = function (f) { return fs.readFileSync(path.join(__dirname, '..', f), 'utf8'); }, G = require('../js/dais.js');
-function yard() { const B = vm.createContext({ Math, console }); ['maps', 'ground', 'arena'].forEach(function (f) { vm.runInContext(read('js/' + f + '.js').replace(/^if \(typeof module.*$/m, ''), B); }); vm.runInContext('globalThis.R = { DAIS, daisTop, daisAt, daisTone, arenaTer, pitchOpts, TE, MAPS };', B); return B.R; }
+function yard() { const B = vm.createContext({ hyp: Math.hypot, supple: function (o) { return o; }, Math, console }); ['maps', 'ground', 'arena'].forEach(function (f) { vm.runInContext(read('js/' + f + '.js').replace(/^if \(typeof module.*$/m, ''), B); }); vm.runInContext('globalThis.R = { DAIS, daisTop, daisAt, daisTone, arenaTer, pitchOpts, TE, MAPS };', B); return B.R; }
 const R = yard(), each = function (n, f) { for (let y = -n; y < n; y++) for (let x = -n; x < n; x++) f(x + 0.5, y + 0.5); };
 
 test('dais: its edge is the edge of what counts', function () {

@@ -22,7 +22,7 @@ function pcanvas(B) { const c = document.createElement('canvas'); c.width = B.w;
 function pblob(cx, cy, rx, ry, rough, out, f) {
   const p1 = Math.random() * 6.28, p2 = Math.random() * 6.28, p3 = Math.random() * 6.28, mx = Math.ceil(rx * out * (1 + rough)) + 1, my = Math.ceil(ry * out * (1 + rough)) + 1;
   for (let y = -my; y <= my; y++) for (let x = -mx; x <= mx; x++) {
-    const dx = x / Math.max(1, rx), dy = y / Math.max(1, ry), a = Math.atan2(dy, dx), n = 1 + rough * (0.5 * Math.sin(3 * a + p1) + 0.3 * Math.sin(5 * a + p2) + 0.2 * Math.sin(8 * a + p3)), d = Math.hypot(dx, dy) / n;
+    const dx = x / Math.max(1, rx), dy = y / Math.max(1, ry), a = Math.atan2(dy, dx), n = 1 + rough * (0.5 * Math.sin(3 * a + p1) + 0.3 * Math.sin(5 * a + p2) + 0.2 * Math.sin(8 * a + p3)), d = hyp(dx, dy) / n;
     if (d < out) f(cx + x, cy + y, d, a);
   }
 }
@@ -90,7 +90,7 @@ function paintScar(st, ty, R, wood) {
   } else if (st === 'frost') { // a skin of ice (v158): broken into plates, each its own shade, the cracks between them white, the near edge thick and the ground about it rimed. Before, a white haze with six spokes
     const n = Math.max(4, Math.round(R * 0.8)), P = []; for (let i = 0; i < n; i++) { const a = i * 2.4 + Math.random(), q = Math.sqrt((i + 0.4) / n); P.push([Math.cos(a) * rx * q, Math.sin(a) * rx * q, SCICE[(i * 7 + (Math.random() * 2 | 0)) % 4]]); }
     pblob(cx, cy, rx, ry, 0.34, 1.35, function (x, y, d) {
-      if (d > 1) { if (dith(x, y, (1.35 - d) * 1.5)) pput(B, x, y, SCK[21]); return; } const u = x - cx, v = (y - cy) / 0.66; let a = 1e9, b = 1e9, k = 0; for (let i = 0; i < n; i++) { const e = Math.hypot(P[i][0] - u, P[i][1] - v); if (e < a) { b = a; a = e; k = i; } else if (e < b) b = e; }
+      if (d > 1) { if (dith(x, y, (1.35 - d) * 1.5)) pput(B, x, y, SCK[21]); return; } const u = x - cx, v = (y - cy) / 0.66; let a = 1e9, b = 1e9, k = 0; for (let i = 0; i < n; i++) { const e = hyp(P[i][0] - u, P[i][1] - v); if (e < a) { b = a; a = e; k = i; } else if (e < b) b = e; }
       const rim = d > 1 - 1.5 / ry; pput(B, x, y, rim ? y > cy ? SCICE[4] : SCICE[R < 9 ? 3 : 5] : b - a < (R < 9 ? 0.6 : 0.9) ? SCICE[5] : u - P[k][0] + v - P[k][1] < -R * 0.16 ? SCICE[3] : P[k][2]); if (rim && y > cy + ry * 0.3) pput(B, x, y + 1, SCICE[6]); if (!rim && Math.random() < 0.012) sp.push(x, y);
     });
   } else if (st === 'burn') {
@@ -146,7 +146,7 @@ function addScar(x, y, ty, R, o) {
 // handful of marks doesn't land in one frame (v115: up to 2 ms at once on a desktop, several times that on a phone).
 // A big mark is still several milliseconds on its own, so after three of one kind and size a fourth reuses one of them
 // (v117: an Ultimate's or a falling tower's mark cost up to 19 ms in one frame on a phone, in the heaviest frames).
-const SCQ = [], SCV = {}; let SCVn = 0;
+const SCQ = [], SCV = Object.create(null); let SCVn = 0;
 function scarPaint() {
   const t0 = performance.now();
   while (SCQ.length) { const s = SCQ.shift(); if (s.c || SCARS.indexOf(s) < 0) continue;

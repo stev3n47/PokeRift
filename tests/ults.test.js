@@ -1,7 +1,7 @@
 // Ultimates' own shapes (js/ults.js) and the change of screens (js/wipe.js), v140. Both draw on a canvas, so what is
 // checked here is what they are made of: every move and ramp they name is a real one, and the cloth covers every pixel.
 const { test } = require('node:test'), assert = require('node:assert'), vm = require('vm'), fs = require('fs'), path = require('path'), G = require('./load').load();
-const src = function (f) { return fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'); }, C = vm.createContext({ Math: Math });
+const src = function (f) { return fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'); }, C = vm.createContext({ hyp: Math.hypot, supple: function (o) { return o; }, Math: Math });
 vm.runInContext(src('crossmoves.js') + src('movefx.js') + src('ults.js') + ';globalThis.U = { UDR, UDT, UBM, UFL, UFT, UD, XPAL, UPIX, ultFall: ultFall.toString(), ultBeam: ultBeam.toString() };', C); const U = C.U;
 test('each look named for an Ultimate is a real move, shape and ramp', function () {
   const names = new Set(G.get('MOVES').map(function (m) { return m.n; })); [U.UDR, U.UBM, U.UFL].forEach(function (T) { Object.keys(T).forEach(function (n) { assert.ok(names.has(n), n + ' is a move'); }); });

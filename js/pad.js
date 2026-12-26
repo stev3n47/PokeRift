@@ -37,11 +37,11 @@ function padLabels() {
 function padPoll(now) {
   if (now === padAt) return; padAt = now; const L = padList(); padN = L.length; if (!padN) { if (padOn) padUse(false); return; }
   // the one pressed most recently is the player's
-  let g = padLast !== null && L.find(function (x) { return x.index === padLast; }); const busy = function (x) { return x.buttons.some(function (b) { return b.pressed || b.value > 0.4; }) || Math.hypot(x.axes[0] || 0, x.axes[1] || 0) > 0.5 || Math.hypot(x.axes[2] || 0, x.axes[3] || 0) > 0.5; };
+  let g = padLast !== null && L.find(function (x) { return x.index === padLast; }); const busy = function (x) { return x.buttons.some(function (b) { return b.pressed || b.value > 0.4; }) || hyp(x.axes[0] || 0, x.axes[1] || 0) > 0.5 || hyp(x.axes[2] || 0, x.axes[3] || 0) > 0.5; };
   if (!g || !busy(g)) { const o = L.find(busy); if (o && (!g || o !== g)) { g = o; if (padLast !== o.index) { padLast = o.index; padWas = []; } } } if (!g) return;
   if (busy(g)) padUse(true, g); if (!padOn || document.hidden) return;
   const dn = function (i) { const b = g.buttons[i]; return !!b && (b.pressed || b.value > 0.4); }, was = padWas, hit = function (i) { return dn(i) && !was[i]; }, up = function (i) { return !dn(i) && !!was[i]; };
-  const dz = function (x, y, z) { const m = Math.hypot(x, y); return m < z ? [0, 0, 0] : [x / m, y / m, Math.min(1, (m - z) / (0.94 - z))]; }, ls = dz(g.axes[0] || 0, g.axes[1] || 0, 0.18), rs = dz(g.axes[2] || 0, g.axes[3] || 0, 0.28);
+  const dz = function (x, y, z) { const m = hyp(x, y); return m < z ? [0, 0, 0] : [x / m, y / m, Math.min(1, (m - z) / (0.94 - z))]; }, ls = dz(g.axes[0] || 0, g.axes[1] || 0, 0.18), rs = dz(g.axes[2] || 0, g.axes[3] || 0, 0.28);
   const sc = padScope(); if (sc !== padScopeWas) { padScopeWas = sc; padScopeAt = now; padDir = ''; padRep = now + 320; if (sc) { padDrop(); held.sx = held.sy = 0; } }
   if (sc) padMenu(sc, now, hit, dn, ls); else if (S && !S.over) padPlay(hit, up, dn, ls, rs);
   for (let i = 0; i < 16; i++) padWas[i] = dn(i);
@@ -84,7 +84,7 @@ function padWay(H, s, ls) { const mv = aimMove(s); return mv && MOBK[mv.k] && ls
 // The enemy the right stick points at: Pokémon before the rest, then the straightest and nearest.
 function padFoe(H, rs) {
   let best = null, bs = 1e9; for (let i = 0; i < S.units.length; i++) { const w = S.units[i]; if (w.dead || w.team === H.team || !targetable(w) || hidden(S, H.team, w)) continue;
-    const dx = w.x - H.x, dy = w.y - H.y, d = Math.hypot(dx, dy); if (d > H.range + w.r + 220 || d < 1) continue; const c = (dx * rs[0] + dy * rs[1]) / d; if (c < 0.77) continue; // 40 degrees either way
+    const dx = w.x - H.x, dy = w.y - H.y, d = hyp(dx, dy); if (d > H.range + w.r + 220 || d < 1) continue; const c = (dx * rs[0] + dy * rs[1]) / d; if (c < 0.77) continue; // 40 degrees either way
     const q = d * (2.4 - 1.4 * c) - (w.k === 'mon' ? 160 : 0) - (w.id === held.focus ? 40 : 0); if (q < bs) { bs = q; best = w; } }
   return best;
 }

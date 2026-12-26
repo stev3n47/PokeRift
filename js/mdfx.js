@@ -70,7 +70,7 @@ function mdPng(buf) {
 }
 
 // ----- which effect a move plays for each part -----
-const MD_FAM = { shot: 's', multi: 's', hex: 's', hook: 's', beam: 'b', cone: 'c', nova: 'n', rally: 'n', rain: 'n', erupt: 'n', air: 'n', leap: 'n', burrow: 'n' }, mdLent = {};
+const MD_FAM = { shot: 's', multi: 's', hex: 's', hook: 's', beam: 'b', cone: 'c', nova: 'n', rally: 'n', rain: 'n', erupt: 'n', air: 'n', leap: 'n', burrow: 'n' }, mdLent = Object.create(null);
 const MD_OWN = { Bonemerang: 1, 'Bone Rush': 1, Electroweb: 1, Snarl: 1, Uproar: 1, 'Struggle Bug': 1, 'Razor Wind': 1, 'Alluring Voice': 1, 'Secret Power': 1 }; // too much their own move's to lend (a bone, a web, notes)
 function mdWide(L) { let w = 0; for (let i = 0; i < L.length; i++) w = Math.max(w, MDF[L[i].f].b ? 32 : MDF[L[i].f].v[0]); return w; } // in art pixels
 // Art of the same type from another move of the kind (fam), for a move with none for part r; no wider than most.
@@ -80,7 +80,7 @@ function mdLend(ty, fam, parts, most) {
   return (mdLent[key] = R);
 }
 function mdSmall(L) { return !L || mdWide(L) < 72; }
-const mdParts = {};
+const mdParts = Object.create(null);
 // Everything move mv can play here, by part, worked out once: its own, then what it borrows. fly: a shot; run: along a beam;
 // pour: out of a cone (thrown, or set down all over it); fill: all over a blast. k: the kind it is used as, when that isn't
 // its own (Stone Edge is a shot, and as an Ultimate a row of eruptions).
@@ -191,8 +191,8 @@ function mdEvent(e) {
       if (P.k) for (let i = 0; i < B.length; i += 3) ok = mdPlay(P.k, B[i], B[i + 1], e.a, { h: B[i + 2] - 4 }) || ok; if (P.c && u) ok = mdSelf(P.c, u, e.a) || ok; const F = P.t || P.a; if (F && !P.k) ok = mdPlay(F, e.x + fx * e.r * 0.55, e.y + fy * e.r * 0.55, e.a, { h: 4 }) || ok; return ok || (e.n > 0 && !!mdPic(MD_HIT.f)); }
     case 'snd': { if (!u || !u.dash) return false; const a = Math.atan2(u.dash.dy, u.dash.dx); let ok = P.c ? mdSelf(P.c, u, a, { ty: m.t }) : false; if (P.t) ok = mdPlay(P.t, u.x, u.y, a, { id: u.id, L: u.dash.t + 3, h: 4, ty: m.t }) || ok; return ok; }
     case 'nova': { const R = e.r, a = 1.5708, L = e.zone ? P.fill || P.x || P.h : P.fill; let ok = false; if (P.z) ok = mdPlay(P.z, e.x, e.y, 0, { col: 1, ty: m.t }); if (P.x) ok = mdPlay(P.x, e.x, e.y, a, { ty: m.t }) || ok;
-      if (L && L !== P.x) ok = mdFill(L, e.x, e.y, R, e.zone ? 3 : 11, m.t) || ok; if (P.k) ok = mdPlay(P.k, e.x, e.y, a) || ok; if (ok) mdStruck(function (w) { return Math.hypot(w.x - e.x, w.y - e.y) < R + w.r + 4; }, function (w) { mdHurt(m, { h: L === P.h ? null : P.h }, w, a, 4); }); return ok && !(e.zone && mdSmall(L)); } // (an Ultimate's eruption or rain keeps its big shapes too where its own art is small)
-    case 'spray': { if (!P.pour || !mdPour(P.pour, e, P.thrown, m.t)) return false; if (P.thrown && P.a && P.a !== P.pour) mdPour(P.a, e, false, m.t); /* rocks flung over a field of fire */ mdStruck(function (w) { return Math.hypot(w.x - e.x, w.y - e.y) < e.r + w.r; }, function (w) { mdHurt(m, P.pour === P.h ? { z: P.z } : P, w, e.a, 4); }); return true; }
+      if (L && L !== P.x) ok = mdFill(L, e.x, e.y, R, e.zone ? 3 : 11, m.t) || ok; if (P.k) ok = mdPlay(P.k, e.x, e.y, a) || ok; if (ok) mdStruck(function (w) { return hyp(w.x - e.x, w.y - e.y) < R + w.r + 4; }, function (w) { mdHurt(m, { h: L === P.h ? null : P.h }, w, a, 4); }); return ok && !(e.zone && mdSmall(L)); } // (an Ultimate's eruption or rain keeps its big shapes too where its own art is small)
+    case 'spray': { if (!P.pour || !mdPour(P.pour, e, P.thrown, m.t)) return false; if (P.thrown && P.a && P.a !== P.pour) mdPour(P.a, e, false, m.t); /* rocks flung over a field of fire */ mdStruck(function (w) { return hyp(w.x - e.x, w.y - e.y) < e.r + w.r; }, function (w) { mdHurt(m, P.pour === P.h ? { z: P.z } : P, w, e.a, 4); }); return true; }
     case 'blink': { const L = P.c || P.a || P.h; if (!mdIn(L)) return false; mdPlay(L, e.x, e.y, 1.5708, { ty: m.t }); return mdPlay(L, e.tx, e.ty, 1.5708, { late: 6, ty: m.t }); }
     case 'wall': { const L = P.a || P.x || P.h; if (!mdIn(L)) return false; for (let i = 0; i < e.n; i += mdWide(L) > 60 ? 2 : 1) { const o = (i - (e.n - 1) / 2) * e.gap; mdPlay(L, e.x - e.ay * o, e.y + e.ax * o, 1.5708, { late: i * 2 }); } return true; }
   }
@@ -231,7 +231,7 @@ function mbThrown(S) { return (S.mode === 'survival' ? HORDE.ranged : [MINION[0]
 function mbWant(u) { if (mdOk()) mbParts(u).forEach(mdWant); }
 function mbShot(p, t) {
   if (!p.basic || p.tower) return false; const ty = p.ty || 0, L = MDB[ty][p.boost ? 's' : 't']; if (!mdIn(L)) return false;
-  const v = Math.hypot(p.vx, p.vy) || 1, ux = p.vx / v, uy = p.vy / v, E = L[0], big = p.boost ? 1 : 0, sm = gA.imageSmoothingEnabled; light(p.x, p.y + 12, 28 + big * 26, TRGB[ty], 0.16 + big * 0.12);
+  const v = hyp(p.vx, p.vy) || 1, ux = p.vx / v, uy = p.vy / v, E = L[0], big = p.boost ? 1 : 0, sm = gA.imageSmoothingEnabled; light(p.x, p.y + 12, 28 + big * 26, TRGB[ty], 0.16 + big * 0.12);
   gA.globalAlpha = 0.2; gA.fillStyle = '#000'; pxOval(gA, p.x, p.y + 14, 4 + big * 4, 2);
   for (let i = 3 + big * 2; i > 0; i--) { const n = i < 3 ? 4 : 2, o = ((t + i) & 2) - 1; gA.globalAlpha = 0.85 - i * 0.14; gA.fillStyle = i < 3 ? TLT[ty] : TCOL[ty]; gA.fillRect(Math.round((p.x - ux * (6 + i * 7) - uy * o - n / 2) / 2) * 2, Math.round((p.y - uy * (6 + i * 7) + ux * o - n / 2) / 2) * 2, n, n); } // a short tail
   gA.globalAlpha = 1; gA.imageSmoothingEnabled = false; mdBlit(gA, MDF[E.f], mdIm[E.f], E.s + Math.floor((t + (p.id || 0) * 5) / E.ft) % E.n, p.x, p.y, Math.atan2(p.vy, p.vx), E.d); gA.imageSmoothingEnabled = sm; return true;
@@ -244,7 +244,7 @@ function mbHit(e) {
 }
 // Who just struck whoever is at (x, y): the rules say only that a blow landed there.
 function mbFrom(x, y) {
-  let b = null, bd = 1e9; for (let i = 0; i < S.mons.length; i++) { const u = S.mons[i]; if (u.dead || u.range > 100 || u.sk !== 'melee' || u.basicCd < u.bint - 5) continue; const dx = x - u.x, dy = y - u.y, d = Math.hypot(dx, dy); if (d < bd && d < 190 && dx * u.fx + dy * u.fy >= d * 0.7) { b = u; bd = d; } } return b;
+  let b = null, bd = 1e9; for (let i = 0; i < S.mons.length; i++) { const u = S.mons[i]; if (u.dead || u.range > 100 || u.sk !== 'melee' || u.basicCd < u.bint - 5) continue; const dx = x - u.x, dy = y - u.y, d = hyp(dx, dy); if (d < bd && d < 190 && dx * u.fx + dy * u.fy >= d * 0.7) { b = u; bd = d; } } return b;
 }
 // A blow up close (e: 'burst' with no move's name; n 3 a plain one, 8 a third, 5 a wild Pokémon's). It swings from the
 // other side each time.

@@ -114,7 +114,7 @@ function smpInfo(b) {
   let on = 0, hit = 0; while (E[on] < mx * 0.01) on++; while (E[hit] < mx * 0.5) hit++;
   return { v: Math.pow(10, Math.max(-7, Math.min(8, (-9.5 - 10 * Math.log10(top / 20 + 1e-9)) * 0.8)) / 20), on: Math.max(0, on * 0.005 - 0.005), hit: Math.max(0, hit * 0.005 - 0.03) };
 }
-const msnd = {}, msndQ = []; let msndBusy = 0, msndT = 0;
+const msnd = Object.create(null), msndQ = []; let msndBusy = 0, msndT = 0;
 function msndWant(names) { if (!AC || !OGG) return; names.forEach(function (n) { (MSND[n] || []).forEach(function (f) { if (f >= 0 && msnd[f] === undefined && msndQ.indexOf(f) < 0) msndQ.push(f); }); }); msndPump(); }
 function msndPump() {
   if (scBusy || scQ.length) { if (!msndT) msndT = setTimeout(function () { msndT = 0; msndPump(); }, 500); return; }

@@ -27,7 +27,7 @@ let hintAt = 0, hintChk = 0;
 function hint(k, s, d, i, at) { const c = st.hints || (st.hints = {}), n = c[k] | 0; if (n >= 3) return false; c[k] = n + 1; hintAt = S.t + 25 * 60; toast(s, 280, { d: d, i: i, tip: true, at: at }); save(); return true; }
 function hints(H) {
   if (paused || S.over || S.t < hintChk || S.t < 5 * 60 || S.t < hintAt) return; hintChk = S.t + 30; const key = kbTips();
-  const foe = S.mons.some(function (m) { return m.team !== H.team && !m.dead && !hidden(S, H.team, m) && Math.hypot(m.x - H.x, m.y - H.y) < 560; });
+  const foe = S.mons.some(function (m) { return m.team !== H.team && !m.dead && !hidden(S, H.team, m) && hyp(m.x - H.x, m.y - H.y) < 560; });
   if (!H.dead && H.hp < H.mhp * 0.3 && !inBase(H, H.team) && !foe && hint('recall', 'Low on HP?', (key ? 'Press ' + K('b') : 'Tap the house') + ', then stand still for 3 s to go home', { btn: 'rec' }, 'rec')) return;
   if (!H.dead && !(H.biCd > 0) && H.hp < H.mhp * 0.5 && S.t - H.lastHurt < 60 && hint('item', BITEMS[H.bi].n + ' is ready', (key ? K('t') + ': ' : '') + BITEMS[H.bi].d, { btn: 'itb' }, 'itb')) return;
   if (!H.dead && S.structs.some(function (s) { return !s.dead && s.team !== H.team && s.tgt === H.id; }) && hint('tower', 'The tower is on you', 'Let your minions walk in first', 'tower')) return;

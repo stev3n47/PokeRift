@@ -23,7 +23,7 @@ test('the stall stands in the shop: opened, bought from and sold to', () => {
   assert.ok(!/#shop[^{]*\.note\b/.test(css), 'the old note is gone'); assert.match(css, /#shop \.stall\{/);
 });
 test('each half of the Stadium has its emblem, inside its ring', () => {
-  const X = vm.createContext({}); vm.runInContext(read('js/arena.js') + ';this.emblemAt=emblemAt;this.PITCH=PITCH;', X); const R = X.PITCH.mark;
+  const X = vm.createContext({ hyp: Math.hypot, supple: function (o) { return o; } }); vm.runInContext(read('js/arena.js') + ';this.emblemAt=emblemAt;this.PITCH=PITCH;', X); const R = X.PITCH.mark;
   [16, 32].forEach((paint, t) => { const n = {}; for (let y = -R - 4; y <= R + 4; y++) for (let x = -R - 4; x <= R + 4; x++) { const m = X.emblemAt(t, x + 0.5, y + 0.5); n[m] = (n[m] || 0) + 1; if (Math.hypot(x + 0.5, y + 0.5) > R) assert.strictEqual(m, 0); assert.ok([0, 8, paint].concat(t ? [-1] : []).includes(m), t + ': ' + m); }
     assert.ok(n[paint] > 300 && n[paint] < 2200, 'painted ' + n[paint]); assert.ok(n[8] > 250, 'chalk ' + n[8]); });
 });

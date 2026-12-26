@@ -34,7 +34,7 @@ function* guardCast() {
     for (let i = 0; i < GDB.length; i++) { const L = GDB[i]; let q;
       if (L[0] === 'e') { const a = (ax - L[3]) / L[6], b = (y - L[4]) / L[7], c = (z - L[5]) / L[8], k = Math.sqrt(a * a + b * b + c * c); q = (k - 1) * Math.min(L[6], L[7], L[8]); }
       else if (L[0] === 'c') { const vx = L[6] - L[3], vy = L[7] - L[4], vz = L[8] - L[5], t = Math.max(0, Math.min(1, ((ax - L[3]) * vx + (y - L[4]) * vy + (z - L[5]) * vz) / (vx * vx + vy * vy + vz * vz))); q = Math.hypot(ax - L[3] - vx * t, y - L[4] - vy * t, z - L[5] - vz * t) - (L[9] + (L[10] - L[9]) * t); }
-      else q = Math.max(Math.hypot(x, y - (L[6] || 0)) - L[5], L[3] - z, z - L[4]);
+      else q = Math.max(hyp(x, y - (L[6] || 0)) - L[5], L[3] - z, z - L[4]);
       const s = L[2]; if (q < d) hm = L[1]; if (s && d < 90) { const h = Math.max(0, Math.min(1, 0.5 + (d - q) / (2 * s))); d = d * (1 - h) + q * h - s * h * (1 - h); } else d = Math.min(d, q); }
     return d; };
   const LX = -0.52, LY = 0.42, LZ = 0.74;
@@ -78,7 +78,7 @@ function drawGuard(d, t) {
   const X = Math.round(d.x / 2), Y = Math.round(d.y / 2), C = BZFIRE[d.team], H = S.human; let a = GDA.get(d); if (!a) GDA.set(d, a = { k: 1, lean: 0, ex: 0, ey: 0, hot: 0, blink: 200 + (X * 7 + Y) % 240, t: t });
   const T = st.calm ? 0 : t, gu = st.calm ? 0 : twGust(d.x, d.y, t), since = t - gdCheer[d.team], roar = since >= 0 && since < 90 ? 1 - since / 90 : 0;
   if (!paused && t !== a.t) { // who is near: it watches the closest, an enemy first; one rushing past drags the fire after it
-    a.t = t; let bd = 1e9, w = null, pull = 0; for (let i = 0; i < S.mons.length; i++) { const u = S.mons[i]; if (u.dead || (u.team !== H.team && hidden(S, H.team, u))) continue; const q = Math.hypot(u.x - d.x, u.y - d.y); if (q < 340) { const e = q - (u.team !== d.team ? 200 : 0); if (e < bd) { bd = e; w = u; } if (q < 130 && (u.moving || u.dash)) pull += (u.dash ? 3.4 : 1.9) * Math.sign(u.fx || 0) * (1 - q / 170); } }
+    a.t = t; let bd = 1e9, w = null, pull = 0; for (let i = 0; i < S.mons.length; i++) { const u = S.mons[i]; if (u.dead || (u.team !== H.team && hidden(S, H.team, u))) continue; const q = hyp(u.x - d.x, u.y - d.y); if (q < 340) { const e = q - (u.team !== d.team ? 200 : 0); if (e < bd) { bd = e; w = u; } if (q < 130 && (u.moving || u.dash)) pull += (u.dash ? 3.4 : 1.9) * Math.sign(u.fx || 0) * (1 - q / 170); } }
     a.ex = w ? clamp(Math.round((w.x - d.x) / 70), -1, 1) : 0; a.ey = w ? (w.y - d.y > 60 ? 1 : 0) : 0; const foe = w && w.team !== d.team;
     a.hot += ((foe ? 1 : 0) - a.hot) * 0.08; a.lean += ((st.calm ? 0 : clamp(0.9 * gu + pull, -2.6, 2.6)) - a.lean) * 0.14; const kt = 1 + 0.1 * gu + 0.22 * a.hot + 0.75 * roar; a.k += (kt - a.k) * (kt > a.k ? 0.3 : 0.07); if (--a.blink < -7) a.blink = 170 + Math.random() * 260;
     if (!st.calm && Math.random() < 0.03 + 0.1 * gu + 0.15 * a.hot + 0.7 * roar) emit('spark', d.x + a.lean * 6, d.y, 92, roar ? 2 : 1, { spd: 0.4 + roar, up: 1.6 + roar, life: 28, jx: 12, c: C[3] });
@@ -116,11 +116,11 @@ const DENR = [45, 38, 33, 17], DENY = 0.82; // its ring's edge, its runes' ring,
 function denRune(i) { const a = i / 8 * 6.283185 - 1.570796; return [Math.round(Math.cos(a) * 39.5), Math.round(Math.sin(a) * 39.5 * DENY)]; }
 function denPaint(g, cx, cy) { // cut into the rock: a groove is dark, darkest on the side the sun can't reach, with a lit lip beyond it
   const R = 50, cut = new Uint8Array((R * 2 + 1) * (R * 2 + 1)), W = R * 2 + 1, at = function (x, y) { return x < -R || y < -R || x > R || y > R ? 0 : cut[(y + R) * W + x + R]; };
-  for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) { const r = Math.hypot(x, y / DENY), a = Math.atan2(y / DENY, x) / 6.283185 * 16 + 16.5, f = Math.abs(a - Math.floor(a) - 0.5) * 6.283185 * r / 16, odd = Math.floor(a) & 1; if ((r >= 45 && r < 47) || (r >= 32.5 && r < 33.6) || (r >= 16 && r < 18) || (odd && r > 20 && r < 30 && f < 1.4 * (30 - r) / 10 + 0.3) || (odd && r > 35.5 && r < 43 && f < 0.6)) cut[(y + R) * W + x + R] = 1; }
+  for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) { const r = hyp(x, y / DENY), a = Math.atan2(y / DENY, x) / 6.283185 * 16 + 16.5, f = Math.abs(a - Math.floor(a) - 0.5) * 6.283185 * r / 16, odd = Math.floor(a) & 1; if ((r >= 45 && r < 47) || (r >= 32.5 && r < 33.6) || (r >= 16 && r < 18) || (odd && r > 20 && r < 30 && f < 1.4 * (30 - r) / 10 + 0.3) || (odd && r > 35.5 && r < 43 && f < 0.6)) cut[(y + R) * W + x + R] = 1; }
   for (let i = 0; i < 8; i++) { const p = denRune(i); RUNES[i].forEach(function (r, j) { for (let k = 0; k < 5; k++) if (r[k] === '#') cut[(p[1] - 3 + j + R) * W + p[0] - 2 + k + R] = 1; }); }
   // the seal's own dressed stone under it: wedges between the spokes, each a tone of its own, worn, with moss at its edge
   const S5 = ['#4b4e60', '#5c6072', '#6d7284', '#7e8493', '#9096a2', '#a6abb2'], MO = ['#3b7a4c', '#55984f', '#78b658'];
-  for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) { const r = Math.hypot(x, y / DENY); if (r >= 48) continue; const a = Math.atan2(y / DENY, x) / 6.283185 * 8 + 8.5, band = r < 16 ? 0 : r < 33 ? 1 : r < 45 ? 2 : 3, id = gHash(Math.floor(a), band, 22), nz = GRD.noise((cx + x) / 6, (cy + y) / 5, 23), h = gHash(x + cx, y + cy, 24);
+  for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) { const r = hyp(x, y / DENY); if (r >= 48) continue; const a = Math.atan2(y / DENY, x) / 6.283185 * 8 + 8.5, band = r < 16 ? 0 : r < 33 ? 1 : r < 45 ? 2 : 3, id = gHash(Math.floor(a), band, 22), nz = GRD.noise((cx + x) / 6, (cy + y) / 5, 23), h = gHash(x + cx, y + cy, 24);
     let t = (band === 0 ? 1.9 : band === 3 ? 3.7 : 2.7) + (id < 0.3 ? -0.5 : id > 0.7 ? 0.5 : 0) + (nz - 0.5) * 1.7 + (h < 0.05 ? -1 : h > 0.96 ? 1 : 0); const ms = GRD.noise((cx + x) / 9 + 30, (cy + y) / 8, 25) + (r > 40 ? 0.1 : r > 30 ? 0.03 : -0.2);
     if (r >= 47) { if (x + y < 0) continue; g.fillStyle = '#3c3f52'; } else g.fillStyle = ms > 0.74 ? MO[h < 0.3 ? 0 : h > 0.8 ? 2 : 1] : S5[Math.max(0, Math.min(5, Math.round(t)))]; g.fillRect(cx + x, cy + y, 1, 1); }
   for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) { const c = at(x, y), l = at(x - 1, y - 1) || at(x, y - 1), w = gHash(x + cx, y + cy, 21);
@@ -128,7 +128,7 @@ function denPaint(g, cx, cy) { // cut into the rock: a groove is dark, darkest o
 }
 const STRAW = ['#3c2a1e', '#63472a', '#8a6634', '#b08c46', '#d0b05c', '#e8d086', '#f6eab0'];
 function nestPaint(g, cx, cy, rx, ry, seed) { // a ring of straw woven over and under, a hollow in it lined with leaves
-  for (let y = -ry - 3; y <= ry + 4; y++) for (let x = -rx - 3; x <= rx + 3; x++) { const a = Math.atan2(y / ry, x / rx), rag = (gHash(Math.floor((a + 4) * 7), 1, seed) - 0.5) * 0.12, r = Math.hypot(x / rx, y / ry) + rag; if (r > 1.16) continue; const X = cx + x, Y = cy + y;
+  for (let y = -ry - 3; y <= ry + 4; y++) for (let x = -rx - 3; x <= rx + 3; x++) { const a = Math.atan2(y / ry, x / rx), rag = (gHash(Math.floor((a + 4) * 7), 1, seed) - 0.5) * 0.12, r = hyp(x / rx, y / ry) + rag; if (r > 1.16) continue; const X = cx + x, Y = cy + y;
     if (r > 1) { if (x + y > 0) { g.fillStyle = 'rgba(40,24,30,.36)'; g.fillRect(X, Y, 1, 1); } continue; }
     let t, C = STRAW; const h = gHash(x + 60, y + 60, seed);
     if (r < 0.56) { t = r > 0.44 && x + y * 1.4 < 0 ? 1 : 2 + (GRD.noise(X / 3, Y / 2.4, seed) > 0.55 ? 1 : 0); if (h < 0.09) { C = h < 0.05 ? ['', '#2f6b3c', '#3f8344', '#62a24c'] : ['', '#8a4a24', '#b06a2c', '#d08a3a']; t = Math.min(3, t); } } // the lining, darker under the near lip of the rim
@@ -150,7 +150,7 @@ function crabPaint(g, cx, cy, seed) {
   const dot = function (x, y, c, w, h) { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), w || 1, h || 1); }, S5 = CRSAND;
   for (let j = 0; j < 2; j++) { let a = j ? 3.5 : 0.35, x = cx + Math.cos(a) * 12, y = cy + Math.sin(a) * 7; for (let k = 0; k < 5; k++) { a += (gHash(j * 9 + k, 3, seed) - 0.5) * 0.5; x += Math.cos(a) * 3; y += Math.sin(a) * 2; const nx = -Math.sin(a) * 2.6, ny = Math.cos(a) * 2; dot(x + nx, y + ny, 'rgba(90,60,44,.55)'); dot(x - nx, y - ny, 'rgba(90,60,44,.55)'); dot(x + nx * 0.5 + 1, y + ny * 0.5, 'rgba(90,60,44,.4)'); } } // side by side, as it walks
   for (let q = 0; q < 2; q++) for (let i = 0, n = q ? 17 : 11; i < n; i++) { const a = i / n * 6.283 + gHash(i, q, seed) * 0.35, r = q ? 1 : 0.72, h = gHash(i, 5 + q, seed); if (h < 0.24 || Math.sin(a) > 0.86) continue; const x = cx + Math.cos(a) * 18 * r, y = cy + 1 + Math.sin(a) * 11 * r; dot(x, y + 1, S5[1], 2, 1); dot(x, y, S5[3], 2, 1); dot(x, y, S5[5]); }
-  for (let y = -7; y <= 7; y++) for (let x = -10; x <= 10; x++) { const r = Math.hypot(x / 9.6, y / 6.4) + (gHash((Math.atan2(y, x) + 4) * 4 | 0, 1, seed) - 0.5) * 0.14, d = Math.hypot(x / 5.4, (y - 0.5) / 3.3); if (r > 1) { if (r < 1.18 && x + y > 1) dot(cx + x, cy + y, 'rgba(90,60,44,.5)'); continue; }
+  for (let y = -7; y <= 7; y++) for (let x = -10; x <= 10; x++) { const r = hyp(x / 9.6, y / 6.4) + (gHash((Math.atan2(y, x) + 4) * 4 | 0, 1, seed) - 0.5) * 0.14, d = hyp(x / 5.4, (y - 0.5) / 3.3); if (r > 1) { if (r < 1.18 && x + y > 1) dot(cx + x, cy + y, 'rgba(90,60,44,.5)'); continue; }
     if (d < 1) { dot(cx + x, cy + y, d > 0.72 && y > 0.5 ? '#6e4a3c' : y < -1 || d < 0.6 ? '#1c1424' : '#34222e'); continue; } // the hole, a little light on its far lip
     const slope = (x * 0.6 + y * 0.9) / 7 * (r > 0.78 ? 1 : -0.7), t = 3.4 - slope * 2.6 + (gHash(x + 40, y + 40, seed) - 0.5) * 0.9; dot(cx + x, cy + y, S5[Math.max(1, Math.min(5, Math.round(t)))]); }
   [[-17, 7, 0], [15, -8, 1], [19, 5, 2]].forEach(function (p) { const x = cx + p[0], y = cy + p[1]; dot(x, y + 2, 'rgba(90,60,44,.5)', 4, 1); // a scallop, a whelk, a pebble

@@ -5,7 +5,7 @@ const test = require('node:test'), assert = require('node:assert'), fs = require
 const read = function (f) { return fs.readFileSync(path.join(__dirname, '..', f), 'utf8'); };
 const main = read('js/main.js'), a = main.indexOf('function txtLayout(hud) {'), fn = main.slice(a, main.indexOf('\n}\n', a) + 2);
 function layout(units, list, hud, bars) {
-  const c = vm.createContext(Object.assign({ Math: Math, U: units, texts: list, hud: hud }, bars ? { BARQ: bars } : {})); vm.runInContext('const S = { human: U[0] }, EFFUP = {}, EFFDN = {}; function unitById(i) { return U.find(function (u) { return u.id === i; }); } function isStruct(u) { return u.k === "tow"; } function hidden(s, t, u) { return !!u.hid; }' + fn + 'txtLayout(hud);', c); return list;
+  const c = vm.createContext(Object.assign({ hyp: Math.hypot, supple: function (o) { return o; }, Math: Math, U: units, texts: list, hud: hud }, bars ? { BARQ: bars } : {})); vm.runInContext('const S = { human: U[0] }, EFFUP = {}, EFFDN = {}; function unitById(i) { return U.find(function (u) { return u.id === i; }); } function isStruct(u) { return u.k === "tow"; } function hidden(s, t, u) { return !!u.hid; }' + fn + 'txtLayout(hud);', c); return list;
 }
 const mon = function (id, x, y, o) { return Object.assign({ id: id, k: 'mon', x: x, y: y, top: y - 60 }, o || {}); }, num = function (id, s, o) { return Object.assign({ id: id, s: s, x: 0, y: 0, w: s.length * 12, life: 40 }, o || {}); };
 const box = function (f) { const h = f.minor ? 9 : 18; return [f.gx - f.w / 2, f.gy - h / 2, f.gx + f.w / 2, f.gy + h / 2]; }, hit = function (p, q) { return p[0] < q[2] - 0.5 && q[0] < p[2] - 0.5 && p[1] < q[3] - 2.5 && q[1] < p[3] - 2.5; }; // (their dark outlines may touch)
@@ -25,7 +25,7 @@ test('numbers: yours keep their place beside you, and those of someone who has j
   const late = num(7, '30', { x: 80, y: 120 }); layout(U, [late]); assert.ok(Number.isFinite(late.gx) && Number.isFinite(late.gy), 'of someone not in the match any more');
 });
 test('numbers: other fights run up in one per Pokémon, yours never do with theirs', function () {
-  const b = main.indexOf('const TALLY = {'), e = main.indexOf('// Damage and healing numbers: they pop in big', b), c = vm.createContext({ S: { t: 10, human: { id: 1 } }, texts: [] }); vm.runInContext('const TXTN = /^(\\+?)(\\d+)(!?)$/;' + main.slice(b, e), c);
+  const b = main.indexOf('const TALLY = {'), e = main.indexOf('// Damage and healing numbers: they pop in big', b), c = vm.createContext({ hyp: Math.hypot, supple: function (o) { return o; }, S: { t: 10, human: { id: 1 } }, texts: [] }); vm.runInContext('const TXTN = /^(\\+?)(\\d+)(!?)$/;' + main.slice(b, e), c);
   const say = function (id, s, col, me) { const ev = { id: id, s: s, c: col, me: me ? 1 : 0 }; if (!c.txtMerge(ev)) c.texts.push({ id: id, s: s, c: col, life: 45, minor: !me, t0: c.S.t }); }, on = function () { return c.texts.map(function (f) { return f.s; }).join(' '); };
   say(2, '40', 'white'); say(2, '90', 'red'); say(2, '30!', 'white'); assert.strictEqual(on(), '160!'); assert.strictEqual(c.texts[0].c, 'red', 'the colour of the hardest'); say(2, '+25', 'green'); assert.strictEqual(on(), '160! +25', 'healing apart');
   say(2, '50', 'white', true); say(2, '10', 'white'); assert.strictEqual(on(), '170! +25 50', 'yours stands by itself'); say(3, '10', 'white'); assert.strictEqual(on(), '170! +25 50 10');
@@ -45,7 +45,7 @@ test('numbers: in a crowd they keep off everyone\'s bars, and beside their own w
     for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) assert.ok(!hit(box(L[i]), box(L[j])), L[i].s + ' and ' + L[j].s); });
 });
 test('what a KO pays is told over your target, not over everyone (v160)', function () {
-  const i = main.indexOf('function koTag('), tag = main.slice(i, main.indexOf('\n', i)), c = vm.createContext({ MAP: {}, shutdown: function () { return 15; }, koBounty: function (s, u) { return u.price; } }); vm.runInContext(tag, c); const H = { team: 0 }, a = { team: 1, price: 60 }, b = { team: 1, price: 180 }, mate = { team: 0, price: 200 };
+  const i = main.indexOf('function koTag('), tag = main.slice(i, main.indexOf('\n', i)), c = vm.createContext({ hyp: Math.hypot, supple: function (o) { return o; }, MAP: {}, shutdown: function () { return 15; }, koBounty: function (s, u) { return u.price; } }); vm.runInContext(tag, c); const H = { team: 0 }, a = { team: 1, price: 60 }, b = { team: 1, price: 180 }, mate = { team: 0, price: 200 };
   assert.strictEqual(c.koTag({}, a, H, a), '+15'); assert.strictEqual(c.koTag({}, b, H, a), ''); assert.strictEqual(c.koTag({}, mate, H, a), ''); c.MAP.river = 1; assert.strictEqual(c.koTag({}, a, H, a), '+60₽'); assert.strictEqual(c.koTag({}, a, H, b), ''); assert.strictEqual(c.koTag({}, b, H, a), '+180₽', 'a real price on its head');
 });
 test('numbers: they do not follow someone into the grass', function () {
@@ -53,7 +53,7 @@ test('numbers: they do not follow someone into the grass', function () {
   const g = num(2, '9', { x: 260, y: 210 }); layout(U, [g]); assert.strictEqual(g.gx, 130, 'one that comes up while it is hidden stands where the rules put it');
 });
 
-const clouds = function () { const c = vm.createContext({ Math: Math, console: console, Uint32Array: Uint32Array, Float32Array: Float32Array, Uint8Array: Uint8Array, WeakMap: WeakMap, MAP: { id: 'rift' }, module: { exports: {} } }); vm.runInContext(read('js/ground.js').replace(/^if \(typeof module.*$/m, '') + ';\n' + read('js/blast.js').replace(/^if \(typeof module.*$/m, ''), c); return function (s) { return vm.runInContext(s, c); }; };
+const clouds = function () { const c = vm.createContext({ hyp: Math.hypot, supple: function (o) { return o; }, Math: Math, console: console, Uint32Array: Uint32Array, Float32Array: Float32Array, Uint8Array: Uint8Array, WeakMap: WeakMap, MAP: { id: 'rift' }, module: { exports: {} } }); vm.runInContext(read('js/ground.js').replace(/^if \(typeof module.*$/m, '') + ';\n' + read('js/blast.js').replace(/^if \(typeof module.*$/m, ''), c); return function (s) { return vm.runInContext(s, c); }; };
 test('smoke: a plume is one body from its foot up, thins as it climbs, and never touches its picture\'s edge', function () {
   const run = clouds(); run('function pic(k, f, s) { const d = FXS[k], e = Math.max(s, 0.6), w = Math.ceil(d.w * e), h = Math.ceil(d.h * e), B = blast(w, h, Math.round(d.ax * e), Math.round(d.ay * e), d.soft); d.draw(B, f, s); return B; }');
   [0.7, 0.9].forEach(function (s) { for (let f = 0; f < 24; f += 3) { const r = run('(function () { const B = pic("smoke", ' + f + ', ' + s + '), w = B.w, h = B.h, D = B.D, seen = new Uint8Array(w * h); let n = 0, best = 0, edge = 0; for (let i = 0; i < w * h; i++) { if (!D[i]) continue; n++; if (i % w === 0 || i % w === w - 1 || i < w || i >= w * (h - 1)) edge++; if (seen[i]) continue; let c = 0; const Q = [i]; seen[i] = 1; while (Q.length) { const p = Q.pop(); c++; [p - 1, p + 1, p - w, p + w].forEach(function (q) { if (D[q] && !seen[q]) { seen[q] = 1; Q.push(q); } }); } best = Math.max(best, c); } return [n, best, edge]; })()');

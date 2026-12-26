@@ -93,7 +93,7 @@ function wxGround(t, ix, iy) {
 const WXW = [];
 function wxBall(f) {
   if (WXW[f]) return WXW[f]; const c = document.createElement('canvas'), R = 8, g = c.getContext('2d'); c.width = c.height = R * 2 + 1;
-  for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) { const d = Math.hypot(x, y); if (d > R + 0.3) continue; const a = Math.atan2(y, x) + f * 0.785, s = Math.sin(a * 5 + d * 1.1) + Math.sin(d * 1.9 - a * 3), rim = d > R - 0.9, lit = x + y < -2; if (rim && s < -0.9) continue;
+  for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) { const d = hyp(x, y); if (d > R + 0.3) continue; const a = Math.atan2(y, x) + f * 0.785, s = Math.sin(a * 5 + d * 1.1) + Math.sin(d * 1.9 - a * 3), rim = d > R - 0.9, lit = x + y < -2; if (rim && s < -0.9) continue;
     g.fillStyle = rim ? '#3f2812' : s > 0.75 ? (lit ? '#f3d391' : '#c99a55') : s > -0.3 ? (lit ? '#b98545' : '#8a5f2d') : '#553718'; g.fillRect(x + R, y + R, 1, 1); } return (WXW[f] = c);
 }
 function wxWeed(i, t, ix, iy) { // round and round the view, crossing it, and only ever moved while out of sight
@@ -104,7 +104,7 @@ function wxWeed(i, t, ix, iy) { // round and round the view, crossing it, and on
 // ----- in the air, over everyone -----
 let WXV = null, WXO = {}; // the low banks' own canvas; the rounds they are parted by
 function wxHole(r, col) { // a gap r wide to each side: rounded bites, not a compass circle. In white it is the crest that curls round it
-  const id = r + (col || ''); if (WXO[id]) return WXO[id]; const c = document.createElement('canvas'), g = c.getContext('2d'), H = Math.ceil(r * 0.72); c.width = r * 2; c.height = H * 2; g.fillStyle = col || '#000'; for (let y = 0; y < H * 2; y++) for (let x = 0; x < r * 2; x++) { const dx = (x + 0.5 - r) / r, dy = (y + 0.5 - H) / H, a = Math.atan2(dy, dx); if (Math.hypot(dx, dy) < 0.86 + 0.13 * Math.abs(Math.sin(a * 3.5 + r))) g.fillRect(x, y, 1, 1); } return (WXO[id] = c);
+  const id = r + (col || ''); if (WXO[id]) return WXO[id]; const c = document.createElement('canvas'), g = c.getContext('2d'), H = Math.ceil(r * 0.72); c.width = r * 2; c.height = H * 2; g.fillStyle = col || '#000'; for (let y = 0; y < H * 2; y++) for (let x = 0; x < r * 2; x++) { const dx = (x + 0.5 - r) / r, dy = (y + 0.5 - H) / H, a = Math.atan2(dy, dx); if (hyp(dx, dy) < 0.86 + 0.13 * Math.abs(Math.sin(a * 3.5 + r))) g.fillRect(x, y, 1, 1); } return (WXO[id] = c);
 }
 // The banks low on the ground, under everyone: fog lies nearly still and parts round whoever walks, sand goes by.
 function wxLow(k, t, ix, iy) {

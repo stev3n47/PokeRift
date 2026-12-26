@@ -15,7 +15,7 @@ function daisReach() {
   for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) { const k = top(x, y); K[y * W + x] = k === 3 || (k === 2 && top(x, y - 1) > 1 && top(x - 1, y) > 1) ? 3 : k === 2 || k === 4 ? 2 : 0; }
   const at = []; for (let y = 1; y < W - 1; y++) for (let x = 1; x < W - 1; x++) { const i = y * W + x; if (K[i] || K[i - 1] > 1 || K[i + 1] > 1 || K[i - W] > 1 || K[i + W] > 1) at.push(i); }
   n = at.length; const O = { i: Int32Array.from(at), x: new Float32Array(n), r: new Uint8Array(n), n: new Float32Array(n), k: new Uint8Array(n) };
-  at.forEach(function (i, j) { const x = i % W, y = (i - x) / W; O.x[j] = x + 0.5 - H; O.r[j] = Math.hypot(x + 0.5 - H, y + 0.5 - H); O.n[j] = gHash(x >> 1, y >> 1, 47); O.k[j] = K[i] || 1; }); return O;
+  at.forEach(function (i, j) { const x = i % W, y = (i - x) / W; O.x[j] = x + 0.5 - H; O.r[j] = hyp(x + 0.5 - H, y + 0.5 - H); O.n[j] = gHash(x >> 1, y >> 1, 47); O.k[j] = K[i] || 1; }); return O;
 }
 // Whose it is: 0 or 1 a team's, 2 fought over, -1 nobody's.
 function daisWho() { const s = S.score; return S.hill ? S.hill.own : S.mode === 'duel' && s && s[0] !== s[1] ? (s[0] > s[1] ? 0 : 1) : -1; }

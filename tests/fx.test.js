@@ -4,7 +4,7 @@
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path'), vm = require('vm');
 
 function fx() {
-  const c = vm.createContext({ Math: Math, console: console });
+  const c = vm.createContext({ hyp: Math.hypot, supple: function (o) { return o; }, Math: Math, console: console });
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'fx.js'), 'utf8'), c, { filename: 'fx.js' });
   return function (src) { return vm.runInContext(src, c); };
 }
@@ -19,7 +19,7 @@ test('fx: effects queue up to the frame budget and no further', function () {
 // Everything on the effects layer is filled in whole art pixels (two world units), so nothing on it is softer or finer
 // than the world under it. These draw into a list instead of a canvas.
 function px() {
-  const c = vm.createContext({ Math: Math, console: console, R: [] });
+  const c = vm.createContext({ hyp: Math.hypot, supple: function (o) { return o; }, Math: Math, console: console, R: [] });
   ['pixel.js', 'fx.js'].forEach(function (f) { vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), c, { filename: f }); });
   vm.runInContext('const G = { fillStyle: "", fillRect: function (x, y, w, h) { R.push([x, y, w, h, this.fillStyle]); }, beginPath: function () { }, fill: function () { } }; G.rect = G.fillRect;' +
     // a picture written pixel by pixel counts as a box for every pixel in it
@@ -54,7 +54,7 @@ test('fx: a slash stays in its picture, faces the swing and is gone by the end',
 });
 
 test('fx: only so many slashes at once, and a swing with no type is a plain one', function () {
-  let cut = 0; const c = vm.createContext({ Math: Math, console: console, S: { t: 5 }, mdMow: function () { cut++; } }), run = function (s) { return vm.runInContext(s, c); };
+  let cut = 0; const c = vm.createContext({ hyp: Math.hypot, supple: function (o) { return o; }, Math: Math, console: console, S: { t: 5 }, mdMow: function () { cut++; } }), run = function (s) { return vm.runInContext(s, c); };
   run(fs.readFileSync(path.join(__dirname, '..', 'js', 'fx.js'), 'utf8')); run('for (let i = 0; i < 60; i++) slashFx(0, 0, 0, 10, undefined, i & 1)');
   assert.strictEqual(cut, 60, 'every swing cuts the grass it passes (js/meadow.js)');
   assert.strictEqual(run('slashes.length'), 24); assert.strictEqual(run('slashes[0].ty'), 0); assert.ok(run('slashes[0].r') >= 28);

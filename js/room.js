@@ -25,7 +25,7 @@ function roomPush(Q) {
     const R = a.r + b.r; let ex = (b.x + b.dx - a.x - a.dx) / R, ey = (b.y + b.dy - a.y - a.dy) / (R * K.deep), d = ex * ex + ey * ey; if (d >= 1) continue; d = Math.sqrt(d);
     if (d < 0.05) { const t = (a.n * 7 + b.n * 13) * 2.4; ex = Math.cos(t); ey = Math.sin(t); } else { ex /= d; ey /= d; } // right on top of each other: any way will do, as long as it stays the same one
     const p = (1 - d) * K.push * R / W; a.dx -= ex * p * a.w; a.dy -= ey * p * K.deep * a.w; b.dx += ex * p * b.w; b.dy += ey * p * K.deep * b.w; }
-  for (let i = 0; i < n; i++) { const a = Q[i]; let mx = a.dx - a.px, my = a.dy - a.py, m = Math.hypot(mx, my); if (m > K.step) { a.dx = a.px + mx * K.step / m; a.dy = a.py + my * K.step / m; } m = Math.hypot(a.dx, a.dy); if (m > a.cap) { a.dx *= a.cap / m; a.dy *= a.cap / m; } }
+  for (let i = 0; i < n; i++) { const a = Q[i]; let mx = a.dx - a.px, my = a.dy - a.py, m = hyp(mx, my); if (m > K.step) { a.dx = a.px + mx * K.step / m; a.dy = a.py + my * K.step / m; } m = hyp(a.dx, a.dy); if (m > a.cap) { a.dx *= a.cap / m; a.dy *= a.cap / m; } }
 }
 // The nearest whole art pixel, kept until the true value is well past half way to the next, so nobody trembles between two.
 function roomSnap(was, v) { return Math.abs(v - was) > 1.5 ? Math.round(v / 2) * 2 : was; }
@@ -44,6 +44,6 @@ function roomOut() { for (let i = 0; i < ROOMT.length; i++) { const q = ROOMT[i]
 const ROOME = { burst: 1, impact: 1, die: 1, ko: 1, smite: 1, swing: 1, item: 1, orb: 0 };
 function roomEv(e) {
   if (!ROOMT.length || !ROOME[e.t] || e.x === undefined || e.miss) return; let w = null, b = 34;
-  for (let i = 0; i < ROOMT.length; i++) { const q = ROOMT[i], d = Math.hypot(q.x - e.x, q.y - e.y); if (d < b) { b = d; w = q; } }
+  for (let i = 0; i < ROOMT.length; i++) { const q = ROOMT[i], d = hyp(q.x - e.x, q.y - e.y); if (d < b) { b = d; w = q; } }
   if (w) { e.x += w.sx; e.y += w.sy; }
 }

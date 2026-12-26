@@ -48,7 +48,7 @@ function stallTone(h) { const a = kyInt(h), f = function (v) { return '#' + ((v 
 function stallPaint(W, H, col) {
   const mk = function (w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }, D = STL.wood, cy = H - STL.top, bk = [0, 1].map(function (v) {
     const c = mk(W, H), g = c.getContext('2d'); stallPx(g, 0, 0, W, H, STL.wall[1]); for (let x = 3; x < W; x += 11) { stallPx(g, x, 0, 1, H, STL.wall[0]); stallPx(g, x + 1, 0, 1, H, STL.wall[2]); }
-    const lx = 5, ly = STL.awn + 6; for (let y = 0; y < cy; y++) for (let x = 0; x < 40; x++) { const d = Math.hypot(x - lx, (y - ly) * 1.1), R = 13 + v; if (d < R * 0.55 || (d < R && ((x + y) & 1))) stallPx(g, x, y, 1, 1, d < R * 0.55 ? '#6e4636' : '#4a3030'); }
+    const lx = 5, ly = STL.awn + 6; for (let y = 0; y < cy; y++) for (let x = 0; x < 40; x++) { const d = hyp(x - lx, (y - ly) * 1.1), R = 13 + v; if (d < R * 0.55 || (d < R && ((x + y) & 1))) stallPx(g, x, y, 1, 1, d < R * 0.55 ? '#6e4636' : '#4a3030'); }
     stallPx(g, lx, STL.awn, 1, 4, STL.edge); stallPx(g, lx - 2, STL.awn + 3, 5, 1, D[2]); stallPx(g, lx - 2, STL.awn + 4, 5, 5, v ? '#ffc94a' : '#ffd96a'); stallPx(g, lx - 1, STL.awn + 5, 3, 3, v ? '#fff0b0' : '#fffbe0'); stallPx(g, lx - 2, STL.awn + 9, 5, 1, D[2]);
     stallPx(g, 0, STL.awn - 1, W, 3, STL.wall[0]);
     const sx = 140; if (W > sx + 12) { const sy = cy - 6; stallPx(g, sx, sy, W - sx, 1, D[3]); stallPx(g, sx, sy + 1, W - sx, 1, D[1]); stallPx(g, sx, sy + 2, W - sx, 1, STL.wall[0]); for (let i = 0, x = sx + 3; x + 6 < W; i++, x += 9) { const q = STL.goods[i % STL.goods.length], P = STL.pics[q[0]]; stallPic(g, P, x, sy - P.length, stallTone(q[1])); } }

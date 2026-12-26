@@ -5,6 +5,16 @@
 // same top lane. 'mirror' reflects it left to right, (x, y) to (W - x, y) (the Stadium, whose middle is not at H / 2). Lanes run from the blue base to the red base and are the same reversed as reflected, so a red structure
 // at distance s along a lane stands where a blue one at (lane length - s) would stand.
 'use strict';
+// The length of (a, b): Math.hypot to the last bit (V8's own steps), which makes a list of its arguments each time it is
+// called. A Rift match asks for some 60,000 a second (v162). And every browser now gets the same answer: theirs differ in the last digit.
+const hyp = function (a, b) { if (!(a > 0)) a = 0 - a; if (!(b > 0)) b = 0 - b; const m = a > b ? a : b; if (!(m > 0 && m < Infinity)) return a + b; a /= m; b /= m; return Math.sqrt(a * a + b * b) * m; };
+
+// An object that lives through a match has all its fields from the start, and each is written twice before play (v162). A
+// browser takes a field that has never changed for one that never will, and one that isn't there for one that never comes;
+// it builds that into every function that reads the object, and throws them all away when it turns out wrong. The first
+// knock-out, the first event or a first wet foot each cost some hundred functions, which then ran slowly until rebuilt.
+// dec: the fields that start at a whole number and take decimals.
+const supple = function (o, dec) { if (dec) dec.split(' ').forEach(function (k) { const v = o[k]; o[k] = 0.5; o[k] = v; }); Object.keys(o).forEach(function (k) { const v = o[k]; o[k] = typeof v === 'number' ? v + 1 : typeof v === 'boolean' ? !v : v ? null : 1; o[k] = v; }); return o; };
 
 // ----- lane geometry -----
 // A lane is a polyline. prepLane adds its segments: start (ax, ay), unit tangent (ux, uy), unit normal (nx, ny: the
@@ -14,7 +24,7 @@
 function prepLane(L) {
   const P = L.pts, segs = []; let s = 0;
   for (let i = 0; i + 1 < P.length; i++) {
-    const ax = P[i][0], ay = P[i][1], dx = P[i + 1][0] - ax, dy = P[i + 1][1] - ay, len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len;
+    const ax = P[i][0], ay = P[i][1], dx = P[i + 1][0] - ax, dy = P[i + 1][1] - ay, len = hyp(dx, dy), ux = dx / len, uy = dy / len;
     segs.push({ ax: ax, ay: ay, ux: ux, uy: uy, nx: -uy, ny: ux, len: len, s0: s }); s += len;
   }
   L.segs = segs; L.len = s;
@@ -29,16 +39,26 @@ function lanePoint(L, s, off) {
 // The nearest point of a lane to (x, y): its distance along the lane (s), the signed distance to its side (d, along the
 // normal), the point itself (px, py) and that segment's tangent and normal.
 function laneProject(L, x, y) {
-  let best = null, bd = Infinity;
-  for (let i = 0; i < L.segs.length; i++) {
-    const g = L.segs[i], ex = x - g.ax, ey = y - g.ay, t = Math.max(0, Math.min(g.len, ex * g.ux + ey * g.uy));
+  let k = 0, bt = 0, bx = 0, by = 0, bd = Infinity; const G = L.segs; // (one object at the end, not one for each nearer piece: v162)
+  for (let i = 0; i < G.length; i++) {
+    const g = G[i], ex = x - g.ax, ey = y - g.ay, t = Math.max(0, Math.min(g.len, ex * g.ux + ey * g.uy));
     const px = g.ax + g.ux * t, py = g.ay + g.uy * t, q = (x - px) * (x - px) + (y - py) * (y - py);
-    if (q < bd) { bd = q; best = { s: g.s0 + t, d: (x - px) * g.nx + (y - py) * g.ny, px: px, py: py, tx: g.ux, ty: g.uy, nx: g.nx, ny: g.ny, seg: i }; }
+    if (q < bd) { bd = q; k = i; bt = t; bx = px; by = py; }
   }
-  return best;
+  if (bd === Infinity) return null; const g = G[k];
+  return { s: g.s0 + bt, d: (x - bx) * g.nx + (y - by) * g.ny, px: bx, py: by, tx: g.ux, ty: g.uy, nx: g.nx, ny: g.ny, seg: k };
 }
-// Distance from (x, y) to the nearest point of a lane.
-function laneDist(L, x, y) { const p = laneProject(L, x, y); return Math.hypot(x - p.px, y - p.py); }
+// The same, only the distance along the lane; and only the distance from (x, y) to the lane's nearest point.
+function laneAt(L, x, y) {
+  let k = 0, bt = 0, bd = Infinity; const G = L.segs;
+  for (let i = 0; i < G.length; i++) { const g = G[i], t = Math.max(0, Math.min(g.len, (x - g.ax) * g.ux + (y - g.ay) * g.uy)), px = g.ax + g.ux * t, py = g.ay + g.uy * t, q = (x - px) * (x - px) + (y - py) * (y - py); if (q < bd) { bd = q; k = i; bt = t; } }
+  return G[k].s0 + bt;
+}
+function laneDist(L, x, y) {
+  let bx = 0, by = 0, bd = Infinity; const G = L.segs;
+  for (let i = 0; i < G.length; i++) { const g = G[i], t = Math.max(0, Math.min(g.len, (x - g.ax) * g.ux + (y - g.ay) * g.uy)), px = g.ax + g.ux * t, py = g.ay + g.uy * t, q = (x - px) * (x - px) + (y - py) * (y - py); if (q < bd) { bd = q; bx = px; by = py; } }
+  return hyp(x - bx, y - by);
+}
 // Towers, inhibitors and cores (the nexus).
 function isStruct(u) { return u.k === 'tow' || u.k === 'core' || u.k === 'inhib'; }
 
@@ -57,13 +77,13 @@ function fordAt(M, x, y) { return !M.river && !!M.deep && Math.abs(x - M.RX) < M
 function waterAt(M, x, y) {
   if (!M.river) return deepAt(M, x, y) || fordAt(M, x, y);
   if (riverDist(M, x, y) > M.riverW / 2 - 6 || laneNear(M, x, y) < M.laneW / 2 + 24) return false;
-  const bar = function (c, rx, ry) { return Math.hypot((c.x - x) / rx, (c.y + 3 - y) / ry) < 1.1; }; // the sandbars a crab's burrow and a berry bush stand on (js/ground.js mapTer)
-  return !M.camps.some(function (c) { return c.sz === 'boss' ? Math.hypot(c.x - x, c.y - y) < 150 : c.sz === 'crab' && bar(c, 50, 32); }) && !(M.berries || []).some(function (b) { return bar(b, 40, 26); });
+  const bar = function (c, rx, ry) { return hyp((c.x - x) / rx, (c.y + 3 - y) / ry) < 1.1; }; // the sandbars a crab's burrow and a berry bush stand on (js/ground.js mapTer)
+  return !M.camps.some(function (c) { return c.sz === 'boss' ? hyp(c.x - x, c.y - y) < 150 : c.sz === 'crab' && bar(c, 50, 32); }) && !(M.berries || []).some(function (b) { return bar(b, 40, 26); });
 }
 // The jungle: off the lanes, out of the river and outside the bases (none in the Stadium).
 function inJungle(M, x, y) {
   if (!M.river) return !!M.deep && Math.abs(y - M.LY) > M.LH + 50 && Math.abs(x - M.RX) > 110;
-  return laneNear(M, x, y) > M.laneW / 2 + 50 && riverDist(M, x, y) > M.riverW / 2 + 40 && !M.bases.some(function (b) { return Math.hypot(b.x - x, b.y - y) < M.baseR + 120; });
+  return laneNear(M, x, y) > M.laneW / 2 + 50 && riverDist(M, x, y) > M.riverW / 2 + 40 && !M.bases.some(function (b) { return hyp(b.x - x, b.y - y) < M.baseR + 120; });
 }
 
 // ----- building a map -----
@@ -102,7 +122,7 @@ function buildProps(m) {
     [0, 1].forEach(function (t) { const sx = m.bases[t].x, dir = t ? -1 : 1; [-1, 1].forEach(function (s) { add('tot', t, sx + dir * 140, m.LY + s * (s < 0 ? 158 : 182), 24); add('ban', t, sx - dir * 66, m.LY + s * (s < 0 ? 150 : 176)); }); });
     m.structDefs[0].forEach(function (d) { if (d.k !== 'core') return; [d.x, m.W - d.x].forEach(function (x) { add('lan', -1, x, m.LY - 156, 10); add('lan', -1, x, m.LY + 176, 10); }); });
   } else { // the Rift: braziers either side of each base's way out towards the middle, banners behind; lanterns off the nexus's roads
-    [0, 1].forEach(function (t) { const b = m.bases[t], l = Math.hypot(m.W / 2 - b.x, m.H / 2 - b.y), ux = (m.W / 2 - b.x) / l, uy = (m.H / 2 - b.y) / l;
+    [0, 1].forEach(function (t) { const b = m.bases[t], l = hyp(m.W / 2 - b.x, m.H / 2 - b.y), ux = (m.W / 2 - b.x) / l, uy = (m.H / 2 - b.y) / l;
       [-1, 1].forEach(function (s) { add('tot', t, b.x + ux * 150 - uy * s * 150, b.y + uy * 150 + ux * s * 150, 24); add('ban', t, b.x - ux * 120 - uy * s * 110, b.y - uy * 120 + ux * s * 110); }); });
     m.structDefs[0].forEach(function (d) { if (d.k !== 'core') return; [[80, 160], [-160, -80]].forEach(function (o) { const p = m.turn(d.x + o[0], d.y + o[1]); add('lan', -1, d.x + o[0], d.y + o[1], 10); add('lan', -1, p.x, p.y, 10); }); });
   }
@@ -125,8 +145,8 @@ function wallAt(m, x, y) {
   if (x < 70 || y < 70 || x > m.W - 70 || y > m.H - 70) return true; // the map's edge
   if (laneNear(m, x, y) < m.laneW / 2 + 75) return false;
   if (riverDist(m, x, y) < m.riverW / 2 + 75) { const a = (x + y) / 2; if (a > 470 && a < m.W - 470) return false; } // the river, but not out past the side lanes' bridges: those dead-end pockets are forest
-  for (let i = 0; i < m.bases.length; i++) if (Math.hypot(m.bases[i].x - x, m.bases[i].y - y) < m.baseR + 220) return false;
-  for (let i = 0; i < m.camps.length; i++) if (Math.hypot(m.camps[i].x - x, m.camps[i].y - y) < (m.camps[i].sz === 'boss' ? 330 : 270)) return false;
+  for (let i = 0; i < m.bases.length; i++) if (hyp(m.bases[i].x - x, m.bases[i].y - y) < m.baseR + 220) return false;
+  for (let i = 0; i < m.camps.length; i++) if (hyp(m.camps[i].x - x, m.camps[i].y - y) < (m.camps[i].sz === 'boss' ? 330 : 270)) return false;
   if (m.brush) for (let i = 0; i < m.brush.length; i++) { const b = m.brush[i], dx = (x - b.x) / (b.rx + 70), dy = (y - b.y) / (b.ry + 70); if (dx * dx + dy * dy < 1) return false; } // room round the tall grass
   return wallWave(x, y) > m.wallK;
 }
@@ -164,7 +184,8 @@ function onField(m, x, y) {
 function arenaWall(m, x, y) { return !onField(m, x, y); }
 // ----- tall grass (phase 4): a Pokémon standing in it can't be seen from outside it (game.js hidden) -----
 // The index of the patch of tall grass at (x, y), or -1.
-function brushAt(m, x, y) { const B = m.brush; if (!B) return -1; for (let i = 0; i < B.length; i++) { const b = B[i], dx = (x - b.x) / b.rx, dy = (y - b.y) / b.ry; if (dx * dx + dy * dy < 1) return i; } return -1; }
+let BRM = null, BRF = null; // the map's patches as one list of numbers (x, y, half-width, half-height), read some hundreds of times a tick
+function brushAt(m, x, y) { const B = m.brush; if (!B) return -1; if (BRM !== B) { BRM = B; BRF = new Float64Array(B.length * 4); B.forEach(function (b, i) { BRF.set([b.x, b.y, b.rx, b.ry], i * 4); }); } const F = BRF; for (let i = 0, k = 0; k < F.length; i++, k += 4) { const dx = (x - F[k]) / F[k + 2], dy = (y - F[k + 1]) / F[k + 3]; if (dx * dx + dy * dy < 1) return i; } return -1; }
 // Whether the point (x, y) is inside a thicket (false on a map without walls).
 function blockedAt(m, x, y) {
   const W = m.walls; if (!W) return false;

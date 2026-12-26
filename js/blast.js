@@ -87,7 +87,7 @@ const FXS = {
     if (f < 6) { const e = Math.max(0, (f - 2) / 4); for (let i = 0; i < 7; i++) { const a = i / 7 * 6.2832 + 0.3, d = (2.5 + 9 * Math.min(1, (f + 1) / 3)) * (0.7 + 0.5 * blR(i, 21)) * s; B.ball(Math.cos(a) * d, Math.sin(a) * d * 0.7, (3.4 + 1.6 * blR(i, 22)) * s * (f < 2 ? 0.8 : 1), 0, BLP.tox, e, 70 + i, 0); } B.ball(0, 0, (f < 2 ? 6 : 4.5) * s, 2, BLP.tox, e, 80, 0); B.end(); }
     for (let i = 0; i < 6; i++) { const g = f - 1 - i * 0.7, L = 5 + blR(i, 23) * 3; if (g < 0 || g > L + 1.6) continue; const x = (blR(i, 24) - 0.5) * 30 * s, y = (4 - g * (1.6 + blR(i, 25))) * s, r = Math.min(3, 1 + Math.round(g * 0.6)) - (i & 1 && g > 2 ? 1 : 0);
       if (g > L) { [[-3, -2], [3, -2], [-2, 3], [3, 2]].forEach(function (o) { B.px(x + o[0], y + o[1], BLP.tox[4]); }); continue; }
-      for (let j = -r; j <= r; j++) for (let q = -r; q <= r; q++) { const d = Math.hypot(j, q); if (d > r + 0.4) continue; B.px(x + q, y + j, d > r - 0.7 ? BLP.tox[j < 0 ? 4 : 3] : BLP.tox[2]); } if (r > 1) B.px(x - 1, y - 1, BLP.tox[5]); } } },
+      for (let j = -r; j <= r; j++) for (let q = -r; q <= r; q++) { const d = hyp(j, q); if (d > r + 0.4) continue; B.px(x + q, y + j, d > r - 0.7 ? BLP.tox[j < 0 ? 4 : 3] : BLP.tox[2]); } if (r > 1) B.px(x - 1, y - 1, BLP.tox[5]); } } },
   // a blow of earth (v137): a flash, clods thrown up that fall back, and dust under them
   clods: { w: 60, h: 50, n: 11, fps: 22, ax: 30, ay: 32, draw: function (B, f, s) {
     if (f > 0) { for (let i = 0; i < 6; i++) { const a = i / 6 * 6.2832, d = (3 + 10 * Math.sqrt(f / 10)) * s; B.ball(Math.cos(a) * d, 5 * s + Math.sin(a) * d * 0.4, (2.2 + 2.4 * blR(i, 26)) * s, 0, BLP.dust, Math.max(0, (f - 3) / 7), 90 + i, 0); } B.end(); }
@@ -103,11 +103,11 @@ function blBurst(B, f, s, team) {
   const I = GRD.R.ink[team], c = [I[3], I[6], I[8], I[10], 0xffffffff], S2 = 30 * s, k = (f + 1) / 9, o = Math.min(1, (f + 1) / 3);
   if (f < 6) B.ring(0, 0, S2 * (0.35 + k * 0.85), S2 * (0.35 + k * 0.85) * 0.5, c[f < 2 ? 3 : f < 4 ? 2 : 1], f < 3 ? 0 : (f - 2) * 0.2, 7);
   const y0 = -S2 * 0.45; if (f < 5) for (let i = 0; i < 8; i++) { const a = i * 0.7854 + 0.2, L = S2 * (i % 2 ? 0.62 : 0.95) * o, i0 = f < 2 ? 0 : S2 * (f - 1) * 0.2; for (let r = i0; r < L; r += 0.7) { const w = Math.max(0, Math.round((1 - r / L) * 2.4 * (f < 3 ? 1 : 0.4))); for (let q = -w; q <= w; q++) B.px(Math.cos(a) * r - Math.sin(a) * q, y0 + Math.sin(a) * r * 0.86 + Math.cos(a) * q, c[r > L * 0.75 ? 1 : Math.abs(q) === w && w ? 2 : f < 2 ? 4 : 3]); } }
-  if (f < 3) { const r = [S2 * 0.3, S2 * 0.36, S2 * 0.2][f]; for (let y = -Math.ceil(r); y <= r; y++) for (let x = -Math.ceil(r); x <= r; x++) { const d = Math.hypot(x, y) / r; if (d <= 1) B.px(x, y0 + y, d > 0.8 ? c[3] : c[4]); } }
+  if (f < 3) { const r = [S2 * 0.3, S2 * 0.36, S2 * 0.2][f]; for (let y = -Math.ceil(r); y <= r; y++) for (let x = -Math.ceil(r); x <= r; x++) { const d = hyp(x, y) / r; if (d <= 1) B.px(x, y0 + y, d > 0.8 ? c[3] : c[4]); } }
   for (let i = 0; i < 10; i++) { const a = blR(i, 18) * 6.2832, d = S2 * (0.4 + k * (0.7 + blR(i, 19) * 0.6)), z = f > 5 ? 1 : 2; if (f > 1 && f < 9 - i % 3) B.chip(Math.cos(a) * d, y0 + Math.sin(a) * d * 0.8 + k * k * S2 * 0.6, z, c[2], c[4]); }
 }
 // Frame f of effect k at size s, painted the first time it is needed; the sizes are few, so all that are used stay.
-const FXAT = {}, FXSZ = [0.6, 0.7, 0.9, 1.3, 1.7, 2.2];
+const FXAT = Object.create(null), FXSZ = [0.6, 0.7, 0.9, 1.3, 1.7, 2.2];
 function fxSz(s) { let b = FXSZ[0]; for (let i = 1; i < FXSZ.length; i++) if (Math.abs(FXSZ[i] - s) < Math.abs(b - s)) b = FXSZ[i]; return b; }
 function fxAt(k, s0, f) {
   const s = fxSz(s0), key = k + s + '.' + f; let c = FXAT[key]; if (c) return c; const d = FXS[k], e = Math.max(s, 0.6), w = Math.ceil(d.w * e), h = Math.ceil(d.h * e);
@@ -119,7 +119,7 @@ function fxAt(k, s0, f) {
 // as two see-through discs, one inside the other, which looked soft and grey next to the clouds above. A puff is three balls
 // of the same painter, in the same hard tones and dark edge, torn away from its rim as it ages: PUFN frames side by side in
 // one picture, kept by ramp, size (its radius in art pixels, one of PUFR) and which of two shapes it is.
-const PUFN = 7, PUFR = [2, 3, 4, 5, 7, 9], PUFC = {}, PUFS = {};
+const PUFN = 7, PUFR = [2, 3, 4, 5, 7, 9], PUFC = Object.create(null), PUFS = Object.create(null);
 // The ramp of a puff: a name ('smoke', 'mist', or the ground it came off) or any colour, from which a ramp is made.
 const PUFG = { smoke: ['#26232e', '#3f3b47', '#57525d', '#726d76', '#908b91', '#a5a1a5'], mist: ['#7fb4d4', '#a3cfe6', '#c6e5f4', '#def2fb', '#f2fbff', '#ffffff'], dirt: ['#8a6544', '#a88254', '#c9a26d', '#dcbb87', '#ecd3a6', '#f7e8c8'], sand: ['#b3955f', '#d5ba82', '#e8d19c', '#f3e3b8', '#fbf0d2', '#fffaea'],
   grass: ['#5f8f55', '#86b070', '#acca92', '#c9dcb0', '#dfeaca', '#f2f8e6'], turf: ['#5f8f4a', '#86b064', '#acca86', '#c9dca6', '#dfeac4', '#f2f8e2'], stone: ['#6f7580', '#8f949b', '#aeb1b3', '#c8cac6', '#dedfd9', '#f1f1ec'], wood: ['#7d5232', '#a27041', '#c39560', '#dab484', '#ebd0a6', '#f7e6c8'] };
@@ -159,7 +159,7 @@ function puff(g, c, x, y, r, k, v) {
 // A tower's shot, and a basic one whose own picture (js/mdfx.js) isn't in yet. Until v154 it was a bead with a spike: now a
 // white-hot head in a dark rim, with a tail of three tongues that lick back and forth and shed a spark. Turned, a picture
 // loses its pixels, so each of 16 ways it can fly is painted for itself, CMN frames side by side, as it is first needed.
-const CMN = 4, CMC = {}, CMR = {};
+const CMN = 4, CMC = Object.create(null), CMR = Object.create(null);
 function cometRamp(c) { if (CMR[c]) return CMR[c]; const n = parseInt(c.slice(1), 16), v = [n >> 16, (n >> 8) & 255, n & 255], m = function (k, d) { return '#' + v.map(function (q, i) { return Math.max(0, Math.min(255, Math.round((k < 0 ? q * (1 + k) : q + (255 - q) * k) + (d || 0) * (i - 1)))).toString(16).padStart(2, '0'); }).join(''); }; return (CMR[c] = BLW([m(-0.72, 8), m(-0.4, 8), c, m(0.35), m(0.68), '#ffffff'])); } // its shade leans to blue
 function cometPx(D, n, R, r, a, f) { // r the head's radius in art pixels, a the way it flies
   const h = n / 2, ux = Math.cos(a), uy = Math.sin(a), L = r * 3.6, V = new Float32Array(n * n), q = f * 6.2832 / CMN;

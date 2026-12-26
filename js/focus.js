@@ -16,7 +16,7 @@ function fcHid(O, W, Hh, l, t, r, b) {
 // view { W, H, z: its scale, x, y: its middle if it stays, x0, x1, y0, y1: how far that may go }; now: where it is moved to.
 function fcBest(L, O, V, now) {
   let best = [0, 0], bs = 1e9; const look = function (sx, sy) {
-    let c = Math.hypot(sx, sy) * FC.far + Math.hypot(sx - now[0], sy - now[1]) * FC.turn; if (c >= bs) return; const cx = Math.max(V.x0, Math.min(V.x1, V.x + sx / V.z)), cy = Math.max(V.y0, Math.min(V.y1, V.y + sy / V.z));
+    let c = hyp(sx, sy) * FC.far + hyp(sx - now[0], sy - now[1]) * FC.turn; if (c >= bs) return; const cx = Math.max(V.x0, Math.min(V.x1, V.x + sx / V.z)), cy = Math.max(V.y0, Math.min(V.y1, V.y + sy / V.z));
     for (let k = 0; k < L.length && c < bs; k++) { const u = L[k], x = (u.x - cx) * V.z + V.W / 2, y = (u.y - cy) * V.z + V.H / 2; c += u.w * fcHid(O, V.W, V.H, x - FC.w * V.z, y - FC.up * V.z, x + FC.w * V.z, y + FC.dn * V.z); }
     if (c < bs - 1e-9) { bs = c; best = [sx, sy]; }
   };
@@ -42,7 +42,7 @@ function fcStep(H, bx, by) {
   const on = document.body.classList.contains('touch') && !S.over && !H.dead && !H.air; if (paused) return;
   if (!on) fcTX = fcTY = 0;
   else if (!aimUI && --fcN <= 0) { fcN = FC.every; const L = []; // (while you aim, it holds still)
-    S.mons.forEach(function (u) { if (u.team === H.team || u.dead || u === tgtMark || hidden(S, H.team, u)) return; const d = Math.hypot(u.x - H.x, u.y - H.y); if (d < FC.near) L.push({ x: u.x, y: u.y, w: FC.foe * (1 - 0.6 * d / FC.near) }); });
+    S.mons.forEach(function (u) { if (u.team === H.team || u.dead || u === tgtMark || hidden(S, H.team, u)) return; const d = hyp(u.x - H.x, u.y - H.y); if (d < FC.near) L.push({ x: u.x, y: u.y, w: FC.foe * (1 - 0.6 * d / FC.near) }); });
     if (tgtMark && !tgtMark.dead) L.push({ x: tgtMark.x, y: tgtMark.y, w: tgtMark.k === 'mon' || tgtMark.boss ? FC.tgt : FC.foe * 0.7 });
     if (!L.length) fcTX = fcTY = 0; else { L.push({ x: H.x, y: H.y, w: FC.me }); const R = camRoom();
       const q = fcBest(L, ctlRects().raw, { W: vw, H: vh, z: zoom, x: bx, y: by, x0: R.x0, x1: R.x1, y0: R.y0, y1: R.y1 }, [fcTX, fcTY]); fcTX = q[0]; fcTY = q[1]; } }

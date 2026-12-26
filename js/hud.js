@@ -32,7 +32,7 @@ const HOLD_MS = 140;
 function holdAim() {
   if (!holdOn || performance.now() - holdOn.at < HOLD_MS || paused) return null; const mv = aimMove(holdOn.s), H = S.human; if (!mv || H.dead) return null;
   const R = moveRange(mv), t = pickTarget(S, H, R + 30, true, true) || pickTarget(S, H, R + 30, false, true); let x = H.fx, y = H.fy, d = Math.min(R, 260);
-  if (t) { d = dist(H, t) || 1; x = (t.x - H.x) / d; y = (t.y - H.y) / d; } const l = Math.hypot(x, y) || 1;
+  if (t) { d = dist(H, t) || 1; x = (t.x - H.x) / d; y = (t.y - H.y) / d; } const l = hyp(x, y) || 1;
   return { s: holdOn.s, x: x / l, y: y / l, k: clamp(d / (mv.q.reach || mv.q.range || d), 0.08, 1), cancel: false, soft: true };
 }
 // Attack with nothing in reach: a ring at how far you hit, for as long as the button is down and a moment after.
@@ -86,7 +86,7 @@ function lowEdge() {
   if (!c) { c = document.createElement('canvas'); c.id = 'lowv'; c.setAttribute('aria-hidden', 'true'); $('battle').insertBefore(c, $('me')); }
   if (lowAt === k) return; lowAt = k; c.width = W; c.height = Hh; const g = c.getContext('2d'), I = g.createImageData(W, Hh), D = I.data, m = Math.min(W, Hh) * 0.22;
   for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) { // how near the edge, corners more, then dithered (js/scars.js dith) between clear and the red
-    const ex = Math.max(0, 1 - Math.min(x, W - 1 - x) / m), ey = Math.max(0, 1 - Math.min(y, Hh - 1 - y) / m), v = Math.min(1, Math.hypot(ex, ey)), o = (y * W + x) * 4; if (!dith(x, y, v * v * 1.06 - 0.09)) continue;
+    const ex = Math.max(0, 1 - Math.min(x, W - 1 - x) / m), ey = Math.max(0, 1 - Math.min(y, Hh - 1 - y) / m), v = Math.min(1, hyp(ex, ey)), o = (y * W + x) * 4; if (!dith(x, y, v * v * 1.06 - 0.09)) continue;
     D[o] = v > 0.86 ? 92 : 138; D[o + 1] = v > 0.86 ? 8 : 14; D[o + 2] = v > 0.86 ? 18 : 24; D[o + 3] = 255; }
   g.putImageData(I, 0, 0);
 }

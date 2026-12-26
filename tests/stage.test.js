@@ -1,4 +1,5 @@
 'use strict';
+globalThis.hyp = Math.hypot; // js/maps.js's, for the files required alone
 // The menu's stage (js/stage.js, v132): the walk stays inside its picture, on open ground, and faces the way it goes.
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path'), { STAGES, stgRow, stgStep } = require('../js/stage.js');
 const IMG = path.join(__dirname, '..', 'img');

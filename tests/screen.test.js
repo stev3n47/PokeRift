@@ -1,4 +1,5 @@
 'use strict';
+globalThis.hyp = Math.hypot; // js/maps.js's, for the files required alone
 // v145's match screen (js/minimap.js, stick.js, ko.js, finale.js, notes.js) and the ground painted on another thread (js/brush.js).
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path'), vm = require('vm');
 const src = function (f) { return fs.readFileSync(path.join(__dirname, '..', f), 'utf8'); }, page = src('index.html');
@@ -38,7 +39,7 @@ test('every tip and note points at a button and a picture the page has', functio
 });
 test('the ground comes out the same from the other thread as from the page', function () {
   const files = ['maps', 'ground', 'arena', 'brush'].map(function (f) { return src('js/' + f + '.js').replace(/^if \(typeof module.*$/m, ''); }), sum = function (o) { return require('crypto').createHash('sha1').update(Buffer.from(o.buffer || o)).digest('hex'); };
-  const make = function (extra) { return vm.createContext(Object.assign({ Math: Math, console: console, performance: performance }, extra)); };
+  const make = function (extra) { return vm.createContext(Object.assign({ hyp: Math.hypot, supple: function (o) { return o; }, Math: Math, console: console, performance: performance }, extra)); };
   const sent = [], W = make({ postMessage: function (d) { sent.push(d); } }); W.importScripts = function () { [].forEach.call(arguments, function (i) { vm.runInContext(files[i], W); }); };
   vm.runInContext('(' + require('../js/brush.js').brushWork.toString() + ')({ data: { src: [0, 1, 2, 3], id: "arena" } })', W);
   assert.ok(!sent.some(function (d) { return d.bad; }), JSON.stringify(sent[0]).slice(0, 200)); const last = sent.pop(), strips = sent.map(function (d) { return d.y + ' ' + d.h + ' ' + sum(d.a); });

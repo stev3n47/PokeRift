@@ -7,9 +7,9 @@ function canvas(log) { // one that keeps its pixels, and what was drawn on it
   c.getContext = function () { return g; }; return c;
 }
 function page() {
-  const A = canvas(), sent = [], P = src('pixel.js'), C = vm.createContext({ Math, Map, Uint8ClampedArray, Uint32Array, parseInt, console, sent, st: {}, XLOOK: { Kamehameha: { k: 'beam', pal: 'ki' } }, paused: false, QL: 0, gA: A.getContext(), A: A, document: { createElement: function () { return canvas(); } }, S: { t: 100, units: [], human: { team: 0 } },
+  const A = canvas(), sent = [], P = src('pixel.js'), C = vm.createContext({ hyp: Math.hypot, supple: function (o) { return o; }, Math, Map, Uint8ClampedArray, Uint32Array, parseInt, console, sent, st: {}, XLOOK: { Kamehameha: { k: 'beam', pal: 'ki' } }, paused: false, QL: 0, gA: A.getContext(), A: A, document: { createElement: function () { return canvas(); } }, S: { t: 100, units: [], human: { team: 0 } },
     emit: function () { sent.push(Array.from(arguments)); }, isStruct: function (u) { return u.k === 'tow'; }, hidden: function (S, t, u) { return !!u.hid; }, scPick: function () { return { a: {} }; }, scGeo: function (a, R, x, y) { return { x: x - 20, y: y - 40, w: 40, h: 40 }; }, scDraw: function () { }, uRamp: function (n) { return C.XPAL[n]; } });
-  vm.runInContext(cut(P, 'const PXT = {}', ';') + ';' + cut(src('crossmoves.js'), 'const XPAL', '\n};') + '\n};' + cut(src('weather.js'), 'function wxH', '\n') + '\n' + cut(src('weather.js'), 'function wxMod', '\n') + '\n' + cut(src('fx.js'), 'function mix', '\n') + '\n' + src('beam.js') + ';this.XPAL = XPAL; this.B = { BM, BM_KIND, BM_PAL, BM_OWN, BM_XK, bmLook, bmAt, bmEdge, bmStrip, bmFlare, bmCaught, bmDraw, bmC, bmReady };', C); return C;
+  vm.runInContext(cut(P, 'const PXT = Object.create(null)', ';') + ';' + cut(src('crossmoves.js'), 'const XPAL', '\n};') + '\n};' + cut(src('weather.js'), 'function wxH', '\n') + '\n' + cut(src('weather.js'), 'function wxMod', '\n') + '\n' + cut(src('fx.js'), 'function mix', '\n') + '\n' + src('beam.js') + ';this.XPAL = XPAL; this.B = { BM, BM_KIND, BM_PAL, BM_OWN, BM_XK, bmLook, bmAt, bmEdge, bmStrip, bmFlare, bmCaught, bmDraw, bmC, bmReady };', C); return C;
 }
 const C = page(), B = C.B, KINDS = Array.from(new Set(Array.from(B.BM_KIND)));
 test('every beam has a look: a ramp there is and an edge that suits its type', function () {

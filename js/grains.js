@@ -40,7 +40,7 @@ function grainSheet(set, id, C) {
 function grainPut(g, S, s, x, y, flip) { g.drawImage(grnA, S.x + s.x, flip ? S.y + S.h : S.y, s.w, s.h, (Math.round(x / 2) - (s.w >> 1)) * 2, (Math.round(y / 2) - (s.h >> 1)) * 2, s.w * 2, s.h * 2); }
 // Palettes. Flame goes white, yellow, orange, red; a colour of its own (c) or a type's does the same in its hue. Shadow is
 // the other way about: the dark is inside.
-const GSHC = {}, GDRC = {}, GMAC = {};
+const GSHC = {}, GDRC = Object.create(null), GMAC = Object.create(null);
 function hueRamp(c) { return ['#ffffff', mix(c, 0.62), mix(c, 0.25), c, mix(c, -0.3), mix(c, -0.55)]; }
 function shadeRamp(ty) { return ty === 16 ? ['#120a18', '#2c1a34', '#5a3560', '#c79ad0', '#6d4478', '#2c1a34'] : ['#1a1024', mix(TCOL[ty], -0.55), TCOL[ty], mix(TCOL[ty], 0.6), TCOL[ty], mix(TCOL[ty], -0.4)]; }
 const GRN = { fire: 1, water: 1, plip: 1, ice: 1, elec: 1, magic: 1, shade: 1, bub: 1 };

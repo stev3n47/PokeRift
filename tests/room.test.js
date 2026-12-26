@@ -3,7 +3,7 @@
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path'), vm = require('vm');
 const read = function (f) { return fs.readFileSync(path.join(__dirname, '..', f), 'utf8'); };
 function stage() {
-  const B = vm.createContext({ Math, WeakMap, S: { human: null, units: [] }, MAP: {}, isStruct: function (u) { return u.k === 'tow'; }, seen: function () { return true; }, unitSet: function (u) { return { h: u.h || 24 }; }, blockedAt: function (m, x) { return x > m.wall; } });
+  const B = vm.createContext({ hyp: Math.hypot, supple: function (o) { return o; }, Math, WeakMap, S: { human: null, units: [] }, MAP: {}, isStruct: function (u) { return u.k === 'tow'; }, seen: function () { return true; }, unitSet: function (u) { return { h: u.h || 24 }; }, blockedAt: function (m, x) { return x > m.wall; } });
   vm.runInContext(read('js/room.js') + ';globalThis.R = { ROOMK, roomPush, roomSnap, roomIn, roomOut, roomEv, r: roomR };', B); return B;
 }
 let ID = 0; const unit = function (k, x, y, o) { return Object.assign({ id: ++ID, k: k, x: x, y: y }, o); };

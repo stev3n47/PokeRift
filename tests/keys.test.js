@@ -1,4 +1,5 @@
 'use strict';
+globalThis.hyp = Math.hypot; // js/maps.js's, for the files required alone
 // v146: the battle buttons as keys (js/keys.js), the Ultimate's call-out (js/cutin.js), the panels' frame, and the towers
 // painted on another thread (js/brush.js).
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path'), vm = require('vm');
@@ -39,10 +40,10 @@ test('a tip that no longer fits is dropped, and the next one shown', function ()
 });
 test('the towers and the guardian come out the same from the other thread as from the page', function () {
   const files = ['maps', 'ground', 'arena', 'towers', 'guard', 'brush'].map(function (f) { return src('js/' + f + '.js').replace(/^if \(typeof module.*$/m, ''); }), sum = function (q) { return [q.w, q.h, q.ax, q.ay, require('crypto').createHash('sha1').update(Buffer.from(q.m.buffer)).update(Buffer.from(q.n.buffer)).digest('hex')].join(); };
-  const sent = [], W = vm.createContext({ Math: Math, console: console, performance: performance, postMessage: function (d) { sent.push(d); } }); W.importScripts = function () { [].forEach.call(arguments, function (i) { vm.runInContext(files[i], W); }); };
+  const sent = [], W = vm.createContext({ hyp: Math.hypot, supple: function (o) { return o; }, Math: Math, console: console, performance: performance, postMessage: function (d) { sent.push(d); } }); W.importScripts = function () { [].forEach.call(arguments, function (i) { vm.runInContext(files[i], W); }); };
   vm.runInContext('const work = ' + require('../js/brush.js').brushWork.toString() + '; work({ data: { src: [0, 1, 2, 3, 4, 5], tw: ["0:0", "g"], last: false } }); work({ data: { tw: ["0:4"], last: true } })', W); // asked twice, it loads its scripts once
   assert.ok(!sent.some(function (d) { return d.bad; }), JSON.stringify(sent).slice(0, 200)); assert.deepStrictEqual(sent.map(function (d) { return d.k || String(d.done); }), ['0:0', 'g', 'false', '0:4', 'true']);
-  const P = vm.createContext({ Math: Math, console: console, performance: performance }); files.forEach(function (f) { vm.runInContext(f, P); });
+  const P = vm.createContext({ hyp: Math.hypot, supple: function (o) { return o; }, Math: Math, console: console, performance: performance }); files.forEach(function (f) { vm.runInContext(f, P); });
   assert.strictEqual(sum(sent[0].q), sum(vm.runInContext('towerPaint(0, 0)', P))); assert.strictEqual(sum(sent[3].q), sum(vm.runInContext('towerPaint(0, 4)', P))); assert.strictEqual(sum(sent[1].q), sum(vm.runInContext('guardPaint()', P)));
 });
 test('jobs that can only wait go to the back, and one with more to do stays at the front', function () {
