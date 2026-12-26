@@ -125,7 +125,7 @@ const MFX_MOVE = {
   'Dark Pulse': 'hit=dark', 'Night Daze': 'hit=dark', 'Payback': 'blow=punch', 'Lash Out': 'blow=punch', 'Nasty Plot': 'self=rune', 'Hone Claws': 'self=rage',
   'False Surrender': 'blow=slash', 'Kowtow Cleave': 'dash=cleave', 'Dark Void': 'hex=dark',
   // Fairy
-  'Dazzling Gleam': 'cone=stars', 'Moonblast': 'beam=beam:white', 'Fairy Wind': 'shot=disc', 'Alluring Voice': 'shot=disc', 'Moonlight': 'self=bless',
+  'Dazzling Gleam': 'cone=stars', 'Moonblast': 'beam=beam:rose', 'Fairy Wind': 'shot=disc', 'Alluring Voice': 'shot=disc', 'Moonlight': 'self=bless',
   'Springtide Storm': 'cone=leaves',
 };
 if (typeof XPAL !== 'undefined') Object.keys(MFX_PAL).forEach(function (k) { if (!XPAL[k]) XPAL[k] = MFX_PAL[k]; });

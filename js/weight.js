@@ -17,6 +17,7 @@ function stepFx(u, x, y, t, rx, set) {
   if (D && !q.dash) { q.dx = D.dx; q.dy = D.dy; if (!fly) { dust(x, y + 4, big ? 7 : 5, { dir: Math.atan2(-D.dy, -D.dx), arc: 0.7, spd: 2.8, up: 0.5, life: 24, s: 1.35 }); mdRing(x, y, 40 + rx * 2, 1.4); } }
   else if (D && t % 3 === 0 && !st.calm) dust(x - D.dx * 0.8, y + 4, 1, { spd: 0.4, up: 0.3, life: 20, s: 1.15 });
   else if (!D && q.dash && !u.dead && !A) { const a = Math.atan2(q.dy || 0, q.dx || 1); dust(x, y + 4, big ? 6 : 4, { dir: a, arc: 0.55, spd: 2.4, up: 0.3, life: 22, s: 1.2 }); if (!wet) emit('debris', x, y + 4, 2, 2, { dir: a, arc: 0.6, spd: 2.4, up: 1.8, life: 18, s: 2, c: GBITS[gk][1] }); }
+  if (D) q.ult = D.mv && D.mv.ult && u.udr && u.udr.D === D ? u.udr.q : null; else if (q.dash && q.ult) { if (!u.dead) ultStop(q.ult, x, y, q.dx || 1, q.dy || 0); q.ult = null; } // js/ults.js
   q.dash = !!D;
   if (A && !q.air && A.k !== 'burrow') { if (A.k !== 'pad') dust(x, y + 4, 5, { spd: 1.9, up: 0.2, life: 20, s: 1.2 }); }
   else if (!A && q.air && q.air !== 'burrow' && q.air !== 'pad' && !u.dead) { // back on the ground (a launch pad's landing has its own picture)
@@ -37,6 +38,7 @@ function stepFx(u, x, y, t, rx, set) {
 // A dash move under way: a bow wave in the move's colours pushed ahead of the body, two shapes by turns, and hard streaks
 // torn off behind it. (Until v137 it wore the ball of light a beam gathers, which hung by its head like a shot to dodge.)
 function rushFx(u, x, y, t, rx) {
+  if (u.dash.mv.ult && typeof ultRush === 'function' && !XLOOK[u.dash.mv.n]) return ultRush(u, x, y, t, rx); // an Ultimate has a shape of its own (js/ults.js)
   const D = u.dash, l = Math.hypot(D.dx, D.dy) || 1, c = D.dx / l, s = D.dy / l, ty = D.mv.t, r = Math.max(13, Math.min(24, rx * 1.15)) * (D.mv.ult ? 1.3 : 1) * (t & 2 ? 1 : 1.12), X = x + c * r * 0.9, Y = y - 14 + s * r * 0.7;
   const P = function (g, col, k, o, a) { const q = []; for (let i = 0; i < a.length; i += 2) { const u = a[i] * r * k + o * r, v = a[i + 1] * r * k; q.push(X + c * u - s * v, Y + s * u + c * v); } g.fillStyle = col; pxPoly(g, q); }, W = [0.95, 0, 0.7, 0.75, -0.1, 1.35, -1.1, 1.8, -0.15, 0.95, 0.3, 0, -0.15, -0.95, -1.1, -1.8, -0.1, -1.35, 0.7, -0.75];
   P(gA, TDK[ty], 1.12, 0, W); P(gA, xCol(D.mv), 1, 0, W); P(gA, TLT[ty], 0.82, 0.14, W); P(gL, '#ffffff', 0.62, 0.32, W); light(x, y, 90, TRGB[ty], 0.35);

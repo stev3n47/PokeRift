@@ -1,0 +1,25 @@
+{
+ "subject": "Things that stand beside an old country road on the map of a top-down arena game. Each frame is a different object standing on the bottom of the safe area, centred left to right, on a transparent background. All share one scale: a person would be about 26 px tall. The wood is warm brown and weathered, the stone cool blue-grey with green moss.",
+ "frames": [
+  {
+   "name": "well",
+   "pose": "a round stone well: a low ring of mossy blocks with dark water inside, two wooden posts and a small shingled roof over it, a bucket on a rope; about 22 px wide and 27 px tall"
+  },
+  {
+   "name": "signpost",
+   "pose": "a wooden signpost: one leaning post with two arrow-shaped boards nailed to it, one pointing left and one pointing right, a tuft of grass at its foot, no letters; about 19 px wide and 23 px tall"
+  },
+  {
+   "name": "cart",
+   "pose": "a small wooden hand cart seen from its side, tipped forward on its shafts, one big spoked wheel, loaded with a sack and a round golden cheese-like bale of hay; about 27 px wide and 18 px tall"
+  },
+  {
+   "name": "fence",
+   "pose": "a short run of split-rail fence: three posts and two rails, one rail broken, a climbing flower on the left post; about 28 px wide and 13 px tall"
+  }
+ ],
+ "size": 32,
+ "kind": "icon",
+ "palette": "#4a2f1c,#6a4428,#875a34,#a8794a,#c9a26d,#efe1c2,#3d4a62,#56657c,#738397,#95a5b4,#bccad2,#24533f,#40874f,#76bb5f,#b9dc6a,#d8a23c,#ffe27a,#2561b4,#ee7aa8",
+ "style": "pixel art for a boutique 2D game seen from above at a three-quarter angle (each object shows its front and a thin strip of its top): no black outline; each edge is a darker shade of its own colour, and that edge drops away on the lit side; shadows lean blue, highlights lean yellow; light from the top-left; 3 to 4 tones a material in clean clusters; no gradients, no anti-aliasing, no stray single pixels"
+}

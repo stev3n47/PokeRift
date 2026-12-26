@@ -20,9 +20,15 @@ const ter = {}; ['skirmish', 'rift'].forEach(function (id) { const it = G.mapTer
       if (M.river ? G.laneNear(M, x, y) < M.laneW / 2 - 16 : Math.abs(y - M.LY) < M.LH - 16) { lane++; if (way.has(k)) laneOk++; }
       if (G.brushAt(M, x, y) >= 0) { tall++; if (k === TE.TALL) tallOk++; } }
     assert.ok(wet > 100 && wetOk / wet > 0.9, 'water is painted as water: ' + wetOk + '/' + wet); assert.ok(dryOk / dry > 0.985, 'and land as land: ' + dryOk + '/' + dry);
-    assert.ok(lane > 200 && laneOk / lane > 0.99, 'the lanes are bare ground: ' + laneOk + '/' + lane); if (id === 'rift') assert.ok(tall > 50 && tallOk / tall > 0.85, 'tall grass where you can hide: ' + tallOk + '/' + tall);
+    assert.ok(lane > 200 && laneOk / lane > (M.river ? 0.99 : 0.9), 'the lanes are bare ground (Skirmish\'s old road has grass between its ruts): ' + laneOk + '/' + lane); if (id === 'rift') assert.ok(tall > 50 && tallOk / tall > 0.85, 'tall grass where you can hide: ' + tallOk + '/' + tall);
     M.bases.forEach(function (b) { assert.strictEqual(name(at(b.x, b.y)), 'YARD', 'each fountain stands on its yard'); });
   });
+});
+test('Skirmish\'s road (v140): the brook goes under it, never over, and red\'s half is blue\'s turned about', function () {
+  const M = G.MAPS.skirmish, t = ter.skirmish, LY = M.LY / 2, wet = new Set([TE.DEEP, TE.SHAL, TE.FORD]); let over = 0, brook = 0, same = 0, all = 0;
+  for (let y = 60; y < t.H - 60; y++) for (let x = 300; x < 800; x++) { const k = t.T[y * t.W + x], q = t.T[(t.H - 1 - y) * t.W + (t.W - 1 - x)]; if (Math.abs(y - LY) < 74 && wet.has(k)) over++; if (Math.abs(y - LY) > 90) { if (k === TE.FORD) brook++; all++; if ((k === TE.FORD) === (q === TE.FORD)) same++; } }
+  assert.strictEqual(over, 0, 'no water on the road'); assert.ok(brook > 2000, 'a brook on either side of it: ' + brook); assert.ok(same / all > 0.99, same + '/' + all);
+  for (let y = LY - 70; y < LY + 70; y += 5) assert.strictEqual(t.T[y * t.W + 549], TE.PAVE, 'a stone crossing over the culvert');
 });
 test('what grows keeps to the grass, and is the same every time', function () {
   const t = ter.rift, at = function (x, y) { return x < 0 || y < 0 || x >= t.W || y >= t.H ? TE.LEAF : t.T[y * t.W + x]; }; let n = 0;

@@ -47,9 +47,9 @@ function todGrade() {
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'multiply';
   ctx.drawImage(todWash(W, H, c0.join(','), c.join(','), c1.join(',')), 0, 0); ctx.restore();
   if (lightLate) lightsAgain(1 + 0.8 * (d - LIGHT_LATE) / (1 - LIGHT_LATE));
-  // the lanterns by the cores light up
-  if (d > 0.3 && MAP.decor) { const k = Math.min(1, (d - 0.3) / 0.3);
-    for (let i = 0; i < MAP.decor.length; i++) { const L = MAP.decor[i]; if (L.dec !== 'lan' || !seen(L.x, L.y, 60) || fogged(L.x, L.y)) continue;
+  // the lanterns by the cores light up, and those at Skirmish's stone crossings (js/ground.js)
+  if (d > 0.3 && MAP.decor) { const k = Math.min(1, (d - 0.3) / 0.3), R = roadLamps(MAP), n = MAP.decor.length;
+    for (let i = 0; i < n + R.length; i++) { const L = i < n ? MAP.decor[i] : R[i - n]; if (L.dec !== 'lan' || !seen(L.x, L.y, 60) || fogged(L.x, L.y)) continue;
       const fl = 0.85 + 0.15 * Math.sin(S.t * 0.23 + L.x) * Math.sin(S.t * 0.071 + L.y), X = Math.round(L.x / 2), Y = Math.round(L.y / 2) - 10;
       ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.9 * k * fl; pxBox(ctx, X - 2, Y - 2, 4, 4, '#ffb040'); pxBox(ctx, X - 1, Y - 1, 2, 2, '#fff0b0'); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
       if (!paused) light(L.x, L.y - 20, 90, '255,180,90', 0.45 * k * fl); } }

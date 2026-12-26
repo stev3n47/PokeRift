@@ -357,7 +357,7 @@ function closeSheet(id) { if (history.state && history.state.sheet === id) histo
 function openSheets() { return ['how', 'credits', 'settings', 'detail', 'trainer', 'backup'].filter(function (id) { return $(id).classList.contains('open'); }); }
 window.addEventListener('popstate', function () {
   const o = openSheets(); if (o.length) { o.forEach(function (id) { hideSheet(id); }); return; }
-  if (S && S.over) { endMatch(); return; }
+  if (S && S.over) { leaveMatch(); return; }
   if (S && !S.over) { history.pushState({ pr: 1, match: 1 }, ''); if ($('vs').classList.contains('hid') && $('coach').classList.contains('hid')) togglePause(); }
 });
 // What a move does, in one line: type and shape, power and the stat it uses, cooldown, reach, and what else it does.
@@ -494,7 +494,7 @@ function beginMatch() {
 // Both teams while the Pokémon download: the match starts once every sprite is in (or after 8 s), so nobody starts as a coloured disc.
 let vsT = 0, vsPick = null; // vsPick: a duel's two new moves, chosen on the VS screen (v117)
 function vsScreen() {
-  const v = $('vs'), H = S.human; let t0 = performance.now(), rb = null; v.textContent = ''; clearTimeout(vsT);
+  const v = $('vs'), H = S.human; let t0 = performance.now(), rb = null; v.classList.remove('bye'); v.textContent = ''; clearTimeout(vsT);
   const side = function (team) { const d = el('div', 'side'); S.mons.filter(function (m) { return m.team === team; }).forEach(function (m) { const c = el('div', m === H ? 'me' : ''); c.style.setProperty('--c', TEAMC[team]); c.appendChild(pimg(m.M.dex)); const tx = el('div'); tx.appendChild(el('b', '', m.M.name)); tx.appendChild(el('span', '', (m === H ? 'You' + (S.brawl ? ' · ' + classOf(m.path) : '') : CLS[classOf(m.path)] ? classOf(m.path) : '') + (XO[m.M.dex] ? (m === H || CLS[classOf(m.path)] ? ' · ' : '') + XO[m.M.dex].from : ''))); c.appendChild(tx); /* a crossover fighter says where it is from (v117) */ d.appendChild(c); }); return d; };
   { const f = STAGES[rift(S) ? 'rift' : MAP.id === 'arena' ? 'arena' : 'skirmish'].f; v.style.setProperty('--vp', 'url(' + new URL('img/' + f + (window.PR_REV && PR_REV[f] ? '?v=' + PR_REV[f] : ''), location.href).href + ')'); } // v132: each team's half of the screen is the map in its colour
   const mid = el('div', 'mid'); mid.appendChild(el('h3', '', 'VS')); mid.appendChild(el('span', '', matchKind(S)));
@@ -523,7 +523,7 @@ function vsScreen() {
   // v117: the HUD behind the VS screen takes no focus, and the keyboard starts on Reroll (or on the screen itself)
   vsInert(true); if (rb && lastIn !== 'touch') rb.focus({ preventScroll: true }); else { v.tabIndex = -1; v.focus({ preventScroll: true }); }
   let skip = false; // tapped before the map was painted: it starts as soon as it is
-  const go = function () { if (!bg) { skip = true; return; } clearTimeout(vsT); if (v.classList.contains('hid')) return; v.classList.add('hid'); vsInert(false); if (vsPick) { held.pickQ = Object.keys(vsPick).map(function (s) { return [+s, vsPick[s]]; }); vsPick = null; } if (v.contains(document.activeElement)) document.activeElement.blur(); const seenM = coachSeen(coachKind()); if (!seenM) coachFill(); $('coach').classList.toggle('hid', !!seenM); paused = !seenM; last = performance.now();
+  const go = function () { if (!bg) { skip = true; return; } clearTimeout(vsT); if (v.classList.contains('hid')) return; v.classList.add('hid'); if (!st.calm) { v.classList.add('bye'); setTimeout(function () { v.classList.remove('bye'); }, 420); } vsInert(false); if (vsPick) { held.pickQ = Object.keys(vsPick).map(function (s) { return [+s, vsPick[s]]; }); vsPick = null; } if (v.contains(document.activeElement)) document.activeElement.blur(); const seenM = coachSeen(coachKind()); if (!seenM) coachFill(); $('coach').classList.toggle('hid', !!seenM); paused = !seenM; last = performance.now();
     if (seenM && document.hidden) togglePause(); // the VS screen ran out while the page was away: it starts paused (v117)
     // the sideways hint once, on a phone held upright (not a tablet); Brawl's shop reminder once its card has been read
     if (seenM && vh > vw * 1.15 && !st.rotTip && Math.min(screen.width, screen.height) < 600) { st.rotTip = true; save(); toast('Turn your phone sideways for a wider view', 200); } else if (S.brawl && seenM) toast('You start with ₽' + BRAWL.coin + ': buy an item in the shop before you leave base', 300); };
@@ -638,6 +638,7 @@ function swHave() { try { return performance.getEntriesByType('resource').map(fu
 function swFill() { swSay({ fill: 1, lite: dataSaver(), have: swHave() }); }
 // The menu needs none of a match's canvases: outlines, fx and light buffers, fog, half-size sheets and crossover tints (v117).
 function matchFree() { try { scSilClear(); xClear(); fxFree(); fogC.width = fogC.height = 0; fogKey = ''; for (const k in HALF) { HALF[k].width = HALF[k].height = 0; delete HALF[k]; } } catch (er) { } }
+function leaveMatch() { const m = S; wipeTo(function () { if (S === m) endMatch(); }); } // from the results to the menu, under a cloth of pixels (js/wipe.js)
 function endMatch() { qEnd(); swFill(); liveMark(false); cancelAnimationFrame(raf); clearTimeout(vsT); vsInert(false); S = null; matchFree(); overUp = false; $('vs').classList.add('hid'); if (history.state && history.state.match) history.back(); $('battle').classList.add('hid'); $('menu').classList.remove('hid'); $('bar').classList.remove('hid'); drawPick(); drawResume(); }
 // n art pixels or a few more, so that they come to a whole number of CSS pixels: a browser may round the canvas's size to
 // one, and a size a third of a pixel off leaves one column of art pixels thinner than the rest (v128).
@@ -997,7 +998,7 @@ function bindInput() {
   $('resume').addEventListener('click', function (e) { if (!e.detail || performance.now() - pausedAt > 400) togglePause(); }); /* not the second tap of a double tap on Pause, which sits just above (v117) */ $('quit').addEventListener('click', function () { ffAsk(true); });
   $('ffno').addEventListener('click', function () { ffAsk(false); }); $('ffyes').addEventListener('click', forfeit);
   $('score').addEventListener('pointerdown', function (e) { e.preventDefault(); showBoard($('board').classList.contains('hid')); }); $('board').addEventListener('click', function () { showBoard(false); }); // on a tap, so a long board can be scrolled
-  $('again').addEventListener('click', function () { startMatch(true); }); $('back').addEventListener('click', endMatch);
+  $('again').addEventListener('click', function () { startMatch(true); }); $('back').addEventListener('click', leaveMatch);
   document.addEventListener('visibilitychange', function () { if (document.hidden && S && !S.over && !paused) togglePause(); if (document.hidden) saveMatch(); });
   window.addEventListener('pagehide', function () { saveMatch(); liveMark(false); }); // (v122: the mark stayed, and the page that came back took it for another tab's)
   $('vyes').onclick = function () { audio(); answerVote(true); }; $('vno').onclick = function () { audio(); answerVote(false); };
@@ -1558,7 +1559,7 @@ function drawUnit(u, t) {
     if (u.ram && u.moving && t % 2 === 0) emit('dust', x - u.fx * 22, y + 4, 2, 2, { spd: 1.2, up: 0.6, life: 18, s: 5, jx: 20, dir: Math.atan2(-u.fy, -u.fx), arc: 0.6 });
     if (u === H && !u.dead) { if (look.style) styleFx(look.style, x, y, t); if (look.trail && (u.moving || u.recall) && t % 2 === 0) trailFx(look.trail, x - u.fx * 10, y, 2, u.recall ? 2 : 1, t); }
   }
-  if (u.beam) { const B = u.beam, L = xLook(B.mv.n) || mRole(B.mv.n, 'beam'); if (L && M_NOZ[L.k]) xBeam(u, B, L, x, y, t); else drawBeam(x + B.ax * 16, y - 12 + B.ay * 16, x + B.ax * B.len, y - 12 + B.ay * B.len, B.w, B.mv.t, t, maHas(B.mv.n)); }
+  if (u.beam) { const B = u.beam, L = xLook(B.mv.n) || mRole(B.mv.n, 'beam'); if (L && M_NOZ[L.k]) { const ub = B.mv.ult && UBM[B.mv.n]; if (!ub || !ultBeam(B, L, x + B.ax * 16, y - 12 + B.ay * 16, t, 0)) { xBeam(u, B, L, x, y, t); if (ub) ultBeam(B, L, x + B.ax * 16, y - 12 + B.ay * 16, t, 1); } } else drawBeam(x + B.ax * 16, y - 12 + B.ay * 16, x + B.ax * B.len, y - 12 + B.ay * B.len, B.w, B.mv.t, t, maHas(B.mv.n)); }
   // goal attempt and recall: rings filling around the feet
   if (u.scoring) { const k = Math.min(1, u.scoring.t / scoreNeed(S, u)); ctx.globalAlpha = 0.5; ctx.fillStyle = '#101624'; pxCircle(ctx, x, y - 18, 30, 3); ctx.globalAlpha = 1; ctx.fillStyle = S.buff[u.team] > S.t ? '#ffd23f' : '#8fe3ff'; pxCircle(ctx, x, y - 18, 30, 2, null, -1.5708, -1.5708 + 6.2832 * k); }
   if (u.recall) { u.rcX = u.x; u.rcY = u.y; u.rcT = t; const k = u.recall.t / 180; ctx.fillStyle = TEAMC[u.team]; pxCircle(ctx, x, y, 26, 2, null, -1.5708, -1.5708 + 6.2832 * k); if (!paused && t % 3 === 0) emit('magic', x, y, 4, 1, { spd: 0.4, up: 2, life: 22, s: 4, jx: 30, ty: u.team ? 9 : 10 }); }
@@ -2528,7 +2529,7 @@ function drawOrbs(t) {
     light(o.x, o.y - z, 34, '143,227,255', 0.22);
   }
 }
-function drawZone(z) { const k = 1 - z.t / z.t0; if (z.k === 'rain' && k > 0.4) { const h = (1 - k) * 260; gL.fillStyle = TLT[z.mv.t]; disc(gL, z.x, z.y - h, 8); gA.fillStyle = TCOL[z.mv.t]; disc(gA, z.x, z.y - h, 11); } } // what falls; where it lands is js/warn.js's
+function drawZone(z) { const k = 1 - z.t / z.t0; if (z.k === 'rain' && !XLOOK[z.mv.n] && ultFall(z, k, S.t)) return; if (z.k === 'rain' && k > 0.4) { const h = (1 - k) * 260; gL.fillStyle = TLT[z.mv.t]; disc(gL, z.x, z.y - h, 8); gA.fillStyle = TCOL[z.mv.t]; disc(gA, z.x, z.y - h, 11); } } // what falls; where it lands is js/warn.js's
 const CAM_MG = 90;
 // The forest past the map's edges: a tile of treetops repeated in world space, one tile pixel to an art pixel.
 let edgePat = null, edgeArena = null;
@@ -3255,7 +3256,7 @@ function showOver() {
   const wait = S.over.why === 'ff' ? 200 : core ? 2600 : 1800, over0 = S;
   const why = S.over.why === 'ff' ? 'You forfeited. It counts as a loss.' : S.over.why === 'surrender' ? 'Your team surrendered.' : S.over.why === 'mercy' ? 'The red team surrendered.' : S.mode ? modeOverTxt(win) : S.over.why === 'core' ? (win ? 'You destroyed the red ' + (MAP.river ? 'nexus.' : 'core.') : 'Your ' + (MAP.river ? 'nexus' : 'core') + ' was destroyed.') : MAP.river ? riftOverTxt() : 'Time up. Points: blue ' + S.score[0] + ', red ' + S.score[1] + '.';
   $('over').style.setProperty('--vp', $('vs').style.getPropertyValue('--vp')); $('over').className = 'hid ' + (draw ? 'dr' : win ? 'win' : 'lost'); const play = resultsPage($('oi'), { H: H, w: w, ranked: ranked, grade: grade, A: A, why: why, tip: easyDone ? 'You have the hang of it: opponents are on Normal from now on. You can change this in the menu.' : '' }); // js/pages.js (v137)
-  setTimeout(function () { if (S === over0 && S && S.over) { $('over').classList.remove('hid'); $('over').scrollTop = 0; if (play) play(); overUp = true; coverN = 0; const ln = $('oi').querySelector('p,div'); say($('ot').textContent + (ln ? '. ' + ln.textContent.slice(0, 200) : '')); } }, wait);
+  setTimeout(function () { if (S === over0 && S && S.over) wipeTo(function () { if (S !== over0) return; $('over').classList.remove('hid'); $('over').scrollTop = 0; if (play) play(); overUp = true; coverN = 0; const ln = $('oi').querySelector('p,div'); say($('ot').textContent + (ln ? '. ' + ln.textContent.slice(0, 200) : '')); }, draw ? '#0a0f24' : win ? '#08123e' : '#2c0816'); }, wait);
 }
 
 // For the trainer XP (js/progress.js matchXP): the match's difficulty by name, and the share of it the player played
