@@ -115,6 +115,13 @@ test('a river crab has a sandbar and a burrow of its own, and the water deepens 
 test('every bridge is where the ground is boards', function () {
   ['skirmish', 'rift'].forEach(function (id) { const D = vm.runInContext('decks', c)(G.MAPS[id]), t = ter[id]; assert.ok(D.length >= 1, id); D.forEach(function (d) { assert.strictEqual(name(t.T[Math.round(d.y) * t.W + Math.round(d.x)]), 'PLANK', id); }); });
 });
+test('a bridge\'s boards (v164): each length its own timber, few holes and none where you walk most, and a badge with blue on blue\'s side', function () {
+  const f = vm.runInContext('boardAt', c), hash0 = vm.runInContext('gHash', c), R = G.GRD.R, name = function (r) { return r === R.ink[0] ? 'blue' : r === R.ink[1] ? 'red' : Object.keys(R).find(function (k) { return R[k] === r; }); };
+  ['skirmish', 'rift'].forEach(function (id) { const rift = id === 'rift'; vm.runInContext('decks', c)(G.MAPS[id]).forEach(function (d, i) { const N = {}, o = { r: null }, hash = function (a, b, k) { return hash0(a + 900, b + 900, k + 40 + i); }; let all = 0;
+    for (let y = Math.ceil(d.y - 90); y < d.y + 90; y++) for (let x = Math.ceil(d.x - 90); x < d.x + 90; x++) { const ex = x - d.x, ey = y - d.y, u = ex * d.ux + ey * d.uy, v = -ex * d.uy + ey * d.ux; if (Math.abs(u) > d.hu || d.hv - Math.abs(v) < 6.5) continue; const n = f(d, rift, x, y, u, v, hash, R, o), k = name(o.r); assert.ok(k && n >= -1 && n <= 6, k + ' ' + n); all++; N[k] = (N[k] || 0) + 1;
+      if (k === 'blue') assert.ok(u < 0); if (k === 'red') assert.ok(u >= 0); if (k === 'river') assert.ok(Math.abs(v) > 20, 'no hole in the middle'); }
+    ['plank', 'grey', 'fresh', 'iron', 'blue', 'red'].forEach(function (k) { assert.ok(N[k] > all * 0.01, id + ': ' + k + ' ' + N[k]); }); assert.ok((N.river || 0) < all * 0.04 && N.plank > all * 0.45, 'a floor, not a sieve: ' + JSON.stringify(N)); }); });
+});
 // The page's scripts share one global scope: a const named twice stops the whole second file, and node --check cannot see it.
 test('no two scripts on the page declare the same top-level name', function () {
   const h = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8'), at = {}, files = new Set(Array.from(h.matchAll(/src="js\/([^"?]+)/g)).map(function (m) { return m[1]; }));

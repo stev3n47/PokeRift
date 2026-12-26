@@ -43,7 +43,8 @@ const GRD = (function () {
     dais: rp(['#463e4c', '#685d66', '#8d827f', '#afa496', '#ccc2ab', '#ebe1c6']), groove: rp(['#23243a', '#33354e', '#4a4c66', '#5d607a', '#74778e', '#8f93a6']), // the Stadium's dais, and what is cut into it
     ink: [rp(['#16397c', '#1d4c9a', '#2561b4', '#3a86da', '#62aaf0', '#a8dcff']), rp(['#6a1f2a', '#8f2b33', '#b53d3b', '#d65a4b', '#ec8468', '#ffc4a2'])], // the inlay of a base's yard, by team
     river: rp(['#16397c', '#1d4c9a', '#2561b4', '#2f79cf', '#4d98e4', '#8ecaf6']),
-    plank: rp(['#44291c', '#643f27', '#835632', '#a27041', '#be8d57', '#d9ad74'])
+    plank: rp(['#44291c', '#643f27', '#835632', '#a27041', '#be8d57', '#d9ad74']),
+    grey: rp(['#3e3430', '#5a4d44', '#76675a', '#918270', '#ab9c86', '#c6b99f']), fresh: rp(['#5a3a22', '#7e5632', '#a47645', '#c4955a', '#dbb376', '#f0d29a']), iron: rp(['#262a36', '#383e4c', '#4e5565', '#697184', '#8b94a6', '#b6bfcc']) // a bridge's old boards, its new ones and its straps
   };
   const CHALK = rp(['#64866f', '#8fab87', '#b9cba9', '#dce6c9', '#f1f5e2', '#fdfdf6']);
   const K = {}; [['w', '#f7f4ec'], ['y', '#f3c544'], ['p', '#ee8db0'], ['q', '#fff1a6'], ['b', '#88b0ec'], ['r', '#e0574f'], ['l', '#5f5230'], ['o', '#857538'], ['m', '#4d6330'], ['s', '#f3e7d2'], ['t', '#d9a789'], ['f', '#eef8ff'], ['n', '#f2944e'], ['v', '#b48ce4'], ['g', '#d2bd7c'], ['h', '#a08a4c'], ['i', '#8a63c4']].forEach(function (e) { K[e[0]] = pk(hx(e[1])); });
@@ -160,12 +161,7 @@ const GRD = (function () {
         else if (land) { if (H(x >> 1, y >> 1, 14) < 0.86) col = K.f; else n = 5; } // foam along the bank
         else if (e < 3 && dn !== TE.PLANK && lf !== TE.PLANK && rt !== TE.PLANK) n = 5;
       return n; };
-    const plank = function (x, y, r, up, dn, lf, rt, up2, xl2) { let n = 3;
-        const diag = o.diag, u = diag ? x - y + 8192 : x, v = diag ? x + y : y, pw = diag ? 7 : 6, p = Math.floor(u / pw), f = u - p * pw, h = H(p, 3, 13);
-        n = f === 0 ? 0.5 : f === 1 ? 4 : h < 0.25 ? 2.5 : h > 0.8 ? 3.5 : 3; if (f > 1 && H(p, (v >> 2) + (f << 5), 15) < 0.1) n -= 0.5; const jv = (v + Math.floor(h * 58) + 4096) % 58; if (f && jv < 2) n = jv ? 4 : 1; else if (f === (pw >> 1) + 1 && (jv === 4 || jv === 55)) n = 1; // boards of different lengths, each end nailed
-        if (f === (pw >> 1) && (E[r + x] === 4 || E[r + x] === 5)) n = 1;
-        if (CL[dn] !== 3 || CL[up] !== 3 || CL[lf] !== 3 || CL[rt] !== 3) n = f === 0 ? 0 : 1; else if (CL[up2] !== 3 || CL[T[r + xl2]] !== 3) n = Math.min(5, n + 1);
-      return n; };
+    const plank = function () { return 3; }; // (deckWork lays the boards over it)
     for (let y0 = 0; y0 < HH; y0 += B) { const ye = Math.min(HH, y0 + B);
       for (let y = y0; y < ye; y++) { if (y > y0 && (y - y0) % 16 === 0) yield; m1.row(y, A); m2.row(y, C); for (let x = 0; x < W; x++) M[x] = A[x] * 0.72 + C[x] * 0.28; if (P) for (let x = 0; x < W; x++) M[x] = 0.47 + (M[x] - 0.47) * 0.5;
         if (!(y & 1) || y === y0) for (let i = 0; i < HW; i++) Z[i] = H(i, y >> 1, 17); // two hashes most pixels share with their neighbours
@@ -336,18 +332,42 @@ function decks(M) {
 // The carpentry on the painted boards. Until v137 a bridge was a brown rectangle with a line round it. Now it has a beam
 // along each side with the boards' uneven ends under it, a face that shows its thickness where it looks at you, posts that
 // go down into the river and the shade under it, and at each end a sill of flat stones, the road's earth trodden on to it.
+// The boards (v164, boardAt): every board was the same brown. Each is now a length of timber of its own, brown, weathered
+// grey or a fresh one put in as a repair, with its grain, its knots, its splits and its nails; they are polished where
+// everyone walks, dark and mossy along the sides, held down by two iron straps, and here and there one has lost a piece and
+// the river shows. In the middle, a badge in both teams' colours, worn by feet: this is where the two halves meet.
+function boardAt(d, rift, x, y, u, v, hash, R, o) {
+  const pw = rift ? 7 : 6, U = rift ? x - y + 8192 : x, V = rift ? x + y : y, p = Math.floor(U / pw), f = U - p * pw, h = hash(p, 3, 1), q = V + Math.floor(h * 58) + 4096, sg = Math.floor(q / 58), j = q - sg * 58, k = hash(p, sg, 2), k2 = hash(p, sg, 3), e = d.hv - Math.abs(v), av = Math.abs(v);
+  o.r = k < 0.13 ? R.grey : k > 0.91 ? R.fresh : R.plank; let n = k2 < 0.3 ? 2.5 : k2 > 0.78 ? 3.5 : 3;
+  if (e > 16 && e < 19.6) { // an iron strap, bolted to every other board
+    const w = Math.floor(e - 16), b = f > 1 && f < 4 && (p & 1); o.r = R.iron; n = b ? (w === 1 ? (f === 2 ? 5 : 3) : w === 0 ? 3.5 : 2.5) : w === 0 ? 3 : w === 1 ? 2.5 : w === 2 ? 1.5 : 1; if (v < 0 && !b) n = [1.5, 2.5, 3, 3.5][w]; if (!b && hash(x >> 1, y, 4) < 0.1) { o.r = R.dirt; n = 1.5; } return n; }
+  if (f === 0) return k2 > 0.5 ? 0 : 0.5; if (j < 2) return j ? n + 1 : 0.5; // the seams
+  const gone = k2 < 0.075 && av > 20 && e > 22 ? 14 + Math.floor(hash(p, sg, 5) * 8) : 0; // it has lost a piece: the river below, in the shade of the deck
+  if (gone && j >= 12 && j < 12 + gone + (f & 1) * 2 - (f === 3 ? 2 : 0)) { const a = j - 12; o.r = R.river; return a < 3 ? 0 : a > 6 && hash(f >> 1, V >> 1, 6) < 0.16 ? 3.5 : f === 1 ? 0 : 1; }
+  if (gone && (j === 11 || j === 12 + gone + (f & 1) * 2 - (f === 3 ? 2 : 0))) return 4.5; // its broken ends, pale
+  n += f === 1 ? 0.5 : f === pw - 1 ? -0.5 : 0; const gr = hash(p * 8 + f, V >> 3, 7); if (gr < 0.17) n -= 0.5; else if (gr > 0.93) n += 0.5; // rounded, and grained along its length
+  if (k2 > 0.3 && k2 < 0.46) { const kj = 14 + Math.floor(k * 28), dj = Math.abs(j - kj), df = Math.abs(f - 3); if (dj + df === 2 || (dj === 2 && df < 2)) n -= 1; else if (dj + df < 2) n = dj + df ? n - 0.5 : 1; } // a knot
+  else if (k2 > 0.88 && f === 3 + ((j >> 3) & 1) && j > 20 && j < 46) n = 1; // a split
+  if ((f === 2 || f === pw - 2) && (j === 4 || j === 55)) n = 1; else if (f === 3 && e > 19 && Math.abs(av - 26) < 0.8) n = 1; // nails: at its ends, and to the beams below
+  if (av < 30 + hash(p, 0, 8) * 12) n += 0.5; else if (e < 15) { n -= 0.5; if (hash(x >> 2, y >> 2, 9) * 0.6 + hash(x >> 1, y >> 1, 10) * 0.4 > 0.56 + e * 0.022) { o.r = R.grass; n = f === pw - 1 ? 1 : hash(x, y, 11) < 0.3 ? 3 : 2; return n; } } // polished in the middle, mossy at the sides
+  const rr = hyp(u, v), B = Math.min(24, d.hv - 20.5), wn = hash(p * 4 + (f >> 1), V >> 2, 12); if (rr < B + 0.5 && gr > 0.1 && wn > 0.22) { const c = u < 0 ? 0 : 1; // the badge: paint left on the boards
+    if (rr > B - B * 0.1) { o.r = R.sand; n = n + 0.5; } else if (rr > B * 0.84 || (Math.abs(u) < B * 0.1 && rr > B * 0.29) || (rr > B * 0.19 && rr < B * 0.29)) { o.r = R.plank; n = 1; } else if (rr <= B * 0.19) { o.r = R.sand; n = rr < 2 ? 5 : n + 0.5; } else { o.r = R.ink[c]; n = n - (u + v < -B * 0.6 ? 0.5 : u + v > B * 0.6 ? 1.5 : 1); if (wn < 0.34) { o.r = R.plank; n += 0.5; } } }
+  return n;
+}
 function* deckWork(D, g, W, H, T, rift) {
+  const bo = { r: null };
   const R = GRD.R; let im = null, X0 = 0, Y0 = 0; // painted in one buffer a bridge: a rectangle a pixel took a phone a third of a second
   const px = function (x, y, ramp, n) { if (x < 0 || y < 0 || x >= W || y >= H) return; im.d[(y - Y0) * im.w + x - X0] = ramp[Math.max(0, Math.min(10, Math.round(n * 2)))]; };
   for (let i = 0; i < D.length; i++) { const d = D[i], nx = -d.uy, ny = d.ux, B = Math.ceil(hyp(d.hu + 12, d.hv + 14)), at = function (x, y) { return x < 0 || y < 0 || x >= W || y >= H ? -1 : T[y * W + x]; }, water = function (t) { return t === TE.DEEP || t === TE.SHAL || t === TE.FORD; };
     const cx = Math.round(d.x), cy = Math.round(d.y), hash = function (a, b, k) { return gHash(a + 900, b + 900, k + 40 + i); };
     const bx = Math.min(B, Math.ceil(Math.abs(d.ux) * (d.hu + 10) + Math.abs(nx) * d.hv) + 2), by = Math.min(B, Math.ceil(Math.abs(d.uy) * (d.hu + 10) + Math.abs(ny) * d.hv) + 13); X0 = Math.max(0, cx - bx); Y0 = Math.max(0, cy - by); const X1 = Math.min(W - 1, cx + bx), Y1 = Math.min(H - 1, cy + by), L = document.createElement('canvas'); L.width = X1 - X0 + 1; L.height = Y1 - Y0 + 1; const I = L.getContext('2d').createImageData(L.width, L.height); im = { w: X1 - X0 + 1, d: new Uint32Array(I.data.buffer) };
-    for (let y = Y0; y <= Y1; y++) { if ((y - Y0) % 40 === 39) yield; for (let x = X0; x <= X1; x++) { const t = at(x, y); if (t < 0 || t === TE.ROCK || t === TE.TALL || t === TE.LEAF) continue; const ex = x - d.x, ey = y - d.y, u = ex * d.ux + ey * d.uy, v = ex * nx + ey * ny, au = Math.abs(u), av = Math.abs(v);
+    for (let y = Y0; y <= Y1; y++) { if ((y - Y0) % 24 === 23) yield; for (let x = X0; x <= X1; x++) { const t = at(x, y); if (t < 0 || t === TE.ROCK || t === TE.TALL || t === TE.LEAF) continue; const ex = x - d.x, ey = y - d.y, u = ex * d.ux + ey * d.uy, v = ex * nx + ey * ny, au = Math.abs(u), av = Math.abs(v);
       if (t === TE.PLANK) {
         const e = d.hv - av; // in from the side: the beam laid along it, pegged down every so often
         if (e < 5 && e >= 0) { const k = v < 0 ? Math.floor(e) : 4 - Math.floor(e), peg = ((Math.floor(u) + 500) % 17) < 2; px(x, y, R.plank, k <= 0 ? 4.5 : k === 1 ? 4 : k === 2 ? (peg ? 1 : 3) : k === 3 ? (peg ? 1 : 2.5) : 0.5); }
         else if (e < 6.5 && v < 0) px(x, y, R.plank, 1); // its shadow on the boards
-        else { const f = d.hu - au, vq = v / 5 + 300, vi = Math.floor(vq), vf = vq - vi, sd = u > 0 ? 21 : 22, L = 11 * Math.pow(hash(vi, 0, sd) * (1 - vf) + hash(vi + 1, 0, sd) * vf, 1.6) + hash(Math.floor(v / 2), 1, sd) * 2; // the road's earth, trodden on in tongues
+        else { const n = boardAt(d, rift, x, y, u, v, hash, R, bo); px(x, y, bo.r, n);
+          const f = d.hu - au, vq = v / 9 + 300, vi = Math.floor(vq), vr = vq - vi, vf = vr * vr * (3 - 2 * vr), sd = u > 0 ? 21 : 22, L = 11 * Math.pow(hash(vi, 0, sd) * (1 - vf) + hash(vi + 1, 0, sd) * vf, 1.6) + hash(Math.floor(v / 3), 1, sd) * 1.6 + GRD.noise(v / 3, 5, sd) * 2; // the road's earth, trodden on in tongues
           if (f < L) px(x, y, R.dirt, f > L - 1.2 ? 2 : hash(x, y, 4) < 0.07 ? 2 : 3); }
         continue; }
       if (au > d.hu && au <= d.hu + 8 && av <= d.hv - 1 && (t === TE.DIRT || t === TE.PAVE)) { // the sill: flat stones set across the road's end, some sunk under the earth
@@ -482,6 +502,8 @@ function roadLamps(M) { if (!M.lamps) { M.lamps = []; if (M.id === 'skirmish') [
 // Beside it: a well and a wayside shrine near the core, rail fences, lanterns at the culvert's corners, a signpost, stores
 // behind the front tower, and in front of it barricades and what broke down on the way. Along the brook reeds and stones.
 function roadSide(o) {
+  // rope rails along both sides of the bridge, with your team's pennants on your half (v164)
+  if (o.M.deep) decks(o.M).forEach(function (d) { [[d.y - d.hv + 3], [d.y + d.hv + 1]].forEach(function (r) { for (let i = 0; i < 4; i++) o.put(i === 1 ? 'railblue' : i === 2 ? 'railred' : 'rail', 0, d.x - 36 + i * 24, r[0]); o.put('bollard', 0, d.x + 49, r[0]); }); });
   roadLamps(o.M).forEach(function (q) { o.put('lantern', 0, q.x / 2, q.y / 2); });
   const LY = o.M.LY / 2, put = o.put, R = o.R, at = o.at, has = STK.models(), N = -1, S = 1;
   const L = [['well', 0, 326, N], ['fence', 0, 356, N], ['fence', 2, 383, N], ['shrine', 0, 322, S], ['fence', 2, 352, S], ['fence', 0, 380, S], ['signpost', 0, 597, N], ['crates', 0, 636, S], ['crates', 2, 716, N], ['stakes', 0, 748, N], ['stakes', 2, 778, N], ['stakes', 2, 742, S], ['stakes', 0, 790, S], ['cart', 0, 812, N], ['wheel', 0, 817, S], ['wheel', 2, 612, S]];

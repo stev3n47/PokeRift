@@ -746,20 +746,6 @@ function stkBrush(p, lp) {
   if (tg && !p.ps && !p.wob) { p.wob = tg * 1.3; p.wv = 0; p.wd = 0; }
   p.ps = (p.ps || 0) + (tg - (p.ps || 0)) * 0.2; if (Math.abs(p.ps) < 0.05) p.ps = 0;
 }
-let cheer = 0, cheerX = 1000; // how loud the crowd is, 0 to 1: on its feet while it is above 0.25; where the cause was (map x)
-// The crowd on its feet: the second crowd frame over the stands while it is loud. It jumps in columns, each a little after
-// the one nearer the cause, so the cheer runs out from the hit or the KO round the stadium (v118: the whole crowd
-// jumping at once read as a switch, not as people; motion from a shared cause, after pixelcore). In calm mode it just stands.
-function drawCheer(t, x0, y0, x1, y1) {
-  if (!bg.cheer || cheer <= 0.25) return;
-  if (!paused) cheer = Math.max(0, cheer - 0.004);
-  const kb = bg.width / MAP.W, C = 64, h = y1 - y0;
-  if (st.calm) { ctx.drawImage(bg.cheer, x0 * kb, y0 * kb, (x1 - x0) * kb, h * kb, x0, y0, x1 - x0, h); return; }
-  for (let x = Math.floor(x0 / C) * C; x < x1; x += C) {
-    if (Math.floor((t - Math.abs(x + C / 2 - cheerX) / 40) / 8) & 1) continue;
-    const a = Math.max(x, x0), b = Math.min(x + C, x1); if (b > a) ctx.drawImage(bg.cheer, a * kb, y0 * kb, (b - a) * kb, h * kb, a, y0, b - a, h);
-  }
-}
 // ----- the Stadium's extras (v119) -----
 // Camera flashes: at a KO, and fewer at an Ultimate, bulbs go off round the stands near where it happened, a white star
 // for a frame or two with a glow; at the end of a match, all round. Flags on poles along the back rows, each end's in its
@@ -1142,7 +1128,7 @@ function drainEvents() {
       case 'snd': if (vis && e.n === 'dash' && e.id !== undefined) xEvent(e); if (vis && SV && seen(e.x, e.y, 0)) { if (!msndPlay(e.mn, e.n)) sfx(e.n, e.ty); } break;
       case 'burst': if (vis) { const xb = !!e.mn && xEvent(e); burstParts(e.ty < 0 ? 0 : e.ty, e.x, e.y - 18, xb ? Math.ceil(e.n / 3) : e.n); if (!xb && !mbBlow(e)) hitSpark(e.ty, e.x, e.y - 18, e.n <= 3); } break; // xb: a crossover fighter's blow, drawn as its own
       case 'impact': { IMPS.push({ x: e.x, y: e.y, vx: e.vx, vy: e.vy, t: S.t }); if (IMPS.length > 16) IMPS.shift(); maImpact(e); scarEvent(e); const xi = vis && xEvent(e), mb = vis && !xi ? mbHit(e) : 0; if (vis && e.tw) spr('burst' + (e.tw - 1), e.x, e.y + 22, 0.62); if (vis && e.big && !maHas(e.mn) && !xi && (e.ty === T_FIRE || e.ty === T_WATER)) spr(e.ty === T_FIRE ? 'fburst' : 'wburst', e.x, e.y + 4, 2); if (vis && !e.tw && !e.miss && !xi && !mb) hitSpark(e.ty, e.x, e.y - 4, e.small); if (vis) impactFx({ x: e.x, y: e.y, ty: e.ty < 0 ? 0 : e.ty, vx: e.vx, vy: e.vy, big: e.big, quiet: (e.small && !e.tw) || !seen(e.x, e.y, 0), lite: xi === 2 || mb === 1 ? 2 : maHas(e.mn) || xi || mb, mn: e.miss ? '' : e.mn });
-        if (vis && e.big && !e.miss && seen(e.x, e.y, 0)) { if (cheer < 0.45) cheerX = e.x; cheer = Math.max(cheer, 0.45); } /* the arena's crowd jumps up */
+        if (vis && e.big && !e.miss && seen(e.x, e.y, 0)) cheerUp(0.45, e.x, -1); /* the arena's crowd jumps up */
         if (vis && WAT.any && watWet(e.x, e.y)) { watPush(e.x, e.y, e.big ? 10 : 6, e.ty === T_WATER ? -3.2 : e.big ? -2.4 : -1.3); if (!e.big) emit('water', e.x, e.y, 3, 4, { spd: 1.2, up: 1.8, life: 18, s: 3, c: '#e8f6ff' }); } /* a ring runs out from a hit in the water */
         if (vis && e.big && !e.miss && !st.calm && seen(e.x, e.y, 0)) { // stadium reacts only to a real hit the camera actually sees
           const ty = e.ty < 0 ? 0 : e.ty; if (!xi) vfxPush({ k: 'pulse', x: e.x, y: e.y + 12, r: 90, life: 9, max: 9, rgb: TRGB[ty], c: TLT[ty] }); /* a pixel-art look brings its own light */ quake(e.x, e.y, 110, false);
@@ -1172,7 +1158,7 @@ function drainEvents() {
       case 'blink': if ((vis || seen(e.tx, e.ty)) && !xEvent(e)) { emit('magic', e.x, e.y, 14, 12, { spd: 1.8, up: 0.8, life: 18, s: 4, jx: 20, ty: e.ty2 }); emit('magic', e.tx, e.ty, 14, 12, { spd: 2.4, up: 1, life: 16, s: 4, jx: 16, ty: e.ty2 }); spr('sparkle', e.tx, e.ty + 8, 1); } break;
       case 'wall': if (vis) { const xw = xEvent(e); for (let i = 0; i < e.n && !xw; i++) { const o = (i - (e.n - 1) / 2) * e.gap; emit('debris', e.x - e.ay * o, e.y + e.ax * o, 4, 3, { spd: 2, up: 3, life: 26, s: 4, jx: 20, c: OBC[i % 3] }); } if (!xw) spr('dust', e.x, e.y + 6, 0.9); trauma = Math.min(1, trauma + 0.15); } break;
       case 'wave': crest('WAVE ' + e.n, e.boss ? '#ff8a8a' : '#ffd23f', 90, 1, 0, 44); sfx(e.boss ? 'bad' : 'tick'); break;
-      case 'hill': daisTaken(e.own); sfx(e.own === H.team ? 'good' : e.own === 2 ? 'tick' : 'bad'); break;
+      case 'hill': daisTaken(e.own); if (e.own < 2) cheerUp(0.5, S.hill.x, e.own); sfx(e.own === H.team ? 'good' : e.own === 2 ? 'tick' : 'bad'); break;
       case 'berry': { const eu = unitById(e.id); if (eu) eu.eatAt = S.t; if (vis && !(eu && seen(eu.x, eu.y) && pfxAdd('heal', eu.x, eu.y, { id: eu.id, s: unitPx(eu) / 2 }))) { spr('v_heal', e.x, e.y - 24, 1.6); emit('magic', e.x, e.y, 16, 10, { spd: 1.4, up: 1, life: 20, s: 4, jx: 20, ty: T_GRASS, c: '#ffd86a' }); } } if (e.id === H.id) sfx('heal'); break;
       case 'pad': padThrow(e.x, e.y); if (vis) { emit('wind', e.x, e.y, 2, 10, { spd: 2.4, up: 1.6, life: 16, jx: 20 }); spr('dust', e.x, e.y + 8, 0.8); } break;
       case 'land': if (vis) { const lu = unitById(e.id); if (!pfxAdd('land', e.x, e.y, { s: lu ? unitPx(lu) / 2 : 1 })) emit('dust', e.x, e.y + 2, 2, 8, { spd: 1.6, up: 0.4, life: 20, s: 5 }); } break; // off a launch pad
@@ -1196,8 +1182,8 @@ function drainEvents() {
         // what Buy for me buys in a row is told in one toast, once it stops (the HUD, hc.abL)
         if (au) { hc.abL = (hc.abL || []).filter(function (x) { return x.k !== e.k; }); hc.abL.push({ k: e.k, t: IBY[e.k].n + (e.l > 1 ? ' (tier ' + e.l + ')' : '') }); hc.abT = S.t + 40; } /* (v122) an item raised twice is told once, at its last tier */ else toast(IBY[e.k].n, 0, { d: e.l > 1 ? 'Now tier ' + e.l : 'Bought', i: { item: e.k } }); shopGot = { k: e.k, t: performance.now() }; stallBuy(e.k, e.l); const u = unitById(e.id); if (u && !u.dead) { spr('v_lvlup', u.x, u.y, 2); itemPop(u, e.k, e.l); } } break; // v121: the item itself rises over you
       case 'sell': if (e.id === H.id) { stallSold(); sfx('sell'); toast(IBY[e.k].n, 0, { d: 'Sold', i: { item: e.k } }); } break;
-      case 'ultgo': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { cheer = Math.max(cheer, 0.8); cheerX = u.x; if (MAP.id === 'arena') { sfx('stir'); flashes(40, cheerX); } cry(u.M.dex, 1, 0.5); trauma = Math.min(1, trauma + 0.2); if (u.ultMv && !st.calm) cutin(u); } break; }
-      case 'ko': dieFx(e); { const kb = unitById(e.by); if (kb) guardCheer(kb.team); } cheer = 1; { const ku = unitById(e.id); if (ku) cheerX = ku.x; } if (MAP.id === 'arena') { sfx('crowd'); flashes(90, cheerX); } if (e.first) { const k = unitById(e.by); if (k) banner('First KO!', k.team === H.team ? '#8fd0ff' : '#ff8a8a', { d: k === H ? 'By you' : 'By ' + (k.team === H.team ? 'your teammate ' : '') + k.M.name, i: 'ko' }); }
+      case 'ultgo': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { cheerUp(0.8, u.x, u.team); if (MAP.id === 'arena') { sfx('stir'); flashes(40, cheerX); } cry(u.M.dex, 1, 0.5); trauma = Math.min(1, trauma + 0.2); if (u.ultMv && !st.calm) cutin(u); } break; }
+      case 'ko': dieFx(e); { const kb = unitById(e.by); if (kb) guardCheer(kb.team); } { const ku = unitById(e.id), by = unitById(e.by); cheerUp(1, ku ? ku.x : cheerX, by ? by.team : ku ? 1 - ku.team : -1); } if (MAP.id === 'arena') { sfx('crowd'); flashes(90, cheerX); } if (e.first) { const k = unitById(e.by); if (k) banner('First KO!', k.team === H.team ? '#8fd0ff' : '#ff8a8a', { d: k === H ? 'By you' : 'By ' + (k.team === H.team ? 'your teammate ' : '') + k.M.name, i: 'ko' }); }
         koCall(e);
         koCue(e, H); if (seen(e.x, e.y)) { spr('v_crit', e.x, e.y - 22, 2); emit('spark', e.x, e.y, 14, 16, { spd: 4, up: 3, life: 18 }); stopT = Math.max(stopT, 3); } if (e.id === H.id) trauma = Math.min(1, trauma + 0.5);
         if (e.id === H.id || e.by === H.id) { stopT = Math.max(stopT, 6); slowT = 30; } break; // your KOs and your falls play in slow motion
@@ -2537,7 +2523,7 @@ function render() {
   drawBrink(ix, iy, wv.width, wv.height); // past the edge (js/brink.js)
   { // only the part of the painted map in view: copying all of it costs a phone a millisecond or more a frame
     const kb = bg.width / MAP.W, x0 = Math.max(0, ix * 2 - 4), y0 = Math.max(0, iy * 2 - 4), x1 = Math.min(MAP.W, (ix + wv.width) * 2 + 4), y1 = Math.min(MAP.H, (iy + wv.height) * 2 + 4);
-    if (x1 > x0 && y1 > y0) { ctx.drawImage(bg, x0 * kb, y0 * kb, (x1 - x0) * kb, (y1 - y0) * kb, x0, y0, x1 - x0, y1 - y0); drawTrees(t, x0, y0, x1, y1); drawCheer(t, x0, y0, x1, y1); if (bg.seats) { drawFlags(t); drawFlashes(); } } }
+    if (x1 > x0 && y1 > y0) { ctx.drawImage(bg, x0 * kb, y0 * kb, (x1 - x0) * kb, (y1 - y0) * kb, x0, y0, x1 - x0, y1 - y0); drawTrees(t, x0, y0, x1, y1); drawCheer(t, x0, y0, x1, y1); if (bg.seats) { drawCrowd(t); drawFlags(t); drawFlashes(); } } }
   drawBrink(ix, iy, wv.width, wv.height, true);
   const lp = lifePushers(); drawCrests(t, ix, iy); drawReflect(t); drawWater(t, ix, iy); drawGlints(t); drawFloat(t, lp); wxGround(t, ix, iy); drawPrints(t, lp); drawBoards(lp); marchFrame(); drawDens(t); drawScars(t); drawShrines(t); drawPads(t); drawBerries(t); drawDais();
   fxFrame(); if (!paused) { tickParts(); }
@@ -3068,7 +3054,7 @@ function showOver() {
   dropMatch(); $('vote').classList.add('hid'); hc.vote = false;
   const H = S.human, w = S.over.win, win = w === 0, draw = w === -1;
   const core = S.over.why === 'core' ? S.structs.filter(function (s) { return s.k === 'core' && s.dead; })[0] : null;
-  endT = 0; endAt = core ? { x: core.x, y: core.y } : null; $('battle').classList.add('ending'); if (MAP.id === 'arena' && S.over.why !== 'ff' && !draw) { confetti(w); flashes(150, camX); cheer = 1; cheerX = camX; sfx('crowd'); } cutStop();
+  endT = 0; endAt = core ? { x: core.x, y: core.y } : null; $('battle').classList.add('ending'); if (MAP.id === 'arena' && S.over.why !== 'ff' && !draw) { confetti(w); flashes(150, camX); cheerUp(1, camX, w); sfx('crowd'); } cutStop();
   if (S.over.why !== 'ff') { crestNow = crestNext = null; finStart(draw ? 'DRAW' : win ? 'VICTORY!' : 'DEFEAT', draw ? 'draw' : win ? 'win' : 'lose', core ? 44 : 6); if (!musicEnd(win)) setTimeout(function () { sfx(draw ? 'tick' : win ? 'win' : 'lose'); }, core ? 600 : 0); } // the end music has its own fanfare
   $('dead').classList.add('hid'); $('battle').classList.remove('ko'); $('board').classList.add('hid'); wasDead = false; $('shop').classList.add('hid');
   $('ot').textContent = draw ? 'Draw' : win ? 'Victory!' : 'Defeat'; $('ot').style.color = draw ? '#fff' : win ? '#ffd23f' : '#ff8a8a';

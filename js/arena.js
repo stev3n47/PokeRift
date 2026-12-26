@@ -12,7 +12,7 @@
 // The stands are tiers that follow the field's rounded edge outward, drawn as a camera looking down from the south sees
 // them: on the far (north) side each step's front shows and the tiers stand taller, on the near side they are squashed and
 // we see the backs of the crowd. Each end's seats and most of its fans are in that team's colour. The crowd is painted
-// twice, seated (on the map) and on its feet (c.cheer, js/main.js drawCheer: big hits, KOs, Ultimates).
+// twice, seated (on the map) and on its feet (c.cheer, js/crowd.js: big hits, KOs, Ultimates, and of its own accord).
 const ARENA = { x0: 260, y0: 300, x1: 1740, y1: 940, r: 140 }; // the field, as js/maps.js walls it in (map units)
 // Signed distance (half-size pixels) from the field's edge, outward; the stands' depth stretched on the far side and
 // squashed on the near one. Returns [distance, how much the edge there faces the camera (the north side: 1)].

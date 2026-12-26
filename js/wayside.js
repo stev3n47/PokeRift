@@ -36,6 +36,7 @@ function placeNear(x, y, d) { return PLACES.some(function (P) { return hyp(P.x /
 function riftSide(o) {
   const M = o.M, has = STK.models(), hl = M.laneW / 4, MK = laneMarks(M), at = o.at;
   roadLamps(M).forEach(function (q) { o.put('lantern', 0, q.x / 2, q.y / 2); });
+  decks(M).forEach(function (d) { for (let i = -2; i < 3; i++) [-1, 1].forEach(function (e) { const u = i * 17, v = e * (d.hv - 1.5); o.put('bollard', 0, d.x + d.ux * u - d.uy * v, d.y + d.uy * u + d.ux * v + 1); }); }); // bollards along the bridges (v164)
   const grass = function (x, y) { const k = at(x, y); return k === TE.LAWN || k === TE.WOOD; }, ok = function (x, y, d) { return grass(x, y) && grass(x - 13, y - 1) && grass(x + 13, y - 1) && !blockedAt(M, x * 2, y * 2) && !o.near(M.camps, x, y, d) && !o.near(M.solid, x, y, 22) && !o.near(M.bases, x, y, M.baseR / 2 + 20) && brushAt(M, x * 2, y * 2) < 0; };
   M.lanes.forEach(function (L, n) { const m = MK[n]; for (let t = 0; t < 2; t++) WAYSIDE.forEach(function (q, i) { const f = q[2], s = f < 1 ? m[0] + (m[1] - m[0]) * f : m[1] + (m[2] - m[1]) * (f - 1), e = n & 1 ? -q[3] : q[3], p = laneSpot(L, s, e * (hl + 11)), a = riftTurn(t, p.x, p.y), c = laneSpot(L, s, 0), b = riftTurn(t, c.x, c.y), ux = t ? p.uy : p.ux;
     let k = q[0]; if (k === 'fence' && Math.abs(ux) < 0.8) { if (i % 2) return; k = 'block'; } if (!has[k]) return; const y = a[1] + (a[1] > b[1] + 8 ? 9 : Math.abs(a[1] - b[1]) < 8 ? 6 : 0); if (ok(a[0], y, 56)) o.put(k, q[1] + t, a[0], y); }); });
