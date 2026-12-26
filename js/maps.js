@@ -57,7 +57,8 @@ function fordAt(M, x, y) { return !M.river && !!M.deep && Math.abs(x - M.RX) < M
 function waterAt(M, x, y) {
   if (!M.river) return deepAt(M, x, y) || fordAt(M, x, y);
   if (riverDist(M, x, y) > M.riverW / 2 - 6 || laneNear(M, x, y) < M.laneW / 2 + 24) return false;
-  return !M.camps.some(function (c) { return c.sz === 'boss' && Math.hypot(c.x - x, c.y - y) < 150; });
+  const bar = function (c, rx, ry) { return Math.hypot((c.x - x) / rx, (c.y + 3 - y) / ry) < 1.1; }; // the sandbars a crab's burrow and a berry bush stand on (js/ground.js mapTer)
+  return !M.camps.some(function (c) { return c.sz === 'boss' ? Math.hypot(c.x - x, c.y - y) < 150 : c.sz === 'crab' && bar(c, 50, 32); }) && !(M.berries || []).some(function (b) { return bar(b, 40, 26); });
 }
 // The jungle: off the lanes, out of the river and outside the bases (none in the Stadium).
 function inJungle(M, x, y) {

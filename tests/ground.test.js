@@ -80,6 +80,11 @@ test('a den\'s runes are eight different signs inside its ring, and what is pain
   let q = box(function (g) { G.denPaint(g, 200, 200); }); assert.ok(q[0] >= 150 && q[1] <= 251 && q[2] > 5000, q.join());
   [0, 1].forEach(function (big) { q = box(function (g) { G.campPaint(g, 200.5, 199.5, big ? 46 : 38, !!big, 7); }); assert.ok(q[0] > 90 && q[1] < 310 && q[2] > 800, q.join()); });
 });
+test('a river crab has a sandbar and a burrow of its own, and the water deepens away from every sandbar', function () {
+  const M = G.MAPS.rift, t = ter.rift, at = function (x, y) { return Math.round(y) * t.W + Math.round(x); }, bars = M.camps.filter(function (c) { return c.sz === 'crab'; }).map(function (c) { return [c.x / 2, c.y / 2 + 1]; }); assert.strictEqual(bars.length, 2);
+  bars.forEach(function (b) { for (let a = 0; a < 6.28; a += 0.4) { assert.strictEqual(t.T[at(b[0] + Math.cos(a) * 14, b[1] + Math.sin(a) * 9)], G.TE.SAND, 'dry about its door'); let was = -1, wet = 0; for (let r = 14; r < 60; r++) { const k = at(b[0] + Math.cos(a) * r, b[1] + Math.sin(a) * r * 0.64), w = t.T[k]; if (w !== G.TE.SHAL && w !== G.TE.DEEP) { if (wet) break; continue; } wet++; assert.strictEqual(w === G.TE.SHAL, t.E[k] < 4, 'pale where it is shallow'); if (wet < 9) { assert.ok(t.E[k] >= was - 2, 'deeper further out'); was = t.E[k]; } } assert.ok(wet > 3, 'water all round it'); } });
+  const v = carve(), B = v.module.exports; let n = 0, dark = 0; B.crabPaint({ set fillStyle(c) { this.c = c; assert.ok(/^(#|rgba)/.test(c), c); }, get fillStyle() { return this.c; }, fillRect: function (x, y, w, h) { n++; if (this.c === '#1c1424') dark++; assert.ok(Number.isInteger(x) && Number.isInteger(y) && w >= 1 && h >= 1 && Math.abs(x - 200) < 32 && Math.abs(y - 200) < 22, [x, y, w, h].join()); } }, 200, 200, 7); assert.ok(n > 250 && dark > 20, n + ', ' + dark);
+});
 test('every bridge is where the ground is boards', function () {
   ['skirmish', 'rift'].forEach(function (id) { const D = vm.runInContext('decks', c)(G.MAPS[id]), t = ter[id]; assert.ok(D.length >= 1, id); D.forEach(function (d) { assert.strictEqual(name(t.T[Math.round(d.y) * t.W + Math.round(d.x)]), 'PLANK', id); }); });
 });

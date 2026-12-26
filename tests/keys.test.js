@@ -24,6 +24,11 @@ test('the call-out shoots in, stays to be read and goes, and fits across any scr
   for (let f = q.inn; f <= q.inn + q.hold; f++) assert.ok(C.cutAt(f) === 0, 'it moves while you read it'); assert.ok(q.inn + q.hold + q.out < 60, 'under a second');
   [[150, 320, 2], [380, 390, 3], [380, 844, 3], [260, 1600, 1], [420, 360, 1]].forEach(function (s) { const k = C.cutPx(s[0], s[1], s[2]); assert.ok(Number.isInteger(k) && k >= 1 && k <= 2 * s[2]); if (k > 1) assert.ok(s[0] * k <= s[1] * s[2], s + ': wider than the screen'); });
 });
+test('the call-out keeps to its side of a sideways phone, and moves up or down to leave you in sight', function () {
+  [150, 228, 260].forEach(function (w) { const k = C.cutPx(w, 750, 3, 342); assert.ok(k >= 3 && w * k <= 750 * 3 * 0.5, w + ' at ' + k + ' reaches the middle'); }); assert.strictEqual(C.cutPx(260, 390, 3, 664), 4, 'nearly across an upright one'); assert.strictEqual(C.cutPx(250, 1280, 1, 720), 2, 'as big as ever on a computer');
+  const at = C.CTN.at * 700; assert.ok(Math.abs(C.cutRow(400, 88, 0, 1280, 700, []) - at) < 1, 'in its place with nobody there'); const you = { x: 195, y: 330, w: 50, h: 90, k: 8 };
+  [0, 1].forEach(function (t) { const y = C.cutRow(360, 88, t, 390, 664, [you]); assert.ok(y >= you.y || y + 88 <= you.y - you.h, 'over you at ' + y); assert.ok(y > 100 && y + 88 < 580); }); assert.ok(Math.abs(C.cutRow(300, 88, 1, 1280, 700, [you]) - at) < 1, 'nobody is on that side');
+});
 test('the panels of a match share one frame, and none keeps a rounded corner of its own', function () {
   const F = css.slice(css.indexOf('#battle :is(.glass,#toast')); assert.ok(F.length > 200, 'the frame'); const round = css.split('\n').filter(function (l) { return /border-radius:/.test(l); }).map(function (l) { return l.slice(0, l.indexOf('{')); }); assert.deepStrictEqual(round, ['.cb', '#stick'], 'only what a thumb presses round is round'); assert.ok(!/^[^}]*--rh:/.test(F), 'its colours are set apart: here they outrank every variant'); assert.ok(/#battle :where\(\.glass,#toast[^)]*\)\{--rh:[^}]*--rm:[^}]*--rl:/.test(css)); assert.ok(src('js/main.js').indexOf("setProperty('--u'") > 0, 'its pixel, set for the screen');
 });

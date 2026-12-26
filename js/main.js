@@ -2359,7 +2359,7 @@ function drawPing() {
 function drawCampTimers() {
   for (let i = 0; i < S.camps.length; i++) { const cp = S.camps[i], c = cp.c; if (cp.alive > 0 || cp.at > 1e11 || !seen(c.x, c.y, 40) || (c.sz === 'boss' && !campShown(cp))) continue;
     const n = Math.ceil((cp.at - S.t) / 60); if (n <= 0) continue; const s = n >= 60 ? Math.floor(n / 60) + ':' + ('0' + n % 60).slice(-2) : String(n);
-    ctx.globalAlpha = 0.9; ptext(ctx, s, c.x, c.y, c.sz === 'boss' ? '#ffd23f' : '#ffffff', 7, '#101624'); }
+    ctx.globalAlpha = 0.9; ptext(ctx, s, c.x, c.y - (c.sz === 'crab' ? 26 : 0), c.sz === 'boss' ? '#ffd23f' : '#ffffff', 7, '#101624'); }
   ctx.globalAlpha = 1;
 }
 // A number on the same unit within a quarter second, in the same colour, adds to the one already shown instead of
@@ -2569,12 +2569,12 @@ function render() {
   drawClouds(); // over the ground and everyone on it, under the moves' light
   todGrade(); drawShafts(t); // v125: the hour's light over all of it, and light through the canopy (js/life.js)
   for (let i = 0; i < S.zones.length; i++) { const z = S.zones[i]; if (z.team === H.team || !fogged(z.x, z.y)) drawZone(z); }
-  drawOrbs(t); drawLoot(t); drawTethers();
+  drawOrbs(t); drawLoot(t); drawTethers(); { const g = ctx; ctx = gA; drawSprites(); ctx = g; } // the blasts and the dust go under the shots, on the effects' canvas with the rest of them (v155)
   for (let i = 0; i < S.proj.length; i++) { const p = S.proj[i]; if (seen(p.x, p.y, 60) && !fogged(p.x, p.y)) drawProj(p, t); }
   drawFlocks(t, 1); if (!paused) bflyTick(t, lp); drawBflies(t);
   drawAim();
-  drawAmbient(); tickMotes(t); drawMotes(t); drawSlashes(); drawMoveAnims(); mdDraw(); drawSprites(); drawVfx(); drawParts();
-  fxBlit(fxA); fxBlit(fxL, 'lighter', 0.45 + 0.55 * BRT);
+  drawAmbient(); tickMotes(t); drawMotes(t); drawSlashes(); drawMoveAnims(); mdDraw(); drawVfx(); drawParts();
+  fxBlit(fxA); fxBlit(fxL, 'lighter', 0.45 + 0.55 * BRT); xrThrough(t); // and whoever is under a heap of them (js/xray.js)
   drawFog(ix, iy); drawWeather(t, ix, iy); if (CONF.length) { ctx.setTransform(1, 0, 0, 1, 0, 0); drawConfetti(); ctx.setTransform(0.5, 0, 0, 0.5, -ix, -iy); }
   drawBars(list, ax, ay); drawCampTimers(); drawPing(); drawTexts(ax, ay); drawMyBar();
   // over all of it: an Ultimate's hush while it winds up, and a big hit's colour for a few frames

@@ -262,8 +262,13 @@ function* mapTer(M) {
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const dx = (x + 0.5 - cx) / rx, dy = (y + 0.5 - cy) / ry, k = y * W + x, q = Math.sqrt(dx * dx + dy * dy) + (GRD.noise(x / 13, y / 11, seed) - 0.5) * rag * 2 + (gHash(x >> 1, y >> 1, seed) - 0.5) * 0.03; if (q < 1 && (!over || over(T[k], x, y))) { T[k] = t; E[k] = 0; } } };
   camps.forEach(function (c) { const w = c.sz === 'big' ? 46 : 38; blob(c.x / 2, c.y / 2, w, w * 0.68, 0.2, L.DIRT, function (t) { return t !== L.PAVE; }); });
   boss.forEach(function (c) { blob(c.x / 2, c.y / 2 + 6, 62, 52, 0.12, L.ROCK, function (t, x, y) { return t !== L.LEAF && (rift || y * 2 > D.n + gHash(x >> 2, 0, 5) * 6 || (t !== L.DEEP && t !== L.SHAL)); }); }); // (the deep water above Skirmish's den stays water: nobody can walk there)
-  // a berry bush out in the river stands on a sandbar of its own
-  (M.berries || []).forEach(function (b) { const x = b.x / 2, y = b.y / 2 + 2, k = Math.round(y) * W + Math.round(x); if (T[k] !== L.DEEP && T[k] !== L.SHAL) return; blob(x, y, 25, 17, 0.1, L.SHAL, function (t) { return t === L.DEEP; }); blob(x, y, 20, 13, 0.12, L.SAND); blob(x, y - 1, 14, 8, 0.12, L.LAWN); });
+  // a sandbar out in the river, the water deepening away from it as it does from a bank (v155: a flat ring of the palest blue)
+  const bar = function (cx, cy, rx, ry, rag) { const seed = Math.round(cx * 7 + cy * 13), R = Math.ceil(rx + 22), V = Math.ceil(ry + 22); for (let y = Math.max(0, Math.round(cy) - V); y <= Math.min(H - 1, cy + V); y++) for (let x = Math.max(0, Math.round(cx) - R); x <= Math.min(W - 1, cx + R); x++) { const k = y * W + x; if (T[k] !== L.DEEP && T[k] !== L.SHAL) continue;
+    const dx = (x + 0.5 - cx) / rx, dy = (y + 0.5 - cy) / ry, r = Math.hypot(dx, dy), q = r + (GRD.noise(x / 13, y / 11, seed) - 0.5) * rag * 2 + (gHash(x >> 1, y >> 1, seed) - 0.5) * 0.03; if (q < 1) { T[k] = L.SAND; E[k] = 0; continue; } const d = (q - 1) * Math.hypot(x + 0.5 - cx, y + 0.5 - cy) / r; if (d < E[k]) { E[k] = d; T[k] = d < 4 ? L.SHAL : L.DEEP; } } };
+  // a berry bush out in the river stands on one of its own
+  (M.berries || []).forEach(function (b) { const x = b.x / 2, y = b.y / 2 + 2, k = Math.round(y) * W + Math.round(x); if (T[k] !== L.DEEP && T[k] !== L.SHAL) return; bar(x, y, 20, 13, 0.12); blob(x, y - 1, 14, 8, 0.12, L.LAWN); });
+  // and so does each river crab's burrow (v155)
+  M.camps.forEach(function (c) { if (c.sz !== 'crab') return; bar(c.x / 2, c.y / 2 + 1, 25, 16, 0.13); });
   (M.brush || []).forEach(function (b) { blob(b.x / 2, b.y / 2, b.rx / 2 + 2, b.ry / 2 + 2, 0.09, L.TALL, function (t) { return t !== L.DEEP && t !== L.SHAL; }); });
   if (rift) M.lanes.forEach(function (Ln) { Ln.segs.forEach(function (q) { const den = q.ux - q.uy; if (Math.abs(den) < 1e-6) return; const t = (q.ay - q.ax) / den; if (t < 0 || t > q.len) return; // where it crosses the river
     const cx = (q.ax + q.ux * t) / 2, cy = (q.ay + q.uy * t) / 2, hu = M.riverW / 4 + 17, hv = hl + 4, R = Math.ceil(hu + hv);
@@ -351,7 +356,7 @@ function* bakeLand() {
   // the boss dens: boulders and broken blocks behind, stones about; the camps: stones round the trodden earth; the buff
   // camps' ring of glowing stones
   boss.forEach(function (b) { const x = b.x / 2, y = b.y / 2 + 6; denPaint(g, Math.round(x), Math.round(y)); [[-34, -40, 'boulder', 0], [22, -45, 'boulder', 1], [-6, -47, 'block', 0], [48, -22, 'rock', 0], [-54, -14, 'rock', 2], [-40, 38, 'rock', 1], [36, 41, 'rock', 2]].forEach(function (q) { put(q[2], q[3], x + q[0], y + q[1]); }); });
-  M.camps.forEach(function (q) { if (q.sz === 'boss' || q.sz === 'crab') return; const x = q.x / 2, y = q.y / 2, w = q.sz === 'big' ? 46 : 38; campPaint(g, x, y, w, q.sz === 'big', Math.round(x + y) % 97);
+  M.camps.forEach(function (q) { if (q.sz === 'crab') crabPaint(g, Math.round(q.x / 2), Math.round(q.y / 2), Math.round(q.x / 2) % 97); if (q.sz === 'boss' || q.sz === 'crab') return; const x = q.x / 2, y = q.y / 2, w = q.sz === 'big' ? 46 : 38; campPaint(g, x, y, w, q.sz === 'big', Math.round(x + y) % 97);
     for (let i = 0; i < 5; i++) { const a = i * 1.257 + R() * 0.8; const X = x + Math.cos(a) * (w + 7), Y = y + Math.sin(a) * (w * 0.7 + 6) + 5, b = ri(5); if (at(X, Y - 2) !== TE.FORD && at(X, Y - 2) !== TE.SAND) put(i === 1 ? 'bush' : 'rock', b, X, Y); }
     if (q.buff) { const tm = q.buff === 'blue' ? 0 : 1, chip = tm ? ['#7a2030', '#d8584a', '#ff9c84'] : ['#22408c', '#4a86e0', '#a4d4ff']; // its shards, in clusters that grow outward from the ground in the buff's colour (v137: a ring of small flat squares)
       const put2 = function (sx, sy, r, h, ln, gl) { const m = STK.shard(tm, r, h, gHash(sx, sy, 5) * 3 | 0); c.stk.push({ vox: 1, m: m, x: sx * 2, y: sy * 2, ax: sx, ay: sy, ph: sx, wob: 0, wv: 0, ln: ln, gl: gl }); };
