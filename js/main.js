@@ -484,7 +484,7 @@ function beginMatch() {
   hintAt = hintChk = beatAt = 0;
   camX = S.human.x; camY = S.human.y; fcReset(); trauma = 0; parts = []; vfx = []; texts = []; dying = []; pfxs.length = 0; xClear(); clearScars(); wasDead = false; FLOCKS.length = 0; flockT = 200; WAT.map = ""; PADS = null; PRINTS.length = 0; FLASH.length = 0; CONF.length = 0; flashT = 0;
   recoilVX = recoilVY = 0; recoilT = 0; punchT = 0; punchK = 0; flashO = { life: 0, max: 1, c: '#fff' }; // the new v103 impact state must reset too, or a match-end mid-recoil bleeds into the next match
-  endT = 0; endAt = null; crestNow = crestNext = null; multi = {}; cdLast = -1; $('battle').classList.remove('ending'); if ($('cutin')) $('cutin').className = '';
+  finStop(); endT = 0; endAt = null; crestNow = crestNext = null; multi = {}; cdLast = -1; $('battle').classList.remove('ending'); if ($('cutin')) $('cutin').className = '';
   Object.assign(held, { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, basicN: 0, casts: [], recT: 0, pick: null, lh: false, tw: false, mon: false, focus: 0, buy: '', sell: -1, ping: null, smite: 0, item: 0, ff: false }); aimUI = null; showShop(false); shopArm = -1;
   msaveAt = S.t; voteDone = -1;
   paused = true; $('coach').classList.add('hid'); qStart(); if (bg) warmStart(); vsScreen();
@@ -526,7 +526,7 @@ function vsScreen() {
   const go = function () { if (!bg || !(vsDrew || document.hidden)) { skip = vsRush = true; return; } clearTimeout(vsT); if (v.classList.contains('hid')) return; v.classList.add('hid'); if (!st.calm) { v.classList.add('bye'); setTimeout(function () { v.classList.remove('bye'); }, 420); } vsInert(false); if (vsPick) { held.pickQ = Object.keys(vsPick).map(function (s) { return [+s, vsPick[s]]; }); vsPick = null; } if (v.contains(document.activeElement)) document.activeElement.blur(); const seenM = coachSeen(coachKind()); if (!seenM) coachFill(); $('coach').classList.toggle('hid', !!seenM); paused = !seenM; last = performance.now();
     if (seenM && document.hidden) togglePause(); // the VS screen ran out while the page was away: it starts paused (v117)
     // the sideways hint once, on a phone held upright (not a tablet); Brawl's shop reminder once its card has been read
-    if (seenM && vh > vw * 1.15 && !st.rotTip && Math.min(screen.width, screen.height) < 600) { st.rotTip = true; save(); toast('Turn your phone sideways for a wider view', 200); } else if (S.brawl && seenM) toast('You start with ₽' + BRAWL.coin + ': buy an item in the shop before you leave base', 300); };
+    if (seenM && vh > vw * 1.15 && !st.rotTip && Math.min(screen.width, screen.height) < 600) { st.rotTip = true; save(); toast('Turn your phone sideways', 200, { d: 'You see more of the map', i: 'star' }); } else if (S.brawl && seenM) toast('₽' + BRAWL.coin + ' to spend', 300, { d: 'Buy an item before you leave base', i: 'coin', at: 'shopb' }); };
   v.onpointerdown = function (e) { e.preventDefault(); audio(); if (performance.now() - t0 > 700) go(); };
   const tick = function () {
     if (!S || S.human !== H) return;
@@ -637,7 +637,7 @@ function swSay(m) { try { if (navigator.serviceWorker) navigator.serviceWorker.r
 function swHave() { try { return performance.getEntriesByType('resource').map(function (e) { return e.name; }).filter(function (u) { return /\/img\/[^?]+\?v=/.test(u); }); } catch (e) { return []; } }
 function swFill() { swSay({ fill: 1, lite: dataSaver(), have: swHave() }); }
 // The menu needs none of a match's canvases: outlines, fx and light buffers, fog, half-size sheets and crossover tints (v117).
-function matchFree() { try { scSilClear(); xClear(); mdFree(); fxFree(); fogC.width = fogC.height = 0; fogKey = ''; for (const k in HALF) { HALF[k].width = HALF[k].height = 0; delete HALF[k]; } } catch (er) { } }
+function matchFree() { try { scSilClear(); xClear(); mdFree(); fxFree(); mmFree(); fogC.width = fogC.height = 0; fogKey = ''; for (const k in HALF) { HALF[k].width = HALF[k].height = 0; delete HALF[k]; } } catch (er) { } }
 function leaveMatch() { const m = S; wipeTo(function () { if (S === m) endMatch(); }); } // from the results to the menu, under a cloth of pixels (js/wipe.js)
 function endMatch() { qEnd(); swFill(); liveMark(false); cancelAnimationFrame(raf); clearTimeout(vsT); vsInert(false); S = null; matchFree(); overUp = false; $('vs').classList.add('hid'); if (history.state && history.state.match) history.back(); $('battle').classList.add('hid'); $('menu').classList.remove('hid'); $('bar').classList.remove('hid'); drawPick(); drawResume(); }
 // n art pixels or a few more, so that they come to a whole number of CSS pixels: a browser may round the canvas's size to
@@ -683,7 +683,7 @@ function pdisc(g, cx, cy, r) { g.beginPath(); for (let y = -r; y <= r; y++) { co
 // lazy (a match starting): only take it if it is painted already; frame() paints it behind the VS screen (js/steady.js).
 function bakeMap(lazy) {
   if (bg && bg.map !== MAP.id) bg = null; if (bg) return; // painted for the other map
-  const B = bakeFor(MAP); if (lazy && !B.c) return; bakeStep(B, Infinity); bakeUse(B);
+  bakeNow = !lazy; const B = bakeFor(MAP); bakeNow = false; if (lazy && !B.c) return; bakeStep(B, Infinity); bakeUse(B);
 }
 // ----- the forest sways (v119) -----
 // The trees are painted on a layer of their own (c.trees, the size of the map, transparent where there is no forest), and
@@ -841,8 +841,8 @@ function playerInput() {
   if (held.basicT > 0 && H.basicN !== held.basicN) held.basicT = 0; // a tapped attack waits for the next swing, then stops
   const inp = { shop: S.mode === 'duel' && S.intro > 0 && !$('shop').classList.contains('hid'), mx: mx, my: my, basic: held.basic || held.basicT > 0 || held.lh || held.tw || (st.auto && !H.dead && !H.recall && held.recT <= 0), cast: cq && !held.pick ? cq.s : -1, aim: null, recall: held.recT > 0, pick: held.pick, target: 0, only: '', buy: held.buy, sell: held.sell, ping: held.ping }; held.buy = ''; held.sell = -1; held.ping = null;
   if (held.ff) { held.ff = false; inp.ff = true; } // agreed to surrender
-  if (held.item) { held.item = 0; if (!H.dead && H.biCd > 0) { pressNo('itb'); toast(BITEMS[H.bi].n + ' recharges in ' + Math.ceil(H.biCd / 60) + ' s'); } else inp.item = true; }
-  if (held.smite) { held.smite = 0; const t = H.pet ? smiteTarget(S, H, false) : null; if (t) inp.smite = t.id; else if (H.pet) { pressNo('smb'); if (!(H.smiteCd > 0)) toast('Nothing in reach to Smite'); } } // the best target in reach (game.js smiteTarget)
+  if (held.item) { held.item = 0; if (!H.dead && H.biCd > 0) { pressNo('itb'); toast(BITEMS[H.bi].n, 80, { d: 'Ready in ' + Math.ceil(H.biCd / 60) + ' s', i: { btn: 'itb' } }); } else inp.item = true; }
+  if (held.smite) { held.smite = 0; const t = H.pet ? smiteTarget(S, H, false) : null; if (t) inp.smite = t.id; else if (H.pet) { pressNo('smb'); if (!(H.smiteCd > 0)) toast('Smite', 80, { d: 'Nothing in reach', i: { btn: 'smb' } }); } } // the best target in reach (game.js smiteTarget)
   if (inp.basic) { const T = attackTarget(H); inp.only = T.only; if (T.t) { inp.target = T.t.id; const d = dist(H, T.t) - T.t.r; if (T.walk && d > H.range && !mx && !my) { let gx = T.t.x, gy = T.t.y; if (MAP.walls) { WK.x = H.x; WK.y = H.y; WK.r = H.r; const p = route(S, WK, gx, gy); gx = p.x; gy = p.y; } const l = Math.hypot(gx - H.x, gy - H.y) || 1; inp.mx = (gx - H.x) / l; inp.my = (gy - H.y) / l; } } } // walk into reach, around thickets and deep water
   if (held.basicT > 0) held.basicT--;
   if (held.recT > 0) { if (mx || my || H.dead || H.recall) held.recT = 0; else if (!(H.cast || H.flurry || H.dash || H.beam || H.air)) held.recT--; } // a recall tapped mid-move waits for it to end; walking drops it
@@ -944,14 +944,14 @@ function bindInput() {
   const seat = function (x, y) { const z = zone.getBoundingClientRect(), h = stick.offsetWidth / 2; scx = clamp(x, Math.max(z.left, 0) + h + 4, Math.min(z.right, window.innerWidth) - h - 4); scy = clamp(y, z.top + h, Math.min(z.bottom, window.innerHeight) - h - 4); stick.style.transform = 'translate(' + (scx - hx) + 'px,' + (scy - hy) + 'px)'; };
   // v137: past its rim by more than a little, the stick follows the thumb, so turning back takes the width of the stick and
   // not all the way the thumb had wandered.
-  const mv = function (e) { const m = stick.offsetWidth / 2 - 14; if (turned) { turned = false; home(); seat(e.clientX, e.clientY); } let dx = e.clientX - scx, dy = e.clientY - scy, d = Math.hypot(dx, dy); if (d > m + 20) { const q = (d - m - 20) / d; seat(scx + dx * q, scy + dy * q); dx = e.clientX - scx; dy = e.clientY - scy; d = Math.hypot(dx, dy); } const k = d > m ? m / d : 1; knob.style.transform = 'translate(' + dx * k + 'px,' + dy * k + 'px)'; const dz = d < 8 ? 0 : Math.min(1, d / m); held.sx = d ? dx / d * dz : 0; held.sy = d ? dy / d * dz : 0; };
+  const mv = function (e) { const m = stick.offsetWidth / 2 - 14; if (turned) { turned = false; home(); seat(e.clientX, e.clientY); } let dx = e.clientX - scx, dy = e.clientY - scy, d = Math.hypot(dx, dy); if (d > m + 20) { const q = (d - m - 20) / d; seat(scx + dx * q, scy + dy * q); dx = e.clientX - scx; dy = e.clientY - scy; d = Math.hypot(dx, dy); } const k = d > m ? m / d : 1; knob.style.transform = 'translate(' + dx * k + 'px,' + dy * k + 'px)'; const dz = d < 8 ? 0 : Math.min(1, d / m); held.sx = d ? dx / d * dz : 0; held.sy = d ? dy / d * dz : 0; stickPaint(held.sx, held.sy, true); };
   zone.addEventListener('pointerdown', function (e) {
     if (e.pointerType === 'mouse') return canvasDown(e);
     e.preventDefault(); audio(); sid = e.pointerId; try { zone.setPointerCapture(sid); } catch (err) { } useMouse = false; // a new thumb takes the stick over, even if the last one was never seen to lift
     turned = false; home(); seat(e.clientX, e.clientY); stick.classList.add('on'); mv(e);
   });
   zone.addEventListener('pointermove', function (e) { if (e.pointerId === sid) mv(e); else if (e.pointerType === 'mouse') canvasMove(e); });
-  const stickOff = function (ok, turn) { if (sid === null) return; if (turn) { turned = true; held.sx = held.sy = 0; knob.style.transform = ''; return; } sid = null; held.sx = held.sy = 0; knob.style.transform = ''; stick.style.transform = ''; stick.classList.remove('on'); }, end = function (e) { if (e.pointerId === sid) stickOff(); };
+  const stickOff = function (ok, turn) { if (sid === null) return; if (turn) { turned = true; held.sx = held.sy = 0; knob.style.transform = ''; stickPaint(0, 0, true); return; } sid = null; held.sx = held.sy = 0; knob.style.transform = ''; stick.style.transform = ''; stick.classList.remove('on'); stickPaint(0, 0, false); }, end = function (e) { if (e.pointerId === sid) stickOff(); };
   zone.addEventListener('pointerup', end); zone.addEventListener('pointercancel', end); zone.addEventListener('lostpointercapture', end); presses.push(stickOff);
   // a quarter of a second after the last finger left the screen, anything still pressed missed its lift: let it go, without casting
   let nTouch = 0, healT = 0; const track = function (e) { nTouch = e.touches.length; if (!nTouch) { clearTimeout(healT); healT = setTimeout(function () { if (!nTouch) releaseAll(false); }, 250); } };
@@ -1050,6 +1050,7 @@ function layoutZone() {
   const sk = $('stick').getBoundingClientRect(); // the zone always takes in the whole resting stick, or a thumb on its rim misses (the buttons sit above it where they meet)
   if (st.left) { z.style.left = Math.min(R + 10, sk.left - 6) + 'px'; z.style.right = '0px'; } else { z.style.left = '0px'; z.style.right = Math.min(W - L + 10, W - sk.right - 6) + 'px'; }
   z.style.top = top + 'px'; z.style.bottom = '0px';
+  stickPaint(held.sx || 0, held.sy || 0, $('stick').classList.contains('on'));
 }
 // The enemy under the mouse (clicking it locks your attacks onto it), or 0.
 function unitAt(cx, cy) {
@@ -1131,7 +1132,7 @@ function drawFogVeil(fx, fy, w, h, ix, iy) {
 // The player's Pokémon in tall grass: an open eye while the other team can see it (it attacked in the last second, or one
 // of theirs is in the same patch), and the first time in tall grass a note on how it works.
 function grassEye(u, x, y) {
-  if (!st.grassTip) { st.grassTip = true; save(); toast('Tall grass hides you from enemies, towers and wild Pokémon outside it, until you attack', 300); }
+  if (!st.grassTip) { st.grassTip = true; save(); toast('Tall grass hides you', 300, { d: 'From everyone outside it, until you attack', i: 'star', tip: true }); }
   if (hidden(S, 1 - u.team, u)) return;
   ctx.fillStyle = '#101624'; pxOval(ctx, x, y, 9, 6); ctx.fillStyle = '#ffffff'; pxOval(ctx, x, y, 7, 4); ctx.fillStyle = '#e8483a'; pxOval(ctx, x, y, 3, 3);
 }
@@ -1198,15 +1199,15 @@ function drainEvents() {
         } } break; // stacked above any number just shown there; hs freezes the sim for impact weight
       case 'die': dieFx(e); if (vis) { emit('dust', e.x, e.y, 2, e.big ? 14 : 6, { spd: 1.6, up: 0.4, life: 20, s: 5 }); emit('spark', e.x, e.y, 14, 5, { spd: 3, up: 2, life: 12 }); } break;
       case 'lvl': { const u = unitById(e.id); if (u && u.k === 'mon') mPreMoves(u); if (u && u.k === 'mon' && seen(u.x, u.y) && !hidden(S, H.team, u) && !(u === H && pfxAdd('lvlup', u.x, u.y, { id: u.id, s: unitPx(u) / 2 }))) { spr('sparkle', u.x, u.y + 8, 0.9); spr('v_lvlup', u.x, u.y - 6, 2); } } // yours: a pillar of light (the toast says the level)
-        if (e.id === H.id) { sfx('lvl'); toast('Level ' + e.lvl + (UNLOCK[e.lvl] === 'b' ? ': move 2 learned' : UNLOCK[e.lvl] === 'ult' ? ': ultimate unlocked' : '')); } break;
+        if (e.id === H.id) { sfx('lvl'); const b = UNLOCK[e.lvl] === 'b', m = b ? H.mv[1] : UNLOCK[e.lvl] === 'ult' ? H.ultMv : null; if (m) toast(b ? 'Second move' : 'Ultimate unlocked', 0, { d: m.n, i: { mv: m }, at: b ? 'm1' : 'm2' }); else say('Level ' + e.lvl); /* a level that brings nothing new shows on you and in the panel (v145) */ } break;
       case 'unlock': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { spr('v_crit', u.x, u.y - 22, 1.6); spr('sparkle', u.x, u.y - 10, 1.2); emit('magic', u.x, u.y, 14, 18, { spd: 2, up: 2.4, life: 24, s: 4, jx: 24, ty: 17 }); } if (e.id === H.id) sfx('evo'); break; } // ult unlocked: a silent moment before; now a sparkle and a cry
       case 'rebuilt': { const s = unitById(e.id); if (s && seen(s.x, s.y)) { spr('sparkle', s.x, s.y + 8, 1.3); spr('dust', s.x, s.y + 12, 1.3); emit('spark', s.x, s.y, 20, 14, { spd: 3, up: 3, life: 22 }); } sfx(e.team === H.team ? 'good' : 'tick'); break; } // an inhibitor rebuilds: a little sparkle and a note
       case 'evo': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { evoFx(u.x, u.y); spr('sparkle', u.x, u.y + 10, 1.4); if (e.heal > 0 && texts.length < 70) texts.push({ x: u.x, y: u.y - 40, s: '+' + e.heal, c: '#8ff0a8', big: true, life: 50 }); /* evolving heals 30% (v118) */ cry(e.to, 1, 0.45); } scGet(e.to, true); if (e.id === H.id) { if (look.style) scGet(e.to, true, look.style); sfx('evo'); banner(BYDEX[e.to].name + '!', '#ffffff', { d: BYDEX[e.from].name + ' evolved', i: 'evo', big: 1 }); pset($('mep'), e.to); $('mep').dataset.dex = e.to; } break; }
-      case 'upg': { const u = unitById(e.id); if (u) mPreMoves(u); } if (e.id === H.id) toast((e.keep ? 'Kept: ' : 'New move: ') + e.n); break;
+      case 'upg': { const u = unitById(e.id); if (u) mPreMoves(u); } if (e.id === H.id) { const m = myMove(H, e.n); toast(e.keep ? 'Move kept' : 'New move', 0, { d: e.n, i: m ? { mv: m } : 'star' }); } break;
       case 'buy': if (e.id === H.id) { sfx('buy'); const au = shopAuto === e.k; shopAuto = '';
         // what Buy for me buys in a row is told in one toast, once it stops (the HUD, hc.abL)
-        if (au) { hc.abL = (hc.abL || []).filter(function (x) { return x.k !== e.k; }); hc.abL.push({ k: e.k, t: IBY[e.k].n + (e.l > 1 ? ' (tier ' + e.l + ')' : '') }); hc.abT = S.t + 40; } /* (v122) an item raised twice is told once, at its last tier */ else toast(IBY[e.k].n + (e.l > 1 ? ' raised to tier ' + e.l : ' bought')); shopGot = { k: e.k, t: performance.now() }; const u = unitById(e.id); if (u && !u.dead) { spr('v_lvlup', u.x, u.y, 2); itemPop(u, e.k, e.l); } } break; // v121: the item itself rises over you
-      case 'sell': if (e.id === H.id) { sfx('sell'); toast(IBY[e.k].n + ' sold'); } break;
+        if (au) { hc.abL = (hc.abL || []).filter(function (x) { return x.k !== e.k; }); hc.abL.push({ k: e.k, t: IBY[e.k].n + (e.l > 1 ? ' (tier ' + e.l + ')' : '') }); hc.abT = S.t + 40; } /* (v122) an item raised twice is told once, at its last tier */ else toast(IBY[e.k].n, 0, { d: e.l > 1 ? 'Now tier ' + e.l : 'Bought', i: { item: e.k } }); shopGot = { k: e.k, t: performance.now() }; const u = unitById(e.id); if (u && !u.dead) { spr('v_lvlup', u.x, u.y, 2); itemPop(u, e.k, e.l); } } break; // v121: the item itself rises over you
+      case 'sell': if (e.id === H.id) { sfx('sell'); toast(IBY[e.k].n, 0, { d: 'Sold', i: { item: e.k } }); } break;
       case 'ultgo': { const u = unitById(e.id); if (u && seen(u.x, u.y) && !hidden(S, H.team, u)) { cheer = Math.max(cheer, 0.8); cheerX = u.x; if (MAP.id === 'arena') { sfx('stir'); flashes(40, cheerX); } cry(u.M.dex, 1, 0.5); trauma = Math.min(1, trauma + 0.2); if (u.ultMv && !st.calm) cutin(u); } break; }
       case 'ko': dieFx(e); { const kb = unitById(e.by); if (kb) guardCheer(kb.team); } cheer = 1; { const ku = unitById(e.id); if (ku) cheerX = ku.x; } if (MAP.id === 'arena') { sfx('crowd'); flashes(90, cheerX); } if (e.first) { const k = unitById(e.by); if (k) banner('First KO!', k.team === H.team ? '#8fd0ff' : '#ff8a8a', { d: k === H ? 'By you' : 'By ' + (k.team === H.team ? 'your teammate ' : '') + k.M.name, i: 'ko' }); }
         koCall(e);
@@ -1224,7 +1225,7 @@ function drainEvents() {
         sfx(k === 'balloon' ? 'dash' : k === 'xspeed' ? 'swap' : k === 'xattack' ? 'charge' : k === 'xdefense' ? 'block' : 'heal'); } break;
       case 'smite': if (vis) { spr('sparkle', e.x, e.y + 6, 1.4); emit('spark', e.x, e.y, 30, 18, { spd: 4, up: 4, life: 16, c: '#c8ff7a' }); sfx('boom'); stopT = Math.max(stopT, 2); } break;
       case 'pet': if (e.id === H.id) { sfx('evo'); banner(e.st === 2 ? 'Your companion is fully grown' : 'Your companion grew', '#c8ff7a', { d: e.st === 2 ? 'Smite now hits enemy Pokémon and slows them' : 'You deal more to wild Pokémon and take less', i: 'up' }); } break;
-      case 'ping': if (e.team === H.team) { sfx('pick'); const u = unitById(e.id); toast((e.id === H.id ? 'You' : u ? u.M.name : 'Ally') + ': ' + e.s); } break;
+      case 'ping': if (e.team === H.team) { sfx('pick'); const u = unitById(e.id); toast(e.id === H.id ? 'You' : u ? u.M.name : 'Ally', 0, { d: e.s, i: u ? { dex: u.M.dex } : 'flag' }); } break;
       case 'score': guardCheer(e.team); if (seen(e.x, e.y)) { scoreFx(e.x, e.y, e.team); sfx('score'); const u = unitById(e.id); if (u) spr('coins', u.x, u.y - 24, 1.3); } if (e.id === H.id) banner('Scored ' + e.pts + '!', '#8fe3ff', { d: e.bon ? 'With a bounty of +' + e.bon : '', i: 'gem' }); else if (e.bon && e.team !== H.team) banner('Red claimed a bounty', '#ff8a8a', { d: '+' + e.bon + ' points', i: 'gem' }); break;
       case 'struct': guardCheer(1 - e.team); scarEvent(e); crysShatter(e); if (seen(e.x, e.y) || e.k === 'core') { spr('dust', e.x, e.y + 16, e.k === 'core' ? 2.2 : 1.7); spr('boom', e.x, e.y + 14, e.k === 'core' ? 2.2 : 1.7); for (let i = 0; i < 3; i++) emit('debris', e.x, e.y + 4, 40, 9, { spd: 3.4, up: 5, life: 42, s: 4.5, jx: 60, c: OBC[i] }); novaFx({ x: e.x, y: e.y, r: e.k === 'core' ? 260 : 190, ty: e.team ? 9 : 10, ult: e.k === 'core', dim: 1 }); /* a tower is rubble and dust, not an Ultimate's pillar of light */ trauma = 1; stopT = Math.max(stopT, 6); slowT = 24; } musicDip(0.45, 1); sfx('fall'); sfx(e.team === H.team ? 'bad' : 'good'); break;
       case 'banner': if (/holds the hill$/.test(e.s)) { if (S.t - hillBanT < 20 * 60) break; hillBanT = S.t; } banner(e.s, e.c, e); break; // the hill changed hands every 11 s: a banner at most every 20 s, the line under the score says the rest (v117)
@@ -1269,9 +1270,8 @@ const BANQ = msgQ('banner', 2900, 1300, function (b, x) {
   const c = x.c || '#ffffff', t = el('div', 'bt'); t.appendChild(el('b', '', x.s)); if (x.d) t.appendChild(el('span', '', x.d));
   b.textContent = ''; b.style.setProperty('--c', c); if (x.i) b.appendChild(bico(x.i, c)); b.appendChild(t); b.classList.toggle('big', !!x.big);
   b.style.animationDuration = x.d ? '3.7s' : ''; if (!b.classList.contains('hid')) { b.classList.remove('go'); void b.offsetWidth; } b.classList.add('go'); // one that was hidden starts its animation by itself, without a second layout
-}), TOASTQ = msgQ('toast', 1760, 1100, function (b, x) { b.textContent = x.s; b.classList.toggle('tip', x.s.slice(0, 4) === 'Tip:'); }); // .tip: css, on the smallest phones a tip gives way to a move choice
+}), TOASTQ = msgQ('toast', 1760, 1100, function (b, x) { noteShow(b, x); }); // js/notes.js
 function banner(s, c, o) { BANQ.push(Object.assign({ s: s, c: c || '#ffffff' }, o)); }
-function toast(s, ticks) { TOASTQ.push({ s: s, ms: (ticks || 110) * 16 }); }
 
 // ----- drawing -----
 // A strike (v133). The hurt lands on the very tick an attack starts, but the sheets show the blow landing about six ticks
@@ -2578,10 +2578,10 @@ function drawCrest() {
 }
 // Big pixel lettering h high in the middle of the screen, y down it, at k of its size and a strong. Its own little canvas
 // over the world's (#cvt), so it stands still while the view slides under it; the browser scales and fades it (v128).
-let btKey = '', btAt = '';
+let btKey = '', btAt = '', btWord = null;
 function bigText(s, c, h, y, k, a) {
   const g = $('cvt'); if (!s) { if (btKey) { btKey = btAt = ''; g.className = 'hid'; } return; }
-  const t = ptCanvas(s, c, 7, '#16203a'), key = s + c; if (key !== btKey) { btKey = key; btAt = ''; g.width = t.width; g.height = t.height; g.getContext('2d').drawImage(t, 0, 0); g.className = ''; }
+  const key = s + c; if (key !== btKey) btWord = blockWord(s, c); const t = btWord; if (key !== btKey) { btKey = key; btAt = ''; g.width = t.width; g.height = t.height; g.getContext('2d').drawImage(t, 0, 0); g.className = ''; }
   const n = Math.max(1, Math.round(Math.max(2, Math.round(h * dpr / t.height)) * k)), at = n + ',' + a + ',' + scW + ',' + scH; if (at === btAt) return; btAt = at;
   g.style.width = t.width * n / dpr + 'px'; g.style.height = t.height * n / dpr + 'px'; g.style.transform = 'translate(' + Math.round(scW / 2 - t.width * n / 2) / dpr + 'px,' + Math.round(scH * y - t.height * n / 2) / dpr + 'px)'; g.style.opacity = a;
 }
@@ -2660,80 +2660,16 @@ function render() {
   // zoom here resampled every pixel for 5-8 frames). Upward, into the canvas's spare row.
   const thump = punchT > 2 && !paused && !st.calm && st.shake ? -PXN : 0, at = 'translate(' + Math.round((ix - ax) * PXN) / dpr + 'px,' + (Math.round((iy - ay) * PXN) + thump) / dpr + 'px)';
   if (at !== cvAt) cv.style.transform = cvAt = at;
-  drawCrest();
+  drawCrest(); if (fnl) finDraw(); // js/finale.js
   if (++miniN >= (QL > 0 ? 8 : 4)) { miniN = 0; drawMini(); } // 15 times a second is plenty for a map that small (a resize draws it at once)
 }
-let miniBg = null, miniFog = null, lastSeen = {}, miniN = 0;
-// Pokémon on the minimap (since v52): each one's portrait in a ring of its team's colour, yours larger, in gold and on top,
-// so you can tell who is where. The portraits are the menu's (purl); until one has downloaded, a disc with its initial.
+let miniN = 0; // the minimap itself: js/minimap.js
+// A small portrait, the menu's (purl), or null until it has downloaded.
 const miniPic = {};
 function miniIcon(dex) {
   let p = miniPic[dex];
   if (!p) { p = miniPic[dex] = { im: null }; purl(dex).then(function (u) { const im = new Image(); im.onload = function () { p.im = im; }; im.src = u; }, function () { }); }
   return p.im;
-}
-function miniMon(g, u, x, y, r, ring, a) {
-  const im = miniIcon(u.M.dex), e = r * 1.3; g.globalAlpha = a;
-  x = Math.min(Math.max(x, e), g.canvas.width - e); y = Math.min(Math.max(y, e), g.canvas.height - e); // whole, even at the map's edge
-  g.save(); g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.fillStyle = TEAMC[u.team]; g.fill();
-  if (im) { g.clip(); g.imageSmoothingEnabled = true; g.drawImage(im, x - r, y - r, 2 * r, 2 * r); }
-  else { g.fillStyle = '#fff'; g.font = '800 ' + Math.round(r * 1.2) + 'px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(u.M.name.charAt(0), x, y + r * 0.08); }
-  g.restore();
-  g.lineWidth = Math.max(1.5, r * 0.28); g.strokeStyle = 'rgba(6,10,26,.85)'; g.beginPath(); g.arc(x, y, r + g.lineWidth * 0.9, 0, 6.2832); g.stroke(); // a dark edge, to stand out on any ground
-  g.strokeStyle = ring; g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.stroke();
-  g.globalAlpha = 1;
-}
-function drawMini() {
-  const w = mini.width, h = mini.height, k = w / MAP.W, g = mg;
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  if (MAP.river) { // the Rift: its lanes and river painted once for this size, then copied each frame
-    if (!miniBg || miniBg.width !== w || miniBg.height !== h || miniBg.map !== MAP.id) {
-      miniBg = document.createElement('canvas'); miniBg.width = w; miniBg.height = h; miniBg.map = MAP.id; const q = miniBg.getContext('2d');
-      q.fillStyle = '#2f6a2c'; q.fillRect(0, 0, w, h); q.lineCap = q.lineJoin = 'round';
-      if (MAP.walls) { const W = MAP.walls; q.fillStyle = '#1c4220'; for (let i = 0; i < W.g.length; i++) if (W.g[i]) { const x0 = Math.floor((i % W.cols) * W.C * k), y0 = Math.floor(((i / W.cols) | 0) * W.C * k); q.fillRect(x0, y0, Math.ceil(((i % W.cols) + 1) * W.C * k) - x0, Math.ceil((((i / W.cols) | 0) + 1) * W.C * k) - y0); } } // the thickets
-      q.strokeStyle = '#3f8fd0'; q.lineWidth = MAP.riverW * k; q.beginPath(); q.moveTo(0, 0); q.lineTo(w, h); q.stroke();
-      q.strokeStyle = '#b8a070'; q.lineWidth = Math.max(2 * dpr, MAP.laneW * k * 0.8); MAP.lanes.forEach(function (L) { q.beginPath(); L.pts.forEach(function (p) { q.lineTo(p[0] * k, p[1] * k); }); q.stroke(); });
-      MAP.camps.forEach(function (c) { q.fillStyle = c.sz === 'boss' ? '#6a5a3a' : c.buff === 'blue' ? '#3a6aa8' : c.buff === 'red' ? '#a8483a' : '#4a7a3a'; q.beginPath(); q.arc(c.x * k, c.y * k, (c.sz === 'boss' ? 70 : 50) * k, 0, 6.2832); q.fill(); });
-    }
-    g.drawImage(miniBg, 0, 0);
-  } else if (MAP.id === 'arena') { // the stadium: its stands round the field
-    const F = MAP.field || ARENA, ky = h / MAP.H; g.fillStyle = '#3a3f4e'; g.fillRect(0, 0, w, h); g.fillStyle = '#5ca553'; g.strokeStyle = '#b0895a'; g.lineWidth = Math.max(1, 14 * k);
-    g.beginPath(); if (g.roundRect) g.roundRect(F.x0 * k, F.y0 * ky, (F.x1 - F.x0) * k, (F.y1 - F.y0) * ky, F.r * k); else g.rect(F.x0 * k, F.y0 * ky, (F.x1 - F.x0) * k, (F.y1 - F.y0) * ky); g.fill(); g.stroke();
-    g.fillStyle = 'rgba(234,244,226,.6)'; g.fillRect(MAP.W / 2 * k - dpr / 2, F.y0 * ky, dpr, (F.y1 - F.y0) * ky);
-  } else {
-    g.fillStyle = '#3f7d38'; g.fillRect(0, 0, w, h); g.fillStyle = '#1c4220'; g.fillRect(0, 0, w, MAP.edgeN * k); g.fillRect(0, MAP.edgeS * k, w, h - MAP.edgeS * k); // the forest along the edges
-    g.fillStyle = '#3f8fd0'; g.fillRect((MAP.RX - 60) * k, 0, 120 * k, h); // the river, under the lane's bridge
-    g.fillStyle = '#b8a070'; g.fillRect(0, (MAP.LY - MAP.LH) * k, w, MAP.LH * 2 * k);
-  }
-  [0, 1].forEach(function (t) { g.fillStyle = TEAMC[t]; g.globalAlpha = 0.5; g.beginPath(); g.arc(MAP.bases[t].x * k, MAP.bases[t].y * k, MAP.baseR * k, 0, 6.2832); g.fill(); g.globalAlpha = 1; });
-  if (S.fog) { // the fog: dim what your team can't see
-    if (!miniFog || miniFog.width !== w || miniFog.height !== h) { miniFog = document.createElement('canvas'); miniFog.width = w; miniFog.height = h; miniFog.t = -99; }
-    if (Math.abs(S.t - miniFog.t) >= 6) { miniFog.t = S.t; // redrawn ten times a second
-      const q = miniFog.getContext('2d'); q.globalCompositeOperation = 'source-over'; q.clearRect(0, 0, w, h); q.fillStyle = 'rgba(6,10,26,0.5)'; q.fillRect(0, 0, w, h);
-      q.globalCompositeOperation = 'destination-out'; q.fillStyle = '#000'; q.beginPath();
-      for (let i = 0; i < FOGSRC.length; i += 3) { q.moveTo(FOGSRC[i] * k + FOGSRC[i + 2] * k, FOGSRC[i + 1] * k); q.arc(FOGSRC[i] * k, FOGSRC[i + 1] * k, FOGSRC[i + 2] * k, 0, 6.2832); }
-      q.fill(); }
-    g.drawImage(miniFog, 0, 0);
-  }
-  const u0 = S.units, ht = S.human.team;
-  for (let i = 0; i < u0.length; i++) { const u = u0[i]; if ((u.dead && !isStruct(u)) || (S.fog && hidden(S, ht, u))) continue; const x = u.x * k, y = u.y * k;
-    if (isStruct(u)) { const s = (u.k === 'core' ? 9 : u.k === 'inhib' ? 5 : MAP.river ? 6 : 7) * dpr; g.fillStyle = u.dead ? '#555' : TEAMC[u.team]; g.fillRect(x - s / 2, y - s / 2, s, s); g.strokeStyle = '#fff'; g.lineWidth = dpr; g.strokeRect(x - s / 2, y - s / 2, s, s); }
-    else if (u.k === 'min') { g.fillStyle = TEAMC[u.team]; g.fillRect(x - dpr, y - dpr, 2 * dpr, 2 * dpr); }
-    else if (u.k === 'wild') { g.fillStyle = '#ffc83f'; g.beginPath(); g.arc(x, y, (u.boss ? 4 : 2.5) * dpr, 0, 6.2832); g.fill(); } }
-  if (S.loot) for (let i = 0; i < S.loot.length; i++) { g.fillStyle = '#ffd23f'; g.fillRect(S.loot[i].x * k - 1.5 * dpr, S.loot[i].y * k - 1.5 * dpr, 3 * dpr, 3 * dpr); } // Pay Day's coins
-  if (S.hill) { const h = S.hill; g.strokeStyle = h.own === 0 || h.own === 1 ? TEAMC[h.own] : h.own === 2 ? '#ffd23f' : '#ffffff'; g.lineWidth = 1.5 * dpr; g.beginPath(); g.arc(h.x * k, h.y * k, Math.max(4 * dpr, h.r * k), 0, 6.2832); g.stroke(); } // the hill
-  if (S.berries) S.berries.forEach(function (b) { if (S.t >= b.at) { g.fillStyle = '#ffc83a'; g.beginPath(); g.arc(b.x * k, b.y * k, 2 * dpr, 0, 6.2832); g.fill(); } }); // ripe berries
-  if (MAP.pads) MAP.pads.forEach(function (p) { if (p.team === ht) { g.strokeStyle = TEAMC[p.team]; g.lineWidth = dpr; g.beginPath(); g.arc(p.x * k, p.y * k, 2.5 * dpr, 0, 6.2832); g.stroke(); } }); // your launch pads
-  S.shrines.forEach(function (h) { if (S.t < h.until) { g.strokeStyle = TEAMC[h.team]; g.globalAlpha = 0.8; g.lineWidth = dpr; g.beginPath(); g.arc(h.x * k, h.y * k, SHRINE.r * k, 0, 6.2832); g.stroke(); g.globalAlpha = 1; } }); // crab shrines
-  const mr = (MAP.river ? 6.5 : 5) * dpr; // a portrait's radius: 13 px across on the Rift, 10 on Skirmish's strip
-  for (let i = 0; i < S.mons.length; i++) { const u = S.mons[i]; if (u.dead) { delete lastSeen[u.id]; continue; }
-    if (hidden(S, ht, u)) { const L = lastSeen[u.id]; if (S.fog && L && S.t - L.t < 300) miniMon(g, u, L.x * k, L.y * k, mr, TEAMC[u.team], 0.4); continue; } // where an enemy was last seen, for five seconds, faded
-    if (u.team !== ht) { const L = lastSeen[u.id] || (lastSeen[u.id] = {}); L.x = u.x; L.y = u.y; L.t = S.t; }
-    if (u !== S.human) miniMon(g, u, u.x * k, u.y * k, mr, TEAMC[u.team], 1); }
-  if (!S.human.dead) miniMon(g, S.human, S.human.x * k, S.human.y * k, mr * 1.25, '#ffd23f', 1); // you: larger, gold, on top
-  const sc = scorerAt(ht), sf = sc && frontOf(S, ht); if (sf) { g.strokeStyle = '#ff5a5f'; g.lineWidth = 2 * dpr; g.beginPath(); g.arc(sf.x * k, sf.y * k, (7 + 4 * ((S.t % 30) / 30)) * dpr, 0, 6.2832); g.stroke(); } // an enemy scoring at your goal (v129)
-  const pg = livePing(); if (pg) { const q = ((S.t - pg.t) % 40) / 40; g.strokeStyle = PINGC[pg.k]; g.lineWidth = 2 * dpr; g.globalAlpha = 1 - q * 0.6; g.beginPath(); g.arc(pg.x * k, pg.y * k, (4 + 10 * (1 - q)) * dpr, 0, 6.2832); g.stroke(); g.globalAlpha = 1; } // your team's ping
-  const hw = vw / 2 / zoom, hh = vh / 2 / zoom; g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = dpr; g.strokeRect((camX - hw) * k, (camY - hh) * k, hw * 2 * k, hh * 2 * k);
 }
 
 // ----- HUD -----
@@ -2807,9 +2743,7 @@ function finalTxt() {
   const r = riftTieBreak(S), v = r.by === 'structures' ? S.fell : r.by === 'KOs' ? S.kills : null;
   return 'One minute left: ' + (r.win < 0 ? 'level on everything' : (r.win === H.team ? 'you lead' : 'red leads') + ' on ' + r.by + (v ? ' ' + Math.max(v[0], v[1]) + '–' + Math.min(v[0], v[1]) : ''));
 }
-// Tips while you play, at the moment they help. Each is shown at most three times ever (the save counts them), one at
-// a time and at least 25 s apart, never in the first 5 s of a match.
-let hintAt = 0, hintChk = 0, beatAt = 0;
+let beatAt = 0; // the tips: js/notes.js
 // Sound cues for what you should notice: the Ultimate ready, a tower that starts shooting you, and a heartbeat below 25% HP.
 function cues(H) {
   if (paused || S.over) return;
@@ -2818,19 +2752,6 @@ function cues(H) {
   const low = !H.dead && H.hp < H.mhp * 0.25; if (low ? S.t >= beatAt : H.hp > H.mhp * 0.35) { foBeat(H, low); if (low) beatAt = S.t + 54; }
   foFrame(H);
 }
-function hint(k, s) { const c = st.hints || (st.hints = {}), n = c[k] | 0; if (n >= 3) return false; c[k] = n + 1; hintAt = S.t + 25 * 60; toast('Tip: ' + s, 280); save(); return true; }
-function hints(H) {
-  if (paused || S.over || S.t < hintChk || S.t < 5 * 60 || S.t < hintAt) return; hintChk = S.t + 30;
-  const foe = S.mons.some(function (m) { return m.team !== H.team && !m.dead && !hidden(S, H.team, m) && Math.hypot(m.x - H.x, m.y - H.y) < 560; });
-  if (!H.dead && H.hp < H.mhp * 0.3 && !inBase(H, H.team) && !foe && hint('recall', 'low on HP? ' + (kbTips() ? 'Press ' + K('b') : 'Tap the house button') + ' and stand still for 3 s to go back to base, where you heal fast.')) return;
-  if (!H.dead && !(H.biCd > 0) && H.hp < H.mhp * 0.5 && S.t - H.lastHurt < 60 && hint('item', 'your battle item, ' + BITEMS[H.bi].n + ', is ready: ' + BITEMS[H.bi].d.charAt(0).toLowerCase() + BITEMS[H.bi].d.slice(1) + '. ' + (kbTips() ? 'Press ' + K('t') + '.' : 'Tap its button by the recall button.'))) return;
-  if (!H.dead && S.structs.some(function (s) { return !s.dead && s.team !== H.team && s.tgt === H.id; }) && hint('tower', 'the enemy tower is shooting you. Let your minions walk in first: towers hit minions before Pokémon.')) return;
-  if (H.ultOn && H.ult >= 100 && hint('ult', 'your Ultimate is ready. It is your strongest move: save it for a fight with enemy Pokémon.')) return;
-  const cheap = ITEMS.some(function (it) { const c = itemCost(H, it.k); return c && c <= H.coin; });
-  if (cheap && canShop(H, S) && !st.abuy && hint('shop', 'you have ₽' + H.coin + ' to spend. Open the shop (the bag) to buy a held item; you can only shop at base, while knocked out, or in a duel\'s countdown.')) return;
-  if (!kbTips() && !H.dead && S.t > 20 * 60 && hint('aim', 'drag from a move button to aim it; a quick tap fires at the nearest enemy.')) return;
-  if (MAP.river && H.role === 'jungle' && hint('smite', 'as the jungler, Smite ' + (kbTips() ? '(' + K('v') + ') ' : '') + 'finishes off a wild Pokémon for coins and grows your companion. Leave the lane minions to your laners.')) return;
-}
 function updateHud() {
   const H = S.human;
   setTxt('sb', String(S.score[0])); setTxt('sr', String(S.mode === 'survival' ? S.hleft : S.score[1]));
@@ -2838,7 +2759,7 @@ function updateHud() {
   const left = S.mode === 'survival' ? 0 : Math.max(0, Math.ceil((S.end - S.t) / 60)); if (S.mode !== 'survival') setTxt('clock', Math.floor(left / 60) + ':' + ('0' + left % 60).slice(-2));
   const vo = voteOpen(); if (hc.vote !== vo) { hc.vote = vo; $('vote').classList.toggle('hid', !vo); if (vo) { sfx('tick'); say('Your team is far behind. Surrender? Press Y to surrender or N to keep playing'); } }
   const fin = left <= 60 && left > 0 && !S.over; if (hc.fin !== fin) { hc.fin = fin; $('clock').classList.toggle('fin', fin); if (fin) banner(finalTxt(), '#ffd23f'); }
-  if (fin && left <= 10 && left !== cdLast) { cdLast = left; crest(String(left), left <= 3 ? '#ff8a8a' : '#ffd23f', 52, 1, 0, 30, 0.2); sfx(left <= 3 ? 'tickhi' : 'tick'); }
+  if (fin && left <= 10 && left !== cdLast) { cdLast = left; crest(String(left), left <= 3 ? '#ff8a8a' : '#ffd23f', 52, 1, 0, 30, vh < 500 ? 0.34 : 0.2); /* under the timers on a phone held sideways (v145: behind them) */ sfx(left <= 3 ? 'tickhi' : 'tick'); }
   if (hc.str !== S.stretch) { hc.str = S.stretch; $('stretch').textContent = MAP.river ? 'PUSH' : '×2'; $('stretch').classList.toggle('hid', !S.stretch); }
   hints(H); cues(H);
   setTxt('men', H.M.name); setTxt('mel', 'Lv ' + H.lvl); const nk = H.M.name + '|' + H.lvl + '|' + vw + 'x' + vh; if (hc.menFit !== nk) { hc.menFit = nk; if (!fitName($('men'), H.M.name)) hc.menFit = ''; } setTxt('mee', MAP.river || S.mode ? '' : '◆ ' + H.energy + (H.energy >= EN_MAX && vw >= 1000 ? ' full' : '')); setTxt('mek', H.kos + ' / ' + H.deaths + ' / ' + H.assists);
@@ -2861,10 +2782,10 @@ function updateHud() {
     // (a second after you can shop, so that one who opens the shop at once, as in a duel's countdown, chooses for themselves)
     if (sh !== hc.shOn) { hc.shOn = sh; hc.shT = S.t; }
     if (st.abuy && sh && aff && !S.over && S.t - hc.shT >= 60 && S.t >= (hc.abuyT || 0) && $('shop').classList.contains('hid')) { held.buy = nx; shopAuto = nx; hc.abuyT = S.t + 30; }
-    if (hc.abL && S.t >= hc.abT) { const tip = !st.abuyTip; toast('Bought for you: ' + hc.abL.map(function (x) { return x.t; }).join(', ') + (tip ? '. Buy for me is on: ' + (document.body.classList.contains('touch') ? 'tap' : 'click') + ' ₽ for the shop and its switch' : ''), tip ? 260 : 150); hc.abL = null; if (tip) { st.abuyTip = true; save(); } }
+    if (hc.abL && S.t >= hc.abT) { const tip = !st.abuyTip; toast(hc.abL.map(function (x) { return x.t; }).join(', '), tip ? 260 : 150, { d: tip ? 'Bought for you. To choose yourself, open the shop' : 'Bought for you', i: { item: hc.abL[hc.abL.length - 1].k }, at: tip ? 'shopb' : '' }); hc.abL = null; if (tip) { st.abuyTip = true; save(); } }
     if (hc.aff !== (aff && !sh)) { hc.aff = aff && !sh; $('shopb').classList.toggle('aff', hc.aff); }
-    if (hc.can !== can) { hc.can = can; $('shopb').classList.toggle('can', can); if (can && !hc.shopHint && !(st.abuy && aff) && $('shop').classList.contains('hid')) { hc.shopHint = 1; toast(document.body.classList.contains('touch') ? 'Tap ₽ to open the shop' : 'Click ₽ or press I to open the shop'); } } /* once a match, the first time something can be bought */ if (!$('shop').classList.contains('hid')) drawShop(); }
-  if (H.energy > 0 && !st.tipEn) { st.tipEn = true; save(); toast("Bring ◆ to the enemy tower's ring to score", 260); } // once, the first time you carry energy
+    if (hc.can !== can) { hc.can = can; $('shopb').classList.toggle('can', can); if (can && !hc.shopHint && !(st.abuy && aff) && $('shop').classList.contains('hid')) { hc.shopHint = 1; toast('₽' + H.coin + ' to spend', 160, { d: document.body.classList.contains('touch') ? 'Tap the bag to shop' : 'Click the bag, or press ' + K('i'), i: 'coin', at: 'shopb' }); } } /* once a match, the first time something can be bought */ if (!$('shop').classList.contains('hid')) drawShop(); }
+  if (H.energy > 0 && !st.tipEn) { st.tipEn = true; save(); toast('You carry energy', 260, { d: "Stand in the enemy tower's ring to score it", i: 'gem' }); } // once, the first time you carry energy
   // the Poké Ball and tower buttons dim when there is nothing for them to hit
   const farm = !H.dead && S.units.some(function (w) { return !w.dead && w.team !== H.team && (w.k === 'min' || w.k === 'wild') && dist(H, w) - w.r < H.range + 160; }), tf = hittable(S, H)[0], tow = !H.dead && !!tf && dist(H, tf) - tf.r < H.range + 260;
   { const cd = H.biCd > 0 ? Math.ceil(H.biCd / 60) : 0; if (hc.bi !== cd) { if (!cd && hc.bi) { const b = $('itb'); b.classList.remove('back'); void b.offsetWidth; b.classList.add('back'); } hc.bi = cd; $('itb').classList.toggle('cool', cd > 0); $('itb').querySelector('.cdn').textContent = cd ? String(cd) : ''; } }
@@ -2881,7 +2802,7 @@ function updateHud() {
   // knocked out: the world goes grey and a recap says what did it
   const dd = H.dead && !S.over;
   if (dd !== wasDead) { wasDead = dd; $('dead').classList.toggle('hid', !dd); $('battle').classList.toggle('ko', dd); if (dd) { drawRecap(H); say('You were knocked out. Back in ' + Math.ceil(H.respawn / 60) + ' seconds'); } }
-  if (dd) setTxt('deadt', 'Back in ' + Math.ceil(H.respawn / 60) + ' s');
+  if (dd) koTick(H); // js/ko.js
   if (S.t % 15 === 0) { drawFeed(); if (!$('board').classList.contains('hid')) drawBoard(); }
 }
 // The upgrade picker (v122): up to three moves to learn (J, K, L), or keep the one you have (H), which gets its + at once.
@@ -3172,17 +3093,6 @@ function drawPips() {
       p.title = (t ? 'Red' : 'Blue') + ': ' + mine.filter(function (u) { return !u.dead; }).length + ' of ' + mine.length + ' structures standing'; return; }
     p.classList.remove('lanes'); mine.sort(function (a, b) { return b.o - a.o; }).forEach(function (u) { p.appendChild(el('i', u.dead ? 'x' : '')); }); p.title = (t ? 'Red' : 'Blue') + ' structures standing'; });
 }
-// The knocked-out panel: who did it, the damage of the last ten seconds by source and move, and the energy lost.
-function drawRecap(H) {
-  const ko = H.ko || {}, by = {}, list = [];
-  H.log.forEach(function (e) { if (ko.t && ko.t - e.t > 600) return; let g = by[e.n]; if (!g) { g = by[e.n] = { n: e.n, d: 0, mv: {} }; list.push(g); } g.d += e.d; if (e.mn) g.mv[e.mn] = (g.mv[e.mn] || 0) + e.d; });
-  list.sort(function (a, b) { return b.d - a.d; });
-  const tot = list.reduce(function (a, g) { return a + g.d; }, 0) || 1, r = $('recap'); r.textContent = '';
-  setTxt('deadby', ko.n ? 'by ' + ko.n : '');
-  list.slice(0, 4).forEach(function (g) { const d = el('div'); d.appendChild(el('b', '', g.n)); d.appendChild(el('em', '', g.d + ' (' + Math.round(g.d / tot * 100) + '%)')); const u = el('u'), i = el('i'); i.style.width = Math.round(g.d / list[0].d * 100) + '%'; u.appendChild(i); d.appendChild(u);
-    const mv = Object.keys(g.mv).sort(function (a, b) { return g.mv[b] - g.mv[a]; }).slice(0, 3).map(function (k) { return k + ' ' + g.mv[k]; }).join(' · '); if (mv) d.appendChild(el('small', '', mv)); r.appendChild(d); });
-  setTxt('deadl', ko.lost ? 'Lost ' + ko.lost + ' ◆' : '');
-}
 // The scoreboard: tap the score (or hold Tab) for every Pokémon's level, KOs, energy, points and damage.
 function showBoard(on) { if (!S || S.over) on = false; $('board').classList.toggle('hid', !on); if (on) { hc.board = ''; drawBoard(); } }
 function drawBoard() {
@@ -3229,7 +3139,7 @@ function showOver() {
   const H = S.human, w = S.over.win, win = w === 0, draw = w === -1;
   const core = S.over.why === 'core' ? S.structs.filter(function (s) { return s.k === 'core' && s.dead; })[0] : null;
   endT = 0; endAt = core ? { x: core.x, y: core.y } : null; $('battle').classList.add('ending'); if (MAP.id === 'arena' && S.over.why !== 'ff' && !draw) { confetti(w); flashes(150, camX); cheer = 1; cheerX = camX; sfx('crowd'); } if ($('cutin')) $('cutin').className = '';
-  if (S.over.why !== 'ff') { crestNow = crestNext = null; crest(draw ? 'DRAW' : win ? 'VICTORY!' : 'DEFEAT', draw ? '#ffffff' : win ? '#ffd23f' : '#ff8a8a', core ? 150 : 110, 3, core ? 36 : 0, 56); if (!musicEnd(win)) setTimeout(function () { sfx(draw ? 'tick' : win ? 'win' : 'lose'); }, core ? 600 : 0); } // the end music has its own fanfare
+  if (S.over.why !== 'ff') { crestNow = crestNext = null; finStart(draw ? 'DRAW' : win ? 'VICTORY!' : 'DEFEAT', draw ? 'draw' : win ? 'win' : 'lose', core ? 44 : 6); if (!musicEnd(win)) setTimeout(function () { sfx(draw ? 'tick' : win ? 'win' : 'lose'); }, core ? 600 : 0); } // the end music has its own fanfare
   $('dead').classList.add('hid'); $('battle').classList.remove('ko'); $('board').classList.add('hid'); wasDead = false; $('shop').classList.add('hid');
   $('ot').textContent = draw ? 'Draw' : win ? 'Victory!' : 'Defeat'; $('ot').style.color = draw ? '#fff' : win ? '#ffd23f' : '#ff8a8a';
   if (!st.rec) st.rec = { w: 0, l: 0, d: 0 }; if (draw) st.rec.d = (st.rec.d || 0) + 1; else if (win) st.rec.w = (st.rec.w || 0) + 1; else st.rec.l = (st.rec.l || 0) + 1;
@@ -3243,10 +3153,10 @@ function showOver() {
   if (easyDone || easyStay) { delete st.easyStart; delete st.easyN; delete st.easyW; if (easyDone) st.diff = 'normal'; }
   const ranked = S.mons.slice().sort(function (a, b) { return mvpScore(b) - mvpScore(a); }), grade = gradeOf(ranked.indexOf(H), ranked.length);
   let A = null; try { A = award(st.tr, H.path[0][0], { mins: S.t / 3600, diff: diffKey(S), act: actOf(H), kos: H.kos, deaths: H.deaths, assists: H.assists, win: draw ? -1 : win ? 1 : 0, ff: S.over.why === 'ff', grade: grade, day: today(), map: MAP.river ? 'rift' : S.brawl ? 'brawl' : S.mode || 'skirmish' }); } catch (e) { } save(); drawTrainer(); // the results come up whatever the save holds
-  const wait = S.over.why === 'ff' ? 200 : core ? 2600 : 1800, over0 = S;
+  const wait = S.over.why === 'ff' ? 200 : finWait(core), over0 = S;
   const why = S.over.why === 'ff' ? 'You forfeited. It counts as a loss.' : S.over.why === 'surrender' ? 'Your team surrendered.' : S.over.why === 'mercy' ? 'The red team surrendered.' : S.mode ? modeOverTxt(win) : S.over.why === 'core' ? (win ? 'You destroyed the red ' + (MAP.river ? 'nexus.' : 'core.') : 'Your ' + (MAP.river ? 'nexus' : 'core') + ' was destroyed.') : MAP.river ? riftOverTxt() : 'Time up. Points: blue ' + S.score[0] + ', red ' + S.score[1] + '.';
   $('over').style.setProperty('--vp', $('vs').style.getPropertyValue('--vp')); $('over').className = 'hid ' + (draw ? 'dr' : win ? 'win' : 'lost'); const play = resultsPage($('oi'), { H: H, w: w, ranked: ranked, grade: grade, A: A, why: why, tip: easyDone ? 'You have the hang of it: opponents are on Normal from now on. You can change this in the menu.' : '' }); // js/pages.js (v137)
-  setTimeout(function () { if (S === over0 && S && S.over) wipeTo(function () { if (S !== over0) return; $('over').classList.remove('hid'); $('over').scrollTop = 0; if (play) play(); overUp = true; coverN = 0; const ln = $('oi').querySelector('p,div'); say($('ot').textContent + (ln ? '. ' + ln.textContent.slice(0, 200) : '')); }, draw ? '#0a0f24' : win ? '#08123e' : '#2c0816'); }, wait);
+  setTimeout(function () { if (S === over0 && S && S.over) wipeTo(function () { if (S !== over0) return; finStop(); $('over').classList.remove('hid'); $('over').scrollTop = 0; if (play) play(); overUp = true; coverN = 0; const ln = $('oi').querySelector('p,div'); say($('ot').textContent + (ln ? '. ' + ln.textContent.slice(0, 200) : '')); }, draw ? '#0a0f24' : win ? '#08123e' : '#2c0816'); }, wait);
 }
 
 // For the trainer XP (js/progress.js matchXP): the match's difficulty by name, and the share of it the player played

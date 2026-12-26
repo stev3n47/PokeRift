@@ -51,11 +51,11 @@ function warmRun(ms) {
 // and whatever is left of it behind the VS screen, which comes up at once.
 let BAKE = null, bakeT = 0, bakeAgain = false; // bakeAgain: 3D trees switched during a match, so its map is painted again
 function* bakeGen(map) { while (STK.one()) yield; return map.id === 'arena' ? yield* bakeArena() : yield* bakeLand(); } // the models first, one at a time
-function bakeFor(map) { const sk = stackOn(); if (!BAKE || BAKE.map !== map || BAKE.sk !== sk) BAKE = { map: map, sk: sk, it: bakeGen(map), c: null }; return BAKE; }
+function bakeFor(map) { const sk = stackOn(); if (!BAKE || BAKE.map !== map || BAKE.sk !== sk) { if (BAKE) brushStop(BAKE.br); BAKE = { map: map, sk: sk, it: bakeGen(map), c: null, br: bakeNow ? null : brushStart(map) }; } return BAKE; } // br: the ground, on a thread of its own (js/brush.js)
 // Paint for ms (at least one slice). The painters read the map from MAP, which on the menu may be the last match's.
 function bakeStep(B, ms) {
-  const was = MAP, t0 = performance.now(); MAP = B.map;
-  try { while (!B.c) { const r = B.it.next(); if (r.done) { B.c = r.value; B.c.map = B.map.id; } else if (performance.now() - t0 >= ms) break; } } finally { MAP = was; }
+  const was = MAP, t0 = performance.now(); MAP = B.map; bakeNow = ms === Infinity;
+  try { while (!B.c) { const r = B.it.next(); if (r.done) { B.c = r.value; B.c.map = B.map.id; } else if (r.value === WAIT || performance.now() - t0 >= ms) break; } } finally { MAP = was; bakeNow = false; }
   return !!B.c;
 }
 function bakeUse(B) { bg = B.c; BAKE = null; }

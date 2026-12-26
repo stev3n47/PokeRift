@@ -63,10 +63,9 @@ const FAN = {
   scarf: ['wwwwwwww', 'swwwwwws'], // held up over the head instead of the first two rows
 };
 const FAN_W = 7, FAN_H = 10; // how far apart they sit, along a side and down an end
+function pitchOpts(M, t) { return { W: t.W, H: t.H, T: t.T, E: t.E, P: t.P, yards: M.bases.map(function (b, i) { return { x: b.x / 2, y: b.y / 2, r: PITCH.yard, t: i }; }), side: function (x) { return x > t.cx ? 1 : 0; } }; } // how GRD.paint is to paint it
 function* bakeArena() {
-  const t = yield* arenaTer(MAP), BW = t.W, BH = t.H, F = t.F, SDF = t.D, NY = t.N, cx = t.cx, cy = t.cy, hw = t.hw, hh = t.hh, c = document.createElement('canvas'); c.width = BW; c.height = BH; yield;
-  const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
-  yield* GRD.paint({ W: BW, H: BH, T: t.T, E: t.E, P: t.P, g: g, yards: MAP.bases.map(function (b, i) { return { x: b.x / 2, y: b.y / 2, r: PITCH.yard, t: i }; }), side: function (x) { return x > cx ? 1 : 0; } });
+  const q0 = yield* layGround(MAP, BAKE && BAKE.map === MAP ? BAKE.br : null), t = q0.t, c = q0.c, g = q0.g, BW = t.W, BH = t.H, F = t.F, SDF = t.D, NY = t.N, cx = t.cx, cy = t.cy, hw = t.hw, hh = t.hh; yield; // the pitch: js/brush.js
   let sd = 9; const R = function () { sd = (sd * 16807) % 2147483647; return sd / 2147483647; }, ri = function (n) { return (R() * n) | 0; };
   const rgb = function (h) { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }, mul = function (q, k) { return [q[0] * k, q[1] * k, q[2] * k]; }, un = function (v) { return [v & 255, (v >> 8) & 255, (v >> 16) & 255]; };
   const A = g.createImageData(BW, BH), B = g.createImageData(BW, BH), DA = A.data, DB = B.data;

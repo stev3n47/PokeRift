@@ -22,8 +22,8 @@ function gHash(x, y, s) { let h = (Math.imul(x, 374761393) + Math.imul(y, 668265
 function gField(W, H, st, fn) {
   const w = Math.ceil(W / st) + 2, h = Math.ceil(H / st) + 2, a = new Float32Array(w * h);
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) a[j * w + i] = fn(i * st, j * st, i, j);
-  const U = new Float64Array(W), K = new Uint16Array(W); for (let x = 0; x < W; x++) { K[x] = x / st; U[x] = x / st - K[x]; }
-  return { row: function (y, out) { const fy = y / st, j = Math.floor(fy), v = fy - j, o = j * w; for (let x = 0; x < W; x++) { const u = U[x], k = o + K[x], p = a[k] + (a[k + 1] - a[k]) * u, q = a[k + w] + (a[k + w + 1] - a[k + w]) * u; out[x] = p + (q - p) * v; } return out; } };
+  const U = new Float64Array(W), K = new Uint16Array(W), L = new Float64Array(w); for (let x = 0; x < W; x++) { K[x] = x / st; U[x] = x / st - K[x]; }
+  return { row: function (y, out) { const fy = y / st, j = Math.floor(fy), v = fy - j, o = j * w; for (let i = 0; i < w; i++) L[i] = a[o + i] + (a[o + w + i] - a[o + i]) * v; for (let x = 0; x < W; x++) { const k = K[x], p = L[k]; out[x] = p + (L[k + 1] - p) * U[x]; } return out; } }; // between the two rows of corners first, then along (v145: two blends a pixel fewer)
 }
 const GRD = (function () {
   const hx = function (s) { return [parseInt(s.slice(1, 3), 16), parseInt(s.slice(3, 5), 16), parseInt(s.slice(5, 7), 16)]; };
@@ -302,11 +302,14 @@ function* deckWork(D, g, W, H, T, rift) {
 // .stk   the props: 3D trees, bushes and stones (js/stack.js) and the drawn ones (js/props.js); .stkGrid the same by place
 // .trees with 3D trees off, the forest, on a layer of its own that sways (js/main.js drawTrees)
 const CHK = 90;
+// How GRD.paint is to paint map M, made of t: whose half is whose, and the round places its towers and bases stand on.
+function landOpts(M, t) {
+  const rift = !!M.river;
+  return { W: t.W, H: t.H, T: t.T, E: t.E, diag: rift, deep: !rift, yards: M.bases.map(function (b, i) { return { x: b.x / 2, y: b.y / 2, r: M.baseR / 2, t: i }; }).concat([].concat.apply([], M.structDefs.map(function (D, t) { return D.filter(function (d) { return d.k !== 'inhib'; }).map(function (d) { return { x: d.x / 2, y: d.y / 2, r: plazaR(M, d), t: t, p: 1 }; }); }))), side: rift ? function (x, y) { return x > y ? 1 : 0; } : function (x) { return x * 2 > M.RX ? 1 : 0; } };
+}
 function* bakeLand() {
   const SK = stackOn();
-  const M = MAP, rift = !!M.river, t = yield* mapTer(M), W = t.W, H = t.H, T = t.T, E = t.E, c = document.createElement('canvas'); c.width = W; c.height = H; yield;
-  const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
-  yield* GRD.paint({ W: W, H: H, T: T, E: E, g: g, diag: rift, deep: !rift, yards: M.bases.map(function (b, i) { return { x: b.x / 2, y: b.y / 2, r: M.baseR / 2, t: i }; }).concat([].concat.apply([], M.structDefs.map(function (D, t) { return D.filter(function (d) { return d.k !== 'inhib'; }).map(function (d) { return { x: d.x / 2, y: d.y / 2, r: plazaR(M, d), t: t, p: 1 }; }); }))), side: rift ? function (x, y) { return x > y ? 1 : 0; } : function (x) { return x * 2 > M.RX ? 1 : 0; } });
+  const M = MAP, rift = !!M.river, q0 = yield* layGround(M, BAKE && BAKE.map === M ? BAKE.br : null), t = q0.t, W = t.W, H = t.H, T = t.T, E = t.E, c = q0.c, g = q0.g; yield; // the ground: js/brush.js
   c.deck = decks(M); yield* deckWork(c.deck, g, W, H, T, rift); yield;
   const at = function (x, y) { x = Math.round(x); y = Math.round(y); return x < 0 || y < 0 || x >= W || y >= H ? TE.LEAF : T[y * W + x]; };
   let sd = rift ? 7 : 5; const R = function () { sd = (sd * 16807) % 2147483647; return sd / 2147483647; }, ri = function (n) { return (R() * n) | 0; };

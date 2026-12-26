@@ -192,7 +192,7 @@ body.brawl :is(.pk,#find,#sets,#chips,#count,#grid,#rand){display:none}body.braw
 /* The team scores and clock are the most-read numbers; they go through Press Start 2P so they share a chunky pixel grid. */
 #score b{font-size:17px;font-weight:400;min-width:38px;text-align:center;font-family:var(--font-num);letter-spacing:.03em}#sb{color:#8fd0ff}#sr{color:#ff9a9a}
 #score div{display:flex;flex-direction:column;align-items:center;line-height:1.1;gap:3px}#clock{font-size:11px;font-family:var(--font-num);color:#fff;letter-spacing:.02em}#stretch{font-style:normal;font-size:9px;font-weight:400;color:var(--acc);font-family:var(--font-num)}
-#mini{position:absolute;right:calc(8px + env(safe-area-inset-right));top:calc(8px + env(safe-area-inset-top));width:198px;height:55px;border-radius:10px;border:1px solid rgba(255,255,255,.25);pointer-events:none}
+#mini{position:absolute;right:calc(8px + env(safe-area-inset-right));top:calc(8px + env(safe-area-inset-top));width:198px;height:55px;border-radius:7px;border:2px solid #34406a;background:#24533f;box-shadow:0 0 0 2px var(--ui-outline),0 3px 0 2px rgba(5,6,12,.45);image-rendering:pixelated;pointer-events:none} /* a framed model (v145) */
 #battle.arena #mini{width:110px;height:66px} /* the stadium (v118): its map is 2000 x 1200 */
 #feed{position:absolute;right:calc(8px + env(safe-area-inset-right));top:calc(70px + env(safe-area-inset-top));display:flex;flex-direction:column;align-items:flex-end;gap:3px;pointer-events:none}
 #feed div{display:flex;align-items:center;gap:5px;font-size:11px;font-family:var(--font-ui);letter-spacing:.02em;padding:2px 7px 2px 3px;border-radius:15px;background:rgba(10,14,30,.82);box-shadow:0 0 0 1px var(--ui-outline);white-space:nowrap;animation:fdin .28s var(--out)}@keyframes fdin{from{opacity:0;transform:translateX(14px)}}
@@ -212,13 +212,18 @@ body.brawl :is(.pk,#find,#sets,#chips,#count,#grid,#rand){display:none}body.braw
 @media (orientation:landscape){#banner{top:17%;max-width:min(46vw,560px);font-size:15px}#banner.big{font-size:18px}}@media (orientation:landscape) and (max-height:500px){#banner{max-width:min(40vw,560px);font-size:13px;gap:8px;padding:6px 12px 6px 10px}#banner.big{font-size:14px;padding:7px 14px 7px 11px}#banner.big .bico{width:calc(var(--w) * 2px)}}@media (orientation:landscape) and (max-height:500px){#banner{top:70%}} /* v117: at 17% a phone's banner sat on the boss line and the fight ahead of you */
 @keyframes ban{0%{opacity:0;transform:translate(-50%,8px)}9%{opacity:1;transform:translate(-50%,0)}90%{opacity:1}100%{opacity:0}}@keyframes banbig{0%{opacity:0;transform:translate(-50%,0) scale(1.35)}5%{opacity:1;transform:translate(-50%,0) scale(.96)}8%{transform:translate(-50%,0) scale(1)}91%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,-6px)}}@keyframes banico{0%{transform:scale(0) rotate(-20deg)}60%{transform:scale(1.35)}100%{transform:none}}#banner.big.go .bico{animation:banico .38s .08s ease-out both}#banner.go{animation:ban 2.8s ease-out forwards}#banner.big.go{animation-name:banbig}
 @keyframes banf{0%{opacity:0}10%,85%{opacity:1}100%{opacity:0}}
-#toast{position:absolute;left:12px;right:12px;margin:0 auto;width:fit-content;max-width:560px;bottom:calc(26px + var(--ctop) + env(safe-area-inset-bottom));padding:6px 14px;border-radius:10px;background:rgba(13,17,32,.88);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1),0 0 0 2px var(--ui-outline);font-size:13px;font-weight:700;line-height:1.35;text-align:center;pointer-events:none}
+#toast{position:absolute;left:12px;right:12px;margin:0 auto;width:fit-content;max-width:560px;bottom:calc(26px + var(--ctop) + env(safe-area-inset-bottom));display:flex;align-items:center;gap:9px;padding:5px 12px 5px 6px;border-radius:7px;background:rgba(13,17,32,.9);box-shadow:0 0 0 2px #34406a,0 0 0 4px var(--ui-outline),0 3px 0 4px rgba(5,6,12,.4);font-size:12px;font-weight:600;line-height:1.25;text-align:left;pointer-events:none}
+#toast.tip{background:linear-gradient(90deg,#3a3014,rgba(13,17,32,.92) 60%);box-shadow:0 0 0 2px #a8801c,0 0 0 4px var(--ui-outline),0 3px 0 4px rgba(5,6,12,.4)}
+#toast>div{min-width:0}#toast b{display:block;font:400 12px/1.2 var(--font-ui);color:#fff;text-wrap:balance}#toast.tip b{color:var(--acc)}#toast span{display:block;color:rgba(228,233,248,.92);text-wrap:balance}#toast>div:first-child{padding-left:6px}
+.ni{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:5px;overflow:hidden;background:#0c1226;box-shadow:0 0 0 1.5px var(--ui-outline)}.ni canvas,.ni img,.ni svg{display:block;width:26px;height:26px;image-rendering:pixelated}.ni canvas.bico{width:calc(var(--w) * 2px);height:auto}.ni .ico{--icz:24px;width:28px;height:28px;border-radius:5px}
+#toast.nin .ni{animation:nipop .28s steps(5) both}@keyframes nipop{from{transform:scale(.3)}55%{transform:scale(1.22)}}
+.here{outline:3px solid #ffd23f;outline-offset:3px;animation:here .5s steps(2,jump-none) infinite alternate}@keyframes here{from{outline-offset:2px}to{outline-offset:6px}} /* the button a tip speaks of */
 /* a long tip wraps instead of being cut off; on a phone held upright it sits above the button column, and on its side it
    keeps to the free space between the pause and coin buttons and the move buttons (mirrored, left-handed) */
 @media (orientation:landscape){#toast{left:calc(96px + env(safe-area-inset-left));right:calc(24px + var(--cx) + var(--s) / 2 + env(safe-area-inset-right))}#battle.lefty #toast{right:12px;left:calc(24px + var(--cx) + var(--s) / 2 + env(safe-area-inset-left))}}
 @media (orientation:portrait){#toast{bottom:calc(26px + max(var(--ctop), var(--col)) + env(safe-area-inset-bottom))}}
 /* v126: at the buttons' height it lay over your own Pokémon on a phone held sideways: now along the bottom, between the stick and the buttons */
-@media (orientation:landscape) and (max-height:500px){#toast{bottom:calc(8px + env(safe-area-inset-bottom));left:calc(156px + env(safe-area-inset-left));padding:5px 12px;font-size:12px}#battle.lefty #toast{right:calc(156px + env(safe-area-inset-right))}#banner{top:64%}}
+@media (orientation:landscape) and (max-height:500px){#toast{bottom:calc(8px + env(safe-area-inset-bottom));left:calc(156px + env(safe-area-inset-left))}#battle.lefty #toast{right:calc(156px + env(safe-area-inset-right))}#banner{top:64%}}
 @media (orientation:landscape){#battle.upgon #toast{bottom:calc(22px + var(--upgh,140px) + env(safe-area-inset-bottom))}#battle.rift.lefty.upgon #toast{right:calc(150px + env(safe-area-inset-right))}}
 @media (orientation:portrait){#battle.upgon #toast{bottom:calc(34px + max(var(--ctop), var(--col)) + var(--upgh,140px) + env(safe-area-inset-bottom))}}
 #pz{position:absolute;left:calc(8px + env(safe-area-inset-left));top:calc(80px + env(safe-area-inset-top));width:44px;height:44px;padding:0;display:flex;align-items:center;justify-content:center;gap:4px;z-index:8;transition:transform .14s var(--out)}#pz i{display:block;width:4px;height:14px;border-radius:2px;background:#fff}#pz:active{transform:scale(.92)}
@@ -298,11 +303,18 @@ body.brawl :is(.pk,#find,#sets,#chips,#count,#grid,#rand){display:none}body.braw
 @media (min-width:1000px) and (min-height:560px){.tk{height:28px;font-size:10px;line-height:28px;gap:6px;padding-right:9px}.tk canvas{width:28px;height:28px}.tk b{min-width:39px}#boss{gap:8px;top:calc(60px + env(safe-area-inset-top))}}
 @media (prefers-reduced-motion:reduce){.tk,.tk.go,.tk.tick b{animation:none}}
 @keyframes rdy{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--c,#fff) 85%,#fff),0 0 0 0 color-mix(in srgb,var(--c,#fff) 60%,transparent)}60%{box-shadow:0 0 0 6px color-mix(in srgb,var(--c,#fff) 60%,transparent),0 0 10px 4px color-mix(in srgb,var(--c,#fff) 45%,transparent)}100%{box-shadow:0 0 0 12px rgba(255,255,255,0),0 0 0 0 rgba(255,255,255,0)}}.mv.rdy{animation:rdy .5s ease-out}
-#dead{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 18px;border-radius:16px;background:rgba(10,14,30,.92);pointer-events:none;width:min(300px,80vw);z-index:6}
-#dead>b{font-size:20px;color:#ff9a9a}#dead>span{font-size:13px}#deadt{font-weight:800;color:#fff}#deadl{color:#8fe3ff;font-weight:700}#deadl:empty{display:none}
-#recap{display:flex;flex-direction:column;gap:5px;width:100%;margin:2px 0}#recap:empty{display:none}
-#recap div{display:grid;grid-template-columns:1fr auto;font-size:12px;row-gap:2px}#recap b{font-weight:800}#recap em{font-style:normal;font-weight:800;text-align:right;font-variant-numeric:tabular-nums}
-#recap u{grid-column:1/3;height:5px;border-radius:9px;background:rgba(255,255,255,.12);overflow:hidden}#recap u i{display:block;height:100%;background:#ff7a6a}#recap small{grid-column:1/3;font-size:10px;color:rgba(255,255,255,.7)}
+/* knocked out (v145, js/ko.js): who did it, their moves as bars in the moves' colours, and a meter that fills as you come back */
+#dead{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);display:grid;grid-template-columns:auto 1fr;align-items:center;gap:7px 10px;padding:10px 12px;border-radius:8px;background:linear-gradient(#241a34,#131a30 46px);box-shadow:0 0 0 2px #5a2f48,0 0 0 4px var(--ui-outline),0 5px 0 4px rgba(5,6,12,.5);pointer-events:none;width:min(292px,80vw);z-index:6;animation:koin .3s steps(6) both}
+@keyframes koin{from{opacity:0;margin-top:-16px}60%{opacity:1;margin-top:3px}}
+.kof{display:block;color:#aab4d0}.kof.b{color:#4aa3ff}.kof.r{color:#ff5a50}.kof img,.kof svg{display:block;width:18px;height:18px;border-radius:4px;background:#1a2344;box-shadow:0 0 0 2px currentColor,0 0 0 3.5px var(--ui-outline);image-rendering:pixelated}.kof svg{padding:2px;box-sizing:border-box}
+#kow .kof img,#kow .kof svg{width:40px;height:40px;border-radius:6px;box-shadow:0 0 0 2.5px currentColor,0 0 0 4.5px var(--ui-outline)}#kow{padding:3px;animation:kohit .34s .12s steps(5) both}@keyframes kohit{from{transform:scale(1.7);opacity:0}55%{transform:scale(.94);opacity:1}}
+.koh{display:flex;flex-direction:column;gap:5px;min-width:0}.koh b{font:400 13px/1.1 var(--font-num);text-transform:uppercase;color:#ff8d84;text-shadow:0 2px 0 #4a1020;white-space:nowrap}.koh span{font:400 12px/1 var(--font-ui);color:#e4e9f8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#recap{grid-column:1/-1;display:flex;flex-direction:column;gap:6px;padding:2px}#recap:empty{display:none}#recap div{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px}
+#recap u{display:flex;align-items:center;gap:0;height:14px;text-decoration:none;background:rgba(255,255,255,.07);box-shadow:0 0 0 1.5px var(--ui-outline);overflow:hidden;transform-origin:0 50%;animation:kobar .4s .2s steps(8) both}@keyframes kobar{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
+#recap i{flex:none;min-width:3px;height:14px;padding-left:4px;box-sizing:border-box;font:400 8px/14px var(--font-ui);color:#fff;text-shadow:1px 1px 0 rgba(8,10,30,.85);white-space:nowrap;overflow:hidden;background:color-mix(in srgb,var(--c) 78%,#10162c);box-shadow:inset 0 2px 0 rgba(255,255,255,.32),inset 0 -3px 0 rgba(8,10,30,.3),inset -1px 0 0 rgba(8,10,30,.7)}#recap i:empty{padding:0}#recap small{padding-left:6px;font:400 8px/14px var(--font-ui);color:#c3cce4;white-space:nowrap}#recap em{font:400 9px/1 var(--font-num);color:#ffd9d4;min-width:30px;text-align:right}
+#deadl{grid-column:1/-1;font:400 10px/1 var(--font-ui);color:#8fe3ff}#deadl:empty{display:none}
+.kob{grid-column:1/-1;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:9px;padding-top:7px;border-top:2px solid rgba(255,255,255,.08)}.kob span{font:400 10px/1 var(--font-ui);color:#c3cce4}.kob u{height:8px;background:#0c1226;box-shadow:0 0 0 1.5px var(--ui-outline)}.kob u::before{content:'';display:block;height:100%;width:calc(var(--n,0) * 5%);background:repeating-linear-gradient(90deg,transparent 0 calc(100% / var(--n,1) - 1px),rgba(8,10,30,.55) 0 calc(100% / var(--n,1))),linear-gradient(#ffe99a 25%,#ffd23f 25% 70%,#d9961f 70%)}
+#deadt{font:400 18px/1 var(--font-num);color:#fff;min-width:38px;text-align:right;text-shadow:0 2px 0 rgba(5,6,12,.7)}#deadt.near{color:#ffd23f}#deadt.tick{animation:kotick .22s steps(3)}@keyframes kotick{from{transform:translateY(-3px)}}
 #battle.ko #cv{filter:grayscale(.85) brightness(.8)}
 /* the card before a first match, and How to play: rules as small live scenes (v139, js/lesson.js) */
 #coach{position:absolute;inset:0;z-index:12;background:rgba(10,14,30,.72);display:flex;padding:calc(10px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));overflow-y:auto;overscroll-behavior:contain}
@@ -417,7 +429,7 @@ body.brawl :is(.pk,#find,#sets,#chips,#count,#grid,#rand){display:none}body.braw
   #battle.jg #smb{--x:calc(var(--A) / 2 + var(--Ro) * .7071);--y:calc(var(--A) / 2 + var(--Ro) * .7071)}
   #battle.jg #itb{--x:calc(var(--A) / 2 + var(--Ro) * .3827);--y:calc(var(--A) / 2 + var(--Ro) * .9239)}
 }
-@media (orientation:portrait) and (max-width:380px){#battle{--Ro:calc(var(--Ru) + var(--U) / 2 + var(--s) / 2 + 4px)}#stick{width:96px!important;height:96px!important}#stick #knob{width:44px;height:44px}
+@media (orientation:portrait) and (max-width:380px){#battle{--Ro:calc(var(--Ru) + var(--U) / 2 + var(--s) / 2 + 4px)}#stick{width:96px!important;height:96px!important}#stick #knob{width:52px;height:52px}
   /* a narrow phone (iPhone SE): the arc starts higher, 25° up rather than level, so the first small button clears the
      stick's corner; a jungler's five start at 20° (v115: the stick's right edge sat under the minion button) */
   #lh{--x:calc(var(--A) / 2 + var(--Ro) * .9063);--y:calc(var(--A) / 2 + var(--Ro) * .4226)}
@@ -467,10 +479,11 @@ body.brawl :is(.pk,#find,#sets,#chips,#count,#grid,#rand){display:none}body.braw
 .cb .key{top:5px;left:0;right:0;text-align:center}
 /* the stick sits in its corner and jumps to wherever a thumb lands in #szone (main.js layoutZone sizes it) */
 #szone{position:absolute;z-index:2}
-#stick{position:absolute;left:calc(14px + env(safe-area-inset-left));bottom:calc(14px + env(safe-area-inset-bottom));width:132px;height:132px;border-radius:50%;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:2;opacity:.8;transition:transform .24s var(--out),opacity .2s var(--out)}
+#stick{position:absolute;left:calc(14px + env(safe-area-inset-left));bottom:calc(14px + env(safe-area-inset-bottom));width:132px;height:132px;border-radius:50%;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:2;opacity:.86;transition:transform .24s var(--out),opacity .2s var(--out)}
 #battle.lefty #stick{left:auto;right:calc(14px + env(safe-area-inset-right))}
 #stick.on{transition:opacity .12s var(--out);opacity:1}
-#knob{width:56px;height:56px;border-radius:50%;background:rgba(255,255,255,.9);box-shadow:0 2px 8px rgba(0,0,0,.3);pointer-events:none;transition:transform .2s var(--out)}
+#stick canvas{image-rendering:pixelated;pointer-events:none}#stick .well{position:absolute;inset:0;width:100%;height:100%} /* painted by js/stick.js (v145) */
+#knob{position:relative;width:68px;height:68px;transition:transform .26s cubic-bezier(.3,1.7,.5,1)}
 #stick.on #knob{transition:none}
 @media (pointer:fine){body:not(.touch) #stick,body:not(.touch) #szone{display:none}}
 /* the upgrade choice at levels 5 and 7: above the buttons when the phone is upright, beside them when it is sideways */
@@ -511,7 +524,8 @@ body.brawl :is(.pk,#find,#sets,#chips,#count,#grid,#rand){display:none}body.braw
 /* ---- motion: quick and eased out, so screens arrive at once and settle ---- */
 @keyframes fadein{from{opacity:0}}
 /* big moments: the HUD steps aside at the end, the clock in the final minute, the Ultimate cut-in, the podium */
-#battle.ending>:not(#cv):not(#cvt):not(#banner):not(#score):not(#over){opacity:0;pointer-events:none;transition:opacity .5s}
+#fin{position:absolute;left:0;top:0;pointer-events:none;image-rendering:pixelated;z-index:7}#battle.ending #score{z-index:8} /* the end of a match (v145, js/finale.js) */
+#battle.ending>:not(#cv):not(#cvt):not(#fin):not(#score):not(#over){opacity:0;pointer-events:none;transition:opacity .5s}
 #clock.fin{margin:0 5px;color:#ffd23f;animation:fin 1s ease-in-out infinite}@keyframes fin{50%{transform:scale(1.18)}}
 /* The Ultimate cut-in (v118): a slanted band with speed lines that slams in, the Pokémon's fierce portrait popping out
    of it at twice its size, and gone in under half a second. */
@@ -570,7 +584,7 @@ button:focus-visible,#q:focus-visible,#pick:focus-visible,label.btn:focus-visibl
 /* On the light sheets the yellow ring is barely visible: a dark blue one there; inside a clipped list it sits inside the row */
 .sheet button:focus-visible,.sheet input:focus-visible,.sheet textarea:focus-visible,.sheet label.btn:focus-visible{outline:3px solid #ffd23f;outline-offset:2px}.group button:focus-visible,.sheet>div:focus-visible{outline-offset:-3px}.sheet>div:focus:not(:focus-visible){outline:none}
 @media (hover:hover){.card:hover{background:#212a46}.seg button:not(.on):hover{color:var(--txt)}.chip:not(.on):hover{background:var(--panel2)}.group>button:hover{background:rgba(255,255,255,.05)}.group.dark>button:hover{background:rgba(255,255,255,.06)}}
-@media (prefers-reduced-motion:reduce){#cutin.go,#cutin.r.go{animation-name:cutf;animation-duration:.8s}#cutin.go img{animation:none}#clock.fin{animation:none}.sheet,.sheet>div{transition-duration:.01ms!important}#paused,#over,#coach,#upg,#toast,#paused>*,#over>*,#oi>*,.tr *,.pkc,#coach>div{animation:none!important}#battle.lowhp::after{animation:none;opacity:.8}#banner.go,#banner.big.go{animation-name:banf}#banner.big.go .bico{animation:none}.cb,#stick,#knob,.swk,.swk::after,#pz{transition:none!important}}
+@media (prefers-reduced-motion:reduce){#cutin.go,#cutin.r.go{animation-name:cutf;animation-duration:.8s}#cutin.go img{animation:none}#clock.fin{animation:none}.sheet,.sheet>div{transition-duration:.01ms!important}#dead,#dead *,.here,#toast .ni,#paused,#over,#coach,#upg,#toast,#paused>*,#over>*,#oi>*,.tr *,.pkc,#coach>div{animation:none!important}#battle.lowhp::after{animation:none;opacity:.8}#banner.go,#banner.big.go{animation-name:banf}#banner.big.go .bico{animation:none}.cb,#stick,#knob,.swk,.swk::after,#pz{transition:none!important}}
 /* an error that stops the game, shown on screen since a phone has no console (index.html) */
 #oops{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top));transform:translateX(-50%);z-index:99;width:min(92vw,420px);padding:14px 16px;border-radius:16px;background:rgba(10,14,30,.94);border:1px solid rgba(255,255,255,.15);color:#fff;display:flex;flex-direction:column;gap:8px;font-size:14px;box-shadow:0 8px 30px rgba(0,0,0,.5)}
 #oops span{opacity:.8;font-size:12px;word-break:break-word}
@@ -598,7 +612,7 @@ button:focus-visible,#q:focus-visible,#pick:focus-visible,label.btn:focus-visibl
 @media (orientation:portrait){#dead{top:calc(24% + 100px);transform:translateX(-50%)}}
 /* v131: while you are knocked out, banners and tips keep clear of the card; on a phone held sideways it is shorter and they take turns below it */
 #battle.ko #banner{z-index:8}@media (orientation:portrait){#battle.ko #toast{bottom:calc(20px + env(safe-area-inset-bottom));z-index:6}}
-@media (orientation:landscape) and (max-height:500px){#battle.ko #banner{top:auto;bottom:calc(10px + env(safe-area-inset-bottom))}#battle.ko:has(#banner:not(.hid)) #toast{visibility:hidden}#dead:not(.hid){display:grid;grid-template-columns:auto auto;justify-content:center;align-items:baseline;gap:2px 7px;padding:8px 16px;max-height:calc(100% - 122px - env(safe-area-inset-top))}#dead>b{font-size:17px;justify-self:end}#dead #deadl{justify-self:end}#dead #recap{grid-column:1/-1;width:100%;min-width:268px}#dead #deadl:empty+#deadt{grid-column:1/-1;text-align:center}}
+@media (orientation:landscape) and (max-height:500px){#battle.ko #banner{top:auto;bottom:calc(10px + env(safe-area-inset-bottom))}#battle.ko:has(#banner:not(.hid)) #toast{visibility:hidden}#dead{gap:5px 10px;padding:8px 11px;max-height:calc(100% - 116px - env(safe-area-inset-top))}#recap{gap:5px}.kob{padding-top:6px}#dead #recap div:nth-child(3){display:none}}
 @media (orientation:landscape) and (max-height:320px){#shopb{top:calc(80px + env(safe-area-inset-top));left:calc(60px + env(safe-area-inset-left))}#battle.rift #mini{width:min(100px,20vw);height:min(100px,20vw)}#battle.rift #feed{right:calc(18px + min(100px,20vw) + env(safe-area-inset-right))}}
 /* v117: touch targets of at least 44 px, and a fade on the class row's edge to say it scrolls */
 @media (pointer:coarse){#score::after{content:'';position:absolute;inset:-6px -2px}#shopb{height:44px}.chip{height:44px}#sets .chip{height:42px}#tolist{min-height:44px}
@@ -672,7 +686,7 @@ html{scroll-padding-top:calc(66px + env(safe-area-inset-top));scroll-padding-bot
 @media (orientation:portrait) and (max-width:700px){#feed{top:calc(86px + 13vw + env(safe-area-inset-top))}#battle.arena #boss{top:calc(130px + env(safe-area-inset-top))}#battle.arena #feed{top:calc(153px + env(safe-area-inset-top))}
   #battle:not(.rift):has(#banner:not(.hid)) #feed div:not(:last-child){display:none}
 /* tips: in the clear corner over the stick, not across the ground at your feet */
-  #toast,#battle.upgon #toast{left:calc(12px + env(safe-area-inset-left));right:auto;margin:0;padding:6px 11px;font-size:12.5px;line-height:1.3;text-align:left;max-width:calc(100vw - 38px - var(--A) / 2 - var(--Ro) * .5 - var(--s) / 2)}
+  #toast,#battle.upgon #toast{left:calc(12px + env(safe-area-inset-left));right:auto;margin:0;max-width:calc(100vw - 38px - var(--A) / 2 - var(--Ro) * .5 - var(--s) / 2)}
   #toast{bottom:calc(22px + var(--A) / 2 + var(--Ro) * .5 + var(--s) / 2 + env(safe-area-inset-bottom))}#battle.lefty #toast,#battle.lefty.upgon #toast{left:auto;right:calc(12px + env(safe-area-inset-right))}
   #battle.jg #toast,#battle.jg.upgon #toast{max-width:calc(100vw - 38px - var(--A) / 2 - var(--Ro) * .7071 - var(--s) / 2)}}
 @media (orientation:portrait) and (max-width:700px){#battle.upgm #toast{max-width:calc(100vw - 100px)}}
