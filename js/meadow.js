@@ -20,7 +20,7 @@ const MD = (function () {
   return { S: S, K: KN.map(function (k) { return GRD.K[k]; }), ux: F(), uy: F(), vx: F(), vy: F(), pr: F(), kt: F(), key: new Int32Array(N).fill(-1), kind: new Uint8Array(N), on: new Uint8Array(N), act: new Int32Array(N), na: 0, t: 0,
     rings: [], bits: [], embers: [], bg: null, L: null, n: 0, m: 0, cap: 0, char: GRD.rp(['#130e12', '#1e171b', '#2d2327', '#403336', '#54443f', '#6b574b']), curse: GRD.rp(['#160f24', '#231838', '#36254f', '#4c3569', '#664a86', '#8566a6']), frost: GRD.rp(['#3f7299', '#5b93b9', '#7eb7d7', '#a6d4eb', '#cfebf8', '#f4fcff']),
     glow: ['#fff3a0', '#ffb03a', '#f0601a'].map(function (c) { return GRD.pk(GRD.hx(c)); }) };
-})(), MD_CUT = 1500, MD_BURN = 1800, MD_ICE = 540, MD_MG = 16; // how long each lasts, in ticks; the layer's margin round the view
+})(), MDSH = [0, 1, 2, -2], MD_CUT = 1500, MD_BURN = 1800, MD_ICE = 540, MD_MG = 16; // how long each lasts, in ticks; the layer's margin round the view
 function mdReset() { MD.key.fill(-1); MD.on.fill(0); MD.na = 0; MD.t = 0; MD.rings.length = MD.bits.length = MD.embers.length = 0; }
 function mdCell(cx, cy, add) { // where cell (cx, cy) is in the field; -1 when it is at rest and untouched (add: then it is taken over)
   if (cx < 0 || cy < 0) return -1; const i = (cx & 255) | ((cy & 255) << 8), k = cy * 1024 + cx; if (MD.key[i] === k) return i; if (!add) return -1;
@@ -77,7 +77,7 @@ function drawMeadow(t, ix, iy, lp) {
 function mdGrow(n) { const A = function (T, o) { const a = new T(n); if (o) a.set(o); return a; }; MD.cap = n; MD.nx = A(Int32Array, MD.nx); MD.X = A(Int16Array, MD.X); MD.Y = A(Int16Array, MD.Y); MD.I = A(Uint8Array, MD.I); MD.B = A(Float32Array, MD.B); MD.R = A(Uint8Array, MD.R); MD.T = A(Uint8Array, MD.T); MD.C = A(Uint8Array, MD.C); }
 function mdPaint(t, L) { // every stamp in the layer, the ones further up first
   const W = L.W, H = L.H, S = MD.S, head = L.head, still = st.calm, now = MD.t, cw = bg.growW, ch = Math.ceil(bg.height / CHK); if (!MD.cap) mdGrow(4000); head.fill(-1); let m = 0;
-  for (let cj = Math.max(0, Math.floor(L.gy / CHK) - 0); cj <= Math.min(ch - 1, Math.floor((L.gy + H + 10) / CHK)); cj++) for (let ci = Math.max(0, Math.floor((L.gx - 8) / CHK)); ci <= Math.min(cw - 1, Math.floor((L.gx + W) / CHK)); ci++) { const gr = bg.grow[cj * cw + ci];
+  for (let cj = Math.max(0, Math.floor(L.gy / CHK) - 0); cj <= Math.min(ch - 1, Math.floor((L.gy + H + 12) / CHK)); cj++) for (let ci = Math.max(0, Math.floor((L.gx - 8) / CHK)); ci <= Math.min(cw - 1, Math.floor((L.gx + W) / CHK)); ci++) { const gr = bg.grow[cj * cw + ci];
     for (let k = 0; k < gr.length; k += 3) { const s = S[gr[k + 2] & 31], lx = gr[k] - L.gx, ly = gr[k + 1] + s.H - 1 - L.gy; if (lx < -10 || lx > W + 2 || ly < 0 || ly >= H + 12) continue; if (m >= MD.cap) mdGrow(MD.cap * 2);
       const wx = gr[k] * 2 + s.W, wy = (gr[k + 1] + s.H) * 2 - 1; let b = 0, v = 0, hs = 1, tone = 0, kind = 0, a = 0;
       if (!still) { const p = Math.sin(t * 0.035 - (wx + wy * 0.5) * 0.011), gu = p > 0.3 ? (p - 0.3) / 0.7 : 0; b = GRD.fs(t * 0.032 + wx * 0.05 + wy * 0.07 + 400) * 0.55 + gu * (1.7 + 0.6 * GRD.fs(t * 0.105 + wx * 0.11 + wy * 0.05 + 400)); if (gu > 0.55) tone = 1; if (WX.wind > 0) b += WX.wind * (1.1 + 0.9 * Math.sin(t * 0.15 - wx * 0.03 + wy * 0.02)); } // a gust: it leans over, and its tips catch the light
@@ -92,13 +92,13 @@ function mdPaint(t, L) { // every stamp in the layer, the ones further up first
   L.d.fill(0); MD.m = m; for (let y = 0; y < H + 12; y++) for (let k = head[y]; k >= 0; k = MD.nx[k]) mdStamp(L.d, W, H, k); L.g.putImageData(L.im, 0, 0);
 }
 function mdStamp(d, W, H, k) {
-  const ix = MD.I[k], s = MD.S[ix & 31], b = MD.B[k], n = MD.R[k], w = s.W, h = s.H, a = s.a, kind = MD.C[k], x0 = MD.X[k], y0 = MD.Y[k], up = MD.T[k], bare = kind && kind !== 3 && kind !== 6 && s.fl;
+  const ix = MD.I[k], s = MD.S[ix & 31], b = MD.B[k], n = MD.R[k], w = s.W, h = s.H, a = s.a, kind = MD.C[k], sh = MDSH[ix >> 6], x0 = MD.X[k], y0 = MD.Y[k], up = MD.T[k], bare = kind && kind !== 3 && kind !== 6 && s.fl;
   const R = kind === 2 || kind === 5 ? MD.char : kind === 4 ? MD.curse : kind === 3 ? MD.frost : GRD.RP[s.tall ? TE.TALL : ix & 32 ? TE.WOOD : TE.LAWN];
   for (let j = 0; j < n; j++) { const y = y0 - j; if (y < 0) break; if (y >= H) continue; const f = j / (h - 1), o = Math.round(b * f * (0.45 + 0.55 * f)), sr = (h - 1 - Math.floor(j * h / n)) * w, lit = up && j < 3 ? 0 : up;
     for (let i = 0; i < w; i++) { const c = a[sr + i]; if (c < 0) continue; const x = x0 + i + o; if (x < 0 || x >= W) continue;
       if (c >= 100) { if (!bare) d[y * W + x] = kind === 3 ? R[c & 1 ? 9 : 7] : MD.K[c - 100]; continue; } // a flower burnt or mown has lost its head
       if (kind === 5 && j > 1 && c > 5) { d[y * W + x] = MD.glow[(x * 7 + y * 3 + (k & 3)) % 3]; continue; }
-      const q = c + lit; d[y * W + x] = R[q > 10 ? 10 : q]; } }
+      const q = c + lit + sh; d[y * W + x] = R[q > 10 ? 10 : q < 0 ? 0 : q]; } }
 }
 // The tall grass in front of the feet at (x, y), over them again: whoever wades through it is in it, not on it. Taken from
 // the layer itself, in strips two pixels wide with ragged tops.

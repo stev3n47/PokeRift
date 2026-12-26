@@ -50,6 +50,19 @@ test('what grows keeps to the grass, and is the same every time', function () {
     assert.strictEqual(a.length % 3, 0); }
   assert.ok(n > 400, 'a meadow, not a few blades: ' + n);
 });
+test('tall grass (v163): every kind of clump, light and shade, rooted in the grass, and as many stamps as a number can hold', function () {
+  const D = G.GRD, n = D.TCN; assert.strictEqual(n, D.TC.length * 2); assert.ok(n + D.LAWN.length <= 32, 'js/meadow.js keeps a stamp in five bits: ' + (n + D.LAWN.length)); D.TC.concat(D.LAWN).forEach(function (r) { assert.ok(r.every(function (q) { return q.length === r[0].length; }), 'a rectangle: ' + r); });
+  D.TC.forEach(function (r) { assert.ok(r.length <= 13, 'the layer and the painter leave 13 rows'); r.forEach(function (q) { for (const ch of q) assert.ok(ch === '.' || /[0-9]/.test(ch) || D.K[ch] !== undefined, 'colour ' + ch); }); });
+  const t = ter.rift, at = function (x, y) { return x < 0 || y < 0 || x >= t.W || y >= t.H ? TE.LEAF : t.T[y * t.W + x]; }, kind = {}, lit = {}, seen = new Set(); let all = 0;
+  for (let j = 0; j * 90 < t.H; j++) for (let i = 0; i * 90 < t.W; i++) { const a = D.grows(i * 90, j * 90, 90, at); for (let k = 0; k < a.length; k += 3) { const s = a[k + 2] & 31; assert.ok(a[k + 2] < 256 && s < n + D.LAWN.length); if (s >= n) { assert.ok(a[k + 2] < 64); continue; }
+    const r = D.TC[s >> 1], key = a[k] + ',' + a[k + 1] + ',' + s; assert.ok(!seen.has(key), 'one square grows it, not two'); seen.add(key); assert.strictEqual(at(a[k] + (r[0].length >> 1), a[k + 1] + r.length - 1), TE.TALL, 'its root'); kind[s >> 1] = (kind[s >> 1] || 0) + 1; lit[a[k + 2] >> 6] = (lit[a[k + 2] >> 6] || 0) + 1; all++; } }
+  D.TC.forEach(function (r, i) { assert.ok(kind[i] > all * 0.01, 'clump ' + i + ' grows: ' + kind[i] + ' of ' + all); }); assert.ok(kind[4] + kind[5] < all * 0.2, 'seed heads and flowers are the exception'); for (let i = 0; i < 4; i++) assert.ok(lit[i] > all * 0.05, 'light ' + i + ': ' + lit[i] + ' of ' + all);
+});
+test('the Rift\'s tracks (v163) never stop dead: where the earth is grown over, trodden grass goes on', function () {
+  const t = ter.rift, P = vm.runInContext('trackPts', c)(); let earth = 0, trod = 0, off = 0;
+  P.forEach(function (L) { L.forEach(function (p) { const k = Math.round(p[1]) * t.W + Math.round(p[0]), q = t.T[k]; if (q === TE.LAWN || q === TE.WOOD) { if (t.E[k] === 1 || t.E[k] === 2) trod++; else off++; } else if (q === TE.DIRT) earth++; }); });
+  assert.ok(earth > (earth + trod) * 0.6, 'mostly earth: ' + earth + ', trodden ' + trod); assert.ok(trod > 20, trod + ''); assert.strictEqual(off, 0, 'no gap in a track');
+});
 test('the drawn props and the river\'s crests are whole pictures in their own palettes', function () {
   const P = require('../js/props.js');
   const whole = function (rows, pal, k) { assert.ok(rows.length > 3 && rows.every(function (r) { return r.length === rows[0].length; }), k + ' is a rectangle'); rows.forEach(function (r) { for (const ch of r) assert.ok(ch === '.' || /^#[0-9a-f]{6}$/.test(pal[ch]), k + ' colour ' + ch); }); };

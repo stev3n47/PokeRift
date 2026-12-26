@@ -451,7 +451,7 @@ function startMatch(again, reroll) {
 function unzoom() { const vv = window.visualViewport, m = document.querySelector('meta[name=viewport]'); if (!vv || !m || vv.scale < 1.01) return; const c = m.content; m.content = c + ', maximum-scale=1'; setTimeout(function () { m.content = c; }, 400); }
 function beginMatch() {
   gdCheer = [-1e9, -1e9]; // (js/guard.js)
-  unzoom(); artLoad(); swSay({ hold: 1 }); hudBox = null; goalObs = null; broken = false; liveT = 0; held.lh = held.tw = held.mon = false; held.pickQ = null; hillBanT = -1e9; latchShow(); $('battle').classList.toggle('rift', rift(S)); $('battle').classList.toggle('arena', MAP.id === 'arena'); cheer = 0; $('battle').classList.toggle('jg', !!S.human.pet); // the jungler's Smite button
+  unzoom(); artLoad(); swSay({ hold: 1 }); hudBox = null; goalObs = null; broken = false; liveT = 0; held.lh = held.tw = held.mon = false; held.pickQ = null; hillBan = 0; latchShow(); $('battle').classList.toggle('rift', rift(S)); $('battle').classList.toggle('arena', MAP.id === 'arena'); cheer = 0; $('battle').classList.toggle('jg', !!S.human.pet); // the jungler's Smite button
   { if (!hasOwn(BITEMS, S.human.bi)) S.human.bi = 'potion'; const B = BITEMS[S.human.bi], b = $('itb'); b.querySelector('.ic').innerHTML = BICON[S.human.bi] || ''; b.setAttribute('aria-label', B.n + '. ' + B.d + (kbTips() ? ' (' + K('t') + ')' : '')); b.title = B.n + ' (T)'; }
   look = lookOf(st.tr, S.human.path[0][0]);
   const keep = {}; keep[STL.dex] = 1; S.mons.forEach(function (m) { m.path.forEach(function (e) { keep[e[0]] = 1; if (m === S.human && look.style) keep[scKey(e[0], look.style)] = 1; }); }); MINION.forEach(function (p) { p.forEach(function (d) { keep[d] = 1; }); }); wildSets().forEach(function (w) { keep[scKey(w[0], w[1])] = 1; }); scPrune(keep);
@@ -1025,7 +1025,8 @@ function tabIn(p, back) {
 }
 function blurIn(id) { const a = document.activeElement; if (a && a !== document.body && $(id).contains(a)) a.blur(); } // a hidden panel keeps no focus, so Space is an attack again
 // Tips name keys for whoever last used a keyboard or mouse, and buttons for a thumb (v117: chosen by the mouse alone).
-function kbTips() { return padOn || lastIn === 'key' || (lastIn !== 'touch' && useMouse); }
+const fineP = matchMedia('(hover: hover) and (pointer: fine)'); // a mouse or a trackpad, before it has been moved: until v163 such a player got a phone's tips ("Drag a move")
+function kbTips() { return padOn || lastIn === 'key' || (lastIn !== 'touch' && (useMouse || fineP.matches)); }
 function canvasMove(e) { if (e.pointerType === 'mouse') { useMouse = true; mouseAim = { x: e.clientX, y: e.clientY }; } }
 function canvasDown(e) { if (e.pointerType !== 'mouse' || !S) return; e.preventDefault(); audio(); useMouse = true; mouseAim = { x: e.clientX, y: e.clientY }; if (e.button === 2) press(0); else { tapAttack(); held.focus = unitAt(e.clientX, e.clientY); } }
 function keysUp() { held.up = held.dn = held.lf = held.rt = 0; held.mon = false; if (useMouse) held.basic = false; }
@@ -1215,7 +1216,7 @@ function drainEvents() {
       case 'ping': if (e.team === H.team) { sfx('pick'); const u = unitById(e.id); toast(e.id === H.id ? 'You' : u ? u.M.name : 'Ally', 0, { d: e.s, i: u ? { dex: u.M.dex } : 'flag' }); } break;
       case 'score': guardCheer(e.team); if (seen(e.x, e.y)) { scoreFx(e.x, e.y, e.team); sfx('score'); const u = unitById(e.id); if (u) spr('coins', u.x, u.y - 24, 1.3); } if (e.id === H.id) banner('Scored ' + e.pts + '!', '#8fe3ff', { d: e.bon ? 'With a bounty of +' + e.bon : '', i: 'gem' }); else if (e.bon && e.team !== H.team) banner('Red claimed a bounty', '#ff8a8a', { d: '+' + e.bon + ' points', i: 'gem' }); break;
       case 'struct': guardCheer(1 - e.team); scarEvent(e); crysShatter(e); if (seen(e.x, e.y) || e.k === 'core') { spr('dust', e.x, e.y + 16, e.k === 'core' ? 2.2 : 1.7); spr('boom', e.x, e.y + 14, e.k === 'core' ? 2.2 : 1.7); for (let i = 0; i < 3; i++) emit('debris', e.x, e.y + 4, 40, 9, { spd: 3.4, up: 5, life: 42, s: 4.5, jx: 60, c: OBC[i] }); novaFx({ x: e.x, y: e.y, r: e.k === 'core' ? 260 : 190, ty: e.team ? 9 : 10, ult: e.k === 'core', dim: 1 }); /* a tower is rubble and dust, not an Ultimate's pillar of light */ trauma = 1; stopT = Math.max(stopT, 6); slowT = 24; } musicDip(0.45, 1); sfx('fall'); sfx(e.team === H.team ? 'bad' : 'good'); break;
-      case 'banner': if (/holds the hill$/.test(e.s)) { if (S.t - hillBanT < 20 * 60) break; hillBanT = S.t; } banner(e.s, e.c, e); break; // the hill changed hands every 11 s: a banner at most every 20 s, the line under the score says the rest (v117)
+      case 'banner': if (/holds the hill$/.test(e.s)) { const q = /^Red/.test(e.s) ? 2 : 1; if (hillBan & q) { say(e.s); break; } hillBan |= q; } banner(e.s, e.c, e); break; // the hill changes hands every 11 s, and the banner lay over it: once for each side (v163), then the chip under the score jumps (js/timers.js) and the hill itself lights up
       case 'recalled': case 'spawn': { const u = unitById(e.id); // a puff where it left from, and a beam of its team's colour writes it in at home
         if (u && e.t === 'recalled' && u.rcT !== undefined && S.t - u.rcT < 6 && seen(u.rcX, u.rcY) && !fogged(u.rcX, u.rcY)) pfxAdd('poof', u.rcX, u.rcY, { s: unitPx(u) / 2 });
         if (u && seen(u.x, u.y)) { if (pfxAdd(u.team === 1 ? 'beam1' : 'beam0', u.x, u.y, { id: u.id, s: unitPx(u) / 2 })) u.beamIn = S.t; else { spr('dust', u.x, u.y + 10, 0.7); spr('sparkle', u.x, u.y + 6, 0.9); } } if (u === H) { if (look.trail) trailFx(look.trail, u.x, u.y, 16, 3, S.t); if (look.style === 'shiny') spr('sparkle', u.x, u.y - 10, 1.2); } } if (e.t === 'recalled' && e.id === H.id) { camX = H.x; camY = H.y; } break;
@@ -2360,7 +2361,7 @@ function drawCampTimers() {
 // A number on the same unit within a quarter second, in the same colour, adds to the one already shown instead of
 // stacking another: a flurry or a burn reads as one rising total rather than a column of digits over the fight.
 const TXTN = /^(\+?)(\d+)(!?)$/;
-let txtSide = 1, hillBanT = -1e9;
+let txtSide = 1, hillBan = 0;
 // Other fights (v157): what lands on one Pokémon runs up in a single number that stays while the blows keep coming, in the
 // colour of the hardest, and healing in another. A big fight had thirty numbers over it at once, two in three of them not
 // yours. Their words (BLOCK) only show while there is room. True: nothing more to add.
@@ -2685,6 +2686,7 @@ function updateHud() {
   if (S.mode === 'survival') { setTxt('clock', (vw < 500 ? 'W' : 'Wave ') + S.hw + '/' + MODES.survival.waves); /* 'Wave' ran into the panel on a phone (v117) */ hints(H); cues(H); }
   const left = S.mode === 'survival' ? 0 : Math.max(0, Math.ceil((S.end - S.t) / 60)); if (S.mode !== 'survival') setTxt('clock', Math.floor(left / 60) + ':' + ('0' + left % 60).slice(-2));
   const vo = voteOpen(); if (hc.vote !== vo) { hc.vote = vo; $('vote').classList.toggle('hid', !vo); if (vo) { sfx('tick'); say('Your team is far behind. Surrender? Press Y to surrender or N to keep playing'); } }
+  if (vo) { const vt = Math.ceil((1 - (S.t - S.vote.t) / (20 * 60)) * 40) / 40; if (hc.vt !== vt) { hc.vt = vt; $('vote').style.setProperty('--vt', vt); } } // how long is left to answer (v163)
   const fin = left <= 60 && left > 0 && !S.over; if (hc.fin !== fin) { hc.fin = fin; $('clock').classList.toggle('fin', fin); if (fin) banner(finalTxt(), '#ffd23f'); }
   if (fin && left <= 10 && left !== cdLast) { cdLast = left; crest(String(left), left <= 3 ? '#ff8a8a' : '#ffd23f', 52, 1, 0, 30, vh < 500 ? 0.34 : 0.2); /* under the timers on a phone held sideways (v145: behind them) */ sfx(left <= 3 ? 'tickhi' : 'tick'); }
   if (hc.str !== S.stretch) { hc.str = S.stretch; $('stretch').textContent = MAP.river ? 'PUSH' : '×2'; $('stretch').classList.toggle('hid', !S.stretch); }

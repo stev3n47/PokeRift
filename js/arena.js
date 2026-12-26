@@ -175,7 +175,7 @@ function* bakeArena() {
   // what grows: the lawn's tufts, thinned (it is mown), none on a line; flowers only along the track
   c.ter = t.T; c.grow = []; c.growW = Math.ceil(BW / CHK); const at = function (x, y) { return x < 0 || y < 0 || x >= BW || y >= BH ? TE.LEAF : t.T[y * BW + x]; };
   for (let j = 0; j * CHK < BH; j++) for (let i = 0; i < c.growW; i++) { const a = GRD.grows(i * CHK, j * CHK, CHK, at), o = [];
-    for (let k = 0; k < a.length; k += 3) { const x = a[k], y = a[k + 1], s = a[k + 2] - 6, m = Math.min(BH - 1, y + 3) * BW + Math.min(BW - 1, x + 2); if (s < GRD.FLOW ? gHash(x, y, 45) > 0.4 || t.P[m] & 56 || hyp(x - cx, y - cy) < DAIS.hub : SDF[m] < -30) continue; o.push(x, y, a[k + 2]); }
+    for (let k = 0; k < a.length; k += 3) { const x = a[k], y = a[k + 1], s = a[k + 2] - GRD.TCN, m = Math.min(BH - 1, y + 3) * BW + Math.min(BW - 1, x + 2); if (s < GRD.FLOW ? gHash(x, y, 45) > 0.4 || t.P[m] & 56 || hyp(x - cx, y - cy) < DAIS.hub : SDF[m] < -30) continue; o.push(x, y, a[k + 2]); }
     c.grow.push(Int16Array.from(o)); }
   return c;
 }

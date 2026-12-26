@@ -34,6 +34,6 @@ function hints(H) {
   if (H.ultOn && H.ult >= 100 && hint('ult', 'Ultimate ready', 'Your strongest move: save it for a fight', { mv: H.ultMv }, 'm2')) return;
   const cheap = ITEMS.some(function (it) { const c = itemCost(H, it.k); return c && c <= H.coin; });
   if (cheap && canShop(H, S) && !st.abuy && hint('shop', '₽' + H.coin + ' to spend', 'The shop sells at base and while you are out', 'coin', 'shopb')) return;
-  if (!key && !H.dead && S.t > 20 * 60 && hint('aim', 'Drag a move to aim it', 'A quick tap fires at the nearest enemy', { mv: H.mv[0] }, 'm0')) return;
+  if (!H.dead && S.t > 20 * 60 && hint('aim', key ? 'Aim your moves' : 'Drag a move to aim it', padOn ? 'Hold LB and push the right stick, then let go' : key ? 'Point the mouse where you want it, then press ' + K('q') : 'A quick tap fires at the nearest enemy', { mv: H.mv[0] }, 'm0')) return;
   if (MAP.river && H.role === 'jungle' && hint('smite', 'Finish it with Smite', (key ? K('v') + ': c' : 'C') + 'oins, and your companion grows', { btn: 'smb' }, 'smb')) return;
 }

@@ -48,7 +48,7 @@ function drawBoss() {
     L.forEach(function (q) { let C = old[q.id]; delete old[q.id]; if (!C) { C = { e: el('span', 'tk'), pic: document.createElement('canvas'), t: el('b'), em: null, cl: null, b: '' }; C.pic.setAttribute('aria-hidden', 'true'); C.e.appendChild(C.pic); C.e.appendChild(C.t); if (q.em) { C.em = el('em'); C.e.insertBefore(C.em, q.last ? null : C.t); } } else C.cl = null; tk.C[q.id] = C; b.appendChild(C.e); });
     Object.keys(old).forEach(function (k) { old[k].e.remove(); }); b.classList.toggle('hid', !L.length); }
   L.forEach(function (q) { const C = tk.C[q.id], s = q.cl === '' && q.n >= 0 && q.n <= TK.soon ? ' soon' : '';
-    if (C.cl !== q.cl) { const was = C.cl; C.cl = q.cl; C.wait = true; if (was === '' && q.cl) C.go = S.t; }
+    if (C.cl !== q.cl) { const was = C.cl; C.cl = q.cl; C.wait = true; if (q.cl && (was === '' || (was === null && S.mode === 'hill' && S.t > 300))) C.go = S.t; }
     if (C.wait) { C.wait = false; tkPic(C, q); }
     if (C.b !== q.b) { C.b = q.b; C.t.textContent = q.b; C.odd = !C.odd; } if (C.em && C.emt !== q.em) { C.emt = q.em; C.em.textContent = q.em; }
     const cn = 'tk' + (q.cl ? ' ' + q.cl : '') + s + (C.go && S.t - C.go < 60 ? ' go' : '') + (s && C.odd ? ' tick' : ''); if (C.cn !== cn) { C.cn = cn; C.e.className = cn; } });

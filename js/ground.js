@@ -46,7 +46,7 @@ const GRD = (function () {
     plank: rp(['#44291c', '#643f27', '#835632', '#a27041', '#be8d57', '#d9ad74'])
   };
   const CHALK = rp(['#64866f', '#8fab87', '#b9cba9', '#dce6c9', '#f1f5e2', '#fdfdf6']);
-  const K = {}; [['w', '#f7f4ec'], ['y', '#f3c544'], ['p', '#ee8db0'], ['q', '#fff1a6'], ['b', '#88b0ec'], ['r', '#e0574f'], ['l', '#5f5230'], ['o', '#857538'], ['m', '#4d6330'], ['s', '#f3e7d2'], ['t', '#d9a789'], ['f', '#eef8ff'], ['n', '#f2944e'], ['v', '#b48ce4']].forEach(function (e) { K[e[0]] = pk(hx(e[1])); });
+  const K = {}; [['w', '#f7f4ec'], ['y', '#f3c544'], ['p', '#ee8db0'], ['q', '#fff1a6'], ['b', '#88b0ec'], ['r', '#e0574f'], ['l', '#5f5230'], ['o', '#857538'], ['m', '#4d6330'], ['s', '#f3e7d2'], ['t', '#d9a789'], ['f', '#eef8ff'], ['n', '#f2944e'], ['v', '#b48ce4'], ['g', '#d2bd7c'], ['h', '#a08a4c'], ['i', '#8a63c4']].forEach(function (e) { K[e[0]] = pk(hx(e[1])); });
   const RP = [R.river, R.river, R.sand, R.grass, R.tall, R.wood, R.rock, R.dirt, R.blue, R.plank, R.leaf, R.river, R.blue];
   const CL = Uint8Array.of(0, 0, 1, 2, 2, 2, 1, 1, 1, 3, 2, 0, 1); // 0 water, 1 bare ground, 2 what grows, 3 a boardwalk
   const SN = new Float32Array(4096); for (let i = 0; i < 4096; i++) SN[i] = Math.sin(i * Math.PI / 2048);
@@ -56,7 +56,9 @@ const GRD = (function () {
   // Small pictures: a digit is a tone of the ground's own ramp, a letter a colour of K, '.' leaves the ground as it is.
   // TC: the clumps of tall grass. LAWN: what grows on the lawn and in the jungle, [how often, rows], the tufts first; the
   // flowers from FLOW on, in order of their colour, so a patch of ground grows one kind (grows).
-  const TC = [['...5....', '.4.4..5.', '.434.44.', '43332434', '33233333', '32223223', '.211122.'], ['..5....', '.44.5..', '4343.4.', '3332343', '3222332', '.21112.'], ['.5...5', '.4..4.', '434.43', '332433', '.2122.']];
+  const TC = [['...5....', '.4.4..5.', '.434.44.', '43332434', '33233333', '32223223', '.211122.'], ['..5....', '.44.5..', '4343.4.', '3332343', '3222332', '.21112.'], ['.5...5', '.4..4.', '434.43', '332433', '.2122.'],
+    ['....5...', '.5..4...', '.4.44.5.', '.4.43.4.', '.434344.', '43433434', '33433333', '32323323', '22223222', '.211122.'], // (v163) a tall one, one gone to seed, and one in flower
+    ['...g...', '..gg...', '..gh.g.', '..gh.gg', '...h.gh', '...4.h.', '.4.4.4.', '.434.4.', '4343434', '3333433', '3222323', '.21122.'], ['..v...', '.vv...', '.vi.v.', '..v.vv', '.v4.i.', '..4.4.', '.434.4', '434343', '332332', '322232', '.2112.']], TCN = TC.length * 2;
   const LAWN = [['.4..4', '.3.4.', '4332.', '.21..'], ['4...4', '.4.3.', '.343.', '..2..'], ['.5.', '43.', '32.'], ['.4.4.', '4.34.', '.323.'], ['.4.4', '4344', '.42.'],
     ['.w.', 'wyw', '.w2'], ['.w..w.', 'wyw.wy', '.w2.2w', '..w...', '.wyw..', '..w2..'], ['.p.', 'pqp', '.p2'], ['.p....', 'pqp...', '.p2.p.', '...pqp', '....p2'], ['.y.', 'yny', '.y2'], ['.y..y.', 'yny.yn', '.y2.2y'],
     ['.b.', 'bwb', '.b2'], ['.b...b', 'bwb.bw', '.b2.2b', '..b...', '.bwb..', '..b2..'], ['.n.', 'nyn', '.n2'], ['v..', 'vv.', 'v4v', '.42', '.2.'], ['.r.', 'ryr', '.r2']];
@@ -107,6 +109,7 @@ const GRD = (function () {
           n = t === TE.LEAF ? (m > 0.56 ? 3 : m < 0.4 ? 2 : 2.5) : m > 0.66 ? 4 : m > 0.57 ? 3.5 : m < 0.36 ? 2.5 : 3;
           if (h0 < 0.06) n -= 1; else if (h1 < 0.06) n += 1; // a blade: a lit tip over a dark base
           else if (H(x, y, 8) > 0.996) n = 5;
+          if (E[r + x] && E[r + x] < 3) { const w = E[r + x]; n = Math.min(4.5, n + 0.5); if (H(x >> 1, y, 18) < (w > 1 ? 0.34 : 0.1)) { rmp = R.dirt; n = H(x, y, 9) < 0.3 ? 2 : 3; } } // trodden by whoever uses the track (mapTer)
           if (t !== TE.LEAF) { if (up === TE.TALL || lf === TE.TALL) n = 1; else if (up2 === TE.TALL || T[r + xl2] === TE.TALL) n = Math.min(n, 2); // tall grass throws a short shadow, away from the sun
             if (up === TE.LEAF || lf === TE.LEAF) n = 1; else if (up2 === TE.LEAF || T[r + xl2] === TE.LEAF) n = Math.min(n, 2); } }
         const cd = CL[dn], cu = CL[up];
@@ -183,23 +186,28 @@ const GRD = (function () {
     }
   }
   function clear(at, t, ax, ay, sw, sh) { for (let j = -1; j <= sh; j += sh + 1) for (let i = -1; i <= sw; i += 2) if (at(ax + i, ay + j) !== t) return false; return at(ax - 1, ay + (sh >> 1)) === t && at(ax + sw, ay + (sh >> 1)) === t; }
-  // What grows in the square of n pixels from (bx0, by0): [left, top, stamp] in turn. First the clumps of tall grass (0 to 5:
-  // TC's three, plain and mirrored), then the lawn's (6 on, in LAWN's order). Flowers come in drifts: slow noise says where
-  // the ground flowers and which kind it grows there.
+  // What grows in the square of n pixels from (bx0, by0): [left, top, stamp] in turn. First the clumps of tall grass (0 to
+  // TCN - 1: TC's, plain and mirrored), then the lawn's (from TCN on, in LAWN's order). Flowers come in drifts: slow noise says
+  // where the ground flowers and which kind it grows there. A stamp's number holds more: 32, it grows in the jungle; 64 and
+  // up, how the light falls on a clump (js/meadow.js MDSH). A patch of tall grass was one even green disc until v163: now it
+  // rises and falls, sunlit towards the top left and dark towards the bottom right, taller at the back, with seed heads and
+  // spikes of flowers in drifts.
+  function tallOne(cx, cy, at) { const h = H(cx, cy, 5), x = cx * 6 + 3, y = cy * 4 + 3, front = at(x, y + 8) !== TE.TALL; if (!front) { const g = H(cx, cy, 16); if (g < (noise(x / 26, y / 20, 74) > 0.6 ? 0.17 : 0.015)) return 4; if (g > (noise(x / 24, y / 19, 75) > 0.66 ? 0.86 : 0.993)) return 5; } return h < 0.3 ? 0 : h < 0.56 ? 1 : h < 0.72 || front ? 2 : 3; }
+  function tallLit(x, y, at) { const v = (noise(x / 21, y / 14, 73) - 0.5) * 3 + (at(x - 15, y - 10) !== TE.TALL ? 1 : 0) - (at(x + 13, y + 9) !== TE.TALL ? 1.1 : 0); return v > 0.95 ? 2 : v > 0.25 ? 1 : v < -0.55 ? 3 : 0; }
   function grows(bx0, by0, n, at) {
     const out = [], bx1 = bx0 + n, by1 = by0 + n;
-    for (let cy = Math.floor((by0 - 9) / 4); cy <= Math.floor(by1 / 4); cy++) for (let cx = Math.floor((bx0 - 8) / 6); cx <= Math.floor(bx1 / 6); cx++) {
-      const h = H(cx, cy, 5), k = h < 0.4 ? 0 : h < 0.75 ? 1 : 2, sh = TC[k], ax = cx * 6 + Math.floor(H(cx, cy, 6) * 4), ay = cy * 4 + Math.floor(H(cx, cy, 14) * 3), rx = ax + (sh[0].length >> 1), ry = ay + sh.length - 1;
-      if (rx < bx0 || rx >= bx1 || ry < by0 || ry >= by1 || at(rx, ry) !== TE.TALL) continue; out.push(ax, ay, k * 2 + (H(cx, cy, 15) < 0.5 ? 0 : 1)); }
+    for (let cy = Math.floor((by0 - 13) / 4); cy <= Math.floor(by1 / 4); cy++) for (let cx = Math.floor((bx0 - 8) / 6); cx <= Math.floor(bx1 / 6); cx++) {
+      if (at(cx * 6 + 5, cy * 4 + 8) !== TE.TALL && at(cx * 6 + 5, cy * 4 + 4) !== TE.TALL) continue; const k = tallOne(cx, cy, at), sh = TC[k], ax = cx * 6 + Math.floor(H(cx, cy, 6) * 4), ry = cy * 4 + 6 + Math.floor(H(cx, cy, 14) * 3), rx = ax + (sh[0].length >> 1), ay = ry - sh.length + 1; // (each stands where its root is, however tall)
+      if (rx < bx0 || rx >= bx1 || ry < by0 || ry >= by1 || at(rx, ry) !== TE.TALL) continue; out.push(ax, ay, k * 2 + (H(cx, cy, 15) < 0.5 ? 0 : 1) + tallLit(rx, ry, at) * 64); }
     for (let cy = Math.floor((by0 - 8) / 9); cy <= Math.floor(by1 / 9); cy++) for (let cx = Math.floor((bx0 - 8) / 9); cx <= Math.floor(bx1 / 9); cx++) {
       const ax = cx * 9 + Math.floor(H(cx, cy, 32) * 7), ay = cy * 9 + Math.floor(H(cx, cy, 33) * 7); if (ax < bx0 || ax >= bx1 || ay < by0 || ay >= by1) continue;
-      const t = at(ax, ay); if (t !== TE.LAWN && t !== TE.WOOD) continue; const q = H(cx, cy, 31); if (q > (t === TE.LAWN ? 0.62 : 0.72)) continue;
+      const t = at(ax, ay); if (t !== TE.LAWN && t !== TE.WOOD) continue; const q = H(cx, cy, 31); if (q > (t === TE.LAWN ? 0.62 : 0.72) && !(q < 0.97 && (at(ax, ay - 9) === TE.TALL || at(ax, ay + 12) === TE.TALL || at(ax - 10, ay) === TE.TALL || at(ax + 13, ay) === TE.TALL))) continue; // (thicker round the tall grass)
       const f = noise(ax / 58, ay / 46, 71), kd = KIND[Math.floor(noise(ax / 130, ay / 110, 72) * 6.99)], fl = f > 0.6 ? (t === TE.LAWN ? 0.62 : 0.34) : 0.05, h = H(cx, cy, 34);
-      const i = H(cx, cy, 35) < fl ? kd[h < 0.6 ? 0 : 1] : Math.floor(h * FLOW), rows = LAWN[i]; if (clear(at, t, ax, ay, rows[0].length, rows.length)) out.push(ax, ay, 6 + i + (t === TE.WOOD ? 32 : 0)); }
+      const i = H(cx, cy, 35) < fl ? kd[h < 0.6 ? 0 : 1] : Math.floor(h * FLOW), rows = LAWN[i]; if (clear(at, t, ax, ay, rows[0].length, rows.length)) out.push(ax, ay, TCN + i + (t === TE.WOOD ? 32 : 0)); }
     return out;
   }
   function noise(x, y, s) { const ix = Math.floor(x), iy = Math.floor(y), u = x - ix, v = y - iy, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v); return (H(ix, iy, s) * (1 - a) + H(ix + 1, iy, s) * a) * (1 - b) + (H(ix, iy + 1, s) * (1 - a) + H(ix + 1, iy + 1, s) * a) * b; }
-  return { R: R, K: K, RP: RP, CL: CL, fs: fs, noise: noise, paint: paint, grows: grows, TC: TC, LAWN: LAWN, FLOW: FLOW, pk: pk, hx: hx, rp: rp };
+  return { R: R, K: K, RP: RP, CL: CL, fs: fs, noise: noise, paint: paint, grows: grows, TC: TC, TCN: TCN, LAWN: LAWN, FLOW: FLOW, pk: pk, hx: hx, rp: rp };
 })();
 
 // ----- Skirmish's road (v140) -----
@@ -286,9 +294,12 @@ function* mapTer(M) {
   // round places, each written over what is there: the camps' trodden earth, the dens' rock, tall grass, the boardwalks, the yards
   const blob = function (cx, cy, rx, ry, rag, t, over) { const seed = Math.round(cx * 7 + cy * 13), x0 = Math.max(0, Math.floor(cx - rx * 1.3)), x1 = Math.min(W - 1, Math.ceil(cx + rx * 1.3)), y0 = Math.max(0, Math.floor(cy - ry * 1.3)), y1 = Math.min(H - 1, Math.ceil(cy + ry * 1.3));
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const dx = (x + 0.5 - cx) / rx, dy = (y + 0.5 - cy) / ry, k = y * W + x, q = Math.sqrt(dx * dx + dy * dy) + (GRD.noise(x / 13, y / 11, seed) - 0.5) * rag * 2 + (gHash(x >> 1, y >> 1, seed) - 0.5) * 0.03; if (q < 1 && (!over || over(T[k], x, y))) { T[k] = t; E[k] = 0; } } };
-  // the tracks: a way worn to bare earth, wider here and narrower there, grown over in places
-  if (rift) trackPts().forEach(function (pts, n) { for (let i = 0; i < pts.length; i += 2) { const cx = pts[i][0], cy = pts[i][1], w = 6 + GRD.noise(cx / 30, cy / 30, 151) * 4; for (let y = Math.max(0, Math.floor(cy - 11)); y <= Math.min(H - 1, cy + 11); y++) for (let x = Math.max(0, Math.floor(cx - 11)); x <= Math.min(W - 1, cx + 11); x++) {
-    const k = y * W + x, q = T[k], ex = x + 0.5 - cx, ey = (y + 0.5 - cy) * 1.1; if ((q !== L.LAWN && q !== L.WOOD && (q !== L.DIRT || E[k] !== 9)) || ex * ex + ey * ey > (w + 2.5) * (w + 2.5)) continue; const d = Math.sqrt(ex * ex + ey * ey) + (GRD.noise(x / 8, y / 7, 152) - 0.5) * 5; if (d > w) continue; if (T[k] !== L.DIRT) { if (d > 1.5 && GRD.noise(x / 13, y / 11, 153) > 0.66) continue; T[k] = L.DIRT; E[k] = 9; } if (d < w - 4 && E[k] === 9) E[k] = 24; } } });
+  // the tracks: a way worn to bare earth, wider here and narrower there. Where it is grown over it thins to a thread or to
+  // trodden grass (E 1 at the verge, 2 in the middle: the painter lays it paler, with the earth showing through), and comes
+  // back; until v163 it stopped dead, so a track looked like a broken plank.
+  if (rift) trackPts().forEach(function (pts) { for (let i = 0; i < pts.length; i += 2) { const cx = pts[i][0], cy = pts[i][1], w = 6 + GRD.noise(cx / 30, cy / 30, 151) * 4, ov = Math.max(0, Math.min(1, (GRD.noise(cx / 24, cy / 21, 153) - 0.5) * 5)), wd = w * (1 - ov * 0.95); for (let y = Math.max(0, Math.floor(cy - 13)); y <= Math.min(H - 1, cy + 13); y++) for (let x = Math.max(0, Math.floor(cx - 13)); x <= Math.min(W - 1, cx + 13); x++) {
+    const k = y * W + x, q = T[k], ex = x + 0.5 - cx, ey = (y + 0.5 - cy) * 1.1; if ((q !== L.LAWN && q !== L.WOOD && (q !== L.DIRT || E[k] !== 9)) || ex * ex + ey * ey > (w + 5) * (w + 5)) continue; const d = Math.sqrt(ex * ex + ey * ey) + (GRD.noise(x / 8, y / 7, 152) - 0.5) * 5 + (gHash(x >> 1, y >> 1, 154) - 0.5) * 1.6; if (d > w + 2.5) continue;
+    if (q !== L.DIRT) { if (d > wd) { if (E[k] < 2) E[k] = d < w - 1.5 ? 2 : Math.max(E[k], 1); continue; } T[k] = L.DIRT; E[k] = 9; } if (d < wd - 4 && E[k] === 9) E[k] = 24; } } });
   camps.forEach(function (c) { const w = c.sz === 'big' ? 46 : 38; blob(c.x / 2, c.y / 2, w, w * 0.68, 0.2, L.DIRT, function (t) { return t !== L.PAVE; }); });
   boss.forEach(function (c) { blob(c.x / 2, c.y / 2 + 6, 62, 52, 0.12, L.ROCK, function (t, x, y) { return t !== L.LEAF && (rift || y * 2 > D.n + gHash(x >> 2, 0, 5) * 6 || (t !== L.DEEP && t !== L.SHAL)); }); }); // (the deep water above Skirmish's den stays water: nobody can walk there)
   // a sandbar out in the river, the water deepening away from it as it does from a bank (v155: a flat ring of the palest blue)
