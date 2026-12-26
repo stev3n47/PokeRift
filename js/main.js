@@ -482,7 +482,7 @@ function beginMatch() {
   applyLook();
   resize(); placeDecor(); bakeAgain = false; bakeMap(true); buildHud(); layoutZone();
   hintAt = hintChk = beatAt = 0;
-  camX = S.human.x; camY = S.human.y; trauma = 0; parts = []; vfx = []; texts = []; dying = []; pfxs.length = 0; xClear(); clearScars(); wasDead = false; FLOCKS.length = 0; flockT = 200; WAT.map = ""; PADS = null; PRINTS.length = 0; FLASH.length = 0; CONF.length = 0; flashT = 0;
+  camX = S.human.x; camY = S.human.y; fcReset(); trauma = 0; parts = []; vfx = []; texts = []; dying = []; pfxs.length = 0; xClear(); clearScars(); wasDead = false; FLOCKS.length = 0; flockT = 200; WAT.map = ""; PADS = null; PRINTS.length = 0; FLASH.length = 0; CONF.length = 0; flashT = 0;
   recoilVX = recoilVY = 0; recoilT = 0; punchT = 0; punchK = 0; flashO = { life: 0, max: 1, c: '#fff' }; // the new v103 impact state must reset too, or a match-end mid-recoil bleeds into the next match
   endT = 0; endAt = null; crestNow = crestNext = null; multi = {}; cdLast = -1; $('battle').classList.remove('ending'); if ($('cutin')) $('cutin').className = '';
   Object.assign(held, { up: 0, dn: 0, lf: 0, rt: 0, sx: 0, sy: 0, basic: false, basicT: 0, basicN: 0, casts: [], recT: 0, pick: null, lh: false, tw: false, mon: false, focus: 0, buy: '', sell: -1, ping: null, smite: 0, item: 0, ff: false }); aimUI = null; showShop(false); shopArm = -1;
@@ -1152,8 +1152,8 @@ function drainEvents() {
     evSpot(e, H); foEvent(e, H); // where it is and how much it concerns you, and the cues of js/foley.js
     switch (e.t) {
       case 'snd': if (vis && e.n === 'dash' && e.id !== undefined) xEvent(e); if (vis && SV && seen(e.x, e.y, 0)) { if (!msndPlay(e.mn, e.n)) sfx(e.n, e.ty); } break;
-      case 'burst': if (vis) { const xb = !!e.mn && xEvent(e); burstParts(e.ty < 0 ? 0 : e.ty, e.x, e.y - 18, xb ? Math.ceil(e.n / 3) : e.n); if (!xb) hitSpark(e.ty, e.x, e.y - 18, e.n <= 3); } break; // xb: a crossover fighter's blow, drawn as its own
-      case 'impact': { IMPS.push({ x: e.x, y: e.y, vx: e.vx, vy: e.vy, t: S.t }); if (IMPS.length > 16) IMPS.shift(); maImpact(e); scarEvent(e); const xi = vis && xEvent(e); if (vis && e.tw) spr('burst' + (e.tw - 1), e.x, e.y + 22, 0.62); if (vis && e.big && !maHas(e.mn) && !xi && (e.ty === T_FIRE || e.ty === T_WATER)) spr(e.ty === T_FIRE ? 'fburst' : 'wburst', e.x, e.y + 4, 2); if (vis && !e.tw && !e.miss && !xi) hitSpark(e.ty, e.x, e.y - 4, e.small); if (vis) impactFx({ x: e.x, y: e.y, ty: e.ty < 0 ? 0 : e.ty, vx: e.vx, vy: e.vy, big: e.big, quiet: (e.small && !e.tw) || !seen(e.x, e.y, 0), lite: xi === 2 ? 2 : maHas(e.mn) || xi, mn: e.miss ? '' : e.mn });
+      case 'burst': if (vis) { const xb = !!e.mn && xEvent(e); burstParts(e.ty < 0 ? 0 : e.ty, e.x, e.y - 18, xb ? Math.ceil(e.n / 3) : e.n); if (!xb && !mbBlow(e)) hitSpark(e.ty, e.x, e.y - 18, e.n <= 3); } break; // xb: a crossover fighter's blow, drawn as its own
+      case 'impact': { IMPS.push({ x: e.x, y: e.y, vx: e.vx, vy: e.vy, t: S.t }); if (IMPS.length > 16) IMPS.shift(); maImpact(e); scarEvent(e); const xi = vis && xEvent(e), mb = vis && !xi ? mbHit(e) : 0; if (vis && e.tw) spr('burst' + (e.tw - 1), e.x, e.y + 22, 0.62); if (vis && e.big && !maHas(e.mn) && !xi && (e.ty === T_FIRE || e.ty === T_WATER)) spr(e.ty === T_FIRE ? 'fburst' : 'wburst', e.x, e.y + 4, 2); if (vis && !e.tw && !e.miss && !xi && !mb) hitSpark(e.ty, e.x, e.y - 4, e.small); if (vis) impactFx({ x: e.x, y: e.y, ty: e.ty < 0 ? 0 : e.ty, vx: e.vx, vy: e.vy, big: e.big, quiet: (e.small && !e.tw) || !seen(e.x, e.y, 0), lite: xi === 2 || mb === 1 ? 2 : maHas(e.mn) || xi || mb, mn: e.miss ? '' : e.mn });
         if (vis && e.big && !e.miss && seen(e.x, e.y, 0)) { if (cheer < 0.45) cheerX = e.x; cheer = Math.max(cheer, 0.45); } /* the arena's crowd jumps up */
         if (vis && WAT.any && watWet(e.x, e.y)) { watPush(e.x, e.y, e.big ? 10 : 6, e.ty === T_WATER ? -3.2 : e.big ? -2.4 : -1.3); if (!e.big) emit('water', e.x, e.y, 3, 4, { spd: 1.2, up: 1.8, life: 18, s: 3, c: '#e8f6ff' }); } /* a ring runs out from a hit in the water */
         if (vis && e.big && !e.miss && !st.calm && seen(e.x, e.y, 0)) { // stadium reacts only to a real hit the camera actually sees
@@ -1292,6 +1292,7 @@ function windUp(u, t) {
 function struck(u, t) {
   if (u.k === 'mon' && !(u.basicCd >= u.bint - 2) || u.sk !== 'melee' && u.sk !== 'shot') return; u.bsT = t; u.bsK = u.sk;
   if (u.sk !== 'melee' || u.k === 'min') return; const ax = u.ax !== undefined && u.k === 'mon' ? u.ax : u.fx, ay = u.ay !== undefined && u.k === 'mon' ? u.ay : u.fy, b = u.k === 'mon' && u.basicN % 3 === 0;
+  const hit = u.basicN !== u.mbN; u.mbN = u.basicN; if (u.k === 'mon' && hit && mbClaws(u)) { mdMow(u.x + ax * 10, u.y - 6 + ay * 8, Math.atan2(ay, ax), b ? 56 : 42); return; } // its claws or its fangs instead, where they land (js/mdfx.js mbBlow); one that only cuts a shot down (it doesn't count) still shows its arc
   slashFx(u.x + ax * 10, u.y - 14 + ay * 8, Math.atan2(ay, ax), u.boss ? 84 : b ? 56 : 42, b || u.k === 'wild' ? u.ty[0] : 0, u.sn & 1);
 }
 const FIDGET = { Pose: 1, Nod: 1, Eat: 1 }; // played once standing still; walking off cuts one short
@@ -1779,6 +1780,7 @@ function mPreload(S) {
 }
 // The effects one Pokémon's moves play: as the match starts, and again when it evolves or learns a move.
 function mPreMoves(u) {
+  mbWant(u);
   (u.mv || []).concat(u.ultMv ? [u.ultMv] : []).forEach(function (m) { if (!m) return; const X = XLOOK[m.n]; if (!X && mdHas(m)) { mdWantMove(m); if (m.ult && pfxOk() && mLook(m.n)) mQueue({ k: 'charge', pal: mLook(m.n).pal }); if (m.drain && pfxOk() && mLook(m.n)) mQueue(mLook(m.n).drain); if (!m.ult || (m.k !== 'rain' && m.k !== 'erupt')) return; } /* its own effect (js/mdfx.js), and not these, unless that can't be had */ if (!pfxOk()) return; const L = mLook(m.n), use = M_ROLES[m.k];
     if (X && PFX[X.k]) xPlays(X.k, m).forEach(function (k) { mQueue({ k: k, pal: X.pal }); });
     if (!L) return; for (const r in L) if (r !== 'pal' && (!use || use.indexOf(r) >= 0)) [L[r]].concat(L[r].and ? [L[r].and] : []).forEach(mQueue);
@@ -2483,7 +2485,7 @@ function drawRock(r) {
   ctx.globalAlpha = 1;
 }
 function drawProj(p, t) {
-  if (p.mv && !XLOOK[p.mv.n] && mdShot(p, t)) return; // Mystery Dungeon's own (js/mdfx.js)
+  if (p.mv ? !XLOOK[p.mv.n] && mdShot(p, t) : mbShot(p, t)) return; // Mystery Dungeon's own (js/mdfx.js)
   const L = p.mv && (xLook(p.mv.n) || mRole(p.mv.n, 'shot')); if (L && X_SHOT[L.k]) { xShot(p, L, t); return; } // the move's own shot
   if (p.mv && maTracks(p.id)) { gA.globalAlpha = 0.35; gA.fillStyle = TCOL[p.mv.t]; disc(gA, p.x, p.y, Math.max(4, p.r * 0.6)); gA.globalAlpha = 1; return; } // the move's own animation draws it
   if (p.hook && p.src && !p.src.dead) chain(p.src.x, p.src.y - 14, p.x, p.y, xCol(p.mv));
@@ -2599,7 +2601,8 @@ function render() {
     // with touch controls on a landscape screen the stick and buttons fill the lower corners, so you stand a tenth of the
     // view above centre, where the fight in front of you isn't under a thumb (v115)
     const lift = vw > vh && document.body.classList.contains('touch') ? vh * 0.1 / zoom : 0;
-    camX += (H.x + leadX - camX) * 0.16; camY += (H.y - 10 + leadY + lift - camY) * 0.16;
+    fcStep(H, H.x + leadX, H.y - 10 + leadY + lift); // over a little, when whoever you fight is behind the buttons (js/focus.js)
+    camX += (H.x + leadX + fcX / zoom - camX) * 0.16; camY += (H.y - 10 + leadY + lift + fcY / zoom - camY) * 0.16;
   }
   if (H.dead || H.air) tgtMark = null; else { const T = attackTarget(H); tgtMark = T.t || (T.only === 'pick' ? null : pickTarget(S, H, H.range, true, false)); } // what your attack would hit
   const hw = vw / 2 / zoom, hh = vh / 2 / zoom;
@@ -3119,12 +3122,17 @@ function goalWarn(H) {
   edgePtr(g, 'gwarn', f);
 }
 function offView(f) { const hw = vw / 2 / zoom, hh = vh / 2 / zoom; return Math.abs(f.x - camX) > hw - 20 || Math.abs(f.y - camY) > hh - 20; }
+// The controls' and panels' rectangles on the battle, measured once per layout: o with room round them, raw as they are.
+function ctlRects() {
+  if (!goalObs) { const cr = $('battle').getBoundingClientRect(), sl = parseFloat(getComputedStyle($('me')).left) - 8, sr = parseFloat(getComputedStyle($('mini')).right) - 8; goalObs = { l: sl > 0 ? sl : 0, r: sr > 0 ? sr : 0, o: [], raw: [] }; // the notch, from where the panel and minimap sit
+    ['me', 'score', 'mini', 'boss', 'basic', 'm0', 'm1', 'm2', 'smb', 'itb', 'rec', 'lh', 'tw', 'pz', 'shopb', 'stick'].forEach(function (id) { const e = $(id); if (!e || e.classList.contains('hid')) return; const q = e.getBoundingClientRect(); if (q.width && q.height) { goalObs.raw.push([q.left - cr.left, q.top - cr.top, q.right - cr.left, q.bottom - cr.top]); goalObs.o.push([q.left - cr.left - 34, q.top - cr.top - 16, q.right - cr.left + 34, q.bottom - cr.top + 16]); } }); }
+  return goalObs;
+}
 // Puts the arrow g at the screen's edge, pointing at f.
 function edgePtr(g, key, f) {
   // from the middle of the screen toward the ring, stopped at a rectangle clear of the score bar above and the buttons below
   // v117: clear of the notch, and pushed off any button, the panel or the minimap it would land on
-  if (!goalObs) { const cr = $('battle').getBoundingClientRect(), sl = parseFloat(getComputedStyle($('me')).left) - 8, sr = parseFloat(getComputedStyle($('mini')).right) - 8; goalObs = { l: sl > 0 ? sl : 0, r: sr > 0 ? sr : 0, o: [] }; // the notch, from where the panel and minimap sit
-    ['me', 'score', 'mini', 'boss', 'basic', 'm0', 'm1', 'm2', 'smb', 'itb', 'rec', 'lh', 'tw', 'pz', 'shopb', 'stick'].forEach(function (id) { const e = $(id); if (!e || e.classList.contains('hid')) return; const q = e.getBoundingClientRect(); if (q.width && q.height) goalObs.o.push([q.left - cr.left - 34, q.top - cr.top - 16, q.right - cr.left + 34, q.bottom - cr.top + 16]); }); }
+  ctlRects();
   const dx = (f.x - camX) * zoom, dy = (f.y - camY) * zoom, L = 40 + goalObs.l, R = vw - 40 - goalObs.r, T = 110, B = Math.max(T + 40, vh - (vw > vh ? 120 : 210)), cx = vw / 2, cy = clamp(vh / 2, T, B);
   let k = 1e9; if (dx > 0) k = Math.min(k, (R - cx) / dx); if (dx < 0) k = Math.min(k, (L - cx) / dx); if (dy > 0) k = Math.min(k, (B - cy) / dy); if (dy < 0) k = Math.min(k, (T - cy) / dy);
   let x = Math.round(cx + dx * k), y = Math.round(cy + dy * k); const a = Math.atan2(dy, dx).toFixed(2);

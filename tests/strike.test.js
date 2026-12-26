@@ -9,7 +9,7 @@ function stage() {
   const src = fs.readFileSync(path.join(ROOT, 'js/main.js'), 'utf8'), c = vm.createContext({ Math: Math });
   vm.runInContext(/\nconst HOLD = \d+, WUP = \d+;/.exec(src)[0] + /\nconst FIDGET = .*/.exec(src)[0] + ['windUp', 'struck', 'animOf'].map(function (n) { return lift(src, n); }).join('') +
     '\nfunction stunned() { return false; } function anySt() { return false; } function gazeOf() { return null; } function hidden() { return false; } function parSeize() { return false; }' +
-    '\nfunction scAnim(set, nm) { return set.an[nm]; } const cuts = []; function slashFx(x, y, a, r, ty) { cuts.push([a, r, ty]); }' +
+    '\nfunction scAnim(set, nm) { return set.an[nm]; } const cuts = []; function slashFx(x, y, a, r, ty) { cuts.push([a, r, ty]); } let claws = false; const mown = []; function mbClaws() { return claws; } function mdMow(x, y, a, r) { mown.push([a, r]); }' +
     '\nconst held = { basic: false, basicT: 0 }, st = { auto: false }, SET = { an: { Idle: { tot: 60, hit: 24 }, Walk: { tot: 40, hit: 16 }, Attack: { tot: 30, hit: 12 }, Shoot: { tot: 24, hit: 8 } } };' +
     '\nconst foe = { x: 60, y: 0, r: 16, team: 1 }, U = { k: "mon", id: 1, team: 0, x: 0, y: 0, r: 16, fx: 1, fy: 0, ax: 1, ay: 0, ty: [4], hp: 100, mhp: 100, range: 70, bint: 30, basicN: 1, basicCd: 30, sn: 0, snSeen: 0 }, S = { t: 0, units: [U, foe], human: null };' +
     '\nfunction hit(t, sk) { U.sn++; U.sk = sk || "melee"; U.basicCd = U.bint; } function at(t) { const r = animOf(U, t, SET); U.basicCd = Math.max(0, U.basicCd - 1); return [U.an, r]; }', c);
@@ -40,4 +40,8 @@ test('strike: the sheets of the whole roster say where the blow lands', function
   fs.readdirSync(dir).forEach(function (d) { const f = path.join(dir, d, 'AnimData.xml'); if (!fs.existsSync(f)) return;
     fs.readFileSync(f, 'utf8').replace(/<Anim>([\s\S]*?)<\/Anim>/g, function (m, a) { if (!/<Name>Attack<\/Name>/.test(a) || /<CopyOf>/.test(a)) return m; const h = /<HitFrame>(\d+)</.exec(a), k = (a.match(/<Duration>/g) || []).length; n++; if (!h || +h[1] >= k) off++; return m; }); });
   assert.ok(n > 700, 'sheets with an attack: ' + n); assert.ok(off < n * 0.05, 'without a usable HitFrame (they fall back to two fifths in): ' + off + ' of ' + n);
+});
+test('strike (v143): where its claws are drawn it cuts no slash as well, but the grass; one that only parries still does', function () {
+  const run = stage(); run('claws = true; at(0); U.basicN++; hit(1); at(1)'); assert.strictEqual(run('cuts.length'), 0); assert.strictEqual(run('mown.length'), 1); assert.deepStrictEqual(Array.from(run('mown[0]')), [0, 42]);
+  for (let t = 2; t < 40; t++) run('at(' + t + ')'); run('hit(40); at(40)'); assert.strictEqual(run('cuts.length'), 1, 'its count didn\'t move: it hit nobody, it met a shot'); assert.strictEqual(run('mown.length'), 1);
 });

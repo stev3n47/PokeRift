@@ -62,3 +62,24 @@ test('icons get their pictures first, are told when they can\'t, and leave none 
   ok = []; M.mdWhen(L, c, function (q) { got.push(q); }); ok.forEach(function (o) { o.n(new Error('offline')); }); await wait(); assert.deepStrictEqual(got, [true, false], 'told to do without');
   ok = []; const P = vm.runInContext('MDF.length', D); for (let i = 40; i < 60; i++) M.mdWhen([{ f: i }], { isConnected: false }, function () { }); vm.runInContext('mdAsk.forEach(function (A) { A.t = 0; })', D); M.mdWhen([{ f: P - 1 }], c, function () { }); assert.strictEqual(vm.runInContext('mdAsk.length', D), 1, 'a page flicked past is forgotten'); assert.ok(vm.runInContext('mdQ.length', D) <= 1);
 });
+// ----- basic attacks (v143) -----
+function basics() { const D = page(); Object.assign(D, { gA: { fillRect: function () { } }, pxOval: function () { }, TLT: [], TCOL: [], XO: { 900: 1 } }); vm.runInContext(';globalThis.B = { MDB, mbShot, mbHit, mbBlow, mbFrom, mbClaws, mbStrikes, mbWant }; mdBlit = function () { };', D); D.S.mons = []; D.all = function () { D.M.MDF.forEach(function (F, i) { D.M.mdIm[i] = { width: 1 }; }); }; return D; }
+const mon = function (o) { return Object.assign({ id: 1, k: 'mon', team: 0, x: 0, y: 0, fx: 1, fy: 0, r: 14, range: 60, sk: 'melee', bint: 50, basicCd: 50, basicN: 1, ty: [10], M: { dex: 7 } }, o); };
+test('every type has a shot, a harder third and a blow of its own, made of real frames', function () {
+  const D = basics(), B = D.B.MDB; assert.strictEqual(B.length, 18); const shots = new Set();
+  B.forEach(function (P, t) { ['t', 's', 'h', 'x', 'k'].forEach(function (r) { assert.ok(P[r] && P[r].length, t + ' ' + r); }); Object.keys(P).forEach(function (r) { P[r].forEach(function (E) { const F = M.MDF[E.f], n = F.b ? F.v[0] : F.v[3]; assert.ok(E.ft > 0 && E.s >= 0 && E.n > 0 && E.s + E.n <= n, t + ' ' + r + ' ' + F.n); }); }); shots.add(P.t[0].f + '.' + P.t[0].s); });
+  assert.ok(shots.size >= 15, shots.size + ' different shots');
+});
+test('a basic attack waits for its picture; a tower\'s shot and a crossover fighter\'s blow keep their own look', function () {
+  const D = basics(), B = D.B, p = { basic: true, ty: 9, x: 0, y: 0, vx: 5, vy: 0, id: 1 }, hit = { small: true, ty: 9, x: 0, y: 0, vx: 1, vy: 0 }, blow = { t: 'burst', n: 3, ty: 0, x: 40, y: 0 }; D.S.mons = [mon()];
+  assert.strictEqual(B.mbShot(p, 0), false); assert.strictEqual(B.mbHit(hit), 0); assert.strictEqual(B.mbBlow(blow), false); assert.strictEqual(B.mbClaws(mon()), false); B.mbWant(mon()); assert.ok(D.ask.length > 0, 'and asks for them');
+  D.all(); assert.strictEqual(B.mbShot(p, 0), true); assert.strictEqual(B.mbShot(Object.assign({ tower: true }, p), 0), false); assert.strictEqual(B.mbHit(hit), 1); assert.strictEqual(B.mbHit(Object.assign({}, hit, { small: false })), 2); assert.strictEqual(B.mbHit(Object.assign({ tw: 1 }, hit)), 0); assert.strictEqual(B.mbHit(Object.assign({ mn: 'Ember' }, hit)), 0);
+  assert.strictEqual(B.mbBlow(blow), true); assert.strictEqual(B.mbBlow(Object.assign({ mn: 'Bite' }, blow)), false); D.S.mons = [mon({ M: { dex: 900 } })]; assert.strictEqual(B.mbBlow(blow), false); assert.strictEqual(B.mbClaws(D.S.mons[0]), false);
+});
+test('a blow is given to whoever just swung at that spot, and plays once', function () {
+  const D = basics(), B = D.B; D.all(); const a = mon(), away = mon({ id: 2, fx: -1 }), old = mon({ id: 3, x: 30, basicCd: 20 }), far = mon({ id: 4, x: 30, range: 250 }); D.S.mons = [far, old, away, a]; assert.strictEqual(B.mbFrom(40, 0), a); D.S.mons = [far, old, away]; assert.strictEqual(B.mbFrom(40, 0), null);
+  for (let t = 0; t < 18; t++) { D.S.mons = [mon({ ty: [t] })]; D.M.mdFx.length = 0; assert.ok(B.mbBlow({ t: 'burst', n: 8, ty: t, x: 40, y: 0 }), 'type ' + t); D.M.mdFx.forEach(function (q) { assert.ok(q.L > 0 && q.L <= 60, 'type ' + t + ' over in a second: ' + q.L); }); }
+});
+test('the ATTACK button shows the shot or the blow', function () {
+  const D = basics(); D.all(); vm.runInContext(src('movefx.js') + ';\n' + src('pixelfx.js'), D); const I = icons(D); vm.runInContext('globalThis.icoB = icoBasic;', D); let two = 0; for (let t = 0; t < 18; t++) { const n = I.icmOf(D.icoB(t, false)), f = I.icmOf(D.icoB(t, true)); assert.ok(n.L.length && f.L.length, 'type ' + t); if (n.key !== f.key) two++; } assert.ok(two >= 17, two + ' (a Psychic type throws the blade it cuts with)');
+});

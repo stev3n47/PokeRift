@@ -13,6 +13,7 @@ Parts:
   a  area: spread over what the move covers          x  explosion: at the heart of a blast, or where a shot bursts
   h  hit: on each Pokemon the move hits              b  beam: a beam's head, body and tail
   z  column: light or lightning dropped from the sky
+BASIC below: what a basic attack of each type looks like, for which the archive has nothing of its own.
 PICKS below: moves the archive has no effect for (93 of 380) or whose own suits this game's version of the move badly
 (a move that is a beam here and a blow there), given one of the archive's other effects by hand.
 
@@ -182,6 +183,32 @@ PICKS = {
     'Alluring Voice': 't:Captivate_Heart/3;s:Music_Notes/2;h:Charm/1',
     'Springtide Storm': 's:Captivate_Heart/3,Wave_Circle_Pink/2;h:Charm/1',
 }
+
+# Basic attacks (v143), one row a type in js/data.js's order, in the same words. t: a plain shot, s: the third one, which hits
+# harder; h: what a plain shot breaks into, x: what the third one, near or far, does; k: a blow up close, and c what it sweeps round the one who
+# strikes. Small and quick, so
+# that a move still looks like more.
+BASIC = {
+    'Normal': 't:Swift_Star/4;s:Meteor_Mash_Star/4;h:Captivate_Sparkle/2;x:Puff_White/2/u;k:Scratch/2',
+    'Fighting': 't:Aura_Sphere_Shoot/4/0-1;s:Aura_Sphere_Shot/3;h:Thief_Hit_Light/2;x:Force_Palm_Hit/3/u;k:Feint_Hit/2',
+    'Flying': 't:Sonic_Boom/4;s:Razor_Wind/2;h:Thief_Hit_Light/2;x:Puff_White/2/u;k:Slash_Blue_RSE/3',
+    'Poison': 't:Bubbles_Purple/4/1-4;s:Poison_Ball_Ranger/3;h:Bubbles_Purple/2/4-7;x:Puff_Purple/2/u;k:Fangs_Purple/3',
+    'Ground': 't:Mud_Shot_Ball_Small/4/0-0;s:Mud_Shot_Ball/4/0-0;h:Mud_Shot_Ball_Small/3/1-5;x:Puff_Brown/2/u;k:Slash_Ranger/3',
+    'Rock': 't:Rock_Piece_Rotating/3;s:Rock_Wrecker_Boulder/4/0-0;h:Rock_Climb_Piece/2/4-8;x:Puff_Brown/2/u;k:Slash_Ranger/3',
+    'Bug': 't:Pin_Missile/4;s:Spike_Cannon/3;h:Vine_Whip_2/3;x:Puff_Green/2/u;k:Fury_Cutter/2',
+    'Ghost': 't:Grudge_Lights/3;s:Shadow_Ball/3;h:Dark_Void_Sparkle/1;x:Puff_Purple/2/u;k:Shadow_Claw/1',
+    'Steel': 't:Metal_Ball_Ranger/4;s:Weather_Ball/2;h:Metal_Burst_Hit/2;x:Puff_White/2/u;k:Metal_Claw/1',
+    'Fire': 't:Lava_Plume_Fire/2;s:Flamethrower_2/2;h:Blast_Burn/2;x:Blast_Seed/3/u;k:Fury_Swipes/3/0-3',
+    'Water': 't:Bubbles_Blue/4/1-4;s:Hydro_Cannon/4/0-0;h:Water_Spout_Splash/3;x:Aqua_Tail_Splash/2;k:Slash_Blue_RSE/3',
+    'Grass': 't:Leaf_Storm_Leaf_Rotating/2;s:Energy_Ball/2;h:Vine_Whip_2/3;x:Energy_Ball_Hit/3;c:Vine_Whip/2;k:Vine_Whip_2/3',
+    'Electric': 't:Charge_Beam_Shot/3;s:Shock_Wave/2;h:Spark/3/0-1;x:Spark/3/u;k:Fangs_Yellow/3',
+    'Psychic': 't:Psycho_Cut_Shot/3;s:Psycho_Cut_Ranger/3;h:Circle_Small_Pink_Out/1;x:Puff_Pink/2/u;k:Psycho_Cut_Ranger/4',
+    'Ice': 't:Icicle_Spear/4;s:Ice_Ball/4;h:Hail/3;x:Puff_Blue/2/u;k:Slash_Blue_RSE/3',
+    'Dragon': 't:Dragon_Pulse_Particle_Purple/4/0-0;s:Dragon_Pulse_Ball/2;h:Circle_Small_Purple_Out/1;x:Puff_Purple/2/u;k:Shadow_Claw/1',
+    'Dark': 't:Psycho_Cut_Shot_Dark/3;s:Shadow_Ball/3;h:Dark_Void_Sparkle/1;x:Puff_Black/2/u;k:Bite/3',
+    'Fairy': 't:Charm_Heart/4/1-4;s:Healing_Wish_Projectile/3;h:Moonlight_Sparkles/2;x:Puff_Pink/2/u;k:Psycho_Cut_Ranger/4',
+}
+
 
 def tname(o):
     return (o.get('$type', '') if isinstance(o, dict) else '').split(',')[0].split('.')[-1]
@@ -361,7 +388,8 @@ def main():
                 if r in pick(PICKS[name], files) and not x[6] and not x[7] and x[0] in rest:
                     x[6], x[7] = rest[x[0]]
     used = list(ALWAYS)
-    for per in table.values():
+    basic = {t: pick(BASIC[t], files) for t in BASIC}
+    for per in list(table.values()) + list(basic.values()):
         for lst in per.values():
             for x in lst:
                 if x[0] not in used:
@@ -375,9 +403,11 @@ def main():
 
     flist = [n + ':' + ('b' if files[n][0] == 'Beam' else 'p') + ':' + ','.join(str(v) for v in files[n][1]) for n in used]
     rows = [name + '=' + ';'.join(r + ':' + ','.join(enc(x) for x in per[r]) for r in ROLES if r in per) for name, per in table.items()]
+    row = lambda per: ';'.join(r + ':' + ','.join(enc(x) for x in per[r]) for r in per)
     block = (BEGIN + '\n// Built by tools/build-mdfx.py: do not edit by hand.\n'
              "const MDX_F = '" + '|'.join(flist) + "';\n"
-             "const MDX_M = '" + '|'.join(rows).replace("'", "\\'") + "';\n" + END)
+             "const MDX_M = '" + '|'.join(rows).replace("'", "\\'") + "';\n"
+             "const MDX_B = '" + '|'.join(row(per) for per in basic.values()) + "';\n" + END)
     size = sum(os.path.getsize(os.path.join(dump, 'Content', 'Beam' if files[n][0] == 'Beam' else 'Particle', n + ('.beam' if files[n][0] == 'Beam' else '.dir'))) for n in used)
     print('%d moves, %d with effects (%d picked by hand)%s' % (len(moves), len(table), len(PICKS), ', without: ' + ', '.join(bare) if bare else ''))
     print('%d effects, %d KB in the archive; the table is %d bytes' % (len(used), size // 1024, len(block)))

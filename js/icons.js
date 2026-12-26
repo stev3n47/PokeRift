@@ -1,8 +1,8 @@
 'use strict';
 // ===== Move icons (v126) =====
 // A picture for each move, on its button, its card and the upgrade picker: the move's own effect in the game, so the button
-// shows what pressing it does. For a Pokémon's move that is its Mystery Dungeon effect (v142, further down); for a crossover
-// fighter's, a basic attack, and until that art is in, its look in js/crossmoves.js or js/movefx.js. Those pictures are
+// shows what pressing it does. For a Pokémon's move or basic attack that is its Mystery Dungeon effect (v142, v143, further
+// down); for a crossover fighter's, and until that art is in, its look in js/crossmoves.js or js/movefx.js. Those pictures are
 // cut once by tools/build-moveicons.cjs into img/moveicons.webp, 32 pixels square: those from a grey effect are painted
 // here in the move's colours, as the effect is (main.js xLut), over a dark ground in the same colours.
 // ICO_K: the effects in the picture, in order, ICO_COLS to a row (written by the tool).
@@ -31,7 +31,7 @@ function icoOf(mv, not) {
 // The basic attack of a Pokémon of type t, which strikes up close or (far) shoots: its type's own swing or shot.
 function icoBasic(t, far) {
   if (typeof MFX_TYPE === 'undefined' || !MFX_TYPE[t]) return null; const pal = /pal=(\w+)/.exec(MFX_TYPE[t])[1], L = mfxParse(MFX_TYPE[t], pal), R = far ? L.shot : L.blow;
-  return R && ICO_AT[R.k] !== undefined ? { ico: { k: R.k, pal: R.pal, g: PFX_GREY[PFX[R.k].s] ? R.pal : pal } } : null;
+  return R && ICO_AT[R.k] !== undefined ? { n: '', t: t, mb: MDB[t][far ? 's' : 'k'], ico: { k: R.k, pal: R.pal, g: PFX_GREY[PFX[R.k].s] ? R.pal : pal } } : null; // mb: Mystery Dungeon's (v143)
 }
 function icoPic(I) {
   const key = I.k + ':' + I.pal + ':' + I.g; if (icoC[key]) return icoC[key]; if (!icoIm.ok) return null;
@@ -49,7 +49,7 @@ function icoPic(I) {
 // button beside it, to look different from. False: it has none. The move's own art (below) comes over the network, so the
 // icon the game has of its own stands in if that takes more than a moment.
 function icoDraw(c, mv, first, then) {
-  const M = !mv || mv.ico || (!S && typeof dataSaver === 'function' && dataSaver()) ? null : icmOf(mv, first ? icmOf(first) : null), I = icoOf(mv, first ? icoOf(first) : null); if (!M && !I) return null;
+  const M = !mv || (mv.ico && !mv.mb) || (!S && typeof dataSaver === 'function' && dataSaver()) ? null : icmOf(mv, first ? icmOf(first) : null), I = icoOf(mv, first ? icoOf(first) : null); if (!M && !I) return null;
   const key = c.ico = (M ? M.key : I.k + I.pal) + '#' + (++icoN), put = function (p) { if (c.ico !== key || !p) return; c.width = c.height = p.width; c.getContext('2d').drawImage(p, 0, 0); if (then) then(); };
   let own = false; const old = function () { if (own || !I || c.ico !== key) return; const go = function () { if (!own) put(icoPic(I)); }; if (icoIm.ok) go(); else { icoIm.wait.push(go); icoLoad(); } };
   c.width = c.height = ICO_PX; if (!M) { old(); return I; } if (icmC[M.key]) { own = true; put(icmC[M.key]); return M; }
@@ -70,6 +70,7 @@ const ICM_PICK = { 'Earth Power': 'a', 'Hammer Arm': 'k', 'Rapid Spin': 'c', 'Le
 const ICM_AT = { Bite: 0, Shadow_Force_Front: 21, Crunch: 1, Fire_Fang_Fang: 2, Ice_Fang_Fang: 2, Iron_Head: 3, Megahorn_Front: 1, Head_Smash_Front: 7, Fire_Column_Ranger: 2, Rock_Slide_Front: 12, Dragon_Rush_Front: 1, Earth_Power_Front: 6, Screen_RSE_Yellow: 1, Screen_RSE_Blue: 1, Earthquake_Ranger: 8, Hammer_Arm_Fist: 10, Cross_Poison: 5, Metal_Claw: 3 }, ICM_HALF = /^(Screen_RSE_|Fire_Column_|Earthquake_Ranger|Mega_Background)/, ICM_DULL = /^(Smoke|Puff)_/;
 // What stands for mv: { L: its pictures, r: which part, key }, or null. not: an icon to stay clear of, as in icoOf.
 function icmOf(mv, not) {
+  if (mv && mv.mb) return mdOk() && mv.mb.every(function (E) { return mdIm[E.f] !== false; }) ? { L: mv.mb, r: 'k', key: 'mb' + mv.mb[0].f + '.' + mv.mb[0].s + ':' + mv.t } : null;
   const P = mv && typeof mdHas === 'function' && mdHas(mv) && mdOf(mv); if (!P) return null; const c = [], dull = [], rs = ICM_ROLE[mv.k] || 'caxkh', add = function (r, L) { if (L && L.length) (ICM_DULL.test(MDF[L[0].f].n) ? dull : c).push({ L: L, r: r, key: r + L.map(function (E) { return E.f + '.' + E.s; }).join() + ':' + mv.t }); };
   const K = ICM_PICK[mv.n], q = K && K.split('.'); if (K) add(q[q.length - 1], q[1] ? MDM[q[0]][q[1]] : P[K]);
   if (rs === 'b') add(P.b ? 'b' : 'r', P.b || P.run); for (let i = 0; i < rs.length; i++) if (rs[i] !== 'b') add(rs[i], P[rs[i]]); add('t', P.fly); add('a', P.fill || P.pour); 'hxkac'.split('').forEach(function (r) { add(r, P[r]); });

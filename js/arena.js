@@ -50,6 +50,19 @@ function* arenaTer(M) {
 }
 // The boards along the far wall: five by five signs, and arrows that point at the middle.
 const BOARD = [['..#..', '.###.', '#####', '.###.', '.#.#.'], ['...#.', '..##.', '.###.', '.##..', '.#...'], ['..#..', '.###.', '#####', '#####', '.###.'], ['...##', '.####', '###.#', '##.#.', '#.#..'], ['..#..', '.#.#.', '#.#.#', '.#.#.', '..#..']];
+// The crowd (v143): people, nine pixels tall, seen from the front on the far side, from the side at the ends and from behind on
+// the near side; and the same three on their feet, arms up. h, H: hair (or a cap) and its light, s, S: skin, e: an eye,
+// m: a shout, c, C: shirt, w: a scarf or a collar, l: legs.
+const FAN = {
+  front: ['.hHHh.', 'hHhhhh', 'hssssh', 'sesses', '.sSSs.', 'cwwwwc', 'cccccc', 'sCccCs', '.CCCC.'],
+  side: ['.hHHh.', 'hHhhhh', 'hhhsss', 'hhsese', '.hssS.', '.cwwwc', '.ccccc', '.cCcsC', '.CCCC.'],
+  back: ['..HH..', '.hHhh.', '.hhhh.', '.hhhh.', 'cchhcc', 'cwwwwc', 'cCccCc', 'CCccCC'],
+  front2: ['s......s', 's.hHHh.s', 'chHhhhhc', 'chsssshc', '.sesses.', '.ssmmss.', '.cwwwwc.', '..cccc..', '..cCCc..', '..l..l..', '..l..l..'],
+  side2: ['s......s', 's.hHHh.s', 'chHhhhhc', 'chhhsssc', '.hhsese.', '..hsms..', '..cwwwc.', '..cccc..', '..cCCc..', '..l..l..', '..l..l..'],
+  back2: ['s......s', 's..HH..s', 'c.hHhh.c', 'c.hhhh.c', 'cchhhhcc', '.cchhcc.', '.cwwwwc.', '..cccc..', '..cCCc..', '..l..l..'],
+  scarf: ['wwwwwwww', 'swwwwwws'], // held up over the head instead of the first two rows
+};
+const FAN_W = 7, FAN_H = 10; // how far apart they sit, along a side and down an end
 function* bakeArena() {
   const t = yield* arenaTer(MAP), BW = t.W, BH = t.H, F = t.F, SDF = t.D, NY = t.N, cx = t.cx, cy = t.cy, hw = t.hw, hh = t.hh, c = document.createElement('canvas'); c.width = BW; c.height = BH; yield;
   const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
@@ -71,6 +84,10 @@ function* bakeArena() {
       const v = u - Math.abs(j - 2); return v === 6 || v === 7 || v === 12 || v === 13 || v === 18 || v === 19 ? I[n + 3] : I[n]; }
     const s = d - fh, w = wt - fh; if (s < 1) return fh ? COPE[4] : BASE; if (!fh && s >= 2 && s < 4) return I[s < 3 ? 7 : 5]; return s > w - 1 ? COPE[0] : s > w - 2.2 ? COPE[1] : COPE[fh ? 3 : s < 2 ? 4 : 2]; };
   const WT = function (ny) { return WALL + 5 * ny; };
+  // the seat a pixel is on: its place along the tier (FAN_W pixels on the sides, FAN_H down the ends, an arc's length round the corners) and how far into it;
+  // every other tier moved along by half a seat, so nobody sits right behind anybody
+  const ihw = hw - F.r / 2, ihh = hh - F.r / 2, seatOf = function (x, y, d, tr) {
+    const qx = Math.abs(x - cx) - ihw, qy = Math.abs(y - cy) - ihh, v = qx <= 0 ? x : qy <= 0 ? y : Math.atan2(qy, qx) * (F.r / 2 + d), n = qx > 0 && qy <= 0 ? FAN_H : FAN_W, o = tr & 1 ? n >> 1 : 0, i = Math.floor((v + o) / n); return [(qx <= 0 ? 'h' : qy <= 0 ? 'v' : 'c') + i, v + o - i * n]; };
   for (let y = 0; y < BH; y++) { if (y % 100 === 99) yield; for (let x = 0; x < BW; x++) {
     const k = y * BW + x, d = SDF[k], ny = NY[k], wt = WT(ny); if (d < 0) continue; let col;
     if (d < wt) col = wallAt2(x, d, ny, wt);
@@ -80,33 +97,27 @@ function* bakeArena() {
       if (x < 3 || y < 3 || x >= BW - 3 || y >= BH - 3) col = ROOF;
       else if (aisle) col = mul(AISLE, (f < 0.3 ? 0.7 : f < 0.42 ? 1.2 : 1) * sh);
       else if (ny > 0.3 ? f < 0.3 : f < 0.18) col = mul(RISER, sh * (ny > 0.5 && am < 4.2 ? 1.6 : 1));
-      else col = mul(SEAT[side(x)], sh * (f > 0.85 ? 0.82 : f < (ny > 0.3 ? 0.42 : 0.3) ? 1.16 : 1));
+      else col = mul(SEAT[side(x)], sh * (seatOf(x, y, d, tr)[1] < 1 ? 0.72 : f > 0.85 ? 0.82 : f < (ny > 0.3 ? 0.42 : 0.3) ? 1.16 : 1));
     }
     put(DA, x, y, col); if (d >= wt) put(DB, x, y, col); // the cheering crowd's layer: the stands only
   } }
   yield;
-  // the crowd: a fan on most seats, in their team's shirt on that team's end; on the far side we see their faces, on the
-  // near side the backs of their heads. Frame B: on their feet with their arms up.
-  const SKIN = ['#f1c8a0', '#d9a477', '#a86f48', '#6e4428', '#e8b890'].map(rgb), HAIR = ['#2a1c14', '#5a3a20', '#c89048', '#101010', '#8a4a2a', '#d8d0c0'].map(rgb);
-  const SHIRT = [['#3a6ad8', '#5a8af0', '#2a4ab0', '#e8e8e8'], ['#d83a4a', '#f05a5a', '#b02a3a', '#e8e8e8'], ['#e8e8e8', '#f0c040', '#3a3a3a', '#60a060', '#a060c0']].map(function (a) { return a.map(rgb); });
-  // One fan per seat: a seat is a tier and a step along it (4 pixels on the straights, 5 down the ends, an arc's length
-  // round the corners), placed at the first pixel of the seat's back half that we meet.
-  const seen = {}, ihw = hw - F.r / 2, ihh = hh - F.r / 2, seats = []; // seats: each fan's head and tier, in map units (the flashes and the flags, v119)
-  for (let y = 4; y < BH - 4; y++) { if (y % 200 === 199) yield; for (let x = 3; x < BW - 5; x++) {
+  // the crowd: a fan on most seats, in their team's shirt on that team's end. Frame B: on their feet with their arms up.
+  const SKIN = [['#f4cfa8', '#d49c70'], ['#dfab7c', '#b67c50'], ['#a86f48', '#814e30'], ['#75492c', '#54321e'], ['#ecbf98', '#c68f66']], HAIR = [['#33231a', '#5c4030'], ['#5e3c22', '#8a5c34'], ['#c08a42', '#e8bc6c'], ['#1c1a22', '#403c4c'], ['#8c4628', '#bc6a40'], ['#c8c0b4', '#ece8e0']];
+  const SHIRT = [[['#3a68cc', '#28488f'], ['#5686e2', '#3a62ae'], ['#2d4ca2', '#1f3572'], ['#dfe2ea', '#a4abba']], [['#cc3c48', '#8f2834'], ['#e25a58', '#ac3e42'], ['#a42c3a', '#731f2a'], ['#ebe2de', '#b8a8a2']], [['#dcdcdc', '#a2a2aa'], ['#dcae44', '#a27a28'], ['#4a4c58', '#30323c'], ['#5c9658', '#3e6c42'], ['#9462ac', '#674280']]];
+  const BAND = [['#f0f2f6', '#7ab0ff'], ['#fbeeea', '#ff9a86'], ['#f0f2f6', '#5a8af0', '#e85c5c']], pair = function (a) { return a.map(rgb); }, SK = SKIN.map(pair), HR = HAIR.map(pair), SR = SHIRT.map(function (a) { return a.map(pair); }), BD = BAND.map(pair), DARK = rgb('#241a20'), LEG = rgb('#262b3c');
+  const seen = {}, seats = []; // seats: each fan's head and tier, in map units (the flashes and the flags, v119)
+  for (let y = 10; y < BH - 4; y++) { if (y % 100 === 99) yield; for (let x = 4; x < BW - 9; x++) {
     const k = y * BW + x, d = SDF[k], ny = NY[k], wt = WT(ny); if (d < wt + 2) continue;
-    const s = d - wt, tr = Math.floor(s / T), f = (s % T) / T, far = ny > 0.3, south = y > cy, f0 = far ? 0.62 : 0.5;
+    const s = d - wt, tr = Math.floor(s / T), f = (s % T) / T, far = ny > 0.3, south = y > cy, f0 = far ? 0.62 : 0.4;
     if (f < f0 || f >= f0 + 0.16) continue; // feet on the seat's back half
-    const qx = Math.abs(x - cx) - ihw, qy = Math.abs(y - cy) - ihh;
-    const at = qx <= 0 ? 'h' + (x >> 2) : qy <= 0 ? 'v' + Math.floor(y / 5) : 'c' + Math.floor(Math.atan2(qy, qx) * (F.r / 2 + d) / 4);
-    const key = tr + (x < cx ? 'w' : 'e') + (south ? 's' : 'n') + at; if (seen[key]) continue; seen[key] = 1;
-    if (Math.abs(((x - cx) % 120 + 120) % 120 - 60) < 5 && ny > 0.5) continue; // the aisles stay clear
-    if (R() < 0.2) continue; // an empty seat
-    const sk = SKIN[ri(5)], hr = HAIR[ri(6)], sp = SHIRT[side(x)], sr = sp[ri(R() < 0.7 ? Math.min(3, sp.length) : sp.length)], sr2 = mul(sr, 0.75), sh = 1 - Math.min(0.4, tr * 0.035);
-    const px = x + ri(2), py = y, P = function (D, dx, dy, q) { put(D, px + dx, py + dy, mul(q, sh)); }; seats.push((px + 1) * 2, (py - 4) * 2, tr, south ? 1 : 0);
-    [[DA, 0], [DB, -1]].forEach(function (fr) { const D = fr[0], up = fr[1];
-      for (let i = 0; i < 3; i++) { P(D, i, -4 + up, hr); P(D, i, -3 + up, south ? hr : sk); P(D, i, -2 + up, sr); P(D, i, -1 + up, sr2); }
-      if (!south) P(D, 1, -3 + up, mul(sk, 0.8));
-      if (up) { P(D, -1, -4 + up, sk); P(D, 3, -4 + up, sk); P(D, -1, -3 + up, sr); P(D, 3, -3 + up, sr); } });
+    const key = tr + (x < cx ? 'w' : 'e') + (south ? 's' : 'n') + seatOf(x, y, d, tr)[0]; if (seen[key]) continue; seen[key] = 1;
+    const am = ((x - cx) % 120 + 120) % 120; if (ny > 0.5 && am > 50 && am < 65) continue; // the aisles stay clear (six pixels of a fan stand right of x)
+    if (R() < 0.14) continue; // an empty seat
+    const sd2 = side(x), sk = SK[ri(5)], sp = SR[sd2], sr = sp[ri(R() < 0.75 ? Math.min(3, sp.length) : sp.length)], cap = R() < 0.18, hr = cap ? [sr[1], sr[0]] : HR[ri(6)], bd = R() < 0.3 ? BD[sd2][ri(BD[sd2].length)] : null, up2 = !!bd && R() < 0.6, sh = (1 - Math.min(0.42, tr * 0.04)) * (0.94 + R() * 0.08);
+    const qx = Math.abs(x - cx) - ihw, qy = Math.abs(y - cy) - ihh, view = qx > 0 && qx > qy * 1.6 ? 'side' : south ? 'back' : 'front', mir = view === 'side' && x > cx, px = x + (view === 'side' ? 1 : 0), Q = { h: hr[0], H: hr[1], s: sk[0], S: sk[1], e: DARK, m: DARK, c: sr[0], C: sr[1], w: bd || sr[0], l: LEG };
+    seats.push((px + 3) * 2, (y - 8) * 2, tr, south ? 1 : 0);
+    [[DA, FAN[view], 0], [DB, FAN[view + '2'], -1]].forEach(function (fr) { const L = fr[1], n = L.length, w = L[0].length; for (let r = 0; r < n; r++) { const row = fr[2] && up2 && r < 2 ? FAN.scarf[r] : L[r]; for (let i = 0; i < w; i++) { const q = Q[row[mir ? w - 1 - i : i]]; if (q) put(fr[0], px + fr[2] + i, y - n + 1 + r, mul(q, sh)); } } });
   } }
   yield; const cb = document.createElement('canvas'); cb.width = BW; cb.height = BH; const h = cb.getContext('2d'); h.putImageData(A, 0, 0); g.drawImage(cb, 0, 0); h.putImageData(B, 0, 0); c.seats = seats; c.cheer = cb; yield;
   // floodlight masts at the corners of the stands, their lamps lit
