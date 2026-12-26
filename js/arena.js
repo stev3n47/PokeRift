@@ -21,7 +21,7 @@ function arenaSd(F, x, y) {
   const qy = dy > 0 ? dy / (y < cy ? 1.15 : 0.8) : dy, ox = Math.max(qx, 0), oy = Math.max(qy, 0), L = Math.hypot(ox, oy);
   return [L + Math.min(Math.max(qx, qy), 0) - r, y < cy ? (L > 0 ? oy / L : qy > qx ? 1 : 0) : 0];
 }
-// What the field is made of: { T, E } as mapTer's, P (see GRD.paint: 3 and half tones up or down, 8 chalk, 16 and 32 paint in
+// What the field is made of: { T, E } as mapTer's, P (see GRD.paint: 3 and half tones up or down, 8 chalk, 64 mown the other way, 16 and 32 paint in
 // blue's and red's colour) and for each pixel its distance from the edge (D) and how much the edge there faces us (N).
 const PITCH = { track: 11, yard: 50, mow: 36, light: 150, mark: 38, arc: 30 };
 // Each half's emblem, painted on its grass between the centre ring and the team's own (v147): blue's a bolt, red's a flame with
@@ -74,13 +74,15 @@ function* arenaTer(M) {
   const LT = [[-0.55, -0.45], [0.55, -0.45], [-0.55, 0.45], [0.55, 0.45]].map(function (q) { return [cx + hw * q[0], cy + hh * q[1]]; }), bs = M.bases.map(function (b) { return [b.x / 2, b.y / 2]; }), em = bs.map(function (b) { const s = b[0] < cx ? -1 : 1; return [Math.round(cx + s * (DAIS.r + Math.abs(b[0] - cx) - br) / 2), Math.round(b[1])]; });
   for (let y = 0; y < H; y++) { if (y % 90 === 89) yield; w1.row(y, A); w2.row(y, B);
     for (let x = 0, k = y * W; x < W; x++, k++) { const q = arenaSd(F, x + 0.5, y + 0.5), d = q[0], a = A[x], b = B[x]; D[k] = d; N[k] = q[1]; if (d >= 0) { T[k] = L.PAVE; P[k] = 3; continue; }
-      let t = L.LAWN, n = 0, z = 0, bd = 1e9, bt = 0; for (let i = 0; i < bs.length; i++) { const v = Math.hypot(x - bs[i][0], y - bs[i][1]); if (v < bd) { bd = v; bt = i; } }
+      let t = L.LAWN, n = 0, z = 0, bd = 1e9, bt = 0, up = 0; for (let i = 0; i < bs.length; i++) { const v = Math.hypot(x - bs[i][0], y - bs[i][1]); if (v < bd) { bd = v; bt = i; } }
       if (bd < Q.yard) t = L.YARD; else if (d > -Q.track + b * 1.3) { t = L.DIRT; E[k] = Math.min(255, -d); }
       const dx = x + 0.5 - cx, dy = y + 0.5 - cy, rc = Math.hypot(dx, dy); if (rc < DAIS.r + 5 && daisAt(dx, dy)) t = L.YARD;
       if (t === L.LAWN) {
         if (rc < DAIS.r) n = Math.floor(Math.atan2(dy, dx) / 0.7854 + 8) & 1 ? 0 : -1; // the turf between the spokes
-        else n = (Math.floor((x - cx + Q.mow / 2 + (gHash(x, y >> 1, 44) - 0.5) * 2) / Q.mow) & 1) * 2 + (Math.floor((y - cy + Q.mow / 2 + (gHash(x >> 1, y, 46) - 0.5) * 2) / Q.mow) & 1) - 1; // mown up and down, then across (v147), the edge of a stripe as ragged as the blades
-        let li = 0; for (let j = 0; j < 4; j++) { const e = 1 - Math.hypot(x - LT[j][0], (y - LT[j][1]) * 1.4) / Q.light; if (e > 0) li += e; }
+        else { const s = Math.floor((x - cx + Q.mow / 2) / Q.mow) & 1, c = Math.floor((y - cy + Q.mow / 2) / Q.mow) & 1; n = s ? 1 : -1; if (s ^ c) up = 64; } // stripes, and across them the other way of the mower: its blades lean back (GRD.paint draws them)
+        const ax = Math.abs(dx), wr = rc > DAIS.r ? Math.max(0, 1 - Math.abs(rc - DAIS.r - 6) / 13) * (0.55 + 0.45 * Math.abs(dx) / rc) : 0, wb = ax < Math.abs(bs[bt][0] - cx) ? Math.max(0, 1 - Math.abs(bd - br - 9) / 11) * Math.max(0, 1 - Math.abs(dy) / 60) : 0, wear = wr + wb > 0.08 ? Math.max(wr, wb) * 0.62 + a * 0.34 + b * 0.3 : 0; // where feet have worn it: round the dais, and on the way out of a base
+        if (wear > 0.52 && rc > DAIS.r + 3) { t = L.DIRT; E[k] = 4; } else if (wear > 0.4) n--;
+        let li = 0; for (let j = 0; j < 4 && t === L.LAWN; j++) { const e = 1 - Math.hypot(x - LT[j][0], (y - LT[j][1]) * 1.4) / Q.light; if (e > 0) li += e; }
         if (li + a * 0.07 + b * 0.03 > 0.42) n++; if (Math.hypot((x - cx) / hw, (y - cy) / hh) + a * 0.05 + b * 0.02 > 1.04) n--;
         if ((d >= -Q.track - 4 && d < -Q.track - 2) || (Math.abs(dx) < 1 && rc > DAIS.r + 4)) z = 8; // the lines: round the edge, and halfway up to the dais
         if (rc < DAIS.r + 8 && daisTop(dx - 2, dy - DAIS.lift - 2)) n -= 2; // the dais's shadow
@@ -89,7 +91,7 @@ function* arenaTer(M) {
         const m = emblemAt(bt, x + 0.5 - em[bt][0], y + 0.5 - em[bt][1]); if (m > 0) z = m; else if (m < 0) n = 3;
       }
       if (q[1] > 0.1 && d > -10 * q[1] + b) n -= d > -6 * q[1] + b * 0.5 ? 3 : 1; // the far wall's shadow, shorter as the wall turns to the side
-      T[k] = t; P[k] = Math.max(0, Math.min(6, n + 3)) | z; } }
+      T[k] = t; P[k] = Math.max(0, Math.min(6, n + 3)) | z | up; } }
   return { W: W, H: H, T: T, E: E, P: P, D: D, N: N, F: F, cx: cx, cy: cy, hw: hw, hh: hh };
 }
 // The boards along the far wall: five by five signs, and arrows that point at the middle.
@@ -173,7 +175,7 @@ function* bakeArena() {
   // what grows: the lawn's tufts, thinned (it is mown), none on a line; flowers only along the track
   c.ter = t.T; c.grow = []; c.growW = Math.ceil(BW / CHK); const at = function (x, y) { return x < 0 || y < 0 || x >= BW || y >= BH ? TE.LEAF : t.T[y * BW + x]; };
   for (let j = 0; j * CHK < BH; j++) for (let i = 0; i < c.growW; i++) { const a = GRD.grows(i * CHK, j * CHK, CHK, at), o = [];
-    for (let k = 0; k < a.length; k += 3) { const x = a[k], y = a[k + 1], s = a[k + 2] - 6, m = Math.min(BH - 1, y + 3) * BW + Math.min(BW - 1, x + 2); if (s < GRD.FLOW ? gHash(x, y, 45) > 0.4 || t.P[m] > 7 || Math.hypot(x - cx, y - cy) < DAIS.hub : SDF[m] < -30) continue; o.push(x, y, a[k + 2]); }
+    for (let k = 0; k < a.length; k += 3) { const x = a[k], y = a[k + 1], s = a[k + 2] - 6, m = Math.min(BH - 1, y + 3) * BW + Math.min(BW - 1, x + 2); if (s < GRD.FLOW ? gHash(x, y, 45) > 0.4 || t.P[m] & 56 || Math.hypot(x - cx, y - cy) < DAIS.hub : SDF[m] < -30) continue; o.push(x, y, a[k + 2]); }
     c.grow.push(Int16Array.from(o)); }
   return c;
 }

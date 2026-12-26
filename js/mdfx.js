@@ -102,7 +102,7 @@ function mdIn(L) { if (!L || !mdOk()) return false; for (let i = 0; i < L.length
 function mdReady(mn) { const m = mMove(mn), P = m && mdOk() && mdOf(m); if (!P) return false; for (const r in P) if (Array.isArray(P[r]) && !mdIn(P[r])) return false; return true; }
 // A match starts with nothing playing, and lets go of the pictures the last one used that its Pokémon don't.
 function mdStart(S) {
-  mdFx.length = 0; mdBlows.length = 0; mdGap.clear(); mdLost = 0; mdSeen = 0; if (mdLate > 0) clearTimeout(mdLate); mdLate = 0; const keep = {}; mdQ.length = 0; mdAsk = []; S.mons.forEach(function (u) { (u.mv || []).concat(u.ultMv ? [u.ultMv] : []).forEach(function (m) { const P = m && mdOf(m); if (P) for (const r in P) if (Array.isArray(P[r])) P[r].forEach(function (E) { keep[E.f] = 1; }); }); }); S.mons.forEach(function (u) { mbParts(u).forEach(function (L) { L.forEach(function (E) { keep[E.f] = 1; }); }); }); keep[MD_HIT.f] = keep[MD_SUP.f] = 1;
+  mdFx.length = 0; mdBlows.length = 0; mdGap.clear(); mdLost = 0; mdSeen = 0; if (mdLate > 0) clearTimeout(mdLate); mdLate = 0; const keep = {}; mdQ.length = 0; mdAsk = []; S.mons.forEach(function (u) { (u.mv || []).concat(u.ultMv ? [u.ultMv] : []).forEach(function (m) { const P = m && mdOf(m); if (P) for (const r in P) if (Array.isArray(P[r])) P[r].forEach(function (E) { keep[E.f] = 1; }); }); }); S.mons.forEach(function (u) { mbParts(u).forEach(function (L) { L.forEach(function (E) { keep[E.f] = 1; }); }); }); mbThrown(S).forEach(function (L) { L.forEach(function (E) { keep[E.f] = 1; }); }); keep[MD_HIT.f] = keep[MD_SUP.f] = 1;
   mdIm.forEach(function (I, f) { if (I && !keep[f]) { if (I.close) I.close(); mdIm[f] = undefined; } else if (I === 0) mdIm[f] = undefined; });
 }
 
@@ -225,6 +225,9 @@ function mdBeam(u, B, x, y, t) {
 function mbStrikes(u) { return u.k === 'mon' && !(typeof XO !== 'undefined' && XO[u.M.dex]); } // a crossover fighter has a sword or a fist of its own: no claws
 function mbParts(u) { const B = MDB[u.ty[0]]; return !B ? [] : u.range > 100 ? [B.t, B.h, B.s, B.x] : mbStrikes(u) ? [B.k, B.x].concat(B.c ? [B.c] : []) : [B.x]; }
 function mbClaws(u) { const B = MDB[u.ty[0]]; return mbStrikes(u) && mdIn(B.k) && (!B.c || mdIn(B.c)); } // its blow is drawn here: no white slash as well (js/main.js struck)
+// What the match's own Pokémon throw (each side's ranged minions, Survival's hordes): asked for as it starts, or the first
+// few of each kind flew as a stand-in while their picture came. A camp's or a guest's is asked for as it is first thrown.
+function mbThrown(S) { return (S.mode === 'survival' ? HORDE.ranged : [MINION[0][1], MINION[1][1]]).reduce(function (L, d) { const B = BYDEX[d] && MDB[BYDEX[d].ty[0]]; return B ? L.concat([B.t, B.h]) : L; }, []); }
 function mbWant(u) { if (mdOk()) mbParts(u).forEach(mdWant); }
 function mbShot(p, t) {
   if (!p.basic || p.tower) return false; const ty = p.ty || 0, L = MDB[ty][p.boost ? 's' : 't']; if (!mdIn(L)) return false;

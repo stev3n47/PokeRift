@@ -19,7 +19,7 @@ test('dais: light can run from the star to the rim without a gap', function () {
 test('dais: it is stone underfoot, in the middle of the field, clear of both emblems', function () {
   const M = R.MAPS.arena, it = R.arenaTer(M); let q; do q = it.next(); while (!q.done); const t = q.value, at = function (dx, dy) { return t.T[(620 / 2 + dy) * t.W + 500 + dx]; };
   assert.strictEqual(at(0, 0), R.TE.YARD); assert.strictEqual(at(80, 0), R.TE.YARD); assert.strictEqual(at(-80, 0), R.TE.YARD); assert.strictEqual(at(60, 24), R.TE.LAWN, 'turf between the spokes'); assert.strictEqual(at(100, 6), R.TE.LAWN);
-  for (let y = 0; y < t.H; y++) for (let x = 0; x < t.W; x++) if (t.P[y * t.W + x] >= 16) assert.ok(Math.hypot(x + 0.5 - 500, y + 0.5 - 310) > R.DAIS.r + 6, 'paint at ' + x + ',' + y);
+  for (let y = 0; y < t.H; y++) for (let x = 0; x < t.W; x++) if (t.P[y * t.W + x] & 48) assert.ok(Math.hypot(x + 0.5 - 500, y + 0.5 - 310) > R.DAIS.r + 6, 'paint at ' + x + ',' + y);
   const o = R.pitchOpts(M, t).yards; assert.strictEqual(o.length, 3); assert.ok(o[2].d && !o[0].d); each(94, function (x, y) { if (R.daisAt(x, y)) { const n = R.daisTone(x, y); assert.ok(n >= -6 && n <= 5 && n === n, x + ',' + y + ' ' + n); } });
 });
 test('dais: the light runs outward, then each point follows it', function () {

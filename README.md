@@ -92,7 +92,7 @@ Left-handed controls, and attacking the weakest Pokémon in reach instead of the
 | `js/cutin.js` | The call-out when an Ultimate is used: a pixel band with the Pokémon and the move's name |
 | `js/stall.js` | The held items' shop as a market stall: the awning, the counter, Kecleon and what it says |
 | `js/notes.js` | Notes and tips during a match, each with a picture; a tip lights up the button it speaks of |
-| `js/blast.js` | Blasts, dust, smoke, sparkles and coins, drawn in code |
+| `js/blast.js` | Blasts, dust, smoke, sparkles, coins and the comets that towers fire, drawn in code |
 | `js/towers.js` | Towers, inhibitors, cores, ruins and banners, built stone by stone in code |
 | `js/guard.js` | The guardian statues and their fires, the boss dens' runes, the camps' nests |
 | `js/warn.js` | Where an attack is about to land: the warnings painted on the ground |

@@ -128,19 +128,54 @@ function puffRamp(c) {
   if (!L) { const n = parseInt(c.slice(1), 16), v = [n >> 16, (n >> 8) & 255, n & 255], m = function (k) { return '#' + v.map(function (q) { return Math.round(k < 0 ? q * (1 + k) : q + (255 - q) * k).toString(16).padStart(2, '0'); }).join(''); }; L = [m(-0.45), m(-0.22), c, m(0.25), m(0.5), m(0.75)]; }
   return (PUFC[c] = BLW(L));
 }
+// Until v154 a puff was the big clouds' own texture at a tenth of the size, and the small ones came out as bare white
+// blocks. Now it is a handful of round lobes, swelling, then drifting apart and drawing in until each is a dot and gone:
+// lit from the upper left, a line of shade under each and none on the sunny side.
+// [x, y, radius] in art pixels, each: four that make its body, and a small one thrown clear.
+const PUFL = [[[0.04, -0.3, 0.6, 0.24], [-0.52, 0.12, 0.54, 0.1], [0.5, 0.14, 0.5, 0], [-0.02, 0.2, 0.5, 0.04], [1.02, -0.38, 0.25, 0.3]], [[-0.12, -0.28, 0.54, 0.26], [0.5, 0.02, 0.58, 0.16], [-0.52, 0.18, 0.46, 0.02], [0.02, 0.24, 0.46, 0], [-0.98, -0.3, 0.26, 0.34]]];
+function puffLobes(r, v, f) {
+  const t = f / (PUFN - 1), go = [0.72, 0.94, 1, 1.04, 1.08, 1.12, 1.16][f], o = 1 + t * 0.42;
+  return PUFL[v].map(function (l, i) { const age = Math.max(0, (t - l[3]) / (0.98 - l[3])), q = r * l[2] * go * Math.sqrt(Math.max(0, 1 - Math.pow(age, 1.7))); return r < 3 && i > 2 ? [0, 0, 0] : [l[0] * r * o * (i === 4 && !f ? 0.6 : 1), (l[1] - t * 0.22) * r * o, q]; });
+}
 function puffPic(c, r, v) {
   const k = c + r + '.' + v; let p = PUFS[k]; if (p) return p; const n = Math.ceil(r * 1.75) * 2 + 2, h = n / 2, R = puffRamp(c);
-  p = PUFS[k] = document.createElement('canvas'); p.width = n * PUFN; p.height = n; p.n = n; const g = p.getContext('2d'), sd = 60 + v * 7 + r;
-  for (let f = 0; f < PUFN; f++) { const t = f / (PUFN - 1), go = 0.7 + 0.3 * Math.sqrt(t), er = Math.max(0, (t - 0.22) * 1.25), B = blast(n, n, h, h, true), a = v ? 2.5 : 0.5;
-    B.ball(0, 0, r * go, 0, R, er, sd); if (r > 2) { B.ball(Math.cos(a) * r * 0.72 * go, Math.sin(a) * r * 0.4 * go, r * 0.66 * go, 1.5, R, Math.min(1, er * 1.15), sd + 1); B.ball(-Math.cos(a) * r * 0.66 * go, r * 0.34 * go, r * 0.55 * go, 2.5, R, Math.min(1, er * 1.3), sd + 2); }
-    B.end(); const im = g.createImageData(n, n); new Uint32Array(im.data.buffer).set(B.D); g.putImageData(im, f * n, 0); }
+  p = PUFS[k] = document.createElement('canvas'); p.width = n * PUFN; p.height = n; p.n = n; const g = p.getContext('2d');
+  for (let f = 0; f < PUFN; f++) { const im = g.createImageData(n, n); puffPx(new Uint32Array(im.data.buffer), n, R, puffLobes(r, v, f), r); g.putImageData(im, f * n, 0); }
   return p;
+}
+function puffPx(D, n, R, L, r) {
+  const h = n / 2, W = new Int8Array(n * n).fill(-1), Z = new Float32Array(n * n);
+  L.forEach(function (l, i) { const q = l[2]; if (q < 0.6) return; const e = q + 0.1; for (let y = 1; y < n - 1; y++) for (let x = 1; x < n - 1; x++) { const dx = x + 0.5 - h - l[0], dy = y + 0.5 - h - l[1], d = dx * dx + dy * dy; if (d > e * e) continue; const z = Math.sqrt(e * e - d) + i * 0.2, o = y * n + x; if (W[o] < 0 || z > Z[o]) { W[o] = i; Z[o] = z; } } });
+  for (let y = 1; y < n - 1; y++) for (let x = 1; x < n - 1; x++) { const o = y * n + x, w = W[o]; if (w < 0) continue; const l = L[w], q = Math.max(1, l[2]), X = x + 0.5 - h, Y = y + 0.5 - h, dx = (X - l[0]) / q, dy = (Y - l[1]) / q;
+    const lit = -(dx * 0.42 + dy * 0.7) * 0.8 - (X * 0.25 + Y * 0.75) / r * 0.7; let t = Math.round(2.75 + lit * 1.9); // by its own roundness, and by where it sits on the whole of it
+    if (W[o + n] < 0) t = Math.min(t, l[2] < 1.4 ? 2 : 1); else if (W[o + 1] < 0 && lit < 0) t--; D[o] = R[Math.max(W[o - n] < 0 || W[o - 1] < 0 ? 2 : 0, Math.min(5, t))]; }
 }
 // Draw one: r its radius in art pixels, k how much of its life is left.
 function puff(g, c, x, y, r, k, v) {
   let q = 0; while (q < PUFR.length - 1 && PUFR[q] < r - 0.5) q++; const p = puffPic(c, PUFR[q], v), n = p.n, f = Math.min(PUFN - 1, Math.floor((1 - k) * PUFN));
   g.drawImage(p, f * n, 0, n, n, Math.round(x / 2) * 2 - n, Math.round(y / 2) * 2 - n, n * 2, n * 2);
 }
+// ----- comets (v154) -----
+// A tower's shot, and a basic one whose own picture (js/mdfx.js) isn't in yet. Until v154 it was a bead with a spike: now a
+// white-hot head in a dark rim, with a tail of three tongues that lick back and forth and shed a spark. Turned, a picture
+// loses its pixels, so each of 16 ways it can fly is painted for itself, CMN frames side by side, as it is first needed.
+const CMN = 4, CMC = {}, CMR = {};
+function cometRamp(c) { if (CMR[c]) return CMR[c]; const n = parseInt(c.slice(1), 16), v = [n >> 16, (n >> 8) & 255, n & 255], m = function (k, d) { return '#' + v.map(function (q, i) { return Math.max(0, Math.min(255, Math.round((k < 0 ? q * (1 + k) : q + (255 - q) * k) + (d || 0) * (i - 1)))).toString(16).padStart(2, '0'); }).join(''); }; return (CMR[c] = BLW([m(-0.72, 8), m(-0.4, 8), c, m(0.35), m(0.68), '#ffffff'])); } // its shade leans to blue
+function cometPx(D, n, R, r, a, f) { // r the head's radius in art pixels, a the way it flies
+  const h = n / 2, ux = Math.cos(a), uy = Math.sin(a), L = r * 3.6, V = new Float32Array(n * n), q = f * 6.2832 / CMN;
+  for (let y = 1; y < n - 1; y++) for (let x = 1; x < n - 1; x++) { const X = x + 0.5 - h, Y = y + 0.5 - h, b = -(X * ux + Y * uy), s = Y * ux - X * uy, hd = 1 - Math.sqrt(b * b + s * s) / r; let v = hd; // b: how far back, s: to which side
+    if (b > 0 && b < L) { const k = b / L; for (let i = -1; i < 2; i++) { const e = L * (i ? 0.62 + 0.12 * Math.sin(q + i) : 0.94 + 0.06 * Math.sin(q * 2)), kk = b / e; if (kk >= 1) continue; const c = i * r * (0.5 + k * 0.5) + Math.sin(b * 0.62 - q + i * 2.1) * r * 0.26 * k * 2, w = r * (i ? 0.44 : 0.7) * Math.pow(1 - kk, 0.75); v = Math.max(v, (1 - Math.abs(s - c) / Math.max(0.35, w)) * (0.8 - kk * 0.5)); } }
+    V[y * n + x] = v > 0 ? v : 0; }
+  const B = L * (0.98 + 0.05 * f), S = Math.sin(q * 1 + 1) * r * 0.8, sx = Math.round(h - ux * B - uy * S), sy = Math.round(h - uy * B + ux * S); if (f < 3 && sx > 1 && sy > 1 && sx < n - 2 && sy < n - 2) V[sy * n + sx] = 0.4 - f * 0.1; // the spark it sheds
+  for (let y = 1; y < n - 1; y++) for (let x = 1; x < n - 1; x++) { const o = y * n + x, v = V[o]; if (v > 0) D[o] = R[v > 0.6 ? 5 : v > 0.44 ? 4 : v > 0.26 ? 3 : 2]; else if (V[o - 1] > 0 || V[o + 1] > 0 || V[o - n] > 0 || V[o + n] > 0) D[o] = R[V[o - n] > 0 || V[o - 1] > 0 ? 0 : 1]; } // its rim, deeper in the shade
+}
+function cometPic(c, r, d) {
+  const k = c + r + '.' + d; let p = CMC[k]; if (p) return p; const n = Math.ceil(r * 4.1) * 2 + 4; p = CMC[k] = document.createElement('canvas'); p.width = n * CMN; p.height = n; p.n = n; const g = p.getContext('2d');
+  for (let f = 0; f < CMN; f++) { const im = g.createImageData(n, n); cometPx(new Uint32Array(im.data.buffer), n, cometRamp(c), r, d * Math.PI / 8, f); g.putImageData(im, f * n, 0); } return p;
+}
+function comet(g, c, r, x, y, vx, vy, t) { const p = cometPic(c, r, Math.round(Math.atan2(vy, vx) * 8 / Math.PI) & 15), n = p.n; g.drawImage(p, (Math.floor(t / 3) % CMN) * n, 0, n, n, Math.round(x / 2) * 2 - n, Math.round(y / 2) * 2 - n, n * 2, n * 2); }
 // Those a match is sure to play, a frame at a time behind the VS screen (js/steady.js).
 function fxWarm(add) { [['dust', 0.7], ['dust', 0.9], ['sparkle', 0.9], ['sparkle', 1.3], ['burst0', 0.6], ['burst1', 0.6], ['coins', 1.3], ['smoke', 0.7], ['smoke', 0.9], ['boom', 1.7], ['dust', 1.7]].forEach(function (e) { for (let f = 0; f < FXS[e[0]].n; f++) add(function () { fxAt(e[0], e[1], f); }); });
-  ['smoke', 'mist', 'dirt', 'grass', 'stone', MAP.id === 'arena' ? 'turf' : 'sand'].forEach(function (c) { PUFR.forEach(function (r) { add(function () { puffPic(c, r, 0); puffPic(c, r, 1); }); }); }); }
+  ['smoke', 'mist', 'dirt', 'grass', 'stone', MAP.id === 'arena' ? 'turf' : 'sand'].forEach(function (c) { PUFR.forEach(function (r) { add(function () { puffPic(c, r, 0); puffPic(c, r, 1); }); }); });
+  if (MAP.id !== 'arena') CMTEAM.forEach(function (c) { for (let d = 0; d < 16; d++) add(function () { cometPic(c, 5, d); }); }); } // the Stadium has no towers
+const CMTEAM = ['#5ab8ff', '#ff6a4a']; // a tower's shot, by team

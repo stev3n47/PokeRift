@@ -475,6 +475,7 @@ body.brawl :is(.pk,#find,#sets,#chips,#count,#grid,#rand){display:none}body.braw
    seconds take the middle, and as it comes back the picture lights up again */
 .mv.ic span{display:none}
 .mv.ic b{position:absolute;left:50%;bottom:5%;transform:translateX(-50%);width:114%;max-width:none;font-size:8px;line-height:1;letter-spacing:0;z-index:2;text-shadow:1px 0 0 #0a0e1e,-1px 0 0 #0a0e1e,0 1px 0 #0a0e1e,0 -1px 0 #0a0e1e,1px 1px 0 #0a0e1e,-1px 1px 0 #0a0e1e}
+.mv.ic b.two{width:94%}
 .mv.ic .cdn{font-size:17px;z-index:3;text-shadow:2px 0 0 #0a0e1e,-2px 0 0 #0a0e1e,0 2px 0 #0a0e1e,0 -2px 0 #0a0e1e,0 4px 0 rgba(0,0,0,.6)}
 .mv.ic[data-cd="1"] b{opacity:0}.mv.ic .key{z-index:3}
 #basic.ic b{position:absolute;left:0;right:0;bottom:13%;z-index:2;font-size:10px;text-shadow:1px 0 0 #0a0e1e,-1px 0 0 #0a0e1e,0 1px 0 #0a0e1e,0 -1px 0 #0a0e1e,0 2px 0 #0a0e1e}#basic.ic .key{z-index:3}

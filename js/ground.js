@@ -93,7 +93,7 @@ const GRD = (function () {
   // o: W, H, T (the ground, one byte a pixel), E (how far in from its own edge a pixel lies, for the water and the roads),
   // yards [{x, y, r, t}], side(x, y) (whose half: 0 or 1), g (the canvas to paint on). Paints 48 rows at a time, resting every 16. P, if given
   // (the Stadium's pitch, js/arena.js): a byte a pixel, 3 and the half tones to move it, up or down; 8: a line of chalk; 16
-  // and 32: painted blue's or red's colour. Mown grass is smoother than a meadow's: less of the slow noise shows in it.
+  // and 32: painted blue's or red's colour; 64: mown the other way. Mown grass is smoother than a meadow's: less of the slow noise shows in it.
   function* paint(o) {
     const W = o.W, HH = o.H, T = o.T, E = o.E, P = o.P, g = o.g, B = 48, im = g.createImageData(W, B), d = new Uint32Array(im.data.buffer), M = new Float32Array(W), Z = new Float64Array(W + 2), HW = (W >> 1) + 1; let h7 = new Float64Array(W), g7 = new Float64Array(W);
     const m1 = gField(W, HH, 26, function (x, y, i, j) { return H(i, j, 61); }), m2 = gField(W, HH, 9, function (x, y, i, j) { return H(i, j, 62); }), A = new Float32Array(W), C = new Float32Array(W), at = function (x, y) { return x < 0 || y < 0 || x >= W || y >= HH ? TE.LEAF : T[y * W + x]; };
@@ -112,6 +112,15 @@ const GRD = (function () {
         const cd = CL[dn], cu = CL[up];
         if (cd < 2) n = 1; else if (cu < 2) n = Math.min(5, n + 1); else if (CL[lf] < 2 || CL[rt] < 2) n = Math.max(1, n - 1); // it stands over the ground below: a dark foot, a sunlit top edge
       return n; };
+    // Mown grass (the Stadium's, v154): no speckle, but the cut blades themselves, short strokes in staggered rows that lean one
+    // way where the mower went out (q & 64) and the other where it came back, thick in some places and lost in others, as a
+    // painter leaves room between marks. Its wheels left a line of longer blades between one stripe and the next.
+    const mown = function (x, y, r, q, m, c) {
+        const lf = P[r + (x > 0 ? x - 1 : x)], bk = q & 64, j = Math.floor((y + 4096) / 5), X = x + (j & 1) * 4, i = X >> 3, h = H(i, j, 21), ox = (X & 7) - (h * 3 | 0), oy = y + 4096 - j * 5; let n = m > 0.55 ? 3.5 : m < 0.4 ? 2.5 : 3;
+        if ((lf ^ q) & 64 && !((lf | q) & 56)) { const e = H(x, y >> 1, 22); return n + (e < 0.45 ? -1 : e > 0.8 ? 0.5 : -0.5); }
+        if (H(i, j, 24) > 0.9 - Math.abs(c - 0.5) * 1.5) return n; const w = bk ? ox : 3 - ox; // the stroke rises to the right, or to the left
+        if (oy + w === 3 && w > 0 && w < 4) n += w > 1 ? 1 : 0.5; else if (oy + w === 4 && w > 0 && w < 4) n -= w === 1 ? 1 : 0.5;
+        return n; };
     const yard = function (x, y, up, dn, lf, rt) { let n = 3;
         let Y = o.yards[0], bd = 1e9; for (let i = 0; i < o.yards.length; i++) { const q = o.yards[i], ex = x - q.x, ey = y - q.y; if (ex > q.r + 6 || ex < -q.r - 6 || ey > q.r + 6 || ey < -q.r - 6) continue; const v = Math.sqrt(ex * ex + ey * ey) - q.r; if (v < bd && (!q.p || v < 6)) { bd = v; Y = q; } } // the yard it lies in; two may touch
         if (Y.d) { const q = daisTone(x + 0.5 - Y.x, y + 0.5 - Y.y); rmp = q < 0 ? R.groove : R.dais; return q < 0 ? -q - 1 : q; } // js/arena.js
@@ -161,8 +170,8 @@ const GRD = (function () {
         const r = y * W, ru = y > 0 ? r - W : r, rd = y < HH - 1 ? r + W : r, ru2 = y > 1 ? r - 2 * W : ru, rd2 = y < HH - 2 ? r + 2 * W : rd, od = (y - y0) * W;
         for (let x = 0; x < W; x++) {
           const t = T[r + x], cl = CL[t], xl = x > 0 ? x - 1 : 0, xr = x < W - 1 ? x + 1 : x, xl2 = x > 1 ? x - 2 : xl, up = T[ru + x], dn = T[rd + x], lf = T[r + xl], rt = T[r + xr], up2 = T[ru2 + x], m = M[x] + (CL[t] === 2 ? (Z[x >> 1] - 0.5) * 0.1 : 0);
-          rmp = RP[t]; col = 0; let n = cl === 2 ? grow(x, y, t, r, m, up, dn, lf, rt, up2, xl2, h7[x], g7[x]) : cl === 1 ? bare(x, y, t, r, m, C[x], up, dn, lf, rt, up2, xl2, rd2) : cl === 0 ? river(x, y, t, r, m, up, dn, lf, rt, up2, ru2) : plank(x, y, r, up, dn, lf, rt, up2, xl2);
-          if (P) { const q = P[r + x]; n += ((q & 7) - 3) / 2; if (q > 7 && h7[x] < 0.9) { rmp = q & 8 ? CHALK : R.ink[q >> 5]; n += 0.5; } }
+          rmp = RP[t]; col = 0; let n = P && t === TE.LAWN ? cl === 2 && CL[dn] === 2 && CL[up] === 2 && CL[lf] === 2 && CL[rt] === 2 ? mown(x, y, r, P[r + x], m, C[x]) : grow(x, y, t, r, m, up, dn, lf, rt, up2, xl2, h7[x], g7[x]) : cl === 2 ? grow(x, y, t, r, m, up, dn, lf, rt, up2, xl2, h7[x], g7[x]) : cl === 1 ? bare(x, y, t, r, m, C[x], up, dn, lf, rt, up2, xl2, rd2) : cl === 0 ? river(x, y, t, r, m, up, dn, lf, rt, up2, ru2) : plank(x, y, r, up, dn, lf, rt, up2, xl2);
+          if (P) { const q = P[r + x]; n += ((q & 7) - 3) / 2; if (q & 56 && h7[x] < 0.9) { rmp = q & 8 ? CHALK : R.ink[q >> 5 & 1]; n += 0.5; } }
           d[od + x] = col || rmp[n < 0 ? 0 : n > 5 ? 10 : Math.round(n * 2)];
         } }
       // the stamps, on a jittered grid of 9-pixel squares, where all of one lies on its own ground

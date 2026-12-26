@@ -1755,7 +1755,7 @@ const M_ROLES = { shot: ['shot', 'hit', 'drain'], multi: ['shot', 'hit', 'drain'
   heal: ['self'], power: ['self'], guard: ['self'], haste: ['self'], blink: ['hit'], wall: ['wall'] };
 function mPreload(S) {
   for (const k in mShooter) delete mShooter[k]; mHits.length = 0; mLookQ.length = 0; mdStart(S); if (!pfxOk()) { S.mons.forEach(mPreMoves); return; }
-  S.mons.forEach(mPreMoves);
+  S.mons.forEach(mPreMoves); if (mdOk()) mbThrown(S).forEach(mdWant);
   ['crit', 'heal', 'land', 'sleep', 'poof', 'lvlup', 'beam0', 'beam1'].forEach(function (k) { if (PFX[k]) mQueue({ k: k }); }); // every match's own
 }
 // The effects one Pokémon's moves play: as the match starts, and again when it evolves or learns a move.
@@ -2446,14 +2446,8 @@ function drawProj(p, t) {
   if (p.mv && maTracks(p.id)) { gA.globalAlpha = 0.35; gA.fillStyle = TCOL[p.mv.t]; disc(gA, p.x, p.y, Math.max(4, p.r * 0.6)); gA.globalAlpha = 1; return; } // the move's own animation draws it
   if (p.hook && p.src && !p.src.dead) chain(p.src.x, p.src.y - 14, p.x, p.y, xCol(p.mv));
   if (p.mv) { if (p.hex && !p.c) p.c = TCOL[p.mv.t]; drawShot(p, t); return; }
-  const col = p.tower ? (p.team ? '#ff6a4a' : '#5ab8ff') : TCOL[p.ty || 0], r = p.tower ? 8 : p.r;
-  light(p.x, p.y + 12, r * 5, p.tower ? TEAMRGB[p.team] : TRGB[p.ty || 0], p.tower ? 0.4 : 0.18);
-  // a bead of energy (v133: a tower's was a small painting, smoothed): dark rim, the colour, its light, a white heart, and a
-  // tail drawn out behind it, longer and beating on a tower's
-  const v = Math.hypot(p.vx, p.vy) || 1, ux = p.vx / v, uy = p.vy / v, R = p.tower ? r + ((t >> 2) & 1) : r, L2 = R * (p.tower ? 3.4 : 2), dk = mix(col, -0.5), lt = mix(col, 0.6);
-  gA.fillStyle = dk; pxPoly(gA, [p.x - uy * R, p.y + ux * R, p.x - ux * L2, p.y - uy * L2, p.x + uy * R, p.y - ux * R]); disc(gA, p.x, p.y, R + 2);
-  gA.fillStyle = col; pxPoly(gA, [p.x - uy * R * 0.6, p.y + ux * R * 0.6, p.x - ux * L2 * 0.75, p.y - uy * L2 * 0.75, p.x + uy * R * 0.6, p.y - ux * R * 0.6]); disc(gA, p.x, p.y, R);
-  if (R > 5) { gA.fillStyle = lt; disc(gA, p.x + ux, p.y + uy, R * 0.66); } gL.fillStyle = '#ffffff'; disc(gL, p.x + ux, p.y + uy, R * 0.45);
+  light(p.x, p.y + 12, p.tower ? 46 : p.r * 5, p.tower ? TEAMRGB[p.team] : TRGB[p.ty || 0], p.tower ? 0.42 : 0.18);
+  if (p.tower) { gA.globalAlpha = 0.22; gA.fillStyle = '#000'; pxOval(gA, p.x, p.y + 16, 6, 2); gA.globalAlpha = 1; } comet(gA, p.tower ? CMTEAM[p.team] : TCOL[p.ty || 0], p.tower ? 5 : p.boost ? 4 : 3, p.x, p.y, p.vx, p.vy, t + (p.id || 0)); // js/blast.js
   if (!paused && (p.tower || p.boost)) emit(p.tower ? 'magic' : 'spark', p.x, p.y + 12, 12, 1, { spd: 0.3, up: 0.2, life: 10, s: 3, ty: p.ty || 0 });
 }
 // Energy orbs on the ground: small cyan gems that hop out where they fell, then bob. They blink in their last four seconds.
@@ -2642,7 +2636,7 @@ function fitLabel(n, one) {
 function moveBtn(s) {
   const H = S.human, b = $('m' + s), mv = s === 2 ? H.ultMv : H.mv[s], locked = s === 2 ? !H.ultOn : !mv, k = 'mb' + s;
   const bf = btnBefore(H, s), key = (mv ? mv.n + mv.plus : '') + locked + vw + 'x' + vh + bf.map(function (m) { return m ? m.n + m.t : ''; }); // a resize measures the name again; bf: another move on a button before it can change its picture
-  if (hc[k] !== key) { hc[k] = key; const n = b.querySelector('b'); n.textContent = locked ? (s === 2 ? 'Ult' : 'Move 2') : mv.n + (mv.plus ? '+' : ''); n.classList.toggle('long', !locked && mv.n.length > 9); n.classList.toggle('one', locked); b.querySelector('span').textContent = locked ? 'Lv ' + (s === 2 ? 9 : 2) : mv.n.toLowerCase().indexOf(KLABEL[mv.k].toLowerCase()) >= 0 ? '' : KLABEL[mv.k]; /* no 'Shot' under Charge Shot (v115) */ b.querySelector('span').classList.toggle('long', !locked && KLABEL[mv.k].length > 6); b.style.setProperty('--c', locked ? '#59627e' : s === 2 ? '#ffd23f' : TCOL[mv.t]); b.classList.toggle('lock', locked); b.setAttribute('aria-label', locked ? (s === 2 ? 'Ultimate, unlocks at level 9' : 'Move 2, unlocks at level 2') : mv.n); moveBtnIco(b, locked ? null : mv, bf); if (!fitLabel(n, locked)) hc[k] = ''; }
+  if (hc[k] !== key) { hc[k] = key; const n = b.querySelector('b'); n.textContent = locked ? (s === 2 ? 'Ult' : 'Move 2') : mv.n + (mv.plus ? '+' : ''); n.classList.toggle('long', !locked && mv.n.length > 9); n.classList.toggle('one', locked); n.classList.toggle('two', !locked && mv.n.indexOf(' ') > 0); /* two words: two lines, not one wider than the button (v154) */ b.querySelector('span').textContent = locked ? 'Lv ' + (s === 2 ? 9 : 2) : mv.n.toLowerCase().indexOf(KLABEL[mv.k].toLowerCase()) >= 0 ? '' : KLABEL[mv.k]; /* no 'Shot' under Charge Shot (v115) */ b.querySelector('span').classList.toggle('long', !locked && KLABEL[mv.k].length > 6); b.style.setProperty('--c', locked ? '#59627e' : s === 2 ? '#ffd23f' : TCOL[mv.t]); b.classList.toggle('lock', locked); b.setAttribute('aria-label', locked ? (s === 2 ? 'Ultimate, unlocks at level 9' : 'Move 2, unlocks at level 2') : mv.n); moveBtnIco(b, locked ? null : mv, bf); if (!fitLabel(n, locked)) hc[k] = ''; }
   if (locked) return;
   if (s === 2) { const f = Math.floor(H.ult); if (hc.uf !== f) { hc.uf = f; b.classList.toggle('full', f >= 100); } return; }
   const sec = H.cds[s] > 0 ? Math.ceil(H.cds[s] / 60) : 0, ck = 'cd' + s; // the sweep itself: js/keys.js
