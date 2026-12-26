@@ -17,10 +17,12 @@ function viewJobs(map, stk, x, y, hw, hh, add, later) {
   if (map.structDefs[0].length) crysSets(0).slice(0, CRYS_SZ.length).forEach(function (q) { add(function () { STK.render(STK.crysFrame(q[0], q[1], q[2], 0), 0); }); });
   stk.forEach(function (p) { if (near(p)) want(p.m, Math.round((p.x - x) * 0.5 * p.m.h * STK_LEAN + (p.ln || 0))); });
 }
+// Do the first job of Q, or a part of it (AGAIN). False: it can only wait for another thread (WAIT), and goes to the back.
+function jobNext(Q) { const j = Q[0], r = j(); if (r === AGAIN) return true; Q.shift(); if (r === WAIT) Q.push(j); return r !== WAIT; }
 // On the menu, once the chosen map is painted: the same, in idle moments, a job or a few at a time.
 function menuWarm(map, B) {
   const b = map.bases[0], Q = MWQ = []; viewJobs(map, B.stk, b.x, b.y, 1300, 900, function (j) { Q.push(j); }, function () { });
-  const idle = function (d) { if (S || MWQ !== Q) return; const t0 = performance.now(), ms = d && d.timeRemaining ? Math.min(10, d.timeRemaining()) : 6; do { Q.shift()(); } while (Q.length && performance.now() - t0 < ms); if (Q.length) next(); };
+  const idle = function (d) { if (S || MWQ !== Q) return; const t0 = performance.now(), ms = d && d.timeRemaining ? Math.min(10, d.timeRemaining()) : 6; while (Q.length && jobNext(Q) && performance.now() - t0 < ms); if (Q.length) next(); };
   const next = function () { if (typeof requestIdleCallback === 'function') requestIdleCallback(idle, { timeout: 1200 }); else setTimeout(idle, 40); }; if (Q.length) next();
 }
 function warmStart() {
@@ -41,9 +43,9 @@ function vsDraw() { if (vsDrew) return !(++coverN % 40); if (WQi < WQn) return f
 function warmLeft() { return WQ.length - WQi + (typeof mLookQ === 'undefined' ? 0 : mLookQ.length); }
 function warmRun(ms) {
   const t0 = performance.now(), vs = paused && !$('vs').classList.contains('hid');
-  do { if (vs && !vsDrew) { if (WQi < WQn) { WQ[WQi++](); continue; } return; } // the first picture's own, then the picture, by itself in its frame
+  do { if (vs && !vsDrew) { if (WQi < WQn) { const r = WQ[WQi](); if (r === WAIT) return; if (r !== AGAIN) WQi++; continue; } return; } // the first picture's own, then the picture, by itself in its frame
     const n = mLookQ.length; if (n) mLookWarm(); if (mLookQ.length < n) continue; // a layer painted; none, if their pictures aren't in yet
-    if (WQi >= WQ.length) { if (WQ.length) { WQ = []; WQi = 0; } return; } WQ[WQi++](); } while (performance.now() - t0 < ms);
+    if (WQi >= WQ.length) { if (WQ.length) { WQ = []; WQi = 0; } return; } const r = WQ[WQi](); if (r === AGAIN) continue; if (r === WAIT) { WQ.push(WQ[WQi++]); return; } WQi++; } while (performance.now() - t0 < ms);
 }
 // ----- the map, painted ahead -----
 // Painting the Rift takes a computer half a second and a slow phone some seconds, and until v128 the page stood still for
@@ -51,12 +53,18 @@ function warmRun(ms) {
 // and whatever is left of it behind the VS screen, which comes up at once.
 let BAKE = null, bakeT = 0, bakeAgain = false; // bakeAgain: 3D trees switched during a match, so its map is painted again
 function* bakeGen(map) { while (STK.one()) yield; return map.id === 'arena' ? yield* bakeArena() : yield* bakeLand(); } // the models first, one at a time
-function bakeFor(map) { const sk = stackOn(); if (!BAKE || BAKE.map !== map || BAKE.sk !== sk) { if (BAKE) brushStop(BAKE.br); BAKE = { map: map, sk: sk, it: bakeGen(map), c: null, br: bakeNow ? null : brushStart(map) }; } return BAKE; } // br: the ground, on a thread of its own (js/brush.js)
+function bakeFor(map) { const sk = stackOn(); if (!BAKE || BAKE.map !== map || BAKE.sk !== sk) { if (BAKE) brushStop(BAKE.br); BAKE = { map: map, sk: sk, it: bakeGen(map), c: null, br: bakeNow ? null : brushStart(map) }; if (bakeNow) masonMore(); else masonStart(map); } return BAKE; } // br: the ground, on a thread of its own (js/brush.js)
 // Paint for ms (at least one slice). The painters read the map from MAP, which on the menu may be the last match's.
 function bakeStep(B, ms) {
   const was = MAP, t0 = performance.now(); MAP = B.map; bakeNow = ms === Infinity;
-  try { while (!B.c) { const r = B.it.next(); if (r.done) { B.c = r.value; B.c.map = B.map.id; } else if (r.value === WAIT || performance.now() - t0 >= ms) break; } } finally { MAP = was; bakeNow = false; }
+  try { while (!B.c) { const r = B.it.next(); if (r.done) { B.c = r.value; B.c.map = B.map.id; } else if (r.value === WAIT) { waitJob(B, t0, ms); break; } else if (performance.now() - t0 >= ms) break; } } finally { MAP = was; bakeNow = false; }
   return !!B.c;
+}
+// While the ground is still being painted on its thread (js/brush.js), the page makes what the match's first pictures need and
+// that doesn't stand on it: the towers near where it starts and their crystals, then every other tower (v146: it only waited).
+function waitJob(B, t0, ms) {
+  if (!B.jobs) { const Q = B.jobs = [], late = [], b = B.map.bases[0]; viewJobs(B.map, [], b.x, b.y, 1300, 900, function (j) { Q.push(j); }, function (j) { late.push(j); }); late.forEach(function (j) { Q.push(j); }); }
+  while (B.jobs.length && performance.now() - t0 < ms && jobNext(B.jobs));
 }
 function bakeUse(B) { bg = B.c; BAKE = null; }
 function bakeGo(ms) { // the match's map

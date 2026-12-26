@@ -96,6 +96,62 @@ const GRD = (function () {
   function* paint(o) {
     const W = o.W, HH = o.H, T = o.T, E = o.E, P = o.P, g = o.g, B = 48, im = g.createImageData(W, B), d = new Uint32Array(im.data.buffer), M = new Float32Array(W), Z = new Float64Array(W + 2), HW = (W >> 1) + 1; let h7 = new Float64Array(W), g7 = new Float64Array(W);
     const m1 = gField(W, HH, 26, function (x, y, i, j) { return H(i, j, 61); }), m2 = gField(W, HH, 9, function (x, y, i, j) { return H(i, j, 62); }), A = new Float32Array(W), C = new Float32Array(W), at = function (x, y) { return x < 0 || y < 0 || x >= W || y >= HH ? TE.LEAF : T[y * W + x]; };
+    // One pixel of each kind of ground: its tone, n; rmp its colours where they aren't its own kind's; col a colour outright. Each
+    // kind is a function of its own, as a browser compiles a function whole and again whenever it meets something new in it: all
+    // in one, the first map spent most of its time on that (v146: its ground now takes under two thirds as long to paint).
+    let rmp = null, col = 0;
+    const grow = function (x, y, t, r, m, up, dn, lf, rt, up2, xl2, h0, h1) { let n = 3;
+        if (t === TE.TALL) { const h = H(x, y >> 1, 7); n = h < 0.3 ? 0.5 : h > 0.8 ? 1.5 : 1; } // the dark at the roots: the clumps stand over it
+        else {
+          n = t === TE.LEAF ? (m > 0.56 ? 3 : m < 0.4 ? 2 : 2.5) : m > 0.66 ? 4 : m > 0.57 ? 3.5 : m < 0.36 ? 2.5 : 3;
+          if (h0 < 0.06) n -= 1; else if (h1 < 0.06) n += 1; // a blade: a lit tip over a dark base
+          else if (H(x, y, 8) > 0.996) n = 5;
+          if (t !== TE.LEAF) { if (up === TE.TALL || lf === TE.TALL) n = 1; else if (up2 === TE.TALL || T[r + xl2] === TE.TALL) n = Math.min(n, 2); // tall grass throws a short shadow, away from the sun
+            if (up === TE.LEAF || lf === TE.LEAF) n = 1; else if (up2 === TE.LEAF || T[r + xl2] === TE.LEAF) n = Math.min(n, 2); } }
+        const cd = CL[dn], cu = CL[up];
+        if (cd < 2) n = 1; else if (cu < 2) n = Math.min(5, n + 1); else if (CL[lf] < 2 || CL[rt] < 2) n = Math.max(1, n - 1); // it stands over the ground below: a dark foot, a sunlit top edge
+      return n; };
+    const yard = function (x, y, up, dn, lf, rt) { let n = 3;
+        let Y = o.yards[0], bd = 1e9; for (let i = 0; i < o.yards.length; i++) { const q = o.yards[i], ex = x - q.x, ey = y - q.y; if (ex > q.r + 6 || ex < -q.r - 6 || ey > q.r + 6 || ey < -q.r - 6) continue; const v = Math.sqrt(ex * ex + ey * ey) - q.r; if (v < bd && (!q.p || v < 6)) { bd = v; Y = q; } } // the yard it lies in; two may touch
+        const dx = x - Y.x, dy = y - Y.y, q = ringAt(Y, x, y), rr = Math.hypot(dx, dy), h = H(q, Y.t, 41), b = h < 0.3 ? 2.5 : h > 0.75 ? 3.5 : 3; rmp = Y.t ? R.red : R.blue;
+        n = ringAt(Y, x + 1, y) !== q || ringAt(Y, x, y + 1) !== q ? 1.5 : ringAt(Y, x - 1, y) !== q || ringAt(Y, x, y - 1) !== q ? b + 0.5 : b;
+        const ax = Math.abs(dx), ay = Math.abs(dy), dg = Math.abs(dx - dy) * 0.7071, dh = Math.abs(dx + dy) * 0.7071, s1 = ax / 27 + ay / 7 < 1 || ax / 7 + ay / 27 < 1, s2 = dg / 19 + dh / 5.5 < 1 || dg / 5.5 + dh / 19 < 1;
+        if (Y.p) { // a tower's place: one thin ring of its team's colour, and stones gone from the rim where the road's earth shows
+          if (rr > Y.r - 13 && rr < Y.r - 9) { rmp = R.ink[Y.t]; n = rr < Y.r - 12 ? 1 : n - 0.5; } else if (rr > Y.r - 9 && h > 0.86 - Math.max(0, rr - Y.r + 7) * 0.04) { rmp = R.dirt; n = ringAt(Y, x, y - 1) !== q || ringAt(Y, x - 1, y) !== q ? 1.5 : 2.5; }
+          if (up !== TE.YARD || lf !== TE.YARD) n = Math.min(5, n + 1); else if (dn !== TE.YARD || rt !== TE.YARD) n = 0.5; }
+        else { if (rr > 33 && rr < 40) { rmp = R.ink[Y.t]; n = rr < 34 || rr > 39 ? 1 : n; } else if (s1 || s2) { rmp = R.ink[Y.t]; const sd = s1 ? (ax > ay ? dy * dx : -dy * dx) : (dg > dh ? (dx - dy) * (dx + dy) : -(dx - dy) * (dx + dy)); n = rr < 5 ? 5 : sd > 0 ? 2 : 4; } // each point lit on one side, shaded on the other
+        if (rr > Y.r - 9) n = rr > Y.r - 2 ? 0.5 : rr > Y.r - 3 ? 5 : n + 0.5; else if (rr > Y.r - 10) n = 1; } // a kerb round it
+      return n; };
+    const bare = function (x, y, t, r, m, c, up, dn, lf, rt, up2, xl2, rd2) { let n = 3;
+        if (t === TE.SAND) { const w0 = fs(x * 0.09) * 3 + m * 5, s = fs(y * 0.6 + w0), s2 = fs((y + 1) * 0.6 + w0); n = s > 0.92 ? 2 : s2 > 0.92 ? 4 : 3; if (n !== 3 && fs(x * 0.12 + fs(y * 0.09) * 2.5 + m * 3) < -0.15) n = 3; if (H(x, y, 9) > 0.997) n = 5; }
+        else if (t === TE.DIRT) { // packed earth: paler where feet and wheels keep to the middle of the road, a faint rut either side of it
+          const e = E[r + x] + (c - 0.5) * 9; n = m > 0.64 ? 3.5 : m < 0.36 ? 2.5 : 3; if (e > 17) n += e < 20 ? -0.5 : 0.5; const h = H(x, y, 9); if (h < 0.025) n -= 1; else if (h > 0.985) n += 0.5; if (fs(x * 0.31 + y * 0.12 + m * 9) > 0.985) n -= 0.5; }
+        else if (t === TE.ROCK) { plate(x, y); const v = PL[0], h = PL[1], b = PL[2]; plate(x - 1, y - 1); n = v < 1.1 ? 1 : PL[0] < 1.1 ? 4 : v < 2.2 && b ? 2.5 : h < 0.3 ? 2.5 : h > 0.75 ? 3.5 : 3; }
+        else if (t === TE.YARD) n = yard(x, y, up, dn, lf, rt);
+        else { rmp = o.side(x, y) ? R.red : R.blue; n = course(x, y); if (m < 0.38) n -= 0.5; }
+        const gd = CL[dn] === 2, gu = CL[up] === 2;
+        if (t === TE.PAVE && (up === TE.DIRT || lf === TE.DIRT || rt === TE.DIRT || dn === TE.DIRT) && H(x, y, 12) < 0.55) { rmp = R.dirt; n = 2.5; } // earth in the joints where the paving breaks up
+        if (gd && t !== TE.YARD && H(x, y, 11) < 0.5) { rmp = RP[dn]; n = 4; } // blade tips of the grass below poke up over the ground
+        else if (gu) n = Math.max(0, n - 2); else if (CL[up2] === 2) n = Math.max(0, n - 1); // the grass above throws a short shadow
+        else if (CL[lf] === 2 || CL[rt] === 2) n = Math.max(0, n - 1);
+        if (t === TE.PAVE && (gu || CL[lf] === 2 || CL[rt] === 2 || gd) && H(x, y, 12) < 0.4) { rmp = R.grass; n = 3; }
+        if (t !== TE.YARD) { const wd = !CL[up] || !CL[dn] || !CL[lf] || !CL[rt] ? 1 : !CL[up2] || !CL[T[rd2 + x]] || !CL[T[r + xl2]] ? 2 : 0; if (wd && rmp === RP[t]) n = wd === 1 ? 1 : Math.min(n, 2); } // wet by the river
+      return n; };
+    const river = function (x, y, t, r, m, up, dn, lf, rt, up2, ru2) { let n = 3;
+        const e = E[r + x], dz = ([0, 0.5, 0.75, 0.25][(x & 1) | ((y & 1) << 1)] - 0.375) * 5, land = CL[up] === 1 || CL[up] === 2 || CL[dn] === 1 || CL[dn] === 2 || CL[lf] === 1 || CL[lf] === 2 || CL[rt] === 1 || CL[rt] === 2;
+        if (t === TE.FORD) { n = m > 0.6 ? 4.5 : 4; if (fs(y * 0.7 + fs(x * 0.12) * 2.4) > 0.94) n = 3.5; } // ankle deep: the bed lightens it
+        else { n = e + dz < 5 ? 4.5 : e + dz < 12 ? 4 : e + dz < 21 ? 3.5 : 3; if (o.deep) n -= e + dz > 12 ? 1.5 : 1; if (m > 0.52 && fs(y * 0.34 + fs(x * 0.054) * 4) > 0.95) n += 0.5; }
+        const ov = up === TE.PLANK || up2 === TE.PLANK || T[(y > 3 ? r - 4 * W : ru2) + x] === TE.PLANK;
+        if (ov) n = 1; // the boardwalk's shade
+        else if (land) { if (H(x >> 1, y >> 1, 14) < 0.86) col = K.f; else n = 5; } // foam along the bank
+        else if (e < 3 && dn !== TE.PLANK && lf !== TE.PLANK && rt !== TE.PLANK) n = 5;
+      return n; };
+    const plank = function (x, y, r, up, dn, lf, rt, up2, xl2) { let n = 3;
+        const diag = o.diag, u = diag ? x - y + 8192 : x, v = diag ? x + y : y, pw = diag ? 7 : 6, p = Math.floor(u / pw), f = u - p * pw, h = H(p, 3, 13);
+        n = f === 0 ? 0.5 : f === 1 ? 4 : h < 0.25 ? 2.5 : h > 0.8 ? 3.5 : 3; if (f > 1 && H(p, (v >> 2) + (f << 5), 15) < 0.1) n -= 0.5; const jv = (v + Math.floor(h * 58) + 4096) % 58; if (f && jv < 2) n = jv ? 4 : 1; else if (f === (pw >> 1) + 1 && (jv === 4 || jv === 55)) n = 1; // boards of different lengths, each end nailed
+        if (f === (pw >> 1) && (E[r + x] === 4 || E[r + x] === 5)) n = 1;
+        if (CL[dn] !== 3 || CL[up] !== 3 || CL[lf] !== 3 || CL[rt] !== 3) n = f === 0 ? 0 : 1; else if (CL[up2] !== 3 || CL[T[r + xl2]] !== 3) n = Math.min(5, n + 1);
+      return n; };
     for (let y0 = 0; y0 < HH; y0 += B) { const ye = Math.min(HH, y0 + B);
       for (let y = y0; y < ye; y++) { if (y > y0 && (y - y0) % 16 === 0) yield; m1.row(y, A); m2.row(y, C); for (let x = 0; x < W; x++) M[x] = A[x] * 0.72 + C[x] * 0.28; if (P) for (let x = 0; x < W; x++) M[x] = 0.47 + (M[x] - 0.47) * 0.5;
         if (!(y & 1) || y === y0) for (let i = 0; i < HW; i++) Z[i] = H(i, y >> 1, 17); // two hashes most pixels share with their neighbours
@@ -103,55 +159,9 @@ const GRD = (function () {
         const r = y * W, ru = y > 0 ? r - W : r, rd = y < HH - 1 ? r + W : r, ru2 = y > 1 ? r - 2 * W : ru, rd2 = y < HH - 2 ? r + 2 * W : rd, od = (y - y0) * W;
         for (let x = 0; x < W; x++) {
           const t = T[r + x], cl = CL[t], xl = x > 0 ? x - 1 : 0, xr = x < W - 1 ? x + 1 : x, xl2 = x > 1 ? x - 2 : xl, up = T[ru + x], dn = T[rd + x], lf = T[r + xl], rt = T[r + xr], up2 = T[ru2 + x], m = M[x] + (CL[t] === 2 ? (Z[x >> 1] - 0.5) * 0.1 : 0);
-          let ramp = RP[t], n = 3, col = 0;
-          if (cl === 2) { // ----- what grows
-            if (t === TE.TALL) { const h = H(x, y >> 1, 7); n = h < 0.3 ? 0.5 : h > 0.8 ? 1.5 : 1; } // the dark at the roots: the clumps stand over it
-            else {
-              n = t === TE.LEAF ? (m > 0.56 ? 3 : m < 0.4 ? 2 : 2.5) : m > 0.66 ? 4 : m > 0.57 ? 3.5 : m < 0.36 ? 2.5 : 3;
-              if (h7[x] < 0.06) n -= 1; else if (g7[x] < 0.06) n += 1; // a blade: a lit tip over a dark base
-              else if (H(x, y, 8) > 0.996) n = 5;
-              if (t !== TE.LEAF) { if (up === TE.TALL || lf === TE.TALL) n = 1; else if (up2 === TE.TALL || T[r + xl2] === TE.TALL) n = Math.min(n, 2); // tall grass throws a short shadow, away from the sun
-                if (up === TE.LEAF || lf === TE.LEAF) n = 1; else if (up2 === TE.LEAF || T[r + xl2] === TE.LEAF) n = Math.min(n, 2); } }
-            const cd = CL[dn], cu = CL[up];
-            if (cd < 2) n = 1; else if (cu < 2) n = Math.min(5, n + 1); else if (CL[lf] < 2 || CL[rt] < 2) n = Math.max(1, n - 1); // it stands over the ground below: a dark foot, a sunlit top edge
-          } else if (cl === 1) { // ----- bare ground
-            if (t === TE.SAND) { const w0 = fs(x * 0.09) * 3 + m * 5, s = fs(y * 0.6 + w0), s2 = fs((y + 1) * 0.6 + w0); n = s > 0.92 ? 2 : s2 > 0.92 ? 4 : 3; if (n !== 3 && fs(x * 0.12 + fs(y * 0.09) * 2.5 + m * 3) < -0.15) n = 3; if (H(x, y, 9) > 0.997) n = 5; }
-            else if (t === TE.DIRT) { // packed earth: paler where feet and wheels keep to the middle of the road, a faint rut either side of it
-              const e = E[r + x] + (C[x] - 0.5) * 9; n = m > 0.64 ? 3.5 : m < 0.36 ? 2.5 : 3; if (e > 17) n += e < 20 ? -0.5 : 0.5; const h = H(x, y, 9); if (h < 0.025) n -= 1; else if (h > 0.985) n += 0.5; if (fs(x * 0.31 + y * 0.12 + m * 9) > 0.985) n -= 0.5; }
-            else if (t === TE.ROCK) { plate(x, y); const v = PL[0], h = PL[1], b = PL[2]; plate(x - 1, y - 1); n = v < 1.1 ? 1 : PL[0] < 1.1 ? 4 : v < 2.2 && b ? 2.5 : h < 0.3 ? 2.5 : h > 0.75 ? 3.5 : 3; }
-            else if (t === TE.YARD) { let Y = o.yards[0], bd = 1e9; for (let i = 0; i < o.yards.length; i++) { const q = o.yards[i], ex = x - q.x, ey = y - q.y; if (ex > q.r + 6 || ex < -q.r - 6 || ey > q.r + 6 || ey < -q.r - 6) continue; const v = Math.sqrt(ex * ex + ey * ey) - q.r; if (v < bd && (!q.p || v < 6)) { bd = v; Y = q; } } // the yard it lies in; two may touch
-              const dx = x - Y.x, dy = y - Y.y, q = ringAt(Y, x, y), rr = Math.hypot(dx, dy), h = H(q, Y.t, 41), b = h < 0.3 ? 2.5 : h > 0.75 ? 3.5 : 3; ramp = Y.t ? R.red : R.blue;
-              n = ringAt(Y, x + 1, y) !== q || ringAt(Y, x, y + 1) !== q ? 1.5 : ringAt(Y, x - 1, y) !== q || ringAt(Y, x, y - 1) !== q ? b + 0.5 : b;
-              const ax = Math.abs(dx), ay = Math.abs(dy), dg = Math.abs(dx - dy) * 0.7071, dh = Math.abs(dx + dy) * 0.7071, s1 = ax / 27 + ay / 7 < 1 || ax / 7 + ay / 27 < 1, s2 = dg / 19 + dh / 5.5 < 1 || dg / 5.5 + dh / 19 < 1;
-              if (Y.p) { // a tower's place: one thin ring of its team's colour, and stones gone from the rim where the road's earth shows
-                if (rr > Y.r - 13 && rr < Y.r - 9) { ramp = R.ink[Y.t]; n = rr < Y.r - 12 ? 1 : n - 0.5; } else if (rr > Y.r - 9 && h > 0.86 - Math.max(0, rr - Y.r + 7) * 0.04) { ramp = R.dirt; n = ringAt(Y, x, y - 1) !== q || ringAt(Y, x - 1, y) !== q ? 1.5 : 2.5; }
-                if (up !== TE.YARD || lf !== TE.YARD) n = Math.min(5, n + 1); else if (dn !== TE.YARD || rt !== TE.YARD) n = 0.5; }
-              else { if (rr > 33 && rr < 40) { ramp = R.ink[Y.t]; n = rr < 34 || rr > 39 ? 1 : n; } else if (s1 || s2) { ramp = R.ink[Y.t]; const sd = s1 ? (ax > ay ? dy * dx : -dy * dx) : (dg > dh ? (dx - dy) * (dx + dy) : -(dx - dy) * (dx + dy)); n = rr < 5 ? 5 : sd > 0 ? 2 : 4; } // each point lit on one side, shaded on the other
-              if (rr > Y.r - 9) n = rr > Y.r - 2 ? 0.5 : rr > Y.r - 3 ? 5 : n + 0.5; else if (rr > Y.r - 10) n = 1; } } // a kerb round it
-            else { ramp = o.side(x, y) ? R.red : R.blue; n = course(x, y); if (m < 0.38) n -= 0.5; }
-            const gd = CL[dn] === 2, gu = CL[up] === 2;
-            if (t === TE.PAVE && (up === TE.DIRT || lf === TE.DIRT || rt === TE.DIRT || dn === TE.DIRT) && H(x, y, 12) < 0.55) { ramp = R.dirt; n = 2.5; } // earth in the joints where the paving breaks up
-            if (gd && t !== TE.YARD && H(x, y, 11) < 0.5) { ramp = RP[dn]; n = 4; } // blade tips of the grass below poke up over the ground
-            else if (gu) n = Math.max(0, n - 2); else if (CL[up2] === 2) n = Math.max(0, n - 1); // the grass above throws a short shadow
-            else if (CL[lf] === 2 || CL[rt] === 2) n = Math.max(0, n - 1);
-            if (t === TE.PAVE && (gu || CL[lf] === 2 || CL[rt] === 2 || gd) && H(x, y, 12) < 0.4) { ramp = R.grass; n = 3; }
-            if (t !== TE.YARD) { const wd = !CL[up] || !CL[dn] || !CL[lf] || !CL[rt] ? 1 : !CL[up2] || !CL[T[rd2 + x]] || !CL[T[r + xl2]] ? 2 : 0; if (wd && ramp === RP[t]) n = wd === 1 ? 1 : Math.min(n, 2); } // wet by the river
-          } else if (cl === 0) { // ----- the river
-            const e = E[r + x], dz = ([0, 0.5, 0.75, 0.25][(x & 1) | ((y & 1) << 1)] - 0.375) * 5, land = CL[up] === 1 || CL[up] === 2 || CL[dn] === 1 || CL[dn] === 2 || CL[lf] === 1 || CL[lf] === 2 || CL[rt] === 1 || CL[rt] === 2;
-            if (t === TE.FORD) { n = m > 0.6 ? 4.5 : 4; if (fs(y * 0.7 + fs(x * 0.12) * 2.4) > 0.94) n = 3.5; } // ankle deep: the bed lightens it
-            else { n = e + dz < 5 ? 4.5 : e + dz < 12 ? 4 : e + dz < 21 ? 3.5 : 3; if (o.deep) n -= e + dz > 12 ? 1.5 : 1; if (m > 0.52 && fs(y * 0.34 + fs(x * 0.054) * 4) > 0.95) n += 0.5; }
-            const ov = up === TE.PLANK || up2 === TE.PLANK || T[(y > 3 ? r - 4 * W : ru2) + x] === TE.PLANK;
-            if (ov) n = 1; // the boardwalk's shade
-            else if (land) { if (H(x >> 1, y >> 1, 14) < 0.86) col = K.f; else n = 5; } // foam along the bank
-            else if (e < 3 && dn !== TE.PLANK && lf !== TE.PLANK && rt !== TE.PLANK) n = 5;
-          } else { // ----- a boardwalk: planks across the road, each with its own tone, a lit edge, a dark seam and its nails
-            const diag = o.diag, u = diag ? x - y + 8192 : x, v = diag ? x + y : y, pw = diag ? 7 : 6, p = Math.floor(u / pw), f = u - p * pw, h = H(p, 3, 13);
-            n = f === 0 ? 0.5 : f === 1 ? 4 : h < 0.25 ? 2.5 : h > 0.8 ? 3.5 : 3; if (f > 1 && H(p, (v >> 2) + (f << 5), 15) < 0.1) n -= 0.5; const jv = (v + Math.floor(h * 58) + 4096) % 58; if (f && jv < 2) n = jv ? 4 : 1; else if (f === (pw >> 1) + 1 && (jv === 4 || jv === 55)) n = 1; // boards of different lengths, each end nailed
-            if (f === (pw >> 1) && (E[r + x] === 4 || E[r + x] === 5)) n = 1;
-            if (CL[dn] !== 3 || CL[up] !== 3 || CL[lf] !== 3 || CL[rt] !== 3) n = f === 0 ? 0 : 1; else if (CL[up2] !== 3 || CL[T[r + xl2]] !== 3) n = Math.min(5, n + 1);
-          }
-          if (P) { const q = P[r + x]; n += ((q & 7) - 3) / 2; if (q > 7 && h7[x] < 0.9) { ramp = q & 8 ? CHALK : R.ink[q >> 5]; n += 0.5; } }
-          d[od + x] = col || ramp[n < 0 ? 0 : n > 5 ? 10 : Math.round(n * 2)];
+          rmp = RP[t]; col = 0; let n = cl === 2 ? grow(x, y, t, r, m, up, dn, lf, rt, up2, xl2, h7[x], g7[x]) : cl === 1 ? bare(x, y, t, r, m, C[x], up, dn, lf, rt, up2, xl2, rd2) : cl === 0 ? river(x, y, t, r, m, up, dn, lf, rt, up2, ru2) : plank(x, y, r, up, dn, lf, rt, up2, xl2);
+          if (P) { const q = P[r + x]; n += ((q & 7) - 3) / 2; if (q > 7 && h7[x] < 0.9) { rmp = q & 8 ? CHALK : R.ink[q >> 5]; n += 0.5; } }
+          d[od + x] = col || rmp[n < 0 ? 0 : n > 5 ? 10 : Math.round(n * 2)];
         } }
       // the stamps, on a jittered grid of 9-pixel squares, where all of one lies on its own ground
       for (let cy = Math.floor((y0 - 8) / 9); cy <= Math.floor(ye / 9); cy++) for (let cx = -1; cx <= W / 9; cx++) {

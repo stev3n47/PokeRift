@@ -192,31 +192,35 @@ const STK = (function () {
     const FS = 0.7, ri = r * Math.cos(Math.PI / 6), zb = foot ? 0 : Math.round(H * 0.3), zt = H - Math.round(H * (foot ? 0.42 : 0.3)), w = Math.ceil(r * 2) + 3, d = Math.ceil(r * 2 * FS) + 3, cx = w / 2, cy = d / 2;
     const ramp = CRYS[team].map(function (c) { return [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)]; }), n0 = ramp.length - 1;
     const C = document.createElement('canvas'); C.width = w * H; C.height = d; const g = C.getContext('2d'), img = g.createImageData(w * H, d), px = img.data;
-    const ca = Math.cos(a), sa = Math.sin(a), V = [0, Math.SQRT1_2, Math.SQRT1_2];
-    for (let z = 0; z < H; z++) { const zc = z + 0.5, sc = zc < zb ? zc / zb : zc > zt ? (H - zc) / (H - zt) : 1;
-      for (let y = 0; y < d; y++) for (let x = 0; x < w; x++) {
-        const u = x + 0.5 - cx, v = (y + 0.5 - cy) / FS, U = u * ca + v * sa, W2 = -u * sa + v * ca; // the voxel in the crystal's own frame
-        let best = -1e9, k0 = 0; for (let k = 0; k < 6; k++) { const th = k * Math.PI / 3 + Math.PI / 6, p = U * Math.cos(th) + W2 * Math.sin(th); if (p > best) { best = p; k0 = k; } }
-        if (best > ri * sc) continue;
-        // its face's normal: upright on the prism, tipped up or down on the points; turned back into the map's frame
-        const th = k0 * Math.PI / 3 + Math.PI / 6, tz = zc < zb ? -ri / zb : zc > zt ? ri / (H - zt) : 0;
-        let nu = Math.cos(th), nv = Math.sin(th), nz = tz; const nn = Math.hypot(nu, nv, nz); nu /= nn; nv /= nn; nz /= nn;
-        const nx = nu * ca - nv * sa, ny = nu * sa + nv * ca, dl = nx * L[0] + ny * L[1] + nz * L[2];
-        const rx = 2 * dl * nx - L[0], ry = 2 * dl * ny - L[1], rz = 2 * dl * nz - L[2], sp = Math.max(0, rx * V[0] + ry * V[1] + rz * V[2]);
-        const lv = 0.17 + 0.64 * Math.max(0, (dl + 0.35) / 1.35) + 1.0 * Math.pow(sp, 4) + 0.14 * (zc / H - 0.5);
-        let idx = Math.round(1 + lv * (n0 - 1)); idx = idx < 1 ? 1 : idx > n0 ? n0 : idx;
-        const c = ramp[idx], o = (y * w * H + z * w + x) * 4; px[o] = c[0]; px[o + 1] = c[1]; px[o + 2] = c[2]; px[o + 3] = 255;
-      } }
+    const ca = Math.cos(a), sa = Math.sin(a), V = [0, Math.SQRT1_2, Math.SQRT1_2], fc = [], fs = [], far = new Float64Array(w * d), face = new Uint8Array(w * d), lvs = [];
+    for (let k = 0; k < 6; k++) { const th = k * Math.PI / 3 + Math.PI / 6; fc.push(Math.cos(th)); fs.push(Math.sin(th)); }
+    // over each point of its floor plan: which of its six faces is nearest, and how far out toward it. The same at every height (v146: worked out once, not at each)
+    for (let y = 0; y < d; y++) for (let x = 0; x < w; x++) {
+      const u = x + 0.5 - cx, v = (y + 0.5 - cy) / FS, U = u * ca + v * sa, W2 = -u * sa + v * ca; // the voxel in the crystal's own frame
+      let best = -1e9, k0 = 0; for (let k = 0; k < 6; k++) { const p = U * fc[k] + W2 * fs[k]; if (p > best) { best = p; k0 = k; } } far[y * w + x] = best; face[y * w + x] = k0;
+    }
+    // the light on each face: on its lower point, its prism and its upper point
+    for (let q = 0; q < 3; q++) for (let k = 0; k < 6; k++) {
+      // its face's normal: upright on the prism, tipped up or down on the points; turned back into the map's frame
+      const tz = q === 0 ? -ri / zb : q === 2 ? ri / (H - zt) : 0; let nu = fc[k], nv = fs[k], nz = tz; const nn = Math.hypot(nu, nv, nz); nu /= nn; nv /= nn; nz /= nn;
+      const nx = nu * ca - nv * sa, ny = nu * sa + nv * ca, dl = nx * L[0] + ny * L[1] + nz * L[2];
+      const rx = 2 * dl * nx - L[0], ry = 2 * dl * ny - L[1], rz = 2 * dl * nz - L[2], sp = Math.max(0, rx * V[0] + ry * V[1] + rz * V[2]);
+      lvs.push(0.17 + 0.64 * Math.max(0, (dl + 0.35) / 1.35) + 1.0 * Math.pow(sp, 4));
+    }
+    for (let z = 0; z < H; z++) { const zc = z + 0.5, sc = zc < zb ? zc / zb : zc > zt ? (H - zc) / (H - zt) : 1, q = zc < zb ? 0 : zc > zt ? 12 : 6, col = [];
+      for (let k = 0; k < 6; k++) { let idx = Math.round(1 + (lvs[q + k] + 0.14 * (zc / H - 0.5)) * (n0 - 1)); col.push(ramp[idx < 1 ? 1 : idx > n0 ? n0 : idx]); }
+      for (let i = 0, y = 0; y < d; y++) for (let x = 0; x < w; x++, i++) { if (far[i] > ri * sc) continue; const c = col[face[i]], o = (y * w * H + z * w + x) * 4; px[o] = c[0]; px[o + 1] = c[1]; px[o + 2] = c[2]; px[o + 3] = 255; } }
     g.putImageData(img, 0, 0);
     return { w: w, d: d, h: H, sl: C, ax: cx, ay: cy, sh: null, sx0: 0, sy0: 0, id: nid++, k: 'crystal', wide: w, sway: 0 };
   }
   // the frames of one crystal: crystals(team, r, H)[frame]. A set is built a frame at a time, so warm can spread one
   // over idle moments (on a phone a set takes most of a tenth of a second); one still unbuilt when wanted is finished.
-  function crysSet(team, r, H) { const key = team + ':' + r + ':' + H; return crys[key] || (crys[key] = { f: [], team: team, r: r, H: H }); }
-  function crysStep(q) { q.f.push(crystal(q.team, q.r, q.H, q.f.length / CFR * Math.PI / 3)); }
-  function crystals(team, r, H) { const q = crysSet(team, r, H); while (q.f.length < CFR) crysStep(q); return q.f; }
+  function crysSet(team, r, H) { const key = team + ':' + r + ':' + H; return crys[key] || (crys[key] = { f: [], n: 0, team: team, r: r, H: H }); }
+  function crysMake(q, i) { if (!q.f[i]) { q.f[i] = crystal(q.team, q.r, q.H, i / CFR * Math.PI / 3); q.n++; } return q.f[i]; }
+  function crysStep(q) { let i = 0; while (q.f[i]) i++; crysMake(q, i); }
+  function crystals(team, r, H) { const q = crysSet(team, r, H); while (q.n < CFR) crysStep(q); return q.f; }
   function shard(team, r, H, i) { const k = 's' + team + ':' + r + ':' + H + ':' + i; return crys[k] || (crys[k] = crystal(team, r, H, i * Math.PI / 9, true)); } // one still, rooted crystal, turned one of three ways (v137)
-  function crysFrame(team, r, H, i) { const q = crysSet(team, r, H); while (q.f.length <= i) crysStep(q); return q.f[i]; } // one frame, building only up to it (v128)
+  function crysFrame(team, r, H, i) { return crysMake(crysSet(team, r, H), i); } // one frame, and only that one (v146)
   // ----- the cache of stacked renders -----
   // The models are built in a fixed order (so each has the same id on every device), one at a time: all at once when a
   // map is first painted (models), or a few in each idle moment on the menu before that (warm), as on a phone the set
@@ -238,9 +242,9 @@ const STK = (function () {
   // sets: crystals to build after the models, each [team, r, H]
   let cq = [], warming = false;
   function warm(sets) {
-    plan(); if (sets) sets.forEach(function (q) { const c = crysSet(q[0], q[1], q[2]); if (c.f.length < CFR) cq.push(c); });
+    plan(); if (sets) sets.forEach(function (q) { const c = crysSet(q[0], q[1], q[2]); if (c.n < CFR) cq.push(c); });
     const later = typeof requestIdleCallback === 'function' ? function (f) { requestIdleCallback(f, { timeout: 1000 }); } : function (f) { setTimeout(f, 40); };
-    const left = function () { while (cq.length && cq[0].f.length >= CFR) cq.shift(); return jobs.length || cq.length; };
+    const left = function () { while (cq.length && cq[0].n >= CFR) cq.shift(); return jobs.length || cq.length; };
     const go = function () { const t0 = performance.now(); while (left() && performance.now() - t0 < 8) { if (jobs.length) step(); else crysStep(cq[0]); } if (left()) later(go); else warming = false; };
     if (!warming && left()) { warming = true; later(go); }
   }

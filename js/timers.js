@@ -4,7 +4,7 @@
 // small chip with its picture and how long. What is up or going on comes first, edged in gold (red for theirs), then the
 // soonest. A chip hops as its boss comes up, and its numbers jump at each of the last ten seconds. (Before v144 they were a line of
 // words, 'Snorlax is up · Sandstorm 56 s · Dragonite 0:29', two rows of it on a phone and right over the fight.)
-const TK = { soon: 10, gap: 6, w: [62, 84], face: [20, 28] }; // the last seconds, each marked; a chip's width and its picture's side (screen pixels), on a phone and on a wide screen
+const TK = { soon: 10, gap: 10, w: [62, 84], face: [20, 28] }; // the last seconds, each marked; a chip's width and its picture's side (screen pixels), on a phone and on a wide screen
 const tk = { S: null, C: {}, key: '', say: '' };
 function tkReset() { tk.S = null; tk.C = {}; tk.key = tk.say = ''; const b = $('boss'); b.textContent = ''; b.classList.add('hid'); }
 // A boss's timer is worth showing: not Snorlax once Rayquaza has taken its den (or will before it returns), and Rayquaza
@@ -53,5 +53,14 @@ function drawBoss() {
     if (C.b !== q.b) { C.b = q.b; C.t.textContent = q.b; C.odd = !C.odd; } if (C.em && C.emt !== q.em) { C.emt = q.em; C.em.textContent = q.em; }
     const cn = 'tk' + (q.cl ? ' ' + q.cl : '') + s + (C.go && S.t - C.go < 60 ? ' go' : '') + (s && C.odd ? ' tick' : ''); if (C.cn !== cn) { C.cn = cn; C.e.className = cn; } });
   const say = L.map(function (q) { return q.say; }).join('. '); if (tk.say !== say) { tk.say = say; b.setAttribute('aria-label', say); }
+}
+// The arrow in a chip at the screen's edge (main.js edgePtr): it points one of sixteen ways, in whole pixels, and nudges that way.
+function edgeArrow(c, key, a, col) {
+  const d = Math.round(a / Math.PI * 8) & 15, nud = !st.calm && !kyStill.matches && (S.t >> 4) & 1, k = d + col + nud + dpr; if (hc[key + 'A'] === k) return; hc[key + 'A'] = k; const N = 15, n = Math.max(1, Math.round(dpr * 1.2)), g = c.getContext('2d'), t = d * Math.PI / 8, ux = Math.cos(t), uy = Math.sin(t), T = kyRamp(col), P = [];
+  if (c.width !== N) c.width = c.height = N; c.style.width = c.style.height = N * n / dpr + 'px'; const im = g.createImageData(N, N), D = new Uint32Array(im.data.buffer);
+  const on = function (x, y) { const dx = x - 7 - (nud ? ux : 0), dy = y - 7 - (nud ? uy : 0), f = dx * ux + dy * uy, s = Math.abs(dy * ux - dx * uy); return f > -4.6 + (s < 4.6 ? (4.6 - s) * 0.45 : 0) && s < (5.2 - f) * 0.52 + 0.1; };
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (on(x, y)) P.push(x, y);
+  for (let i = 0; i < P.length; i += 2) for (let j = -1; j < 2; j++) for (let q = -1; q < 2; q++) { const X = P[i] + q, Y = P[i + 1] + j; if (X >= 0 && Y >= 0 && X < N && Y < N) D[Y * N + X] = KYE; }
+  for (let i = 0; i < P.length; i += 2) { const x = P[i], y = P[i + 1]; D[y * N + x] = !on(x, y - 1) ? T[4] : !on(x, y + 1) ? T[1] : T[y < 7 ? 3 : 2]; } g.putImageData(im, 0, 0);
 }
 if (typeof module !== 'undefined') module.exports = { TK: TK, tkTime: tkTime };

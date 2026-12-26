@@ -76,14 +76,16 @@ Left-handed controls, and attacking the weakest Pokémon in reach instead of the
 | `js/scars.js` | Arena damage: the marks moves leave on the ground |
 | `js/ground.js` | The maps' ground, painted a pixel at a time: what each art pixel is (water, sand, lawn, paving...), its colours, and where the trees and props stand |
 | `js/arena.js` | The Stadium: its pitch, track, wall, stands, and the crowd in them, each a small person seated or on their feet |
-| `js/brush.js` | Paints a map's ground on another thread, so a match starts sooner; where there is none, the page paints it itself |
+| `js/brush.js` | Paints a map's ground on another thread, and the towers and guardians on a second one, so a match starts sooner; where there is none, the page paints them itself |
 | `js/focus.js` | With touch controls, moves the camera over during a fight, so that you and whoever you fight aren't behind the buttons or panels |
 | `js/xray.js` | Whoever is behind a tree, a tower or a big body still shows: only the covered part, edged in their team's colour (yours in gold) |
 | `js/timers.js` | The timers under the score: bosses, weather, the other team's buffs, the hill and the next wave, each a small chip with its picture |
 | `js/minimap.js` | The minimap: a small painted copy of the real map, with towers, camps, portraits and fog on it |
 | `js/stick.js` | The thumbstick, drawn in pixels: it leans and lights up the way you push it |
+| `js/keys.js` | The battle buttons, drawn in pixels as real keys: a rim, a face that sinks when pressed, and a cooldown that sweeps round |
 | `js/ko.js` | The card while you are knocked out: who did it, what the damage was, and how long until you are back |
 | `js/finale.js` | The end of a match: VICTORY or DEFEAT in big pixel letters over a ribbon with the score; and the big words during one |
+| `js/cutin.js` | The call-out when an Ultimate is used: a pixel band with the Pokémon and the move's name |
 | `js/notes.js` | Notes and tips during a match, each with a picture; a tip lights up the button it speaks of |
 | `js/blast.js` | Blasts, dust, smoke, sparkles and coins, drawn in code |
 | `js/towers.js` | Towers, inhibitors, cores, ruins and banners, built stone by stone in code |

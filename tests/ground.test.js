@@ -57,9 +57,9 @@ test('every tower is one whole picture on its foot, and damage only takes stone 
   ['stone', 'tile', 'gold', 'dark', 'glow', 'moss'].forEach(function (k) { assert.ok(T.TWR[k].length >= 1, k); T.TWR[k].forEach(function (r) { assert.ok(r.length === 7 && r.every(function (q) { return /^#[0-9a-f]{6}$/.test(q); }), k + ' is seven tones'); }); });
 });
 test('every tower a match can show, at every stage of damage and as a ruin, is painted before the match', function () {
-  const v = vm.createContext({ Math: Math, console: console, WeakMap: WeakMap, module: { exports: {} } }); vm.runInContext(src('ground.js').replace(/^if \(typeof module.*$/m, '') + ';\n' + src('towers.js'), v);
+  const v = vm.createContext({ Math: Math, console: console, WeakMap: WeakMap, module: { exports: {} } }); vm.runInContext(src('ground.js').replace(/^if \(typeof module.*$/m, '') + ';\n' + src('towers.js') + ';\n' + src('brush.js'), v);
   v.map = { decor: [], structDefs: [0, 1].map(function (t) { const x = t ? 3000 : 0; return [{ k: 'tow', o: 0, x: x + 900, y: 0 }, { k: 'tow', o: 1, x: x + 500, y: 0 }, { k: 'core', x: x, y: 0 }, { k: 'inhib', x: x + 200, y: 0 }]; }) }; v.got = {}; v.first = []; v.rest = [];
-  vm.runInContext('towerPic = function (t, lv, g) { got[t + ":" + lv + ":" + g] = 1; }; towerShade = towerSlice = function () { }; towersWarm(map, function (d) { return d.x < 600; }, function (f) { first.push(f); }, function (f) { rest.push(f); }); first.forEach(function (f) { f(); });', v);
+  vm.runInContext('towerPic = function (t, lv, g) { got[t + ":" + lv + ":" + g] = 1; }; towerShade = function () { }; towerSlice = function () { return true; }; towersWarm(map, function (d) { return d.x < 600; }, function (f) { first.push(f); }, function (f) { rest.push(f); }); first.forEach(function (f) { f(); });', v);
   assert.deepStrictEqual(Object.keys(v.got).sort(), ['0:1:0', '0:2:0', '0:3:0', '1:1:0', '1:2:0', '1:3:0'], 'the kinds in view where the match starts come first, whole (v144)'); v.rest.forEach(function (f) { f(); });
   assert.strictEqual(Object.keys(v.got).length, 40, Object.keys(v.got).join(' ')); // two teams, four kinds, whole to ruin
 });

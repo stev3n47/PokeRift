@@ -262,7 +262,7 @@ function drawDecor(d, t) {
 function towersWarm(map, near, add, later) {
   const had = {}, first = {}, all = []; [0, 1].forEach(function (team) { map.structDefs[team].forEach(function (d) { const lv = towerLv(d); all.push([team, lv]); if (near(d)) first[lv] = 1; }); });
   all.forEach(function (q) { const team = q[0], lv = q[1], id = team + ':' + lv, put = first[lv] ? add : later; if (had[id]) return; had[id] = 1; put(function () { towerShade(lv); });
-    for (let g = 0; g < 5; g++) { const to = g ? later : put, k = lv + ':' + g; if (!had['c' + k] && !TWK['0:' + k] && !TWK['1:' + k]) for (let i = 1; i < TWCUT; i++) to(function () { if (!TWK['0:' + k] && !TWK['1:' + k]) towerSlice(lv, g); }); had['c' + k] = 1; to(function () { towerPic(team, lv, g); }); } });
+    for (let g = 0; g < 5; g++) { const to = g ? later : put, k = lv + ':' + g; to(function () { if (TWK[team + ':' + k]) return; if (masonHas(k)) return WAIT; if (!towerSlice(lv, g)) return AGAIN; towerPic(team, lv, g); }); } }); // a slice of it at a time, or all of it from its own thread (js/brush.js)
   const D = map.decor.filter(function (d) { return d.dec === 'tot' || d.dec === 'ban'; }), tot = D.filter(function (d) { return d.dec === 'tot'; }), done = {}; if (tot.length && !TWK.g1) guardWarm(tot.some(near) ? add : later);
   D.forEach(function (d) { const k = d.dec + d.team; if (done[k]) return; done[k] = 1; const n = d.dec === 'tot' ? BZN : BNN; for (let f = 0; f < n; f++) later(function () { if (d.dec === 'tot') bzFlame(d.team, f); else bnCloth(d.team, f); }); });
 }

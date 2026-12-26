@@ -103,7 +103,7 @@ function guardShade() {
   for (let z = 0; z < 44; z++) { const r = z < 5 ? 13.4 : z < 19 ? 10 : z < 33 ? 11 : 0, cx = 15 + z * 0.33, cy = 11 + z * 0.276, sq = z < 5 ? TWSQ : 0.5; if (r) for (let y = Math.ceil(cy - r * sq); y <= cy + r * sq; y++) { const w = r * Math.sqrt(Math.max(0, 1 - (y - cy) * (y - cy) / (r * r * sq * sq))); g.fillRect(Math.round(cx - w), y, Math.round(w * 2), 1); } else { g.fillRect(Math.round(cx - 14), Math.round(cy), 3, 1); g.fillRect(Math.round(cx + 12), Math.round(cy), 3, 1); } }
   const q = document.createElement('canvas'), G = q.getContext('2d'); q.width = W; q.height = H; G.globalAlpha = 0.26; G.drawImage(c, 0, 0); return (TWK.gs = { c: q, w: W, h: H, ax: 15, ay: 11 });
 }
-function guardWarm(add) { for (let i = 0; i < GDH / 2; i++) add(function () { if (!TWK.g0 || !TWK.g1) guardSlice(); }); add(function () { guardPic(0); guardPic(1); GDP = null; guardShade(); }); }
+function guardWarm(add) { add(function () { if (!TWK.g0 || !TWK.g1) { if (masonHas('g')) return WAIT; if (!guardSlice()) return AGAIN; } guardPic(0); guardPic(1); GDP = null; guardShade(); }); }
 
 // ===== The wild places (v138): the boss dens' seals and the camps' nests =====
 // Until v138 a den was a blank patch of paving and a camp a bare patch of earth, with only a number on them to say when
