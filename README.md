@@ -97,7 +97,8 @@ Left-handed controls, and attacking the weakest Pokémon in reach instead of the
 | `js/life.js` | The hour of the day and its light, reflections and sun glints on the water, light shafts through the canopy, butterflies, and tower crystals that flare and shatter |
 | `js/moveanims.js` | Pokémon Showdown's move animations (generated, see below) |
 | `js/moveanim.js` | Plays those animations on the map |
-| `js/movefx.js` | Which pixel-art effect each part of each Pokémon move plays (`js/main.js` draws them) |
+| `js/mdfx.js` | Each Pokémon move's own Mystery Dungeon effect: which pictures it plays (a table built by `tools/build-mdfx.py`), fetching them, and playing them on the map |
+| `js/movefx.js` | The pixelfx effect each part of each Pokémon move plays where its own can't be had (`js/main.js` draws them) |
 | `js/ults.js` | Ultimates' own shapes: what a charge wears, what goes round a beam, and what falls |
 | `js/main.js` | Pick screen, controls, the pixel-art renderer and the HUD |
 | `img/` | Effect art cut from free itch.io packs and the menu's pictures of the maps. [img/CREDITS.md](img/CREDITS.md) lists each file's pack and author |
@@ -112,6 +113,7 @@ Left-handed controls, and attacking the weakest Pokémon in reach instead of the
 | `tools/build-art.py` | Builds the images in `img/` from the downloaded packs |
 | `tools/build-stage.cjs` | Takes the menu's map pictures (`img/stage-*.webp`, `img/maps.webp`) from the running game |
 | `tools/music.js` | Builds `music/` from the downloaded music pack |
+| `tools/build-mdfx.py` | Builds the table in `js/mdfx.js` from a copy of the PMD Origins archive, with the picks made by hand for moves it has nothing for |
 | `tools/build-moveanims.js` | Builds `js/moveanims.js` and `img/fx/` from the Pokémon Showdown client |
 | `tools/cross/` | Builds `cross/` and `js/cross.js` from the sheets in `assets/roster/`: `python3 tools/cross/build.py --js js/cross.js` (Python 3 with numpy and Pillow). `cross.json` holds each fighter's types, stats, moves, Ultimate and the sheet frames of each animation; `python3 tools/cross/contact.py <sheet> <out.png>` draws a sheet's frames numbered, for picking them |
 | `tools/sim.js` | Runs CPU-only matches in Node for balance checks (Pokémon only: it leaves `js/cross.js` out, like the tests other than `tests/cross.test.js`) |
@@ -158,6 +160,10 @@ The images in `img/` are cut from the packs listed in [img/CREDITS.md](img/CREDI
 ### Rebuilding the music
 
 The files in `music/` come from xDeviruchi's [16-bit Fantasy & Adventure](https://xdeviruchi.itch.io/16-bit-fantasy-adventure-music-pack) pack (free on itch.io). Download it, unzip it, then run `node tools/music.js "<pack>/Loopable + one shots/wav"`. It needs ffmpeg. The tracks and their loop points are listed in `js/music.js` (`TRACKS`); each file is the track's intro and loop plus half a second of the loop again, at -14 LUFS, as a 128 kbit/s MP3.
+
+### Rebuilding the move effects' table
+
+`git clone --depth 1 --filter=blob:none --sparse https://github.com/audinowho/DumpAsset` somewhere outside this repository, `git sparse-checkout set Data/Skill Content/Particle Content/Beam` in it, then `python3 -I tools/build-mdfx.py path/to/DumpAsset`. It reads which pictures each move plays and how big their frames are, and writes only that table into `js/mdfx.js`; `--check` prints the counts without writing. Moves the archive has nothing for are in `PICKS` at the top of the script.
 
 ### Rebuilding the move animations
 
@@ -216,7 +222,7 @@ The sim prints each match's result (on the Rift, KOs, structures destroyed and w
 - **Music:** original music by Marllon Silva (xDeviruchi), from [16-bit Fantasy & Adventure](https://xdeviruchi.itch.io/16-bit-fantasy-adventure-music-pack) ([YouTube](https://www.youtube.com/xdeviruchi)), used under the pack's license, which allows games. The tracks in `music/` are part of the game only and may not be passed on as music; get the pack from its own page.
 - **Cries:** from the [PokéAPI cries archive](https://github.com/PokeAPI/cries).
 - **Held item icons:** the item sprites of [PokéAPI's sprites](https://github.com/PokeAPI/sprites) (`sprites/items/`), downloaded while playing and not kept in this repository.
-- **Move sounds:** from the [PMD Origins asset archive](https://github.com/audinowho/DumpAsset).
-- **Rights:** cries and move sounds are official game audio, and the item icons official game art. Pokémon and all related names © Nintendo, Creatures Inc. and GAME FREAK inc.
+- **Move sounds and move effects:** from the [PMD Origins asset archive](https://github.com/audinowho/DumpAsset), downloaded while playing and not kept in this repository. The effects are Pokémon Mystery Dungeon's own, and which move plays which is mostly PMD Origins' data (an idea taken from [IsleMon](https://github.com/stev3n47/IsleMon)). Without them a move plays its pixelfx effect.
+- **Rights:** cries and move sounds are official game audio, and the item icons and move effects official game art. Pokémon and all related names © Nintendo, Creatures Inc. and GAME FREAK inc.
 
 This is an unofficial, non-commercial fan project and is not affiliated with them.
