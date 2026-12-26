@@ -25,9 +25,13 @@ function drawRecap(H) {
     d.appendChild(bar); d.appendChild(el('em', '', String(g.d))); r.appendChild(d); });
   setTxt('deadl', ko.lost ? 'Dropped ' + ko.lost + ' ◆' : ''); hc.kob = -1;
 }
+// A move's name that its piece of the bar has no room for (v165: it was cut off mid-word, "ENERGY BAL"): as many of its
+// words as fit, or none. wide(s): whether s is too long for it.
+function koWord(name, wide) { let w = name; while (w && wide(w)) w = w.indexOf(' ') < 0 ? '' : w.slice(0, w.lastIndexOf(' ')); return w.length > 2 ? w : ''; }
+function koFit() { $('recap').querySelectorAll('i').forEach(function (i) { const n = i.textContent; if (n && i.clientWidth) i.textContent = koWord(n, function (s) { i.textContent = s; return i.scrollWidth > i.clientWidth; }); }); }
 // Each time the HUD is brought up to date: the seconds left and the meter, in 20 steps.
 function koTick(H) {
   const s = Math.ceil(H.respawn / 60), all = Math.max(1, H.ko && H.ko.wait || H.respawn), n = Math.max(0, Math.min(20, Math.round((1 - H.respawn / all) * 20))), e = $('deadt');
-  if (hc.kos !== s) { hc.kos = s; e.textContent = s; e.classList.toggle('near', s <= 3); e.classList.remove('tick'); void e.offsetWidth; e.classList.add('tick'); } if (hc.kob !== n) { hc.kob = n; $('kom').style.setProperty('--n', n); }
+  if (hc.kos !== s) { hc.kos = s; e.textContent = s; e.classList.toggle('near', s <= 3); e.classList.remove('tick'); void e.offsetWidth; e.classList.add('tick'); } if (hc.kob !== n) { if (hc.kob === -1) koFit(); hc.kob = n; $('kom').style.setProperty('--n', n); }
 }
-if (typeof module !== 'undefined') module.exports = { koTally: koTally };
+if (typeof module !== 'undefined') module.exports = { koTally: koTally, koWord: koWord };

@@ -30,9 +30,16 @@ const STK = (function () {
     pink: ['#5a3050', '#a04870', '#e07898', '#ffb0c8'],
     blue: ['#384070', '#4870c0', '#78b0f0', '#c0e4ff'],
     gold: ['#6a4a20', '#c08a20', '#f0c840', '#fff0a0'],
-    berry: ['#4a2030', '#902838', '#d84850', '#ff9a90']
+    berry: ['#4a2030', '#902838', '#d84850', '#ff9a90'],
+    // v165: the trees with a character of their own: wisteria, maple, birch and willow, a birch's bark, hydrangea
+    wist: ['#2c2a50', '#3e386c', '#564c8c', '#7466ac', '#9786c8', '#b8a8de', '#d8caf0', '#f3eaff'],
+    maple: ['#3c2432', '#5c2c34', '#86382f', '#b24e2c', '#d66c30', '#ec9240', '#f8bc5c', '#ffe49a'],
+    birch: ['#2c4a34', '#3c6238', '#547c3c', '#749a42', '#98b84c', '#b9d05c', '#d8e47c', '#f2f6b0'],
+    willow: ['#22443c', '#2c5842', '#3e7048', '#568a4c', '#76a452', '#98be5e', '#bcd676', '#e0eea0'],
+    bark: ['#3a3640', '#6c6668', '#a8a29a', '#d2ccbe', '#ebe6d8', '#faf6ea'],
+    hydra: ['#2e3a78', '#4c62b8', '#7c96e0', '#aac4f8', '#dceaff']
   };
-  const MAT = []; const MID = {}; Object.keys(RAMPS).forEach(function (k) { MID[k] = MAT.length + 1; MAT.push(RAMPS[k]); });
+  let MRGB = null; const MAT = []; const MID = {}; Object.keys(RAMPS).forEach(function (k) { MID[k] = MAT.length + 1; MAT.push(RAMPS[k]); });
   const L = (function () { const x = -0.5, y = -0.42, z = 0.76, n = Math.hypot(x, y, z); return [x / n, y / n, z / n]; })(); // the sun: up, left and behind
   // value noise, so the leaves clump and the stones are uneven, the same on every device
   function hash(x, y, z, s) { let h = (x * 374761393 + y * 668265263 + z * 2147483647 + s * 1274126177) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; }
@@ -74,25 +81,31 @@ const STK = (function () {
   function bake(B, opt) {
     opt = opt || {}; const w = B.w, d = B.d, h = B.h, lift = opt.lift || 0, shadeK = opt.shade === undefined ? 0.45 : opt.shade, dith = opt.dith === undefined ? 0.05 : opt.dith, leaf = opt.leaf || 0, seed = opt.seed || 1;
     const C = document.createElement('canvas'); C.width = w * h; C.height = d; const g = C.getContext('2d'), img = g.createImageData(w * h, d), px = img.data;
-    const rgb = MAT.map(function (r) { return r.map(function (c) { return [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)]; }); });
+    const rgb = MRGB || (MRGB = MAT.map(function (r) { return r.map(function (c) { return [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)]; }); }));
     let top = 0, minX = w, maxX = 0;
     const N = w * d * h, V = new Float32Array(N).fill(-9), base = opt.base === undefined ? 0.16 : opt.base, I = function (x, y, z) { return (z * d + y) * w + x; };
     // the box again with an empty border two voxels wide, so its neighbours are read with no bounds to check (v134: half the
     // time); NB the 26 round a voxel, NW all 124 within two of it, with which way each pushes the surface's slope
-    const pw = w + 4, pd = d + 4, Q = new Uint8Array(pw * pd * (h + 4)), J = function (x, y, z) { return ((z + 2) * pd + y + 2) * pw + x + 2; }, NB = [], NO = [], NX = [], NY = [], NZ = [], NC = [], NI = [];
-    for (let z = 0; z < h; z++) for (let y = 0; y < d; y++) { const i = I(0, y, z); Q.set(B.v.subarray(i, i + w), J(0, y, z)); }
-    for (let k = -2; k <= 2; k++) for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { if (!i && !j && !k) continue; const q = 1 / (i * i + j * j + k * k), o = (k * pd + j) * pw + i, c = Math.abs(i) < 2 && Math.abs(j) < 2 && Math.abs(k) < 2; NO.push(o); NX.push(i * q); NY.push(j * q); NZ.push(k * q); NC.push(c ? 1 : 0); if (c) { NB.push(o); NI.push((k * d + j) * w + i); } }
+    const pw = w + 4, pd = d + 4, Q = new Uint8Array(pw * pd * (h + 4)), J = function (x, y, z) { return ((z + 2) * pd + y + 2) * pw + x + 2; }, NB = [], NO = [], NX = [], NY = [], NZ = [], NI = [], F = new Int8Array(Q.length);
+    for (let z = 0; z < h; z++) for (let y = 0; y < d; y++) { const i = I(0, y, z); Q.set(B.v.subarray(i, i + w), J(0, y, z)); } for (let i = 0; i < Q.length; i++) F[i] = Q[i] ? 1 : 0;
+    for (let k = -2; k <= 2; k++) for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { if (!i && !j && !k) continue; const q = 1 / (i * i + j * j + k * k), o = (k * pd + j) * pw + i, c = Math.abs(i) < 2 && Math.abs(j) < 2 && Math.abs(k) < 2; if (o > 0) { NO.push(o); NX.push(i * q); NY.push(j * q); NZ.push(k * q); } if (c) { NB.push(o); NI.push((k * d + j) * w + i); } }
+    const VO = Int32Array.from(NO), VX = Float64Array.from(NX), VY = Float64Array.from(NY), VZ = Float64Array.from(NZ);
     const SX = [], SY = [], SZ = []; for (let s = 2; s < 16; s++) { SX.push(Math.round(-L[0] * s)); SY.push(Math.round(-L[1] * s)); SZ.push(Math.round(L[2] * s)); } // the way to the sun
+    // (v165) What can be seen at all. The eye looks along y and z at once, so a voxel with others in front and above it, in its
+    // own column and the two beside it (a lean moves the slices a pixel or so), never shows: half a crown is its back and its
+    // underside, and lighting them was half the work. need: those that show, and their neighbours, which the smoothing reads.
+    const need = new Uint8Array(Q.length), dg = pw * pd + pw, cov = function (c) { return Q[c + dg] || Q[c + 2 * dg]; };
+    for (let z = 0; z < h; z++) for (let y = 0; y < d; y++) for (let x = 0, c = J(0, y, z); x < w; x++, c++) if (F[c] && !(cov(c) && cov(c - 1) && cov(c + 1))) { need[c] = 1; for (let k = 0; k < 26; k++) need[c + NB[k]] = 1; }
     // first the light at each voxel on the surface (-9: empty or inside)
     for (let z = 0; z < h; z++) for (let y = 0; y < d; y++) for (let x = 0, c = J(0, y, z); x < w; x++, c++) {
       if (!Q[c]) continue;
       top = Math.max(top, z); minX = Math.min(minX, x); maxX = Math.max(maxX, x);
       // inside: closed in all round. (The eye looks along y and z at once, so a voxel whose six faces touch others is
       // still seen where the one in front and above it is empty; a lean shifts that a pixel sideways too.)
-      let open = 0; for (let k = 0; k < 26; k++) if (!Q[c + NB[k]]) { open = 1; break; }
-      if (!open) continue;
-      let gx = 0, gy = 0, gz = 0, occ = 0;
-      for (let k = 0; k < 124; k++) if (Q[c + NO[k]]) { gx -= NX[k]; gy -= NY[k]; gz -= NZ[k]; occ += NC[k]; }
+      if (!need[c]) continue; let occ = 0; for (let k = 0; k < 26; k++) occ += F[c + NB[k]];
+      if (occ === 26) continue;
+      let gx = 0, gy = 0, gz = 0;
+      for (let k = 0; k < 62; k++) { const o = VO[k], e = F[c - o] - F[c + o]; gx += e * VX[k]; gy += e * VY[k]; gz += e * VZ[k]; } // the two either side of it cancel out
       const n = Math.hypot(gx, gy, gz) || 1, nx = gx / n, ny = gy / n, nz = gz / n;
       // wrapped light, so a side the sun only grazes is a middle tone, not black (as the art paints a crown's front)
       let lit = (nx * L[0] + ny * L[1] + nz * L[2] + 0.5) / 1.5; lit = lit < 0 ? 0 : lit;
@@ -112,7 +125,7 @@ const STK = (function () {
     }
     for (let z = 0; z < h; z++) for (let y = 0; y < d; y++) for (let x = 0; x < w; x++) {
       const m = B.at(x, y, z); if (!m) continue; const o = (y * w * h + z * w + x) * 4, ramp = rgb[m - 1], n0 = ramp.length - 1, v0 = V[I(x, y, z)];
-      if (v0 === -9) { const c = ramp[Math.max(1, Math.round(n0 * 0.35))]; px[o] = c[0]; px[o + 1] = c[1]; px[o + 2] = c[2]; px[o + 3] = 255; continue; } // inside: seen only through a gap a lean opens
+      if (v0 === -9 || !need[J(x, y, z)]) { const c = ramp[Math.max(1, Math.round(n0 * 0.35))]; px[o] = c[0]; px[o + 1] = c[1]; px[o + 2] = c[2]; px[o + 3] = 255; continue; } // inside: seen only through a gap a lean opens
       const v = v0 + (noise(x / 3.5, y / 3.5, z / 3.5, seed) - 0.5) * 2 * dith + (leaf ? (noise(x / 1.6, y / 1.6, z / 1.6, seed + 3) - 0.5) * 2 * leaf : 0);
       let idx = Math.round(1 + v * (n0 - 1) + (opt.tuft && m === opt.tuft[0] ? leaves(x, y - z, seed, opt.tuft[1], opt.tuft[2]) : 0)) + B.tone[I(x, y, z)]; idx = idx < 1 ? 1 : idx > n0 ? n0 : idx;
       const c = ramp[idx]; px[o] = c[0]; px[o + 1] = c[1]; px[o + 2] = c[2]; px[o + 3] = 255;
@@ -158,6 +171,52 @@ const STK = (function () {
     B.ell(cx, cy, 2, 7.5, 5.6, 7, MID[ramp], 1.9, 1.7, seed); for (let i = 0; i < 2; i++) B.ell(cx + (R() - 0.5) * 6, cy + (R() - 0.5) * 3, 3, 4.5, 3.4, 5, MID[ramp], 1.2, 2, seed + i + 1);
     if (dots) for (let i = 0; i < 7; i++) { const a = R() * 6.283, r = R() * 5, x = Math.round(cx + Math.cos(a) * r), y = Math.round(cy + Math.sin(a) * r * 0.75); let z = H - 1; while (z > 0 && !B.at(x, y, z)) z--; if (z > 2 && B.at(x, y, z) !== MID[dots]) { B.set(x, y, z + 1, MID[dots], 1); if (R() < 0.5) B.set(x + 1, y, z + 1, MID[dots], 0); } }
     return bake(B, { lift: 0.3, seed: seed, shade: 0.3, sway: 0.5, ax: cx, ay: cy, base: 0.3, smooth: 1, leaf: 0.04, col: RAMPS[ramp][5], tuft: [MID[ramp], 4.4, 3.6] });
+  }
+  // ----- trees with a character of their own (v165) -----
+  // Until v165 a wood was two shapes in five greens. These stand among them (js/ground.js tree): a giant that rises over the
+  // rest, wisteria on blue's half and maple on red's, birches between, willows by the water.
+  // lobes: leafy masses [x, y, z, r, rz], each a core with clumps all over it.
+  function crown(B, R, lobes, m, seed, k) {
+    lobes.forEach(function (q, j) { const x = q[0], y = q[1], z = q[2], r = q[3], rz = q[4]; B.ell(x, y, z, r * 0.9, r * 0.65, rz * 0.9, m, 1, 2.2, seed + j * 40);
+      for (let i = 0, n = Math.round(r * k); i < n; i++) { const a = R() * 6.283, e = Math.asin(R() * 1.5 - 0.5), c = r * (0.27 + R() * 0.13); B.ell(x + Math.cos(a) * Math.cos(e) * r * 0.86, y + Math.sin(a) * Math.cos(e) * r * 0.6, z + Math.sin(e) * rz * 0.86, c, c * 0.8, c * 0.85, m, 1.1, 1.7, seed + j * 40 + i); } });
+  }
+  // leaves or blossom hanging from under the crown: threads round its rim, from the leaf there down len or so
+  function hang(B, R, cx, cy, rx, ry, m, n, len, gap) {
+    for (let i = 0; i < n; i++) { const a = i / n * 6.283 + R() * 0.2, k = 0.8 + R() * 0.24, x = Math.round(cx + Math.cos(a) * rx * k), y = Math.round(cy + Math.sin(a) * ry * k); if (gap && Math.sin(a) > 0.72 && R() < 0.8) continue; let z = 0; while (z < B.h && B.at(x, y, z) !== m) z++; if (z >= B.h) continue; // (gap: the front stays open, so the trunk shows)
+      const l = Math.round(len * (0.55 + R() * 0.6)); for (let j = 1; j <= l && z - j > 1; j++) { B.set(x, y, z - j, m, j > l - 2 ? 1 : 0); if (j < l * 0.6) B.set(x + 1, y, z - j, m, -1); } }
+  }
+  const toned = function (B, m, n) { for (let i = 0; i < B.v.length; i++) if (B.v[i] === m) B.tone[i] += n; };
+  function giant(seed, ramp) {
+    const R = rng(seed), W = 46, D = 33, H = 58, B = new Box(W, D, H), cx = W / 2, cy = D / 2, tr = MID.trunk, lf = MID[ramp];
+    B.cyl(cx, cy, 0, 30, 4.2, 2.4, tr, 0.8, 1); for (let i = 0; i < 6; i++) { const a = i * 1.05 + R() * 0.5; for (let k = 0; k < 5; k++) B.cyl(cx + Math.cos(a) * (6.4 - k), cy + Math.sin(a) * (4.4 - k * 0.7), 0, k + 1, 1.3, 0.9, tr); } // it stands on spread roots
+    crown(B, R, [[cx - 8, cy + 1, 25, 11, 7], [cx + 9, cy, 28, 11, 7.5], [cx, cy - 1, 36, 14, 9], [cx - 2, cy - 1, 45, 8.5, 6.5]], lf, seed, 1.25);
+    for (let z = 1; z < 22; z++) for (let y = 0; y < D; y++) for (let x = 0; x < W; x++) if (B.at(x, y, z) === tr && !B.at(x - 1, y, z) && noise(x / 3, y / 3, z / 4, seed) > 0.5) B.set(x, y, z, MID.moss, 0);
+    toned(B, tr, 1); return bake(B, { lift: 0.34, seed: seed, shade: 0.42, sway: 0.8, ax: cx, ay: cy, base: 0.27, dith: 0.03, leaf: 0.05, col: RAMPS[ramp][5], tuft: [lf, 5.6, 4.4] });
+  }
+  function wisteria(seed, s) {
+    const R = rng(seed), W = Math.round(38 * s), D = Math.round(28 * s), H = Math.round(40 * s), B = new Box(W, D, H), cx = W / 2, cy = D / 2, lf = MID.wist, z = 24 * s;
+    B.cyl(cx, cy, 0, z, 2.4 * s, 1.4 * s, MID.trunk, 0.8, (R() - 0.5) * 7); crown(B, R, [[cx - 5 * s, cy, z, 10 * s, 5.4 * s], [cx + 6 * s, cy, z + 2 * s, 9.5 * s, 5 * s], [cx, cy - 1, z + 6 * s, 9 * s, 5 * s]], lf, seed, 1.3);
+    hang(B, R, cx, cy, 14.5 * s, 9.4 * s, lf, 40, 12 * s, 1); toned(B, MID.trunk, 1);
+    return bake(B, { lift: 0.34, seed: seed, shade: 0.34, sway: 1.2, ax: cx, ay: cy, base: 0.3, dith: 0.03, leaf: 0.06, col: RAMPS.wist[5], tuft: [lf, 3.4, 5.4] });
+  }
+  function willow(seed) {
+    const R = rng(seed), W = 42, D = 31, H = 40, B = new Box(W, D, H), cx = W / 2, cy = D / 2, lf = MID.willow;
+    B.cyl(cx, cy, 0, 24, 3, 1.8, MID.trunk, 0.8, -3); crown(B, R, [[cx - 7, cy, 24, 10, 6], [cx + 7, cy, 25, 10, 6], [cx, cy - 1, 29, 12, 7]], lf, seed, 1.2);
+    hang(B, R, cx, cy, 16.5, 11, lf, 58, 22, 1); hang(B, R, cx, cy, 11, 8, lf, 20, 12, 1); toned(B, MID.trunk, 1);
+    return bake(B, { lift: 0.4, seed: seed, shade: 0.32, sway: 1.7, ax: cx, ay: cy, base: 0.27, dith: 0.03, leaf: 0.06, col: RAMPS.willow[5], tuft: [lf, 2.8, 7] });
+  }
+  function birch(seed) {
+    const R = rng(seed), W = 28, D = 22, H = 48, B = new Box(W, D, H), cx = W / 2, cy = D / 2, lf = MID.birch, bk = MID.bark;
+    B.cyl(cx - 2, cy, 0, 34, 1.7, 1, bk, 0.9, -2.4); B.cyl(cx + 2, cy + 1, 0, 28, 1.4, 0.8, bk, 0.9, 5); // two stems from one root
+    for (let z = 2; z < 26; z++) for (let y = 0; y < D; y++) for (let x = 0; x < W; x++) if (B.at(x, y, z) === bk) B.tone[(z * D + y) * W + x] = hash(x >> 1, 1, z, seed) > 0.8 ? -3 : 1;
+    crown(B, R, [[cx - 4, cy, 24, 7, 4.2], [cx + 5, cy + 1, 28, 7, 4.4], [cx - 2, cy, 34, 7.6, 4.8], [cx, cy, 40, 5, 4]], lf, seed, 1.3);
+    return bake(B, { lift: 0.32, seed: seed, shade: 0.34, sway: 1.5, ax: cx, ay: cy, base: 0.3, dith: 0.03, leaf: 0.08, col: RAMPS.birch[5], tuft: [lf, 3.6, 3.2] });
+  }
+  // Low growth in other shapes than a ball: parts [x, y, r, height] over a w by d foot, with n puffs or berries of dots on it.
+  function shrub(seed, ramp, w, d, h, parts, dots, n, puff) {
+    const R = rng(seed), B = new Box(w, d, h), m = MID[ramp], dm = dots && MID[dots]; parts.forEach(function (q, i) { B.ell(q[0], q[1], q[3] * 0.25, q[2], q[2] * 0.74, q[3] * 0.72, m, 1.5, 1.8, seed + i); });
+    for (let i = 0, k = 0; i < n && k < n * 9; k++) { const x = 1 + (R() * (w - 2) | 0), y = 1 + (R() * (d - 2) | 0); let z = h - 2; while (z > 0 && !B.at(x, y, z)) z--; if (z < 2 || B.at(x, y, z) === dm) continue; i++; if (puff) B.ell(x + 0.5, y + 0.5, z + 0.6, puff, puff * 0.8, puff * 0.8, dm, 0.3, 1.5, seed + i); else { B.set(x, y, z + 1, dm, 1); if (R() < 0.5) B.set(x + 1, y, z, dm, 0); } }
+    return bake(B, { lift: 0.32, seed: seed, shade: 0.3, sway: 0.5, ax: w / 2, ay: d / 2, base: 0.3, leaf: 0.05, col: RAMPS[ramp][5], tuft: [m, 3.8, 3.4] });
   }
   // a stone: a lumpy ellipsoid, sunk a little into the ground, moss on its top
   function rock(seed, big, ramp) {
@@ -231,6 +290,12 @@ const STK = (function () {
     ['lime', 'green', 'teal', 'sea'].forEach(function (r, i) { add('oak', function () { return oak(11 + i * 7, r, 1); }); add('oak', function () { return oak(53 + i * 5, r, 1.08); }); add('oakS', function () { return oak(91 + i * 3, r, 0.8); }); });
     [[5, 1], [9, 1.1], [17, 0.9]].forEach(function (q) { add('pine', function () { return pine(q[0], q[1]); }); });
     [[3, 'lime'], [4, 'green', 'pink'], [6, 'lime', 'gold'], [8, 'green'], [10, 'lime', 'berry']].forEach(function (q) { add('bush', function () { return bush(q[0], q[1], q[2]); }); });
+    // v165: spreading, upright and tufted ones; hydrangeas, a berry thicket, heather. Then the trees with a character.
+    [['teal', 26, 15, 13, [[8, 8, 7, 11], [18, 8, 6.5, 9]], 'hydra', 9, 1.9], ['green', 25, 14, 11, [[7, 7, 6, 8], [17, 7, 7, 10]], 'berry', 10], ['birch', 15, 12, 18, [[7.5, 6, 5, 18], [5, 7, 3.6, 11]], 'gold', 6], ['sea', 13, 10, 8, [[6.5, 5, 5, 7]]], ['wist', 24, 13, 7, [[7, 6, 6, 6], [16, 7, 6.5, 6]]], ['teal', 21, 15, 14, [[10, 6, 7.5, 13], [6, 9, 4.6, 7], [16, 9, 4, 6]], 'pink', 8, 1.2]].forEach(function (q, i) { add('bush', function () { return shrub(61 + i * 7, q[0], q[1], q[2], q[3], q[4], q[5], q[6] || 0, q[7]); }); });
+    [[21, 'green'], [38, 'teal']].forEach(function (q) { add('giant', function () { return giant(q[0], q[1]); }); });
+    [[13, 1], [29, 0.86]].forEach(function (q) { add('wist', function () { return wisteria(q[0], q[1]); }); });
+    [[17, 1.04], [44, 0.86]].forEach(function (q) { add('maple', function () { return oak(q[0], 'maple', q[1]); }); });
+    [19, 33].forEach(function (q) { add('birch', function () { return birch(q); }); }); add('willow', function () { return willow(27); }); add('willow', function () { return willow(52); });
     [[2], [3, 'rock'], [5], [7, 'rock']].forEach(function (q) { add('rock', function () { return rock(q[0], false, q[1]); }); });
     [[4], [12, 'rock']].forEach(function (q) { add('boulder', function () { return rock(q[0], true, q[1]); }); });
    

@@ -14,7 +14,8 @@ const MM = {
   ruin: ['...o...', '.oosoo.', 'osSdsdo', 'ooooooo'],
   camp: ['.o.', 'oLo', '.o.'], min: ['MM.', 'MMo', 'ooo'],
   team: [{ L: '#b8e4ff', M: '#4aa3ff', D: '#1f5cc0' }, { L: '#ffc4b4', M: '#ff5a50', D: '#a8262e' }], stone: { o: '#0a0f20', O: '#0a0f20', S: '#aeb4c0', s: '#868c99', d: '#565c69', L: '#ffe27a' }, // o: the dark edge that sets it off the ground
-  oak: [['#1d4a30', '#2f7040', '#4e9a4c', '#86c45c'], ['#234a2a', '#3c7a3a', '#68a844', '#a8d45a'], ['#173f38', '#245a48', '#388058', '#5fae6a']] // canopies: shade to light
+  oak: [['#1d4a30', '#2f7040', '#4e9a4c', '#86c45c'], ['#234a2a', '#3c7a3a', '#68a844', '#a8d45a'], ['#173f38', '#245a48', '#388058', '#5fae6a']], // canopies: shade to light
+  grove: { wist: ['#3a3366', '#6a5aa4', '#a08fd4', '#dcd0f4'], maple: ['#6a2c30', '#b24e2c', '#e47c34', '#fbc464'], birch: ['#3c5a34', '#6c9040', '#a2c050', '#dce884'], willow: ['#2a5442', '#4c8450', '#86b45a', '#c4dc80'] } // and where a grove stands (js/ground.js groveAt, v165)
 };
 let mmBase = null, mmLow = null, mmFog = null, mmTok = Object.create(null), lastSeen = {}; const mmHurt = new WeakMap();
 // The size of its pixels, in device pixels: about one CSS pixel each.
@@ -42,8 +43,8 @@ function mmPaint(C, map, mw, mh) {
     D[i] = r[Math.max(0, Math.min(10, t))];
   }
   // the woods: a canopy every few pixels, each a lit top on a dark foot, the near ones over the far
-  const dab = function (x, y, q, L) { for (let j = 0; j < L.length; j++) for (let i = 0; i < L[j].length; i++) { const X = x + i - 2, Y = y + j - 3; if (L[j][i] !== '.' && X >= 0 && Y >= 0 && X < mw && Y < mh) D[Y * mw + X] = q[+L[j][i]]; } }, K = MM.oak.map(function (q) { return q.map(function (z) { return GRD.pk(GRD.hx(z)); }); });
-  if (!arena) for (let y = 0; y < mh + 3; y += 2) for (let x = (y & 2) ? 0 : 2; x < mw + 2; x += 4) { const X = x + ((gHash(x, y, 5) * 3) | 0) - 1, Y = y + ((gHash(x, y, 6) * 2) | 0); if (at(Math.max(0, Math.min(mw - 1, X)), Math.min(mh - 1, Y)) !== TE.LEAF) continue; const v = GRD.noise(X / 13, Y / 10, 91), h = gHash(x, y, 7); dab(X, Y, K[h < 0.2 ? 2 : v > 0.55 ? 1 : 0], h > 0.55 ? ['.323.', '33221', '32211', '.110.'] : ['.32.', '3221', '2110', '.00.']); }
+  const dab = function (x, y, q, L) { for (let j = 0; j < L.length; j++) for (let i = 0; i < L[j].length; i++) { const X = x + i - 2, Y = y + j - 3; if (L[j][i] !== '.' && X >= 0 && Y >= 0 && X < mw && Y < mh) D[Y * mw + X] = q[+L[j][i]]; } }, pal = function (q) { return q.map(function (z) { return GRD.pk(GRD.hx(z)); }); }, K = MM.oak.map(pal), GR = { }; for (const k in MM.grove) GR[k] = pal(MM.grove[k]);
+  if (!arena) for (let y = 0; y < mh + 3; y += 2) for (let x = (y & 2) ? 0 : 2; x < mw + 2; x += 4) { const X = x + ((gHash(x, y, 5) * 3) | 0) - 1, Y = y + ((gHash(x, y, 6) * 2) | 0); if (at(Math.max(0, Math.min(mw - 1, X)), Math.min(mh - 1, Y)) !== TE.LEAF) continue; const v = GRD.noise(X / 13, Y / 10, 91), h = gHash(x, y, 7); dab(X, Y, h > 0.24 && GR[groveAt(map, X * kx, Y * ky)] || K[h < 0.2 ? 2 : v > 0.55 ? 1 : 0], h > 0.55 ? ['.323.', '33221', '32211', '.110.'] : ['.32.', '3221', '2110', '.00.']); }
   g.putImageData(im, 0, 0);
   c.wet = wet; return c;
 }

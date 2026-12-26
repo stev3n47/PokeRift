@@ -17,6 +17,9 @@ test('the knocked out card adds up the last ten seconds by who dealt it, most fi
   assert.deepStrictEqual(T.map(function (g) { return [g.n, g.d]; }), [['Gengar', 150], ['A tower', 60]]); // Onix's was longer ago
   assert.deepStrictEqual(T[0].mv, [['Shadow Ball', 80], ['Burn', 70]]); assert.deepStrictEqual(T[1].mv, [['', 60]]); assert.strictEqual(K.koTally(L, 0).length, 3); assert.deepStrictEqual(K.koTally([], 1000), []);
 });
+test('a move\'s name on that card is never cut mid-word: as many of its words as fit', function () {
+  const w = function (n) { return function (s) { return s.length > n; }; }; assert.strictEqual(K.koWord('Energy Ball', w(11)), 'Energy Ball'); assert.strictEqual(K.koWord('Energy Ball', w(10)), 'Energy'); assert.strictEqual(K.koWord('High Jump Kick', w(10)), 'High Jump'); assert.strictEqual(K.koWord('U-turn', w(4)), ''); assert.strictEqual(K.koWord('Thunderbolt', w(6)), '');
+});
 test('the big letters are the font\'s, doubled with their steps smoothed', function () {
   assert.deepStrictEqual(F.twice([[1, 1], [1, 1]]), [[0, 1, 1, 0], [1, 1, 1, 1], [1, 1, 1, 1], [0, 1, 1, 0]]); // a block keeps its size, its corners rounded
   assert.deepStrictEqual(F.twice([[1], [1], [1]]).slice(1, 5), [[1, 1], [1, 1], [1, 1], [1, 1]]); // a stem stays solid and straight

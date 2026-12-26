@@ -397,6 +397,16 @@ function landOpts(M, t) {
 // glows. All are alike (v162: they were in eight layouts, some gaining fields as someone brushed past), 6,000 on the Rift.
 function Prop(m, ax, ay, ph, ln, gl) { this.vox = 1; this.m = m; this.x = ax * 2; this.y = ay * 2; this.ax = ax; this.ay = ay; this.ph = ph; this.wob = 0; this.wv = 0; this.wd = 0; this.ps = 0; this.tx = 0; this.ln = ln; this.gl = gl; }
 supple(new Prop(null, 0, 0, 0, 0, ''), 'ph wob wv ps tx');
+// Whose wood it is (v165): what stands in the groves at art pixel (x, y). Blue's half has wisteria, red's maple and the
+// middle birches, so the trees tell you how far you have come; willows keep to the water. '': no grove here.
+function groveAt(M, x, y) {
+  const a = M.bases[0], b = M.bases[1], dx = b.x - a.x, dy = b.y - a.y, s = ((x * 2 - a.x) * dx + (y * 2 - a.y) * dy) / (dx * dx + dy * dy), n = GRD.noise(x / 46, y / 38, 95);
+  if (M.river ? riverDist(M, x * 2, y * 2) < M.riverW / 2 + 110 : M.deep && Math.abs(x * 2 - M.RX) < 230) return n < 0.62 ? 'willow' : '';
+  if (s > 0.4 && s < 0.6) return n > 0.6 ? 'birch' : ''; return n > 0.61 ? (s < 0.5 ? 'wist' : 'maple') : n < 0.24 ? 'birch' : '';
+}
+// Which look the bush there has: what grows together looks alike (a slow wave picks a few of a kind), with one in four its
+// own. i: the painter's draw, 0 to 4.
+function shrubAt(M, x, y, i) { const h = gHash(x, y, 96); if (h < 0.26) return i; const v = GRD.noise(x / 34, y / 28, 97), K = v < 0.36 ? [5, 8, 3] : v < 0.47 ? [6, 4, 8] : v < 0.56 ? [0, 7, 2] : v < 0.66 ? [10, 1, 3] : [groveAt(M, x, y) === 'wist' ? 9 : 6, 8, 5]; return K[i % 3]; }
 function* bakeLand() {
   const SK = stackOn();
   const M = MAP, rift = !!M.river, q0 = yield* layGround(M, BAKE && BAKE.map === M ? BAKE.br : null), t = q0.t, W = t.W, H = t.H, T = t.T, E = t.E, c = q0.c, g = q0.g; yield; // the ground: js/brush.js
@@ -406,17 +416,21 @@ function* bakeLand() {
   const near = function (list, x, y, d) { return list.some(function (p) { return hyp(p.x / 2 - x, p.y / 2 - y) < d; }); }, boss = M.camps.filter(function (q) { return q.sz === 'boss'; });
   // put(k, i, x, y): a prop of kind k, look i, its foot at art pixel (x, y). With 3D off the trees, bushes and stones are
   // painted into the map as they stand, the trees on a layer over the Pokémon; the drawn props are models either way.
-  c.stk = []; const MO = STK.models(), flat = [], tall = [], still = { oak: tall, oakS: tall, pine: tall, bush: flat, rock: flat, boulder: flat };
-  const put = function (k, i, x, y) { x = Math.round(x); y = Math.round(y); const L = MO[k], m = L[i % L.length];
+  c.stk = []; const MO = STK.models(), flat = [], tall = [], still = { oak: tall, oakS: tall, pine: tall, giant: tall, wist: tall, maple: tall, birch: tall, willow: tall, bush: flat, rock: flat, boulder: flat };
+  const put = function (k, i, x, y) { x = Math.round(x); y = Math.round(y); const L = MO[k], m = L[(k === 'bush' ? shrubAt(M, x, y, i) : i) % L.length];
     if (!SK && still[k]) { still[k].push([y, m, x]); return; }
     c.stk.push(new Prop(m, x, y, gHash(x, y, 3) * 6.28, 0, '')); };
   // the colours grow in groves: a slow wave over the map picks which greens stand together, so a wood has patches of each
-  const tree = function (x, y, big) { const v = GRD.noise(x / 62, y / 48, 91), h = gHash(Math.round(x), Math.round(y), 92), q = gHash(Math.round(x), Math.round(y), 93); if (q < 0.16 + (v < 0.4 ? 0.3 : 0)) put('pine', Math.floor(h * 3), x, y); else if (big) put('oak', Math.floor(Math.max(0, Math.min(0.999, v + (h - 0.5) * 0.3)) * 4) * 2 + (h < 0.5 ? 0 : 1), x, y); else put('oakS', Math.floor(Math.max(0, Math.min(0.999, v)) * 4), x, y); };
+  // (v165) and in some a kind of its own stands: groveAt. big: 2 where there is room even for a giant
+  const tree = function (x, y, big) { const v = GRD.noise(x / 62, y / 48, 91), h = gHash(Math.round(x), Math.round(y), 92), q = gHash(Math.round(x), Math.round(y), 93), w = gHash(Math.round(x), Math.round(y), 94), gr = groveAt(M, x, y);
+    const wide = big && gr === 'willow' && w < 0.5 || big === 2 && w > 0.9;
+    if (wide) put(w < 0.5 ? 'willow' : 'giant', h < 0.5 ? 0 : 1, x, y); else if (big && gr && gr !== 'willow' && w < 0.72) put(gr, h < 0.62 ? 0 : 1, x, y);
+    else if (q < 0.16 + (v < 0.4 ? 0.3 : 0)) put('pine', Math.floor(h * 3), x, y); else if (big) put('oak', Math.floor(Math.max(0, Math.min(0.999, v + (h - 0.5) * 0.3)) * 4) * 2 + (h < 0.5 ? 0 : 1), x, y); else put('oakS', Math.floor(Math.max(0, Math.min(0.999, v)) * 4), x, y); return wide; }; // wide: it wants room about it
   yield* (rift ? landRift : landSkirm)({ M: M, g: g, W: W, H: H, at: at, R: R, ri: ri, near: near, boss: boss, put: put, tree: tree });
   // (v137) past the map's edges the view runs on a little (main.js CAM_MG): woods there too, where there was a flat pattern
   // cut off by a ruled line, so a base sits in a clearing
-  if (SK) { for (let k = 0; k < 2; k++) for (let x = -44; x < W + 46; x += 18 + ri(8)) { tree(x + k * 9, -7 - k * 17 + ri(4), R() > 0.2); tree(x + k * 9, H + 31 + k * 18 + ri(4), R() > 0.2); }
-    for (let k = 0; k < 3; k++) for (let y = 8 + k * 5; y < H + 24; y += 13 + k * 3 + ri(5)) { tree(-9 - k * 15 - ri(4), y, R() > 0.2); tree(W + 9 + k * 15 + ri(4), y, R() > 0.2); } yield; }
+  if (SK) { for (let k = 0; k < 2; k++) for (let x = -44; x < W + 46; x += 18 + ri(8)) { tree(x + k * 9, -7 - k * 17 + ri(4), R() > 0.2 ? 2 : 0); tree(x + k * 9, H + 31 + k * 18 + ri(4), R() > 0.2 ? 2 : 0); }
+    for (let k = 0; k < 3; k++) for (let y = 8 + k * 5; y < H + 24; y += 13 + k * 3 + ri(5)) { tree(-9 - k * 15 - ri(4), y, R() > 0.2 ? 2 : 0); tree(W + 9 + k * 15 + ri(4), y, R() > 0.2 ? 2 : 0); } yield; }
   // the boss dens: boulders and broken blocks behind, stones about; the camps: stones round the trodden earth; the buff
   // camps' ring of glowing stones
   boss.forEach(function (b) { const x = b.x / 2, y = b.y / 2 + 6; denPaint(g, Math.round(x), Math.round(y)); [[-34, -40, 'boulder', 0], [22, -45, 'boulder', 1], [-6, -47, 'block', 0], [48, -22, 'rock', 0], [-54, -14, 'rock', 2], [-40, 38, 'rock', 1], [36, 41, 'rock', 2]].forEach(function (q) { put(q[2], q[3], x + q[0], y + q[1]); }); });
@@ -444,7 +458,7 @@ function* landSkirm(o) {
   const nearBoss = function (x, y, d) { return Math.abs(x - bx) < 60 + d && y < by + 46 + d; }, clear = function (x, y) { return Math.abs(x - RX) < 54 || nearBoss(x, y, 10); };
   for (let y = Math.round(D.fn / 2) + 6; y < D.fs / 2 - 4; y += 13) { const x = RX + ri(9) - 4; if (at(x, y - 3) !== TE.FORD || at(x, y + 7) !== TE.FORD) continue; g.fillStyle = '#1d4c9a'; g.fillRect(x - 7, y + 2, 14, 6); g.fillStyle = '#565c69'; g.fillRect(x - 6, y, 12, 6); g.fillRect(x - 5, y + 6, 10, 1); g.fillStyle = '#8a8f96'; g.fillRect(x - 6, y - 1, 12, 5); g.fillRect(x - 5, y - 2, 10, 1); g.fillStyle = '#a5a9ab'; g.fillRect(x - 5, y - 1, 9, 3); g.fillStyle = '#c4c6c2'; g.fillRect(x - 4, y - 1, 5, 1); }
   // the forest stands on the walls along the top and bottom edges (js/maps.js edgeN, edgeS): its front trunks at their line
-  const eN = M.edgeN / 2, eS = M.edgeS / 2, tree = function (x, y) { if (!clear(x, y)) o.tree(x, y, R() > 0.14); };
+  const eN = M.edgeN / 2, eS = M.edgeS / 2, tree = function (x, y) { if (!clear(x, y)) o.tree(x, y, R() > 0.14 ? (y < eN - 10 || y > eS + 34 ? 2 : 1) : 0); };
   for (let x = -8; x < W + 16; x += 15 + ri(8)) { tree(x, eN - 31 + ri(6)); tree(x + 7, eN - 17 + ri(6)); if (R() < 0.6) tree(x + 3, eN - 2 + ri(3)); tree(x, H + 8 - ri(4)); tree(x + 7, eS + 40 + ri(6)); if (R() < 0.6) tree(x + 3, eS + 26 + ri(4)); }
   for (let x = 4; x < W; x += 9 + ri(14)) { if (!clear(x, eN)) put(R() < 0.3 ? 'fern' : 'bush', ri(5), x, eN + 1 + ri(3)); const x2 = x + 5; if (!clear(x2, eS)) put(R() < 0.3 ? 'fern' : 'bush', ri(5), x2, eS + 14 + ri(5)); }
   yield;
@@ -529,7 +543,7 @@ function* landRift(o) {
   const solid = function (x0, y0, x1, y1) { const b = function (x, y) { return blockedAt(M, x * 2, y * 2); }; return b(x0 + 4, y0 + 4) && b(x1 - 4, y0 + 4) && b(x0 + 4, y1 - 1) && b(x1 - 4, y1 - 1) && b((x0 + x1) / 2, y1 - 1); };
   for (let y = 4, n = 0; y < H + 20; y += 11) { if (++n % 12 === 0) yield; for (let x = ri(13) - 13; x < W + 12; x += 11 + ri(5)) {
     const jx = x + ri(9) - 4, jy = y + ri(7) - 3, q = R(); if (!blockedAt(M, jx * 2, jy * 2) || o.near(M.bases, jx, jy, M.baseR / 2 + 24)) continue;
-    const big = solid(jx - 16, jy - 26, jx + 16, jy + 14); if (big || solid(jx - 13, jy - 20, jx + 13, jy + 8)) { const Y = jy + (big ? 14 : 8), key = Math.round(jx / 15) + ',' + Math.round(Y / 10.7); if (taken[key]) continue; taken[key] = 1; o.tree(jx, Y, big && q > 0.1); }
+    const big = solid(jx - 16, jy - 26, jx + 16, jy + 14); if (big || solid(jx - 13, jy - 20, jx + 13, jy + 8)) { const Y = jy + (big ? 14 : 8), kx = Math.round(jx / 15), ky = Math.round(Y / 10.7), key = kx + ',' + ky; if (taken[key]) continue; taken[key] = 1; const wide = o.tree(jx, Y, big && q > 0.1 ? (solid(jx - 20, jy - 36, jx + 20, jy + 15) ? 2 : 1) : 0); if (wide) for (let k = -1; k < 2; k++) for (let j = 0; j < 3; j++) taken[kx + k + ',' + (ky + j)] = 1; } // (nobody beside it or just in front, so its trunk and its size show)
     else if (solid(jx - 7, jy - 10, jx + 7, jy + 4)) put('bush', ri(5), jx, jy + 4); } }
   for (let cy = 0; cy < Q.rows; cy++) for (let cx = 0; cx < Q.cols; cx++) { if (op(cx, cy)) continue; const x = cx * C, y = cy * C, sides = [[op(cx, cy + 1), 9], [op(cx - 1, cy), 11], [op(cx + 1, cy), 11], [op(cx, cy - 1), 15]];
     // the wood's edge comes and goes (v160: it ran along the cells' sides, so a thicket was a clipped hedge): set back here,
@@ -539,7 +553,8 @@ function* landRift(o) {
       if (v < 0.4 && R() < 0.75) { const e = 5 + (0.4 - v) * 26 + R() * 4, X2 = k === 1 ? x - e : k === 2 ? x + C + e : X, Y2 = k === 0 ? y + C + e * 0.8 : k === 3 ? y - e * 0.6 : Y, q = at(X2, Y2), h = R(); if (q === TE.LAWN || q === TE.WOOD || q === TE.LEAF) put(h < 0.5 ? 'fern' : h < 0.86 ? 'bush' : h < 0.95 ? 'mushrooms' : 'rock', ri(5), X2, Y2); } } } }
   yield; riftPaint(o); yield;
   const free = function (x, y) { const q = at(x, y); return (q === TE.LAWN || q === TE.WOOD) && !blockedAt(M, x * 2, y * 2) && laneNear(M, x * 2, y * 2) > M.laneW / 2 + 16 && riverDist(M, x * 2, y * 2) > M.riverW / 2 + 40 && !o.near(M.camps, x, y, 62) && !o.near(M.bases, x, y, M.baseR / 2 + 40) && !o.near(M.solid, x, y, 24) && at(x, y + 12) !== TE.TALL && at(x, y - 12) !== TE.TALL && at(x - 16, y) !== TE.TALL && at(x + 16, y) !== TE.TALL && at(x - 8, y) !== TE.DIRT && at(x + 8, y) !== TE.DIRT && !placeNear(x, y, 52); };
-  for (let i = 0; i < 620; i++) { const x = ri(W), y = ri(H); if (!free(x, y)) continue; const q = R(), edge = laneNear(M, x * 2, y * 2) < M.laneW / 2 + 60; put(edge ? (q < 0.4 ? 'bush' : q < 0.6 ? 'fern' : q < 0.75 ? 'rock' : q < 0.88 ? 'block' : 'pillar') : q < 0.4 ? 'fern' : q < 0.6 ? 'bush' : q < 0.74 ? 'rock' : q < 0.83 ? 'mushrooms' : q < 0.92 ? 'stump' : 'log', ri(5), x, y); }
+  for (let i = 0; i < 620; i++) { const x = ri(W), y = ri(H); if (!free(x, y)) continue; const q = R(), edge = laneNear(M, x * 2, y * 2) < M.laneW / 2 + 60; put(edge ? (q < 0.4 ? 'bush' : q < 0.6 ? 'fern' : q < 0.75 ? 'rock' : q < 0.88 ? 'block' : 'pillar') : q < 0.4 ? 'fern' : q < 0.6 ? 'bush' : q < 0.74 ? 'rock' : q < 0.83 ? 'mushrooms' : q < 0.92 ? 'stump' : 'log', ri(5), x, y);
+    if (q >= 0.4 && q < 0.6 && !edge) for (let k = 0, n = 1 + ri(3); k < n; k++) { const X = x + (k & 1 ? -1 : 1) * (10 + ri(7)), Y = y + ri(13) - 6; if (free(X, Y)) put(k === 2 ? 'fern' : 'bush', ri(5), X, Y); } } // (v165: a clump, not one ball by itself)
   yield; riftSide(o); yield; landBanks(o, 64); // js/wayside.js
 }
 if (typeof module !== 'undefined') module.exports = { GRD: GRD, TE: TE, gHash: gHash, mapTer: mapTer };

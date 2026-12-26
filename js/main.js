@@ -2544,7 +2544,7 @@ function render() {
   for (let i = 0; i < list.length; i++) { const u = list[i]; if (u.vox) drawStk(u, t); else if (u.gf) mdFront(u.x, u.y0, u.w); else if (u.pb || u.pf) pfxItem(u); else if (u.dy) drawDying(u, t); else if (u.rk) drawRock(u); else if (u.dec) drawDecor(u, t); else if (isStruct(u)) drawStruct(u, t); else drawUnit(u, t); }
   xrDraw(list, t); // whoever a tree, a tower or a big body covers shows through it (js/xray.js)
   drawClouds(); // over the ground and everyone on it, under the moves' light
-  todGrade(); drawShafts(t); // v125: the hour's light over all of it, and light through the canopy (js/life.js)
+  todGrade(); drawShafts(t); groveFall(t); // v125: the hour's light over all of it, and light through the canopy (js/life.js)
   for (let i = 0; i < S.zones.length; i++) { const z = S.zones[i]; if (z.team === H.team || !fogged(z.x, z.y)) drawZone(z); }
   drawOrbs(t); drawLoot(t); drawTethers(); { const g = ctx; ctx = gA; drawSprites(); ctx = g; } // the blasts and the dust go under the shots, on the effects' canvas with the rest of them (v155)
   for (let i = 0; i < S.proj.length; i++) { const p = S.proj[i]; if (seen(p.x, p.y, 60) && !fogged(p.x, p.y)) drawProj(p, t); }

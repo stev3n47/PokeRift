@@ -147,6 +147,14 @@ function raySpots(M) {
       let up = 0; for (let s = 50; s <= 150; s += 20) if (blockedAt(M, x - s * RAYSK, y - s)) up++; if (up < 2) continue; L.push({ x: Math.round(x / 2), y: Math.round(y / 2), h: h, v: h % 3, stir: 0 }); break; } }
   return L;
 }
+// Petals and leaves coming down (v165): now and then one lets go of a wisteria, a maple or a birch in view and drifts to
+// the ground, more of them in a wind. A giant and a willow keep theirs.
+const FALLS = { wist: 1, maple: 1, birch: 0.5 };
+function groveFall(t) {
+  const Q = bg && bg.stkGrid; if (!Q || paused || st.calm || QL > 2 || (t & 3) || Math.random() > [0.8, 0.5, 0.25][QL] * (1 + Math.min(1, Math.abs(WX.wind)))) return;
+  const x = camX + (Math.random() - 0.5) * vw / zoom, y = camY + (Math.random() - 0.5) * vh / zoom + 40, C = Q.cells[Math.floor(y / Q.G) * Q.cols + Math.floor(x / Q.G)]; if (!C || x < 0 || y < 0) return;
+  for (let k = 0; k < 8; k++) { const p = C[(Math.random() * C.length) | 0], f = FALLS[p.m.k]; if (!f || Math.random() > f || !seen(p.x, p.y, 20)) continue; emit('leaf', p.x, p.y + 4, p.m.h * (0.9 + Math.random() * 0.7), 1, { spd: 0.35, up: -0.25, life: 170, s: 2.6, jx: p.m.wide * 1.3, c: p.m.leaf }); return; }
+}
 function drawShafts(t) {
   SH_N = 0; if (QL > 1) return; const d = TODK, fade = (d < 0.6 ? 1 : Math.max(0, 1 - (d - 0.6) / 0.3)) * wxRays(); if (fade <= 0) return; if (RAYM !== MAP) { RAYM = MAP; SHAFT = raySpots(MAP); } if (!SHAFT.length) return;
   const wk = Math.round(clamp((d - 0.25) / 0.3, 0, 1) * 4), hw = vw / 2 / zoom + 120, hh = vh / 2 / zoom + 40;

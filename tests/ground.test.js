@@ -122,6 +122,18 @@ test('a bridge\'s boards (v164): each length its own timber, few holes and none 
       if (k === 'blue') assert.ok(u < 0); if (k === 'red') assert.ok(u >= 0); if (k === 'river') assert.ok(Math.abs(v) > 20, 'no hole in the middle'); }
     ['plank', 'grey', 'fresh', 'iron', 'blue', 'red'].forEach(function (k) { assert.ok(N[k] > all * 0.01, id + ': ' + k + ' ' + N[k]); }); assert.ok((N.river || 0) < all * 0.04 && N.plank > all * 0.45, 'a floor, not a sieve: ' + JSON.stringify(N)); }); });
 });
+test('the woods say whose half you are in (v165): wisteria on blue\'s, maple on red\'s, birches between, willows by the water', function () {
+  const f = vm.runInContext('groveAt', c), stack = src('stack.js'), mini = src('minimap.js'), ground = src('ground.js');
+  ['skirmish', 'rift'].forEach(function (id) { const M = G.MAPS[id], a = M.bases[0], b = M.bases[1], N = {}; let all = 0, green = 0;
+    for (let y = 4; y < M.H / 2; y += 9) for (let x = 4; x < M.W / 2; x += 9) { const k = f(M, x, y), da = Math.hypot(x * 2 - a.x, y * 2 - a.y), db = Math.hypot(x * 2 - b.x, y * 2 - b.y); all++; if (!k) green++; N[k] = (N[k] || 0) + 1; if (k === 'wist') assert.ok(da < db, 'wisteria nearer blue'); if (k === 'maple') assert.ok(db < da, 'maple nearer red'); }
+    ['wist', 'maple', 'birch', 'willow'].forEach(function (k) { assert.ok(N[k] > all * 0.01, id + ': some ' + k + ', ' + N[k]); assert.ok(stack.indexOf("add('" + k + "'") > 0 && mini.indexOf(k + ': [') > 0 && ground.indexOf(k + ': tall') > 0, k + ' has a model, a colour on the minimap and a place with 3D off'); });
+    assert.ok(green > all * 0.35, id + ': most woods stay green, ' + green + ' of ' + all); });
+});
+test('what grows together looks alike, and every bush has a look', function () {
+  const f = vm.runInContext('shrubAt', c), n = (src('stack.js').match(/shrub\(61 \+ i \* 7/g) || []).length; assert.strictEqual(n, 1); const M = G.MAPS.rift, seen = {}; let same = 0, all = 0;
+  for (let y = 100; y < 1700; y += 40) for (let x = 100; x < 1700; x += 40) { for (let i = 0; i < 5; i++) { const k = f(M, x, y, i); assert.ok(Number.isInteger(k) && k >= 0 && k <= 10, k); seen[k] = 1; } all++; if (f(M, x, y, 1) === f(M, x + 7, y + 3, 1)) same++; } // (i: the painter's draw)
+  assert.strictEqual(Object.keys(seen).length, 11, 'every look stands somewhere: ' + Object.keys(seen)); assert.ok(same > all * 0.45, 'neighbours alike: ' + same + ' of ' + all);
+});
 // The page's scripts share one global scope: a const named twice stops the whole second file, and node --check cannot see it.
 test('no two scripts on the page declare the same top-level name', function () {
   const h = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8'), at = {}, files = new Set(Array.from(h.matchAll(/src="js\/([^"?]+)/g)).map(function (m) { return m[1]; }));
