@@ -1,7 +1,8 @@
 'use strict';
 // ===== Move icons (v126) =====
-// A picture for each move, on its button, its card and the upgrade picker: the move's own effect in the game (its look in
-// js/movefx.js, or js/crossmoves.js for a crossover fighter), so the button shows what pressing it does. The pictures are
+// A picture for each move, on its button, its card and the upgrade picker: the move's own effect in the game, so the button
+// shows what pressing it does. For a Pokémon's move that is its Mystery Dungeon effect (v142, further down); for a crossover
+// fighter's, a basic attack, and until that art is in, its look in js/crossmoves.js or js/movefx.js. Those pictures are
 // cut once by tools/build-moveicons.cjs into img/moveicons.webp, 32 pixels square: those from a grey effect are painted
 // here in the move's colours, as the effect is (main.js xLut), over a dark ground in the same colours.
 // ICO_K: the effects in the picture, in order, ICO_COLS to a row (written by the tool).
@@ -44,14 +45,72 @@ function icoPic(I) {
   } catch (e) { return null; } // opened from disk: no icons, the names stay
   return (icoC[key] = c);
 }
-// Draws mv's icon on canvas c (32 pixels square), now or once the picture is in; then() says it is there. False: it has none.
-function icoDraw(c, mv, not, then) {
-  const I = icoOf(mv, not); if (!I) return null; c.width = c.height = ICO_PX; c.ico = I.k + I.pal;
-  const go = function () { if (c.ico !== I.k + I.pal) return; const p = icoPic(I); if (!p) return; c.getContext('2d').drawImage(p, 0, 0); if (then) then(); };
-  if (icoIm.ok) go(); else { icoIm.wait.push(go); icoLoad(); }
-  return I;
+// Draws mv's icon on canvas c, now or once its picture is in; then() says each time it is there. first: the move on the
+// button beside it, to look different from. False: it has none. The move's own art (below) comes over the network, so the
+// icon the game has of its own stands in if that takes more than a moment.
+function icoDraw(c, mv, first, then) {
+  const M = !mv || mv.ico || (!S && typeof dataSaver === 'function' && dataSaver()) ? null : icmOf(mv, first ? icmOf(first) : null), I = icoOf(mv, first ? icoOf(first) : null); if (!M && !I) return null;
+  const key = c.ico = (M ? M.key : I.k + I.pal) + '#' + (++icoN), put = function (p) { if (c.ico !== key || !p) return; c.width = c.height = p.width; c.getContext('2d').drawImage(p, 0, 0); if (then) then(); };
+  let own = false; const old = function () { if (own || !I || c.ico !== key) return; const go = function () { if (!own) put(icoPic(I)); }; if (icoIm.ok) go(); else { icoIm.wait.push(go); icoLoad(); } };
+  c.width = c.height = ICO_PX; if (!M) { old(); return I; } if (icmC[M.key]) { own = true; put(icmC[M.key]); return M; }
+  setTimeout(old, 350); mdWhen(M.L, c, function (ok) { if (c.ico !== key) return; const p = ok && icmPic(M, mv); if (p) { own = true; put(p); } else old(); }); return M;
 }
-function icoEl(mv, first) { const c = document.createElement('canvas'); c.className = 'mico'; c.width = c.height = ICO_PX; c.setAttribute('aria-hidden', 'true'); return icoDraw(c, mv, first ? icoOf(first) : null) ? c : null; }
+let icoN = 0;
+
+// ----- cut from the move's own Mystery Dungeon effect (v142) -----
+// Since v141 a move plays the effect drawn for it (js/mdfx.js), so its icon is cut from that: the part that says most about
+// the move, in the frame with the most to see, an art pixel to a pixel, over the same dithered ground in its type's
+// colours. The icon above stands in until the picture is here, and where it can't be had.
+const ICM_PX = 40, icmC = {}, ICM_OX = 2; // ICM_OX: the middle of the art sits this much above the icon's, clear of the name
+// The parts that can stand for a move of each kind, the first it has: its own before one lent it.
+const ICM_ROLE = { shot: 'tsahxk', multi: 'tshxak', hex: 'tshxak', hook: 'tshxak', melee: 'khxatc', flurry: 'khxatc', blink: 'khxac', dash: 'khxatc', beam: 'b', cone: 'tsahxk', nova: 'axzkhs', rally: 'axzkhs', rain: 'azxkhs', erupt: 'axzkhs', air: 'xkahz', leap: 'xkahz', burrow: 'xkahz', heal: 'caxkh', power: 'caxkh', guard: 'caxkh', haste: 'caxkh', wall: 'caxkh' };
+// Chosen by eye where that isn't the best: the part, or another move's that says it better.
+const ICM_PICK = { 'Earth Power': 'a', 'Hammer Arm': 'k', 'Rapid Spin': 'c', 'Leaf Tornado': 'a', Brine: 'Muddy Water.h', Tackle: 'Headbutt.h', 'Dragon Rush': 'h', 'Meteor Mash': 'a', 'Bolt Beak': 'h', 'Razor Leaf': 'Leaf Storm.s', Bubble: 'a' };
+// The frame of a picture that shows it best, and the pictures shown whole at half size (a pane, a pillar, a ring).
+const ICM_AT = { Bite: 0, Shadow_Force_Front: 21, Crunch: 1, Fire_Fang_Fang: 2, Ice_Fang_Fang: 2, Iron_Head: 3, Megahorn_Front: 1, Head_Smash_Front: 7, Fire_Column_Ranger: 2, Rock_Slide_Front: 12, Dragon_Rush_Front: 1, Earth_Power_Front: 6, Screen_RSE_Yellow: 1, Screen_RSE_Blue: 1, Earthquake_Ranger: 8, Hammer_Arm_Fist: 10, Cross_Poison: 5, Metal_Claw: 3 }, ICM_HALF = /^(Screen_RSE_|Fire_Column_|Earthquake_Ranger|Mega_Background)/, ICM_DULL = /^(Smoke|Puff)_/;
+// What stands for mv: { L: its pictures, r: which part, key }, or null. not: an icon to stay clear of, as in icoOf.
+function icmOf(mv, not) {
+  const P = mv && typeof mdHas === 'function' && mdHas(mv) && mdOf(mv); if (!P) return null; const c = [], dull = [], rs = ICM_ROLE[mv.k] || 'caxkh', add = function (r, L) { if (L && L.length) (ICM_DULL.test(MDF[L[0].f].n) ? dull : c).push({ L: L, r: r, key: r + L.map(function (E) { return E.f + '.' + E.s; }).join() + ':' + mv.t }); };
+  const K = ICM_PICK[mv.n], q = K && K.split('.'); if (K) add(q[q.length - 1], q[1] ? MDM[q[0]][q[1]] : P[K]);
+  if (rs === 'b') add(P.b ? 'b' : 'r', P.b || P.run); for (let i = 0; i < rs.length; i++) if (rs[i] !== 'b') add(rs[i], P[rs[i]]); add('t', P.fly); add('a', P.fill || P.pour); 'hxkac'.split('').forEach(function (r) { add(r, P[r]); });
+  const all = c.concat(dull); return (not && all.find(function (x) { return x.key !== not.key; })) || all[0] || null; // smoke only for a move with nothing else
+}
+function icmHex(h) { const v = parseInt(h.slice(1), 16); return [v >> 16, (v >> 8) & 255, v & 255]; }
+function icmPic(I, mv) {
+  if (icmC[I.key]) return icmC[I.key]; const N = ICM_PX, T = icmHex(TCOL[mv.t]), c = document.createElement('canvas'), k = document.createElement('canvas'), rope = I.r === 'r', F0 = MDF[I.L[I.L.length - 1].f], wide = mdWide(I.L), half = ICM_HALF.test(F0.n), z = half ? 0.25 : 0.5;
+  let W = 64; if (!rope && !F0.b) I.L.forEach(function (E) { const v = MDF[E.f].v, q = Math.max(v[0], v[1]) * (v[2] === 1 ? 1.45 : 1) * z * 2; W = Math.max(W, Math.min(160, Math.ceil((q + (q <= 20 ? 40 : q <= 48 ? 24 : 4)) / 4) * 4)); }); // no more to look over than the art needs
+  c.width = c.height = W; const g = c.getContext('2d', { willReadFrequently: true }), C = W / 2 / z; let three = I.r !== 'b' && !rope && wide <= 20, n = 1, best = null;
+  I.L.forEach(function (E) { n = Math.max(n, E.n * E.ft); });
+  const draw = function (t, w) { // the whole effect t ticks in, its middle at the canvas's; small pieces in threes, w apart
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, W); g.setTransform(z, 0, 0, z, 0, 0); g.imageSmoothingEnabled = half; if (rope) icmRope(g, C, mv.t);
+    const one = function (E, x, y, q) { const F = MDF[E.f], im = mdIm[E.f], f = E.s + Math.floor(q / E.ft) % E.n; if (F.b) mdBeamPic(g, F, im, f, x - 100, y + 100, -0.7854, 280, 40); else mdBlit(g, F, im, f, x, y, F.v[2] === 1 ? 0 : /^(Bite|Crunch)$/.test(F.n) ? 1.5708 : -0.7854, E.d); };
+    if (rope) { const d = wide < 20 ? 24 : 26; for (let i = 0; i < 3; i++) { const E = I.L[i % I.L.length]; if (wide < 20 || i !== 1) one(E, C + (i - 1) * d, C - (i - 1) * d, t + i * 3 * E.ft); } }
+    else if (three) [[-1, 0.75], [1, 0.1], [0.05, -0.9]].forEach(function (s, i) { const E = I.L[i % I.L.length]; one(E, C + s[0] * w, C + s[1] * w, t + i * E.ft); });
+    else I.L.forEach(function (E) { one(E, C, C, t); });
+  }, see = function (t, w) { draw(t, w); return icmSee(g.getImageData(0, 0, W, W).data, W, N); }, E0 = I.L[I.L.length - 1], at = ICM_AT[F0.n], st0 = E0.ft * Math.max(1, Math.ceil(n / E0.ft / 14)), sp = clamp(wide * 0.8, 10, 22);
+  if (at !== undefined) { best = see(at * E0.ft, sp); if (best) best.t = at * E0.ft; } else for (let t = 0; t < n; t += st0) { const w = see(t, sp); if (w && (!best || w.s > best.s)) { best = w; best.t = t; } }
+  if (!best) return null; let w = sp; if (!three && !rope && !F0.b && Math.max(best.w, best.h) < 21) { three = true; w = Math.max(best.w, best.h) * 0.95; best = Object.assign(see(best.t, w), { t: best.t }); }
+  if (rope || F0.b) best.x = best.y = (W - N) / 2;
+  const M = rope || F0.b ? N : clamp(Math.ceil(Math.max(best.w, best.h) * 1.12 / 2) * 2, 26, N), x0 = Math.round(best.x + (N - M) / 2), y0 = Math.round(best.y + (N - M) / 2) - (M < N ? 1 : ICM_OX); // small art is cropped closer, to fill the button
+  draw(best.t, w); const A = g.getImageData(x0, y0, M, M), a = A.data, BY = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5], lit = best.l < 70, near = new Uint8Array(M * M); // near: how close to the art, 5 beside it to 0
+  for (let i = 0; i < M * M; i++) if (a[i * 4 + 3] > 40) near[i] = 6; for (let q = 5; q > 0; q--) for (let i = 0; i < M * M; i++) if (!near[i] && ((i % M && near[i - 1] === q + 1) || ((i + 1) % M && near[i + 1] === q + 1) || near[i - M] === q + 1 || near[i + M] === q + 1)) near[i] = q;
+  const R = [0.17, 0.3, 0.45, 0.6, 0.76].map(function (m) { return T.map(function (v) { return Math.min(240, (v * 0.92 + 10) * m * (lit ? 1.3 : 1) + (lit ? 30 : 4)); }); }); // the type's colour, lit from the middle and by the art; dark art goes over a lighter one
+  for (let y = 0; y < M; y++) for (let x = 0; x < M; x++) { const i = (y * M + x) * 4, d = Math.hypot(x + 0.5 - M / 2, y + 0.5 - M * 0.44) / M, q = clamp(2.5 - d * 3.6 + near[i >> 2] * 0.36 + (BY[(y & 3) * 4 + (x & 3)] / 16 - 0.5) * 0.9, 0, 4) | 0, al = Math.pow(a[i + 3] / 255, 0.6); for (let j = 0; j < 3; j++) a[i + j] = a[i + j] * al + R[q][j] * (1 - al); a[i + 3] = 255; }
+  k.width = k.height = M; k.getContext('2d').putImageData(A, 0, 0); return (icmC[I.key] = k);
+}
+// How much there is to see in a frame (detail over flat colour, and most of it within N x N), and the N x N that shows
+// most: { s, x, y, w, h: how big it all is, l: how light }.
+function icmSee(D, W, N) {
+  const row = new Float32Array((W + 1) * (W + 1)), L = function (i) { return D[i + 3] > 40 ? D[i] * 0.3 + D[i + 1] * 0.59 + D[i + 2] * 0.11 : 30; }; let x0 = W, x1 = -1, y0 = W, y1 = -1, lum = 0, cnt = 0;
+  for (let y = 0; y < W; y++) { let q = 0; for (let x = 0; x < W; x++) { const i = (y * W + x) * 4; if (D[i + 3] > 40) { const M = Math.max(D[i], D[i + 1], D[i + 2]), m = Math.min(D[i], D[i + 1], D[i + 2]), l = L(i), k = Math.max(x ? Math.abs(l - L(i - 4)) : 0, y ? Math.abs(l - L(i - W * 4)) : 0); q += 0.2 + (M - m) / 255 * 0.35 + Math.min(1, k / 80); lum += l; cnt++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } row[(y + 1) * (W + 1) + x + 1] = row[y * (W + 1) + x + 1] + q; } }
+  if (!cnt) return null; const sum = function (x, y) { return row[(y + N) * (W + 1) + x + N] - row[y * (W + 1) + x + N] - row[(y + N) * (W + 1) + x] + row[y * (W + 1) + x]; }, span = function (a, b) { if (b - a + 1 <= N) { const v = clamp(Math.round((a + b + 1 - N) / 2), 0, W - N); return [v, v]; } return [Math.max(0, a), Math.min(W - N, b + 1 - N)]; }, X = span(x0, x1), Y = span(y0, y1), mx = (x0 + x1 + 1 - N) / 2, my = (y0 + y1 + 1 - N) / 2, tot = row[(W + 1) * (W + 1) - 1]; let b = null, bs = -1;
+  for (let y = Y[0]; y <= Y[1]; y += 2) for (let x = X[0]; x <= X[1]; x += 2) { const q = sum(x, y), v = q * (1 - 0.006 * (Math.abs(x - mx) + Math.abs(y - my))); if (v > bs) { bs = v; b = { s: v * Math.pow(q / tot, 0.7), x: x, y: y, w: x1 - x0 + 1, h: y1 - y0 + 1, l: lum / cnt }; } }
+  return b;
+}
+function icmRope(g, C, ty) { // a beam: the rope of light js/mdfx.js draws, corner to corner
+  const dk = mix(TCOL[ty], -0.6), c = 0.7071; [[dk, 18], [TCOL[ty], 15], [TLT[ty], 9], ['#ffffff', 3]].forEach(function (b) { const w = b[1] * c, a = 90; g.fillStyle = b[0]; pxPoly(g, [C - a - w, C + a - w, C + a - w, C - a - w, C + a + w, C - a + w, C - a + w, C + a + w]); });
+}
+function icoEl(mv, first) { const c = document.createElement('canvas'); c.className = 'mico'; c.width = c.height = ICO_PX; c.setAttribute('aria-hidden', 'true'); return icoDraw(c, mv, first) ? c : null; }
 
 // ----- the banners' icons (v130) -----
 // Small pixel pictures, 11 x 11: '#' the banner's colour, '+' a light of it, '-' a shade of it. A dark outline is added.

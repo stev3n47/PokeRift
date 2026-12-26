@@ -7,7 +7,7 @@ function page() { // the file on its own, with what it uses of the game stubbed;
   const ask = [], C = vm.createContext({ Math, Map, DataView, Uint8Array, Error, Promise, Blob, encodeURIComponent, setTimeout: function () { return 1; }, clearTimeout: function () { }, MOVES, XLOOK: {}, QL: 0, st: {}, paused: false, scBusy: 0, scQ: [], S: { t: 100, units: [], human: { team: 0 } }, TRGB: [], ask,
     srcParam: function (n, d) { return d; }, getAsset: function (u) { ask.push(u); return new Promise(function () { }); }, mPreMoves: function () { }, unitById: function () { return null; }, unitPx: function () { return 2; }, typeMul: function () { return 1; }, light: function () { }, seen: function () { return true; }, hidden: function () { return false; }, mMove: function (n) { return MOVES.find(function (m) { return m.n === n; }); } });
   C.window = C; C.createImageBitmap = function (b) { return Promise.resolve({ width: 1, size: b.size }); };
-  vm.runInContext(src('mdfx.js') + ';globalThis.M = { MDF, MDM, mdOf, mdIn, mdIm, mdFx, mdAdd, mdPlay, mdDir, mdPng, mdEvent, mdList, mdReady, mdWantMove, mdWide, mdHas, mdLong, mdGiveUp, mdOk, MD_HIT, MD_SUP, MD_TICK, MD_GATHER, MD_PUFF };', C); return C;
+  vm.runInContext(src('mdfx.js') + ';globalThis.M = { MDF, MDM, mdOf, mdIn, mdIm, mdFx, mdAdd, mdPlay, mdDir, mdPng, mdEvent, mdList, mdReady, mdWantMove, mdWide, mdHas, mdLong, mdGiveUp, mdOk, mdWhen, mdFree, MD_HIT, MD_SUP, MD_TICK, MD_GATHER, MD_PUFF };', C); return C;
 }
 const C = page(), M = C.M;
 test('every move has an effect of its own, made of real pictures and frames', function () {
@@ -40,4 +40,25 @@ test('the eight facings are the games\' own: down first, then clockwise', functi
 test('the archive\'s files are read as they are laid out, and anything else is refused', async function () {
   const b = new ArrayBuffer(8 + 20 + 16), d = new DataView(b); d.setUint32(0, 20, true); assert.strictEqual((await M.mdPng(b)).size, 20);
   for (const n of [0, 5000]) { d.setUint32(0, n, true); await assert.rejects(M.mdPng(b), function (e) { return e.bad === true; }); } await assert.rejects(M.mdPng(new ArrayBuffer(3)));
+});
+// ----- the move icons cut from the same art (js/icons.js), v142 -----
+function icons(P) { vm.runInContext(src('icons.js') + ';globalThis.I = { icmOf, ICM_PICK, ICM_AT, ICM_ROLE, ICM_DULL };', P); return P.I; }
+test('every move has a part of its effect to be its icon, and the picks by hand name real ones', function () {
+  const D = page(), I = icons(D), by = function (n) { return MOVES.find(function (m) { return m.n === n; }); }, dull = [], seen = new Set();
+  MOVES.forEach(function (m) { const q = I.icmOf(m); assert.ok(q && q.L.length, m.n); assert.ok(I.ICM_ROLE[m.k], m.k); q.L.forEach(function (E) { assert.ok(D.M.MDF[E.f], m.n); }); if (I.ICM_DULL.test(D.M.MDF[q.L[0].f].n)) dull.push(m.n); seen.add(q.key); });
+  assert.ok(dull.length <= 8, 'smoke stands for only a few: ' + dull); assert.ok(seen.size >= 250, seen.size + ' different icons');
+  Object.keys(I.ICM_PICK).forEach(function (n) { assert.ok(by(n), n); const q = I.ICM_PICK[n].split('.'), P = q[1] ? D.M.MDM[q[0]] : D.M.mdOf(by(n)); assert.ok(P && P[q[q.length - 1]], n + ': ' + I.ICM_PICK[n]); });
+  Object.keys(I.ICM_AT).forEach(function (n) { const F = D.M.MDF.find(function (f) { return f.n === n; }); assert.ok(F, n); assert.ok(I.ICM_AT[n] < F.v[3], n + ' has ' + F.v[3] + ' frames'); });
+});
+test('two buttons side by side look different when either move has another part to show', function () {
+  const D = page(), I = icons(D), by = function (n) { return MOVES.find(function (m) { return m.n === n; }); }; let n = 0;
+  MOVES.forEach(function (m) { const a = I.icmOf(m), b = I.icmOf(m, a); assert.ok(b); if (b.key !== a.key) n++; }); assert.ok(n > 200, n + ' have another'); assert.notStrictEqual(I.icmOf(by('Shadow Ball')).key, I.icmOf(by('Psychic')).key);
+});
+test('icons get their pictures first, are told when they can\'t, and leave none behind in the menus', async function () {
+  const D = page(), M = D.M, L = [M.MD_SUP, M.MD_HIT], got = [], c = { isConnected: true }, wait = async function () { for (let i = 0; i < 40; i++) await null; await new Promise(function (r) { setImmediate(r); }); }; D.S = null; let ok = []; D.getAsset = function (u) { return new Promise(function (y, n) { ok.push({ u: u, y: y, n: n }); }); };
+  const file = function () { const b = new ArrayBuffer(44); new DataView(b).setUint32(0, 20, true); return { arrayBuffer: function () { return Promise.resolve(b); } }; };
+  M.mdWhen(L, c, function (q) { got.push(q); }); assert.deepStrictEqual(got, []); assert.strictEqual(ok.length, 2); ok[0].y(file()); await wait(); assert.deepStrictEqual(got, [], 'waits for both'); ok[1].y(file()); await wait(); assert.deepStrictEqual(got, [true]);
+  assert.strictEqual(M.mdIm.filter(Boolean).length, 0, 'let go once drawn'); assert.strictEqual(vm.runInContext('mdAsk.length + mdQ.length', D), 0);
+  ok = []; M.mdWhen(L, c, function (q) { got.push(q); }); ok.forEach(function (o) { o.n(new Error('offline')); }); await wait(); assert.deepStrictEqual(got, [true, false], 'told to do without');
+  ok = []; const P = vm.runInContext('MDF.length', D); for (let i = 40; i < 60; i++) M.mdWhen([{ f: i }], { isConnected: false }, function () { }); vm.runInContext('mdAsk.forEach(function (A) { A.t = 0; })', D); M.mdWhen([{ f: P - 1 }], c, function () { }); assert.strictEqual(vm.runInContext('mdAsk.length', D), 1, 'a page flicked past is forgotten'); assert.ok(vm.runInContext('mdQ.length', D) <= 1);
 });

@@ -637,7 +637,7 @@ function swSay(m) { try { if (navigator.serviceWorker) navigator.serviceWorker.r
 function swHave() { try { return performance.getEntriesByType('resource').map(function (e) { return e.name; }).filter(function (u) { return /\/img\/[^?]+\?v=/.test(u); }); } catch (e) { return []; } }
 function swFill() { swSay({ fill: 1, lite: dataSaver(), have: swHave() }); }
 // The menu needs none of a match's canvases: outlines, fx and light buffers, fog, half-size sheets and crossover tints (v117).
-function matchFree() { try { scSilClear(); xClear(); fxFree(); fogC.width = fogC.height = 0; fogKey = ''; for (const k in HALF) { HALF[k].width = HALF[k].height = 0; delete HALF[k]; } } catch (er) { } }
+function matchFree() { try { scSilClear(); xClear(); mdFree(); fxFree(); fogC.width = fogC.height = 0; fogKey = ''; for (const k in HALF) { HALF[k].width = HALF[k].height = 0; delete HALF[k]; } } catch (er) { } }
 function leaveMatch() { const m = S; wipeTo(function () { if (S === m) endMatch(); }); } // from the results to the menu, under a cloth of pixels (js/wipe.js)
 function endMatch() { qEnd(); swFill(); liveMark(false); cancelAnimationFrame(raf); clearTimeout(vsT); vsInert(false); S = null; matchFree(); overUp = false; $('vs').classList.add('hid'); if (history.state && history.state.match) history.back(); $('battle').classList.add('hid'); $('menu').classList.remove('hid'); $('bar').classList.remove('hid'); drawPick(); drawResume(); }
 // n art pixels or a few more, so that they come to a whole number of CSS pixels: a browser may round the canvas's size to
@@ -2780,7 +2780,7 @@ function moveBtn(s) {
 // first already shows the same. Until the picture is in, and for a move with none, the button is its name and kind.
 function moveBtnIco(b, mv, first) {
   const c = b.querySelector('.mico'); if (typeof icoDraw !== 'function') return; b.classList.remove('ic'); c.ico = '';
-  if (mv) icoDraw(c, mv, first ? icoOf(first) : null, function () { b.classList.add('ic'); fitLabel(b.querySelector('b'), false); }); // the name is measured in its place under the picture
+  if (mv) icoDraw(c, mv, first, function () { b.classList.add('ic'); fitLabel(b.querySelector('b'), false); }); // the name is measured in its place under the picture
 }
 // The attack button wears the Pokémon's own basic attack, and glows when the next one is its boosted third.
 function basicBtn(H) {

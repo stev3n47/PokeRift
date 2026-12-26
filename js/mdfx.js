@@ -3,7 +3,7 @@
 // The Pokémon are drawn with Mystery Dungeon's sprites, so their moves are too: jaws for Bite, a ring of leaves for Leaf
 // Storm, an ice block that shatters for Ice Beam, each drawn frame by frame for that one move. Until v141 a move was one of
 // about forty shared effects in its type's colour. Which move plays which is PMD Origins' own data, as IsleMon has it
-// (tools/build-mdfx.py builds the table below; 94 moves it has nothing for, or nothing that suits, were given one by hand).
+// (tools/build-mdfx.py builds the table below; 129 moves it has nothing for, or nothing that suits, were given one by hand).
 // The pictures are the official games' and are not hosted here: like the move sounds (js/audio.js) they come from the PMD
 // Origins asset archive as a match needs them, about 5 KB each, and are kept on the device after. Until one is in, or
 // where the archive can't be reached, the move looks as it did (js/movefx.js), so nothing is ever missing.
@@ -35,7 +35,7 @@ function mdTypes(a, b, ft, L) { return L.split(' ').map(function (c) { return md
 const MD_URL = srcParam('md', 'https://raw.githubusercontent.com/audinowho/DumpAsset/master/Content/');
 const mdIm = [], mdQ = []; let mdBusy = 0, mdT = 0, mdLost = 0, mdLate = 0; // mdIm[f]: undefined not asked for, null on its way, 0 failed (asked again later), false never, or the picture. mdLost: how many the network lost
 function mdOk() { return mdLost < 3; } // three lost, or none in after 8 seconds of asking, and the match plays with what the game has of its own; one that comes in after all brings them back
-function mdGiveUp() { mdLost = 3; if (S && S.mons) S.mons.forEach(mPreMoves); } // the stand-ins' pictures are wanted after all
+function mdGiveUp() { mdLost = 3; mdSettle(); if (S && S.mons) S.mons.forEach(mPreMoves); else setTimeout(function () { if (!S) mdLost = mdLate = 0; }, 30000); } // the stand-ins' pictures are wanted after all
 function mdPic(f) { const I = mdIm[f]; if (I) return I; if (I === undefined) mdWant([{ f: f }]); return null; }
 function mdWant(L) { if (L) L.forEach(function (E) { if (E && mdIm[E.f] === undefined && mdQ.indexOf(E.f) < 0) mdQ.push(E.f); }); mdPump(); }
 function mdPump() {
@@ -44,8 +44,21 @@ function mdPump() {
     getAsset(MD_URL + (F.b ? 'Beam/' : 'Particle/') + encodeURIComponent(F.n) + (F.b ? '.beam' : '.dir'), true).then(function (r) { return r.arrayBuffer(); }).then(mdPng).then(function (im) { mdIm[f] = im; clearTimeout(mdLate); mdLate = -1; if (mdLost >= 3) { mdLost = 0; if (S && S.mons) S.mons.forEach(mPreMoves); } }, function (e) {
       if (e && (e.missing || e.bad)) { mdIm[f] = false; if (S && S.mons) S.mons.forEach(mPreMoves); return; } // not there any more: only the moves that play it do without
       mdIm[f] = 0; setTimeout(function () { if (mdIm[f] === 0) mdIm[f] = undefined; }, 20000); if (++mdLost === 3) { mdQ.length = 0; mdGiveUp(); }
-    }).then(function () { mdBusy--; mdPump(); }); }
+    }).then(function () { mdBusy--; mdSettle(); if (!S) mdFree(); mdPump(); }); }
 }
+// The move icons (js/icons.js) ask for a few pictures at a time, ahead of the rest: go(true) once all of L is in, go(false)
+// if it can't be. c: the canvas it is for; in the menus, one no longer on the page is forgotten, so flicking through the
+// Pokédex doesn't leave a queue behind. Out of a match a picture is let go again as soon as its icons are drawn.
+let mdAsk = [];
+function mdNeed(f) { return mdAsk.some(function (A) { return A.L.some(function (E) { return E.f === f; }); }); }
+function mdWhen(L, c, go) {
+  if (!S) { const now = Date.now(), n = mdAsk.length; mdAsk = mdAsk.filter(function (A) { return A.c.isConnected || now - A.t < 500; }); if (mdAsk.length < n) for (let i = mdQ.length; i--;) if (!mdNeed(mdQ[i])) mdQ.splice(i, 1); }
+  mdAsk.push({ L: L, c: c, go: go, t: Date.now() }); L.forEach(function (E) { const i = mdQ.indexOf(E.f); if (i >= 0) mdQ.splice(i, 1); if (mdIm[E.f] === undefined) mdQ.unshift(E.f); }); mdSettle(); mdPump();
+}
+function mdSettle() {
+  const L = mdAsk; mdAsk = []; L.forEach(function (A) { let ok = true, no = !mdOk(); A.L.forEach(function (E) { const I = mdIm[E.f]; if (!I) ok = false; if (I === false || I === 0) no = true; }); if (ok || no) A.go(ok); else mdAsk.push(A); });
+}
+function mdFree() { if (S) return; mdIm.forEach(function (I, f) { if (I && !mdNeed(f)) { if (I.close) I.close(); mdIm[f] = undefined; } }); for (let i = mdQ.length; i--;) if (!mdNeed(mdQ[i])) mdQ.splice(i, 1); }
 // A .dir or .beam file: how long the PNG is (8 bytes, the low one first), the PNG, then its layout (which MDX_F has).
 function mdPng(buf) {
   const no = function () { const e = new Error('not a picture'); e.bad = true; return Promise.reject(e); }, d = new DataView(buf), n = buf.byteLength > 8 ? d.getUint32(0, true) : 0; if (n < 8 || d.getUint32(4, true) || n + 8 > buf.byteLength) return no();
@@ -86,7 +99,7 @@ function mdIn(L) { if (!L || !mdOk()) return false; for (let i = 0; i < L.length
 function mdReady(mn) { const m = mMove(mn), P = m && mdOk() && mdOf(m); if (!P) return false; for (const r in P) if (Array.isArray(P[r]) && !mdIn(P[r])) return false; return true; }
 // A match starts with nothing playing, and lets go of the pictures the last one used that its Pokémon don't.
 function mdStart(S) {
-  mdFx.length = 0; mdBlows.length = 0; mdGap.clear(); mdLost = 0; mdSeen = 0; if (mdLate > 0) clearTimeout(mdLate); mdLate = 0; const keep = {}; mdQ.length = 0; S.mons.forEach(function (u) { (u.mv || []).concat(u.ultMv ? [u.ultMv] : []).forEach(function (m) { const P = m && mdOf(m); if (P) for (const r in P) if (Array.isArray(P[r])) P[r].forEach(function (E) { keep[E.f] = 1; }); }); }); keep[MD_HIT.f] = keep[MD_SUP.f] = 1;
+  mdFx.length = 0; mdBlows.length = 0; mdGap.clear(); mdLost = 0; mdSeen = 0; if (mdLate > 0) clearTimeout(mdLate); mdLate = 0; const keep = {}; mdQ.length = 0; mdAsk = []; S.mons.forEach(function (u) { (u.mv || []).concat(u.ultMv ? [u.ultMv] : []).forEach(function (m) { const P = m && mdOf(m); if (P) for (const r in P) if (Array.isArray(P[r])) P[r].forEach(function (E) { keep[E.f] = 1; }); }); }); keep[MD_HIT.f] = keep[MD_SUP.f] = 1;
   mdIm.forEach(function (I, f) { if (I && !keep[f]) { if (I.close) I.close(); mdIm[f] = undefined; } else if (I === 0) mdIm[f] = undefined; });
 }
 
