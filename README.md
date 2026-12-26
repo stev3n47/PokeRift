@@ -75,10 +75,12 @@ Left-handed controls, and attacking the weakest Pokémon in reach instead of the
 | `js/fx.js` | Particles, projectiles, beams and blasts |
 | `js/scars.js` | Arena damage: the marks moves leave on the ground |
 | `js/ground.js` | The maps' ground, painted a pixel at a time: what each art pixel is (water, sand, lawn, paving...), its colours, and where the trees and props stand |
-| `js/arena.js` | The Stadium: its pitch, track, wall, stands, and the crowd in them, each a small person seated or on their feet |
+| `js/arena.js` | The Stadium: its pitch, the stone dais in the middle of it, track, wall, stands, and the crowd in them, each a small person seated or on their feet |
+| `js/dais.js` | The light in the Stadium's dais: it runs along the channels in the stone in the colour of whoever holds the hill |
 | `js/brush.js` | Paints a map's ground on another thread, and the towers and guardians on a second one, so a match starts sooner; where there is none, the page paints them itself |
 | `js/focus.js` | With touch controls, moves the camera over during a fight, so that you and whoever you fight aren't behind the buttons or panels |
 | `js/room.js` | Elbow room in a brawl: bodies that overlap are drawn a few pixels apart, minions first and never you, without changing where they are in the match |
+| `js/bars.js` | Where the health bars go in a crowd: off each other and off everybody's head, gliding rather than jumping |
 | `js/xray.js` | Whoever is behind a tree, a tower or a big body still shows: only the covered part, edged in their team's colour (yours in gold) |
 | `js/timers.js` | The timers under the score: bosses, weather, the other team's buffs, the hill and the next wave, each a small chip with its picture |
 | `js/minimap.js` | The minimap: a small painted copy of the real map, with towers, camps, portraits and fog on it |

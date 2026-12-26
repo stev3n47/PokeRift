@@ -21,7 +21,7 @@ const PIC = [248, 140], PICS = [['skirmish', [560, 30, 680, 384]], ['rift', [330
     await p.waitForFunction(() => S && bg && document.getElementById('vs').classList.contains('hid'), null, { timeout: 60000 }); await p.waitForTimeout(2500);
     const o = await p.evaluate(({ r }) => {
       dismissCoach(); paused = true; cancelAnimationFrame(raf); const no = () => { };
-      ['drawUnit', 'drawBars', 'drawMyBar', 'drawTexts', 'drawCampTimers', 'drawCrest', 'drawFog', 'drawWeather', 'drawClouds', 'drawMotes', 'drawFlocks', 'drawBflies', 'drawAim', 'drawParts', 'drawSprites', 'drawVfx', 'drawOrbs', 'drawLoot', 'drawShafts', 'drawMini', 'drawPing', 'drawGlints', 'drawReflect', 'drawTethers', 'drawPads'].forEach(f => { window[f] = no; });
+      ['drawUnit', 'drawBars', 'drawMyBar', 'drawTexts', 'drawCampTimers', 'drawCrest', 'drawFog', 'drawWeather', 'drawClouds', 'drawMotes', 'drawFlocks', 'drawBflies', 'drawAim', 'drawParts', 'drawSprites', 'drawVfx', 'drawOrbs', 'drawLoot', 'drawShafts', 'drawMini', 'drawPing', 'drawGlints', 'drawReflect', 'drawTethers', 'drawPads', 'drawDais'].forEach(f => { window[f] = no; });
       S.proj = []; S.zones = []; S.units = S.units.filter(isStruct);
       const H = S.human, W = MAP.W / 2, T = MAP.H / 2, c = document.createElement('canvas'), g = c.getContext('2d'), w = Math.floor(scW / PXN), h = Math.floor(scH / PXN); c.width = W; c.height = T;
       for (let y = 0; y < T; y += h - 60) for (let x = 0; x < W; x += w - 60) { // the view is moved over the map; its middle is kept

@@ -35,7 +35,7 @@ function mmPaint(C, map, mw, mh) {
     else if (v === TE.SAND) { r = R.sand; t = 6; }
     else if (v === TE.PLANK) { r = R.plank; t = ((x + (map.river ? y : 0)) & 1) ? 8 : 6; if (water(up) || water(dn)) t = 3; }
     else if (v === TE.DIRT) { r = R.dirt; t = 7 + (h > 0.8 ? 1 : h < 0.12 ? -1 : 0); if (!bare(up)) t = 4; else if (!bare(dn)) t = 9; else if (!bare(lf)) t = 6; }
-    else if (v === TE.PAVE || v === TE.YARD) { r = near(x, y) ? R.red : R.blue; t = 6 + ((x + y) & 1); if (!bare(up)) t = 3; }
+    else if (v === TE.PAVE || v === TE.YARD) { r = arena && Math.hypot(x * kx - W / 2, y * ky - (F.y0 + F.y1) / 4) < DAIS.r + 6 ? R.dais : near(x, y) ? R.red : R.blue; t = 6 + ((x + y) & 1); if (!bare(up)) t = 3; }
     else if (v === TE.ROCK) { r = R.rock; t = !bare(up) && up !== TE.ROCK ? 8 : 5; }
     else if (v === TE.LEAF) { r = R.leaf; t = 3; }
     else { r = v === TE.WOOD ? R.wood : v === TE.TALL ? R.tall : R.grass; const q = GRD.noise(x / 9, y / 7, 77); t = v === TE.TALL ? 4 + (h > 0.5 ? 2 : 0) : Math.round(4.2 + q * 2.4 + (h > 0.86 ? 1 : h < 0.1 ? -1 : 0)); if (at(x, y - 1) === TE.LEAF) t = 2; /* the wood's shade */ }

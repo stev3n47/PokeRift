@@ -40,6 +40,7 @@ const GRD = (function () {
     rock: rp(['#3f4350', '#565c69', '#6f7580', '#8a8f96', '#a5a9ab', '#c4c6c2']),
     blue: rp(['#3c4860', '#535f7a', '#6a7992', '#8595ab', '#a2b0c0', '#c6d1d9']), // the paving, by whose half it is: cool on blue's, warm on red's
     red: rp(['#583e40', '#765a57', '#937669', '#ad9280', '#c5ac96', '#ddc9b0']),
+    dais: rp(['#463e4c', '#685d66', '#8d827f', '#afa496', '#ccc2ab', '#ebe1c6']), groove: rp(['#23243a', '#33354e', '#4a4c66', '#5d607a', '#74778e', '#8f93a6']), // the Stadium's dais, and what is cut into it
     ink: [rp(['#16397c', '#1d4c9a', '#2561b4', '#3a86da', '#62aaf0', '#a8dcff']), rp(['#6a1f2a', '#8f2b33', '#b53d3b', '#d65a4b', '#ec8468', '#ffc4a2'])], // the inlay of a base's yard, by team
     river: rp(['#16397c', '#1d4c9a', '#2561b4', '#2f79cf', '#4d98e4', '#8ecaf6']),
     plank: rp(['#44291c', '#643f27', '#835632', '#a27041', '#be8d57', '#d9ad74'])
@@ -113,6 +114,7 @@ const GRD = (function () {
       return n; };
     const yard = function (x, y, up, dn, lf, rt) { let n = 3;
         let Y = o.yards[0], bd = 1e9; for (let i = 0; i < o.yards.length; i++) { const q = o.yards[i], ex = x - q.x, ey = y - q.y; if (ex > q.r + 6 || ex < -q.r - 6 || ey > q.r + 6 || ey < -q.r - 6) continue; const v = Math.sqrt(ex * ex + ey * ey) - q.r; if (v < bd && (!q.p || v < 6)) { bd = v; Y = q; } } // the yard it lies in; two may touch
+        if (Y.d) { const q = daisTone(x + 0.5 - Y.x, y + 0.5 - Y.y); rmp = q < 0 ? R.groove : R.dais; return q < 0 ? -q - 1 : q; } // js/arena.js
         const dx = x - Y.x, dy = y - Y.y, q = ringAt(Y, x, y), rr = Math.hypot(dx, dy), h = H(q, Y.t, 41), b = h < 0.3 ? 2.5 : h > 0.75 ? 3.5 : 3; rmp = Y.t ? R.red : R.blue;
         n = ringAt(Y, x + 1, y) !== q || ringAt(Y, x, y + 1) !== q ? 1.5 : ringAt(Y, x - 1, y) !== q || ringAt(Y, x, y - 1) !== q ? b + 0.5 : b;
         const ax = Math.abs(dx), ay = Math.abs(dy), dg = Math.abs(dx - dy) * 0.7071, dh = Math.abs(dx + dy) * 0.7071, s1 = ax / 27 + ay / 7 < 1 || ax / 7 + ay / 27 < 1, s2 = dg / 19 + dh / 5.5 < 1 || dg / 5.5 + dh / 19 < 1;

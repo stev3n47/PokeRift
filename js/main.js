@@ -1171,7 +1171,7 @@ function drainEvents() {
       case 'blink': if ((vis || seen(e.tx, e.ty)) && !xEvent(e)) { emit('magic', e.x, e.y, 14, 12, { spd: 1.8, up: 0.8, life: 18, s: 4, jx: 20, ty: e.ty2 }); emit('magic', e.tx, e.ty, 14, 12, { spd: 2.4, up: 1, life: 16, s: 4, jx: 16, ty: e.ty2 }); spr('sparkle', e.tx, e.ty + 8, 1); } break;
       case 'wall': if (vis) { const xw = xEvent(e); for (let i = 0; i < e.n && !xw; i++) { const o = (i - (e.n - 1) / 2) * e.gap; emit('debris', e.x - e.ay * o, e.y + e.ax * o, 4, 3, { spd: 2, up: 3, life: 26, s: 4, jx: 20, c: OBC[i % 3] }); } if (!xw) spr('dust', e.x, e.y + 6, 0.9); trauma = Math.min(1, trauma + 0.15); } break;
       case 'wave': crest('WAVE ' + e.n, e.boss ? '#ff8a8a' : '#ffd23f', 90, 1, 0, 44); sfx(e.boss ? 'bad' : 'tick'); break;
-      case 'hill': sfx(e.own === H.team ? 'good' : e.own === 2 ? 'tick' : 'bad'); break;
+      case 'hill': daisTaken(e.own); sfx(e.own === H.team ? 'good' : e.own === 2 ? 'tick' : 'bad'); break;
       case 'berry': { const eu = unitById(e.id); if (eu) eu.eatAt = S.t; if (vis && !(eu && seen(eu.x, eu.y) && pfxAdd('heal', eu.x, eu.y, { id: eu.id, s: unitPx(eu) / 2 }))) { spr('v_heal', e.x, e.y - 24, 1.6); emit('magic', e.x, e.y, 16, 10, { spd: 1.4, up: 1, life: 20, s: 4, jx: 20, ty: T_GRASS, c: '#ffd86a' }); } } if (e.id === H.id) sfx('heal'); break;
       case 'pad': padThrow(e.x, e.y); if (vis) { emit('wind', e.x, e.y, 2, 10, { spd: 2.4, up: 1.6, life: 16, jx: 20 }); spr('dust', e.x, e.y + 8, 0.8); } break;
       case 'land': if (vis) { const lu = unitById(e.id); if (!pfxAdd('land', e.x, e.y, { s: lu ? unitPx(lu) / 2 : 1 })) emit('dust', e.x, e.y + 2, 2, 8, { spd: 1.6, up: 0.4, life: 20, s: 5 }); } break; // off a launch pad
@@ -2262,24 +2262,9 @@ function stone(k, i, x, y, up) { const L = STK.models()[k], o = STK.render(L[i %
 // Health bars in whole art pixels: a dark frame, a lighter top row, and a pale chunk for damage just taken that then drains away.
 // Yours draws last, on top of any crowd and of the numbers (v117: a big hit on you hid it), with a gold marker over it.
 let barMe = false;
-// In a crowd the Pokémon bars (with their level badges, status chips and carried energy) are laid out first: yours keeps
-// its place, then the nearest the front of the screen, and a bar that would land on one already placed moves up above it
-// (or, just in front of it, a little down below it). v117: a 3v3 on a phone at 0.5 zoom drew one block of bars,
-// "BRN PS◆10". barBox: a bar's box in art pixels, badge, chips and energy included.
-const barBox = function (u, dy) { const n = u.sts ? u.sts.reduce(function (a, v, k) { return a + (k && v > 0 ? 1 : 0); }, 0) + (u.cutT > S.t || u.cutBT > S.t ? 1 : 0) : 0, x = Math.round(u.x / 2), y = Math.round(u.top / 2) - 3 + dy;
-  return [x - 13 - String(u.lvl).length * 4 - 4, y - (u.energy > 0 ? 11 : 4) - (u === S.human ? 6 : 0), x + 14 + n * 14, y + 7]; }; // yours with the gold marker over it
-function barLayout(list) {
-  const H = S.human, M = [], put = [];
-  for (let i = 0; i < list.length; i++) { const u = list[i]; if (u.k === 'mon' && !u.dead && u.top !== undefined && !(u.air && u.air.k === 'burrow')) { u.barDy = 0; M.push(u); } }
-  if (M.length < 2) return;
-  M.sort(function (a, b) { return (b === H) - (a === H) || b.top - a.top; });
-  for (let i = 0; i < M.length; i++) { const u = M[i]; let dy = 0, b = barBox(u, 0);
-    for (let tries = 0; tries < 4; tries++) { let hit = null; for (let j = 0; j < put.length; j++) { const r = put[j]; if (b[0] < r[2] && b[2] > r[0] && b[1] < r[3] && b[3] > r[1]) { hit = r; break; } }
-      if (!hit) break; const up = hit[1] - b[3] - 1, dn = hit[3] + 1 - b[1]; dy += dn <= 12 && dn < -up ? dn : up; b = barBox(u, dy); } /* a bar just in front of one steps down a little rather than over it */
-    u.barDy = clamp(dy, -64, 12); put.push(barBox(u, u.barDy)); }
-}
-function drawBars(list) {
-  const H = S.human; barMe = false; barLayout(list);
+// Where they go in a crowd: barLayout (js/bars.js).
+function drawBars(list, ax, ay) {
+  const H = S.human; barMe = false; const hw = hudWorld(ax, ay); barLayout(list, hw && hw.map(function (v) { return v / 2; }));
   for (let i = 0; i < list.length; i++) { const u = list[i]; if (u === H) barMe = true; else drawBar(u); }
 }
 function drawMyBar() {
@@ -2293,7 +2278,7 @@ function drawBar(u) {
   {
     if (u.dec || u.dead || u.top === undefined || (u.air && u.air.k === 'burrow')) return false;
     const isS = isStruct(u), mon = u.k === 'mon', w = isS ? (u.k === 'core' ? 48 : 38) : mon ? 26 : u.k === 'wild' ? (u.boss ? 42 : 22) : u.big ? 16 : 12, h = isS || mon ? 3 : 2;
-    const dy = mon ? u.barDy || 0 : 0, X = Math.round(u.x / 2) - (w >> 1), Y = Math.round(u.top / 2) - h + dy, fw = Math.ceil(w * clamp(u.hp / u.mhp, 0, 1));
+    const aside = mon || u.boss, dy = aside ? u.barDy || 0 : 0, mid = Math.round(u.x / 2) + (aside ? u.barDx || 0 : 0), X = mid - (w >> 1), Y = Math.round(u.top / 2) - h + dy, fw = Math.ceil(w * clamp(u.hp / u.mhp, 0, 1));
     if (dy < -3) pxBox(g, Math.round(u.x / 2), Y + h + 1, 1, -dy - 2, 'rgba(16,22,36,.7)'); /* moved up out of a crowd: a thread back down to its owner */
     if (u.hpLag === undefined || u.hp > u.hpLag) u.hpLag = u.hp;
     if (!paused) { if (u.hp < u.hpWas) u.hpHold = 24; else if (u.hpHold > 0) u.hpHold--; else u.hpLag = Math.max(u.hp, u.hpLag - u.mhp * 0.015); }
@@ -2313,13 +2298,13 @@ function drawBar(u) {
     if (u.shield > 0 && fw < w) pxBox(g, X + fw, Y, Math.min(w - fw, Math.ceil(w * u.shield / u.mhp)), h, '#e8f4ff');
     if (isS && u.bounty) ptext(g, u.bounty, u.x, (Y - 8) * 2, u.team === H.team ? '#ff8a8a' : '#ffd23f', 5, '#101624');
     if (isS && u.team !== H.team && H.energy > 0 && !H.dead && !H.scoring && exposed(S, u)) ptext(g, 'SCORE ◆' + H.energy + ' HERE', u.x, (Y - (u.bounty ? 16 : 8)) * 2, (S.t >> 4) % 2 ? '#8fe3ff' : '#ffffff', 5, '#101624'); // where the energy you carry scores
-    if (u.boss) { const bb = bossBounty(S, H.team), be = bossBounty(S, 1 - H.team); if (bb || be) ptext(g, bb ? 'BOUNTY +' + bb + '◆' : 'RED BOUNTY +' + be + '◆', u.x, (Y - 8) * 2, bb ? '#ffd23f' : '#ff8a8a', 5, '#101624'); }
+    if (u.boss) { const bb = bossBounty(S, H.team), be = bossBounty(S, 1 - H.team); if (bb || be) ptext(g, bb ? 'BOUNTY +' + bb + '◆' : 'RED BOUNTY +' + be + '◆', mid * 2, (Y - 8) * 2, bb ? '#ffd23f' : '#ff8a8a', 5, '#101624'); }
     if (mon) {
       for (let k = 1; k < 4; k++) pxBox(g, X + Math.round(w * k / 4), Y + 1, 1, h - 1, 'rgba(16,22,36,.55)');
       const rb = !!MAP.river, sh = u.team !== H.team ? rb ? koBounty(S, u) : shutdown(S, u) : 0; if (sh >= (rb ? 40 : 3)) ptext(g, '+' + sh + (rb ? '₽' : ''), (X + w + 2) * 2, (Y - 6) * 2, '#ffd23f', 5, '#101624', 1, -1); // what a KO on it pays extra
       const lv = String(u.lvl), bw = lv.length * 4 + 1, OX = X - bw - 2; // the level, in a badge on the bar's left
       pxBox(g, OX, Y - 3, bw + 2, 9, '#101624'); pxBox(g, OX + 1, Y - 2, bw, 7, u === H ? '#3a4a20' : '#26365a'); ptext(g, lv, (OX + 2) * 2, (Y + 1) * 2, '#ffffff', 5, null, 1, -1);
-      if (u.energy > 0) ptext(g, '◆' + u.energy, u.x, (Y - 7) * 2, '#8fe3ff', 5, '#101624');
+      if (u.energy > 0) ptext(g, '◆' + u.energy, mid * 2, (Y - 7) * 2, '#8fe3ff', 5, '#101624');
       if (u.sts) { let cx = X + w + 1; const chip = function (q) { pxBox(g, cx, Y - 2, 13, 7, q.c); ptext(g, q.n, (cx + 1) * 2, (Y + 1) * 2, '#16203a', 5, null, 1, -1); cx += 14; }; // a chip a status, side by side
         for (let k = 1; k <= NST; k++) if (u.sts[k] > 0) chip(STAT[k]); if (u.cutT > S.t || u.cutBT > S.t) chip(STATUS.cut); }
     }
@@ -2366,17 +2351,6 @@ function drawPads(t) {
     if (mine && !paused) light(p.x, p.y, hit < 20 ? 110 : 60, TEAMRGB[p.team], hit < 20 ? 0.5 - hit * 0.018 : on === 2 ? 0.2 : 0.12); }
 }
 function padThrow(x, y) { const P = MAP.pads || []; for (let i = 0; i < P.length; i++) if (Math.hypot(P[i].x - x, P[i].y - y) < 80) padHit[i] = S.t; }
-// King of the hill's ring: exactly the circle that counts. A band round it with a dark edge so it reads on any grass, notches
-// turning inside it, the ground in it washed with its holder's colour (gold and pulsing while both teams are in it).
-function drawHill(t) {
-  const h = S.hill; if (!h || !seen(h.x, h.y, h.r)) return;
-  const c = h.own === 0 || h.own === 1 ? TEAMC[h.own] : h.own === 2 ? '#ffd23f' : '#f7f4ec', held = h.own >= 0, a = h.own === 2 ? 0.14 + 0.07 * Math.sin(t * 0.2) : held ? 0.16 : 0.06, R = Math.round(h.r / 2);
-  ctx.fillStyle = c; ctx.globalAlpha = a; pxOval(ctx, h.x, h.y, R, R);
-  ctx.fillStyle = '#101624'; ctx.globalAlpha = 0.45; pxCircle(ctx, h.x, h.y, h.r + 2, 1); pxCircle(ctx, h.x, h.y, h.r - 4, 1);
-  ctx.fillStyle = c; ctx.globalAlpha = held ? 0.95 : 0.6; pxCircle(ctx, h.x, h.y, h.r, 2);
-  ctx.globalAlpha = held ? 0.8 : 0.4; pxCircle(ctx, h.x, h.y, h.r - 10, 2, [10, h.r * 6.2832 / 24 - 10, held && !st.calm ? t * 0.5 : 0]); ctx.globalAlpha = 1;
-  if (h.own === 0 || h.own === 1) { if (!paused) light(h.x, h.y, h.r, TEAMRGB[h.own], 0.16); }
-}
 function drawShrines(t) {
   for (let i = 0; i < S.shrines.length; i++) { const h = S.shrines[i]; if (S.t >= h.until || !seen(h.x, h.y, SHRINE.r)) continue; const fade = Math.min(1, (h.until - S.t) / 300);
     ctx.fillStyle = TEAMC[h.team]; ctx.globalAlpha = (0.25 + 0.15 * Math.sin(t * 0.08)) * fade; pxCircle(ctx, h.x, h.y, SHRINE.r, 2, [8, 6, t * 0.3]);
@@ -2431,17 +2405,19 @@ function effMark(x, y, w, c, sc, up) {
 function txtLayout(hud) {
   const H = S.human, put = [];
   for (let i = texts.length - 1; i >= 0; i--) { const f = texts[i]; if (f.id === undefined || f.id === H.id) continue; const u = unitById(f.id);
-    if (u && !u.dead && u.top !== undefined && !hidden(S, H.team, u)) { f.ux = u.x / 2; f.uy = u.top / 2 + (u.barDy || 0) - (isStruct(u) ? 14 : u.energy > 0 ? 13 : 6); f.bx = u.y / 2 - 9; } else if (f.ux === undefined) { f.ux = f.x / 2; f.uy = f.y / 2 - 16; f.bx = f.y / 2 - 6; }
+    if (u && !u.dead && u.top !== undefined && !hidden(S, H.team, u)) { f.ux = u.x / 2 + (u.barDx || 0); f.uy = u.top / 2 + (u.barDy || 0) - (isStruct(u) ? 14 : u.energy > 0 ? 13 : 6); f.bx = u.y / 2 - 9; } else if (f.ux === undefined) { f.ux = f.x / 2; f.uy = f.y / 2 - 16; f.bx = f.y / 2 - 6; }
     const sc = f.minor ? 1 : 2, h = 9 * sc, w = (f.w || f.s.length * 6 * sc) + (EFFUP[f.c] || EFFDN[f.c] ? 9 * sc : 0); // a place: the foot of its box, clear of the ones already set
     const free = function (x, y, dn) { for (let k = 0, n = 0; k < put.length && n < 12; k++) { const q = put[k]; if (Math.abs(q[0] - x) < (q[2] + w) / 2 && y - h + sc < q[1] - 0.01 && y > q[1] - q[3] + 0.01) { y = dn ? q[1] + h - sc : q[1] - q[3]; n++; k = -1; } } return y; }; // (from the first again: the next place may be another's)
     const lid = function (x) { return hud ? x + w / 2 > hud.l && x - w / 2 < hud.r ? Math.max(hud.b, hud.t) : hud.t : -1e9; };
     let x = f.ux, y = free(x, f.uy); if (y - h < lid(x)) { x += (f.ux < H.x / 2 ? -1 : 1) * (w / 2 + 26); y = free(x, Math.max(f.uy + 12, lid(x) + h), true); }
     put.push([x, y, w, h - sc]); f.gx = x; f.gy = y - h / 2; }
 }
+// Where the clock and the timers under it are, in the world, or null: [left, top, right, bottom].
+function hudWorld(ax, ay) { if (!hudBox) return null; const k = 2 * dpr / PXN; return [2 * ax + hudBox.l * k, 2 * ay, 2 * ax + hudBox.r * k, 2 * ay + hudBox.b * k]; }
 function drawTexts(ax, ay) {
   if (!hudBox) { const r = $('score').getBoundingClientRect(); if (r.width) { hudBox = { l: r.left - 24, r: r.right + 24, b: r.bottom + 4 }; const bo = $('boss'); // and the timers under it (v117, js/timers.js)
     if (!bo.classList.contains('hid')) { const q = bo.getBoundingClientRect(); if (q.width && q.top < r.bottom + 40 && q.right > hudBox.l && q.left < hudBox.r) { hudBox.l = Math.min(hudBox.l, q.left - 24); hudBox.r = Math.max(hudBox.r, q.right + 24); hudBox.b = Math.max(hudBox.b, q.bottom + 4); } } const m = $('mini').getBoundingClientRect(); hudBox.m = m.width && m.left > vw / 2 ? { l: m.left - 6, b: m.bottom + 6 } : null; } }
-  const wk = 2 * dpr / PXN, hl = hudBox ? 2 * ax + hudBox.l * wk : 0, hr = hudBox ? 2 * ax + hudBox.r * wk : 0, hb = hudBox ? 2 * ay + hudBox.b * wk : -1e9;
+  const wk = 2 * dpr / PXN, hw = hudWorld(ax, ay), hl = hw ? hw[0] : 0, hr = hw ? hw[2] : 0, hb = hw ? hw[3] : -1e9;
   txtLayout({ l: hl / 2, r: hr / 2, b: hb / 2 + 4, t: ay + 2 });
   for (let pass = 0; pass < 2; pass++) for (let i = texts.length - 1; i >= 0; i--) {
     const f = texts[i]; if (!!f.minor !== (pass === 0)) continue;
@@ -2600,7 +2576,7 @@ function render() {
   { // only the part of the painted map in view: copying all of it costs a phone a millisecond or more a frame
     const kb = bg.width / MAP.W, x0 = Math.max(0, ix * 2 - 4), y0 = Math.max(0, iy * 2 - 4), x1 = Math.min(MAP.W, (ix + wv.width) * 2 + 4), y1 = Math.min(MAP.H, (iy + wv.height) * 2 + 4);
     if (x1 > x0 && y1 > y0) { ctx.drawImage(bg, x0 * kb, y0 * kb, (x1 - x0) * kb, (y1 - y0) * kb, x0, y0, x1 - x0, y1 - y0); drawTrees(t, x0, y0, x1, y1); drawCheer(t, x0, y0, x1, y1); if (bg.seats) { drawFlags(t); drawFlashes(); } } }
-  const lp = lifePushers(); drawCrests(t, ix, iy); drawReflect(t); drawWater(t, ix, iy); drawGlints(t); drawFloat(t, lp); drawPrints(t, lp); drawBoards(lp); drawDens(t); drawScars(t); drawShrines(t); drawPads(t); drawBerries(t); drawHill(t);
+  const lp = lifePushers(); drawCrests(t, ix, iy); drawReflect(t); drawWater(t, ix, iy); drawGlints(t); drawFloat(t, lp); drawPrints(t, lp); drawBoards(lp); drawDens(t); drawScars(t); drawShrines(t); drawPads(t); drawBerries(t); drawDais();
   fxFrame(); if (!paused) { tickParts(); }
   drawLights();
   drawMeadow(t, ix, iy, lp); tickFlocks(t, lp); drawFlocks(t, 0);
@@ -2628,7 +2604,7 @@ function render() {
   drawAmbient(); tickMotes(t); drawMotes(t); drawSlashes(); drawMoveAnims(); mdDraw(); drawSprites(); drawVfx(); drawParts();
   fxBlit(fxA); fxBlit(fxL, 'lighter', 0.45 + 0.55 * BRT);
   drawFog(ix, iy); drawWeather(t, ix, iy); if (CONF.length) { ctx.setTransform(1, 0, 0, 1, 0, 0); drawConfetti(); ctx.setTransform(0.5, 0, 0, 0.5, -ix, -iy); }
-  drawBars(list); drawCampTimers(); drawPing(); drawTexts(ax, ay); drawMyBar();
+  drawBars(list, ax, ay); drawCampTimers(); drawPing(); drawTexts(ax, ay); drawMyBar();
   // over all of it: an Ultimate's hush while it winds up, and a big hit's colour for a few frames
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   if (H.cast && H.cast.mv.ult) { ctx.fillStyle = 'rgba(6,6,24,' + 0.35 * (1 - H.cast.t / H.cast.t0) + ')'; ctx.fillRect(0, 0, wv.width, wv.height); }
