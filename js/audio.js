@@ -161,7 +161,7 @@ function sfx(n, ty) {
     else if (n === 'sell') { tn(988, 988, 0.06, 'triangle', 0.1); tn(659, 659, 0.13, 'triangle', 0.1, 0.06); }
     else if (n === 'cut') { nz(0.09, 0.14, 'highpass', 6000, 2500, 0.7); tn(2100, 1500, 0.16, 'triangle', 0.07); tn(3150, 2600, 0.12, 'sine', 0.04, 0.01); }
     else if (n === 'flock') { for (let i = 0; i < 5; i++) nz(0.07, 0.05, 'bandpass', 1500 + i * 120, 900, 1.6, i * 0.055); } // wings: a flurry of soft beats
-    else if (n === 'crowd') roar(1.5, 0.09); else if (n === 'stir') roar(0.9, 0.045);
+    else if (n === 'crowd') roar(1.5, 0.09); else if (n === 'stir') roar(0.9, 0.045); else if (n === 'lamp') { noise(0.05, 0.3, 3200); tn(150, 62, 0.22, 'square', 0.09); tn(96, 48, 0.4, 'triangle', 0.14, 0.01); nz(0.5, 0.05, 'bandpass', 2400, 1900, 3, 0.05); tn(118, 118, 0.7, 'sawtooth', 0.012, 0.06); } // a floodlight's switch thrown, the ring of the mast and the hum as it catches
     else if (n === 'plip') { tn(900, 1700, 0.07, 'sine', 0.06); nz(0.12, 0.035, 'bandpass', 1800, 700, 2, 0.02); } // a fish leaving or meeting the water
     else if (n === 'ready') { tn(880, 880, 0.12, 'triangle', 0.066); tn(1319, 1319, 0.22, 'triangle', 0.066, 0.1); nz(0.3, 0.022, 'highpass', 4000, 8000, 1, 0.1); }
     else if (n === 'warn') { [0, 0.16].forEach(function (d) { tn(740, 554, 0.13, 'square', 0.055, d); tn(370, 277, 0.13, 'triangle', 0.07, d); }); } // an enemy scoring at your goal (v129): two falling notes

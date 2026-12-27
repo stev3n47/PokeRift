@@ -231,7 +231,7 @@ window.addEventListener('keydown', function (e) { // the next key pressed after 
 const pills = [];
 function setPills(row) {
   [['snd', 'Sound'], ['quiet', 'Quieter sound', 'Half the volume'], ['cries', 'Pokémon cries'], ['world', 'World sounds', 'Footsteps, the river, birds and crickets, and the Stadium\'s crowd'], ['music', 'Music', 'Original music by Marllon Silva (xDeviruchi)'], ['mquiet', 'Quieter music', 'Half the music\'s volume'], ['shake', 'Screen shake'], ['vib', 'Vibration', 'Big hits, KOs, launch pads and your Ultimate, on an Android phone or a controller'], ['left', 'Left-handed controls', 'Stick on the right, buttons on the left'], ['weak', 'Attack the weakest Pokémon', 'Instead of the nearest one in reach'],
-    ['big', 'Bigger buttons', 'Larger battle buttons, for big thumbs or a tablet'], ['thin', 'See-through buttons', 'See more of the battle behind them'], ['stack', '3D trees, rocks and crystals', 'Trees, bushes and stones built in layers that lean as the camera moves and sway in the wind, and the towers\' crystals turning'], ['agfx', 'Automatic graphics', 'If your device can\'t hold 60 frames a second, the finest decoration (reflections, light shafts, waves) is left out until it can'], ['tod', 'Time of day', 'Matches on the Rift and Skirmish run from day into the evening: the light warms, then dims, and the lanterns and fireflies come out'], ['calm', 'Fewer effects', 'Fewer particles, and no slow motion, colour washes, Ultimate flashes, swaying trees or shaking ground'], ['auto', 'Auto-attack', 'Attack what is in reach without holding a button; the minion and tower buttons (Z, X) switch on and off'], ['abuy', 'Buy items for me', 'In a match, buy the next held item of your build whenever you can shop and have the coins']].forEach(function (d) {
+    ['big', 'Bigger buttons', 'Larger battle buttons, for big thumbs or a tablet'], ['thin', 'See-through buttons', 'See more of the battle behind them'], ['stack', '3D trees, rocks and crystals', 'Trees, bushes and stones built in layers that lean as the camera moves and sway in the wind, and the towers\' crystals turning'], ['agfx', 'Automatic graphics', 'If your device can\'t hold 60 frames a second, the finest decoration (reflections, light shafts, waves) is left out until it can'], ['tod', 'Time of day', 'Matches run from day into the evening: the light warms, then dims, and the lanterns and fireflies come out; in the Stadium the floodlights come on'], ['calm', 'Fewer effects', 'Fewer particles, and no slow motion, colour washes, Ultimate flashes, swaying trees or shaking ground'], ['auto', 'Auto-attack', 'Attack what is in reach without holding a button; the minion and tower buttons (Z, X) switch on and off'], ['abuy', 'Buy items for me', 'In a match, buy the next held item of your build whenever you can shop and have the coins']].forEach(function (d) {
     const key = d[0], b = el('button', 'sw'), gh = { snd: 'Sound', shake: 'Feel', left: 'Controls', stack: 'Graphics', auto: 'Help in a match' }[key]; if (gh) row.appendChild(el('div', 'gh', gh)); /* seventeen switches in one list were hard to find anything in */ b.type = 'button'; b.setAttribute('role', 'switch');
     const tx = el('span', 'swt'); tx.appendChild(el('b', '', d[1])); if (d[2]) tx.appendChild(el('small', '', d[2])); b.appendChild(tx); b.appendChild(el('i', 'swk'));
     b.draw = function () { b.setAttribute('aria-checked', st[key] ? 'true' : 'false'); };
@@ -2024,9 +2024,9 @@ const CLOUDIM = (function () {
   return out;
 })();
 function drawClouds() {
-  if (QL > 1) return;
+  if (QL > 1 || fldOn >= 1) return;
   if (CLOUDS.id !== MAP.id) { CLOUDS.id = MAP.id; CLOUDS.L = []; const n = Math.round(MAP.W * MAP.H / 1100000) + 2; for (let i = 0; i < n; i++) CLOUDS.L.push({ x: Math.random() * (MAP.W + 800) - 400, y: Math.random() * MAP.H, k: i % CLOUDIM.length }); }
-  const hw = vw / 2 / zoom, hh = vh / 2 / zoom; ctx.globalAlpha = 0.11;
+  const hw = vw / 2 / zoom, hh = vh / 2 / zoom; ctx.globalAlpha = 0.11 * (1 - fldOn);
   for (let i = 0; i < CLOUDS.L.length; i++) { const c = CLOUDS.L[i], im = CLOUDIM[c.k], w = im.width * 2, h = im.height * 2;
     if (!paused) { c.x += 0.2; c.y += 0.05; if (c.x - w / 2 > MAP.W + 300) { c.x = -300 - w / 2; c.y = Math.random() * MAP.H; } if (c.y - h / 2 > MAP.H + 200) c.y = -200 - h / 2; }
     if (Math.abs(c.x - camX) > hw + w / 2 || Math.abs(c.y - camY) > hh + h / 2) continue;
@@ -2523,7 +2523,7 @@ function render() {
   drawBrink(ix, iy, wv.width, wv.height); // past the edge (js/brink.js)
   { // only the part of the painted map in view: copying all of it costs a phone a millisecond or more a frame
     const kb = bg.width / MAP.W, x0 = Math.max(0, ix * 2 - 4), y0 = Math.max(0, iy * 2 - 4), x1 = Math.min(MAP.W, (ix + wv.width) * 2 + 4), y1 = Math.min(MAP.H, (iy + wv.height) * 2 + 4);
-    if (x1 > x0 && y1 > y0) { ctx.drawImage(bg, x0 * kb, y0 * kb, (x1 - x0) * kb, (y1 - y0) * kb, x0, y0, x1 - x0, y1 - y0); drawTrees(t, x0, y0, x1, y1); drawCheer(t, x0, y0, x1, y1); if (bg.seats) { drawCrowd(t); drawFlags(t); drawFlashes(); } } }
+    if (x1 > x0 && y1 > y0) { ctx.drawImage(bg, x0 * kb, y0 * kb, (x1 - x0) * kb, (y1 - y0) * kb, x0, y0, x1 - x0, y1 - y0); drawTrees(t, x0, y0, x1, y1); drawCheer(t, x0, y0, x1, y1); if (bg.seats) { drawCrowd(t); drawFlags(t); drawStands(t, ix, iy); drawFlashes(); } } }
   drawBrink(ix, iy, wv.width, wv.height, true);
   const lp = lifePushers(); drawCrests(t, ix, iy); drawReflect(t); drawWater(t, ix, iy); drawGlints(t); drawFloat(t, lp); wxGround(t, ix, iy); drawPrints(t, lp); drawBoards(lp); marchFrame(); drawDens(t); drawScars(t); drawShrines(t); drawPads(t); drawBerries(t); drawDais();
   fxFrame(); if (!paused) { tickParts(); }
@@ -2540,12 +2540,12 @@ function render() {
   if (bg.grow) for (let i = 0, n = list.length; i < n; i++) { const u = list[i]; if (u.dead || u.air || u.dec || u.vox || u.rk || u.dy || u.pb || u.pf || isStruct(u) || u.top === undefined || terAt(u.x, u.y) !== TE.TALL) continue; // the grass in front of a Pokémon standing in it, drawn over its feet
     list.push({ gf: 1, x: u.x, y: u.y + 1, y0: u.y, w: Math.max(30, (u.r || 14) * 2.6) }); }
   list.sort(function (a, b) { return a.y - b.y; });
-  drawLowSun(list, ix, iy); // everyone's long shadow (js/lowsun.js)
+  drawLowSun(list, ix, iy); drawCrossed(list, ix, iy); // everyone's long shadow (js/lowsun.js), or the four a floodlit pitch gives them (js/floods.js)
   drawWarns(); // where the next blows will land, on the ground under everyone (js/warn.js)
   for (let i = 0; i < list.length; i++) { const u = list[i]; if (u.vox) drawStk(u, t); else if (u.gf) mdFront(u.x, u.y0, u.w); else if (u.pb || u.pf) pfxItem(u); else if (u.dy) drawDying(u, t); else if (u.rk) drawRock(u); else if (u.dec) drawDecor(u, t); else if (isStruct(u)) drawStruct(u, t); else drawUnit(u, t); }
   xrDraw(list, t); // whoever a tree, a tower or a big body covers shows through it (js/xray.js)
   drawClouds(); // over the ground and everyone on it, under the moves' light
-  todGrade(); drawShafts(t); groveFall(t); // v125: the hour's light over all of it, and light through the canopy (js/life.js)
+  todGrade(); drawFloods(t); drawShafts(t); groveFall(t); // v125: the hour's light over all of it, and light through the canopy (js/life.js)
   for (let i = 0; i < S.zones.length; i++) { const z = S.zones[i]; if (z.team === H.team || !fogged(z.x, z.y)) drawZone(z); }
   drawOrbs(t); drawLoot(t); drawTethers(); { const g = ctx; ctx = gA; drawSprites(); ctx = g; } // the blasts and the dust go under the shots, on the effects' canvas with the rest of them (v155)
   for (let i = 0; i < S.proj.length; i++) { const p = S.proj[i]; if (seen(p.x, p.y, 60) && !fogged(p.x, p.y)) drawProj(p, t); }

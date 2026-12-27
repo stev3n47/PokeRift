@@ -44,15 +44,15 @@ function drawLowSun(list, ix, iy) {
   if (QL < 2) for (let i = 0; i < list.length; i++) sunOne(g, list[i], L, ix, iy);
   g.restore();
 }
-function sunFill(g, w, h) { g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = LSUN.col; g.fillRect(0, 0, w, h); g.globalCompositeOperation = 'source-over'; }
-// The picture w by h at (sx, sy) of im, k art pixels to one of its own, laid down as a shadow L long: what stands above its
-// foot, row `foot`, from row `top` down. The canvas's top left goes at the picture's left edge and the ground under the foot.
-function sunCast(im, sx, sy, w, top, foot, k, L) {
-  const n = foot - top, c = document.createElement('canvas'), W = c.width = Math.ceil((w + n * L * LSUN.dx) * k) + 1, H = c.height = Math.ceil(n * L * LSUN.dy * k) + 1, g = c.getContext('2d'); g.imageSmoothingEnabled = false;
-  g.setTransform(k, 0, -L * LSUN.dx * k, -L * LSUN.dy * k, n * L * LSUN.dx * k, n * L * LSUN.dy * k); g.drawImage(im, sx, sy + top, w, n, 0, 0, w, n); sunFill(g, W, H); return c;
+function sunFill(g, w, h, col) { g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = col; g.fillRect(0, 0, w, h); g.globalCompositeOperation = 'source-over'; }
+// The picture w wide at (sx, sy) of im, k art pixels to one of its own, laid down as a shadow: what stands above its foot, row
+// `foot`, from row `top` down, (vx, vy) over for each pixel of height. The canvas goes (ox, oy) from the picture's left edge and the ground under the foot.
+function sunCast(im, sx, sy, w, top, foot, k, vx, vy, col) {
+  const n = foot - top, c = document.createElement('canvas'), W = c.width = Math.ceil((w + n * Math.abs(vx)) * k) + 1, H = c.height = Math.ceil(n * Math.abs(vy) * k) + 1, g = c.getContext('2d'); g.imageSmoothingEnabled = false; c.ox = vx < 0 ? -Math.round(-n * vx * k) : 0; c.oy = vy < 0 ? -Math.round(-n * vy * k) : 0;
+  g.setTransform(k, 0, -vx * k, -vy * k, Math.max(0, n * vx) * k, Math.max(0, n * vy) * k); g.drawImage(im, sx, sy + top, w, n, 0, 0, w, n); sunFill(g, W, H, col); return c;
 }
 // The shadow of a picture that is always the same, kept under k while its length holds.
-function sunKept(k, im, top, w, foot, L) { let o = sunS.get(k); if (!o) sunS.set(k, o = { c: null, L: 0 }); if (o.L !== L) { o.L = L; o.c = sunCast(im, 0, 0, w, top, foot, 1, L); } return o; }
+function sunKept(k, im, top, w, foot, L) { let o = sunS.get(k); if (!o) sunS.set(k, o = { c: null, L: 0 }); if (o.L !== L) { o.L = L; o.c = sunCast(im, 0, 0, w, top, foot, 1, L * LSUN.dx, L * LSUN.dy, LSUN.col); } return o; }
 // The shadow of whoever moves (their picture of the frame before), of a tower, a statue or a banner.
 function sunOne(g, u, L, ix, iy) {
   if (u.vox || u.gf || u.pb || u.pf || u.dy || u.rk || u.md) return;
@@ -63,7 +63,7 @@ function sunOne(g, u, L, ix, iy) {
 }
 function sunSil(a, sx, sy, top, foot, k, L) {
   if (sunL !== L) { sunL = L; sunP.clear(); sunPx = 0; } if (foot - top < 2) return null; if (!a.sid) a.sid = ++scSilN; const key = a.sid + ':' + sx + ':' + sy + ':' + k; let c = sunP.get(key); if (c) return c;
-  if (sunPx > LSUN.px) { sunP.clear(); sunPx = 0; } c = sunCast(a.img, sx, sy, a.fw, top, foot, k, L); sunPx += c.width * c.height; sunP.set(key, c); return c;
+  if (sunPx > LSUN.px) { sunP.clear(); sunPx = 0; } c = sunCast(a.img, sx, sy, a.fw, top, foot, k, L * LSUN.dx, L * LSUN.dy, LSUN.col); sunPx += c.width * c.height; sunP.set(key, c); return c;
 }
 function sunBan(d) { let b = sunB[d.team]; if (b) return b; const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 27; c.height = 66; g.fillRect(11, 1, 5, 65); g.fillRect(1, 10, 25, 4); g.drawImage(bnCloth(d.team, 0).c, 0, 8); return (sunB[d.team] = { c: c, w: 27, h: 66, ax: 13, ay: 66 }); }
 function sunFree() { sunQ.forEach(function (q) { q.c.width = q.c.height = 0; }); sunQ = []; sunMap = sunJ = sunSp = null; sunP.clear(); sunPx = 0; } // a match's end gives the squares back

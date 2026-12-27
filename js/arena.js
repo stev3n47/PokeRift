@@ -114,7 +114,7 @@ function* bakeArena() {
   const q0 = yield* layGround(MAP, BAKE && BAKE.map === MAP ? BAKE.br : null), t = q0.t, c = q0.c, g = q0.g, BW = t.W, BH = t.H, F = t.F, SDF = t.D, NY = t.N, cx = t.cx, cy = t.cy, hw = t.hw, hh = t.hh; yield; // the pitch: js/brush.js
   let sd = 9; const R = function () { sd = (sd * 16807) % 2147483647; return sd / 2147483647; }, ri = function (n) { return (R() * n) | 0; };
   const rgb = function (h) { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }, mul = function (q, k) { return [q[0] * k, q[1] * k, q[2] * k]; }, un = function (v) { return [v & 255, (v >> 8) & 255, (v >> 16) & 255]; };
-  const A = g.createImageData(BW, BH), B = g.createImageData(BW, BH), DA = A.data, DB = B.data;
+  const A = g.createImageData(BW, BH), B = g.createImageData(BW, BH), DA = A.data, DB = B.data, NI = g.createImageData(BW, BH), DN = NI.data; // NI: how dark each pixel gets by night (js/floods.js)
   const put = function (D, x, y, q) { if (x < 0 || y < 0 || x >= BW || y >= BH) return; const i = (y * BW + x) * 4; D[i] = q[0]; D[i + 1] = q[1]; D[i + 2] = q[2]; D[i + 3] = 255; };
   const INK = GRD.R.ink.map(function (r) { return Array.from(r).map(un); }), COPE = ['#5b6273', '#8d93a3', '#b4b9c6', '#d5d9e2', '#f0f2f6'].map(rgb), RISER = rgb('#3a3f4e'), AISLE = rgb('#767b89'), ROOF = rgb('#1b1e28'), BASE = rgb('#1a2134'), SIGN = rgb('#f7f0dc');
   const SEAT = [rgb('#2c4a86'), rgb('#86303c'), rgb('#5c5f6c')], WALL = 8, T = 9, side = function (x) { return x < cx - 50 ? 0 : x > cx + 50 ? 1 : 2; };
@@ -134,7 +134,7 @@ function* bakeArena() {
   const ihw = hw - F.r / 2, ihh = hh - F.r / 2, seatOf = function (x, y, d, tr) {
     const qx = Math.abs(x - cx) - ihw, qy = Math.abs(y - cy) - ihh, v = qx <= 0 ? x : qy <= 0 ? y : Math.atan2(qy, qx) * (F.r / 2 + d), n = qx > 0 && qy <= 0 ? FAN_H : FAN_W, o = tr & 1 ? n >> 1 : 0, i = Math.floor((v + o) / n); return [(qx <= 0 ? 'h' : qy <= 0 ? 'v' : 'c') + i, v + o - i * n]; };
   for (let y = 0; y < BH; y++) { if (y % 100 === 99) yield; for (let x = 0; x < BW; x++) {
-    const k = y * BW + x, d = SDF[k], ny = NY[k], wt = WT(ny); if (d < 0) continue; let col;
+    const k = y * BW + x, d = SDF[k], ny = NY[k], wt = WT(ny); if (d < 0) { const v = 1.2 + 2.6 * clamp(hyp((x - cx) / hw, (y - cy) / hh) - 0.42, 0, 1), i = k * 4; DN[i] = 8; DN[i + 1] = 18; DN[i + 2] = 62; DN[i + 3] = [0, 26, 46, 64][Math.min(3, fldTone(v, x, y))]; continue; } let col; // (the pitch: brightest in the middle)
     if (d < wt) col = wallAt2(x, d, ny, wt);
     else { // the stands: a step's front (on the far side), then the seats; the upper tiers in the roof's shade
       const s = d - wt, tr = Math.floor(s / T), f = (s % T) / T, sh = (1 - Math.min(0.4, tr * 0.035)) * (ny > 0.5 && Math.floor((x - cx + 6060) / 120) % 2 ? 0.93 : 1);
@@ -144,6 +144,7 @@ function* bakeArena() {
       else if (ny > 0.3 ? f < 0.3 : f < 0.18) col = mul(RISER, sh * (ny > 0.5 && am < 4.2 ? 1.6 : 1));
       else col = mul(SEAT[side(x)], sh * (seatOf(x, y, d, tr)[1] < 1 ? 0.72 : f > 0.85 ? 0.82 : f < (ny > 0.3 ? 0.42 : 0.3) ? 1.16 : 1));
     }
+    { const s = d - wt, v = s < 0 ? 0.6 : 1.4 + Math.min(4, Math.sqrt(s / 6.5)), n = Math.min(5, fldTone(v, x, y)), i = k * 4; DN[i] = 9; DN[i + 1] = 8; DN[i + 2] = 34; DN[i + 3] = [0, 46, 88, 124, 156, 184][n]; } // the pitch's light spills over its wall, tier by tier less
     put(DA, x, y, col); if (d >= wt) put(DB, x, y, col); // the cheering crowd's layer: the stands only
   } }
   yield;
@@ -164,14 +165,10 @@ function* bakeArena() {
     seats.push((px + 3) * 2, (y - 8) * 2, tr, south ? 1 : 0);
     [[DA, FAN[view], 0], [DB, FAN[view + '2'], -1]].forEach(function (fr) { const L = fr[1], n = L.length, w = L[0].length; for (let r = 0; r < n; r++) { const row = fr[2] && up2 && r < 2 ? FAN.scarf[r] : L[r]; for (let i = 0; i < w; i++) { const q = Q[row[mir ? w - 1 - i : i]]; if (q) put(fr[0], px + fr[2] + i, y - n + 1 + r, mul(q, sh)); } } });
   } }
-  yield; const cb = document.createElement('canvas'); cb.width = BW; cb.height = BH; const h = cb.getContext('2d'); h.putImageData(A, 0, 0); g.drawImage(cb, 0, 0); h.putImageData(B, 0, 0); c.seats = seats; c.cheer = cb; yield;
-  // floodlight masts at the corners of the stands, their lamps lit
-  [[cx - hw - 34, cy - hh - 40], [cx + hw + 34, cy - hh - 40], [cx - hw - 30, cy + hh + 34], [cx + hw + 30, cy + hh + 34]].forEach(function (q) {
-    const x = Math.round(q[0]), y = Math.round(q[1]);
-    g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(x - 1, y + 2, 4, 26); g.fillStyle = '#5a5f6c'; g.fillRect(x, y, 2, 26); g.fillStyle = '#8d93a3'; g.fillRect(x, y, 1, 26);
-    g.fillStyle = '#101624'; g.fillRect(x - 9, y - 9, 20, 10); g.fillStyle = '#3a3f4e'; g.fillRect(x - 8, y - 8, 18, 8);
-    for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) { g.fillStyle = '#fff7d0'; g.fillRect(x - 7 + i * 4, y - 7 + j * 4, 3, 3); g.fillStyle = '#ffffff'; g.fillRect(x - 7 + i * 4, y - 7 + j * 4, 1, 1); }
-  });
+  yield; const cb = document.createElement('canvas'); cb.width = BW; cb.height = BH; const h = cb.getContext('2d'); h.putImageData(A, 0, 0); g.drawImage(cb, 0, 0); h.putImageData(B, 0, 0); c.seats = seats; c.cheer = cb; yield; c.night = document.createElement('canvas'); c.night.width = BW; c.night.height = BH; c.night.getContext('2d').putImageData(NI, 0, 0); yield;
+  // floodlight masts at the corners of the stands (js/floods.js), dark: whether they are lit is drawn each frame
+  c.masts = [[cx - hw - 34, cy - hh - 12], [cx + hw + 34, cy - hh - 12], [cx - hw - 34, cy + hh + 40], [cx + hw + 34, cy + hh + 40]].map(function (q) { return [Math.round(q[0]), Math.round(q[1])]; });
+  c.masts.forEach(function (m) { g.drawImage(fldMast(m[1] > cy, false), m[0] - 15, m[1] - 68); });
   // what grows: the lawn's tufts, thinned (it is mown), none on a line; flowers only along the track
   c.ter = t.T; c.grow = []; c.growW = Math.ceil(BW / CHK); const at = function (x, y) { return x < 0 || y < 0 || x >= BW || y >= BH ? TE.LEAF : t.T[y * BW + x]; };
   for (let j = 0; j * CHK < BH; j++) for (let i = 0; i < c.growW; i++) { const a = GRD.grows(i * CHK, j * CHK, CHK, at), o = [];

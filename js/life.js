@@ -22,9 +22,9 @@
 // Settings, Time of day: off, it stays day.
 let TODK = 0, RFN = 0; // the hour: 0 day to 1 dusk, worked out once a frame (todFrame); RFN counts the frames drawn
 const TODC = [[0, 128, 128, 128], [0.35, 158, 136, 104], [0.65, 176, 134, 92], [0.84, 156, 110, 108], [1, 88, 82, 122]]; // the colour along the way, laid over the world: 128 of each changes nothing
-function todOn() { return !!(S && st.tod !== false && MAP.id !== 'arena' && bg); }
+function todOn() { return !!(S && st.tod !== false && bg); }
 function todFrame() {
-  RFN++; if (!todOn() || !S.end) { TODK = 0; wxFrame(); return; }
+  RFN++; if (!todOn() || !S.end) { TODK = 0; fldOff(); wxFrame(); return; } if (MAP.id === 'arena') { TODK = fldFrame(); wxFrame(); return; } // (js/floods.js)
   const p = S.mode === 'survival' ? 0.55 : S.t / S.end; TODK = clamp((p - 0.4) / 0.6, 0, 1); wxFrame(); // Survival: a warm late afternoon all through. Then the weather (js/weather.js)
 }
 function todCol(d) {

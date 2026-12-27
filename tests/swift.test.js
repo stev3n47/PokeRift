@@ -20,7 +20,7 @@ CASES.forEach(function (c) {
 });
 test('what the drawing keeps on a fighter is in the list too', function () { // every u.name = … in the drawing's scripts
   const G = load(), have = new Set(Object.getOwnPropertyNames(new (G.get('Unit'))())), miss = {};
-  ['main.js', 'life.js', 'aura.js', 'xray.js', 'fall.js', 'weather.js', 'weight.js', 'guard.js', 'focus.js', 'legible.js', 'room.js', 'warn.js', 'lowsun.js'].forEach(function (f) { if (!fs.existsSync(path.join(ROOT, 'js', f))) return;
+  ['main.js', 'life.js', 'aura.js', 'xray.js', 'fall.js', 'weather.js', 'weight.js', 'guard.js', 'focus.js', 'legible.js', 'room.js', 'warn.js', 'lowsun.js', 'floods.js'].forEach(function (f) { if (!fs.existsSync(path.join(ROOT, 'js', f))) return;
     for (const m of src(f).matchAll(/(?:^|[^\w.$])(?:u|v|me|foe)\.([A-Za-z]\w*)\s*(?:=(?!=)|\+\+|--|[-+*/|]=)/g)) if (!have.has(m[1])) miss[m[1]] = f; });
   assert.deepStrictEqual(Object.keys(miss).filter(function (k) { return !NOTU[k]; }), []);
 });
