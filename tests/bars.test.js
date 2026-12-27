@@ -4,7 +4,7 @@ const test = require('node:test'), assert = require('node:assert'), fs = require
 const read = function (f) { return fs.readFileSync(path.join(__dirname, '..', f), 'utf8'); };
 function board() {
   const B = vm.createContext({ Math, WeakMap, Infinity, String, S: { t: 0, human: null }, RFN: 0, paused: false, isStruct: function (u) { return u.k === 'tow' || u.k === 'core'; } });
-  vm.runInContext(read('js/bars.js') + ';globalThis.R = { BARK, barHit, barFit, barBox, barLayout, barStep };', B); return B;
+  vm.runInContext(read('js/bars.js') + ';globalThis.R = { BARK, barHit, barFit, barBox, barLayout, barStep, barThread };', B); return B;
 }
 let ID = 0; const mon = function (x, y, h, o) { return Object.assign({ id: ++ID, k: 'mon', lvl: 5, energy: 0, x: x, y: y, top: y - h * 2, sts: [] }, o); };
 const lay = function (B, L, hud, n) { for (let i = 0; i < (n || 1); i++) { B.RFN++; B.R.barLayout(L, hud || null); } };
@@ -22,6 +22,10 @@ test('bars: in a heap no two overlap, yours stays where it is, and heads show', 
 test('bars: a bar that only grazes somebody stays put, and one with a clear side steps aside, not away', function () {
   const B = board(), a = { b: [0, 0, 40, 8], h: null, was: 0, wasX: 0 }; B.R.barFit([a, { b: [300, 300, 340, 308], h: [38, 2, 50, 8], was: 0, wasX: 0 }], null); assert.deepStrictEqual([a.dy, a.dx], [0, 0]);
   const c = { b: [0, 0, 40, 8], h: null, was: 0, wasX: 0 }; B.R.barFit([c, { b: [300, 300, 340, 308], h: [35, -20, 60, 40], was: 0, wasX: 0 }], null); assert.strictEqual(c.dy, 0); assert.ok(c.dx < 0, 'aside: ' + c.dx);
+});
+test('bars: right beside a head will do when all above is taken, and a thread leads back to its owner (v168)', function () {
+  const B = board(), me = mon(600, 600, 24), tall = mon(604, 640, 50), wall = { id: 999, k: 'tow', x: 604, y: 700, top: 500 }; B.S.human = me; lay(B, [me, tall, wall], null, 60); assert.ok(B.R.barHit(...box(B, tall), head(me)) < 30, 'off your face: ' + [tall.barDx, tall.barDy]); assert.ok(B.R.BARK.side.some(function (d) { return d > 20; }) && B.R.BARK.me > B.R.BARK.head);
+  const L = []; B.pxBox = function (g, x, y, w, h) { L.push([x, y, w, h]); }; B.R.barThread(null, 100, 80, 100, 60, 26, 3); assert.deepStrictEqual(L, [[100, 64, 1, 15]], 'straight up'); L.length = 0; B.R.barThread(null, 100, 80, 130, 60, 26, 3); assert.deepStrictEqual(L, [[100, 61, 9, 1], [100, 62, 1, 18]], 'across, then down'); L.length = 0; B.R.barThread(null, 100, 80, 74, 78, 26, 3); assert.deepStrictEqual(L, [[88, 79, 13, 1]], 'level with it: only across');
 });
 test('bars: a boss gives way to nobody but you, and towers never move', function () {
   const B = board(), me = mon(500, 500, 24), boss = { id: 98, k: 'wild', boss: true, x: 520, y: 560, top: 500 }, tow = { id: 99, k: 'tow', x: 480, y: 520, top: 452 }, o = mon(515, 505, 26); B.S.human = me; lay(B, [o, boss, tow, me], null, 40);

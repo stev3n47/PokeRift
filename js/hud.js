@@ -49,7 +49,7 @@ function drawReach() {
 // Who is knocked out, on both sides, with the seconds until each is back: what decides whether to push, take a boss or
 // back off, and until v137 it was only in the scoreboard. On a phone only those who are out show, so it is empty most of
 // the time; on a wide screen everyone does, your team with its health and a gold corner when an Ultimate is ready.
-const squad = { S: null, L: [], w: false, at: 0 };
+const squad = { S: null, L: [], w: false, at: 0, out: 0 };
 function squadBuild() {
   let w = $('tms'); if (!w) { w = el('div'); w.id = 'tms'; w.setAttribute('aria-hidden', 'true'); }
   const wide = squad.w = vw >= 1000 && vh >= 560; w.className = wide ? 'wide' : ''; if (wide) $('score').appendChild(w); else $('battle').insertBefore(w, $('me')); // either side of the score, or a row by the pause button
@@ -58,12 +58,13 @@ function squadBuild() {
     S.mons.forEach(function (m) { if (m.team !== tm || m === S.human) return; const c = el('div', 'tc'), im = pimg(m.M.dex), n = el('b'), h = el('u'), f = el('i'); c.appendChild(im); c.appendChild(n); if (mine) { h.appendChild(f); c.appendChild(h); } r.appendChild(c); squad.L.push({ m: m, c: c, im: im, n: n, f: f, mine: mine, k: '' }); }); });
 }
 function squadDraw() {
-  if (squad.S !== S || squad.w !== (vw >= 1000 && vh >= 560)) squadBuild(); let chg = false;
+  if (squad.S !== S || squad.w !== (vw >= 1000 && vh >= 560)) squadBuild(); let chg = false, out = 0;
   for (let i = 0; i < squad.L.length; i++) { const q = squad.L[i], m = q.m, sec = m.dead ? Math.max(1, Math.ceil(m.respawn / 60)) : 0, hp = q.mine && !sec ? Math.ceil(m.hp / m.mhp * 20) : 0, u = q.mine && m.ultOn && m.ult >= 100 && !sec, k = sec + '|' + hp + '|' + u + '|' + m.M.dex;
-    if (q.k === k) continue; const was = q.k !== '' && q.c.classList.contains('out'); q.k = k; chg = true;
+    if (sec) out++; if (q.k === k) continue; const was = q.k !== '' && q.c.classList.contains('out'); q.k = k; chg = true;
     if (+q.im.dataset.dex !== m.M.dex) { q.im.dataset.dex = m.M.dex; pset(q.im, m.M.dex); }
     q.n.textContent = sec ? String(sec) : ''; q.c.classList.toggle('out', sec > 0); q.c.classList.toggle('soon', sec > 0 && sec <= 3); q.c.classList.toggle('ult', !!u); if (q.mine) { q.f.style.width = hp * 5 + '%'; q.f.className = hp <= 4 ? 'low' : ''; }
     if (was && !sec) { q.c.classList.remove('up'); void q.c.offsetWidth; q.c.classList.add('up'); } }
+  if (out !== squad.out) { squad.out = out; goalObs = null; } // the camera keeps off them (v168)
   if (chg) Array.prototype.forEach.call($('tms').children, function (r) { r.classList.toggle('any', !!r.querySelector('.out')); });
 }
 

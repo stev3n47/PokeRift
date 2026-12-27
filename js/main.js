@@ -1405,7 +1405,7 @@ function drawUnit(u, t) {
   const set = unitSet(u), px = 2, time = animOf(u, t, set);
   // a shadow as wide as the body, and under a Pokémon a ring in its team's colour (yellow for you)
   const up = set && u.camp !== undefined ? denRise(u, t, set.h * px) : 0; // climbing out of its nest, or coming down from the sky (js/guard.js)
-  const rx = Math.round(clamp((set ? set.h : 20) * 0.21 * px, 6, 30) * (up < 0 && u.boss ? Math.max(0.3, 1 + up / 600) : 1)), ry = Math.max(2, Math.round(rx * 0.4));
+  const rx = Math.round(clamp((set ? set.h : 20) * 0.21 * px, 6, u.k === 'mon' ? ROOMK.tall : 30) * (up < 0 && u.boss ? Math.max(0.3, 1 + up / 600) : 1)), ry = Math.max(2, Math.round(rx * 0.4));
   ctx.globalAlpha = z > 0 ? 0.22 : 0.3; ctx.fillStyle = '#000'; pxOval(ctx, x, y + 2, z > 0 ? rx - 2 : rx, z > 0 ? ry - 1 : ry); ctx.globalAlpha = 1;
   if (u.ram) { ctx.globalAlpha = 0.55 + 0.3 * Math.sin(t * 0.2); ctx.fillStyle = '#7cffb0'; pxCircle(ctx, x, y + 2, rx * 2 + 16, 1, [4, 4, -t * 0.8]); ctx.globalAlpha = 1; } // Terrakion, charging for a team
   if (S.legend && u.team < 2 && S.legend[u.team] > t && (u.k === 'mon' || u.k === 'min')) { ctx.globalAlpha = 0.5 + 0.3 * Math.sin(t * 0.12); ctx.fillStyle = '#7cffb0'; pxCircle(ctx, x, y + 2, rx * 2 + (u.k === 'min' ? 8 : 22), 1, [4, 4, -t * 0.6]); ctx.globalAlpha = 1; } // Rayquaza's blessing
@@ -2249,7 +2249,7 @@ function drawBar(u) {
     if (u.dec || u.dead || u.top === undefined || (u.air && u.air.k === 'burrow') || (u.camp !== undefined && denLate(u, S.t)) || (u.k === 'min' && marchLate(u, S.t))) return false;
     const isS = isStruct(u), mon = u.k === 'mon', w = isS ? (u.k === 'core' ? 48 : 38) : mon ? 26 : u.k === 'wild' ? (u.boss ? 42 : 22) : u.big ? 16 : 12, h = isS || mon ? 3 : 2;
     const aside = mon || u.boss, dy = aside ? u.barDy || 0 : 0, mid = Math.round(u.x / 2) + (aside ? u.barDx || 0 : 0), X = mid - (w >> 1), Y = Math.round(u.top / 2) - h + dy, fw = Math.ceil(w * clamp(u.hp / u.mhp, 0, 1));
-    if (dy < -3) pxBox(g, Math.round(u.x / 2), Y + h + 1, 1, -dy - 2, 'rgba(16,22,36,.7)'); /* moved up out of a crowd: a thread back down to its owner */
+    if (dy < -3 || aside && Math.abs(u.barDx || 0) > (w >> 1)) barThread(g, Math.round(u.x / 2), Math.round(u.top / 2), mid, Y, w, h); /* moved out of a crowd: a thread back to its owner (js/bars.js) */
     if (u.hpLag === undefined || u.hp > u.hpLag) u.hpLag = u.hp;
     if (!paused) { if (u.hp < u.hpWas) u.hpHold = 24; else if (u.hpHold > 0) u.hpHold--; else u.hpLag = Math.max(u.hp, u.hpLag - u.mhp * 0.015); }
     u.hpWas = u.hp;
@@ -2965,7 +2965,7 @@ function offView(f) { const hw = vw / 2 / zoom, hh = vh / 2 / zoom; return Math.
 // The controls' and panels' rectangles on the battle, measured once per layout: o with room round them, raw as they are.
 function ctlRects() {
   if (!goalObs) { const cr = $('battle').getBoundingClientRect(), sl = parseFloat(getComputedStyle($('me')).left) - 8, sr = parseFloat(getComputedStyle($('mini')).right) - 8; goalObs = { l: sl > 0 ? sl : 0, r: sr > 0 ? sr : 0, o: [], raw: [], cb: [1e9, -1e9] }; // the notch, from where the panel and minimap sit
-    ['me', 'score', 'mini', 'boss', 'basic', 'm0', 'm1', 'm2', 'smb', 'itb', 'rec', 'lh', 'tw', 'pz', 'shopb', 'stick', 'upg'].forEach(function (id) { const e = $(id); if (!e || e.classList.contains('hid')) return; const q = e.getBoundingClientRect(); if (q.width && q.height) { if (e.classList.contains('cb')) { goalObs.cb[0] = Math.min(goalObs.cb[0], q.left - cr.left); goalObs.cb[1] = Math.max(goalObs.cb[1], q.right - cr.left); } goalObs.raw.push([q.left - cr.left, q.top - cr.top, q.right - cr.left, q.bottom - cr.top]); goalObs.o.push([q.left - cr.left - 34, q.top - cr.top - 16, q.right - cr.left + 34, q.bottom - cr.top + 16]); } }); }
+    ['me', 'score', 'mini', 'boss', 'basic', 'm0', 'm1', 'm2', 'smb', 'itb', 'rec', 'lh', 'tw', 'pz', 'shopb', 'stick', 'upg', 'buffs', 'tms'].forEach(function (id) { const e = $(id); if (!e || e.classList.contains('hid')) return; const q = e.getBoundingClientRect(); if (q.width && q.height) { if (e.classList.contains('cb')) { goalObs.cb[0] = Math.min(goalObs.cb[0], q.left - cr.left); goalObs.cb[1] = Math.max(goalObs.cb[1], q.right - cr.left); } goalObs.raw.push([q.left - cr.left, q.top - cr.top, q.right - cr.left, q.bottom - cr.top]); goalObs.o.push([q.left - cr.left - 34, q.top - cr.top - 16, q.right - cr.left + 34, q.bottom - cr.top + 16]); } }); }
   return goalObs;
 }
 // Puts the arrow g at the screen's edge, pointing at f.
@@ -2998,7 +2998,7 @@ function drawBuffs(H) {
   if (H.rb > S.t) b.push(['Red buff', '#ff7a5a', H.rb - S.t]);
   if (H.pet) { const st = petStage(H), nx = PET.at[st + 1]; b.push(['Companion ' + ['', '●', '●●'][st] + (nx ? ' ' + H.pet.n + '/' + nx : ' grown'), '#c8ff7a', -1]); } // the jungler's companion and its next stage
   if (S.stacks && S.stacks[H.team]) b.push(['Dragonite +' + Math.round(S.stacks[H.team] * RIFT.dragonK * 100) + '%', '#ff9a4a', -1]); // lasts the match
-  const key = b.map(function (x) { return x[0] + Math.ceil(x[2] / 60); }).join(); if (hc.buffs === key) return; hc.buffs = key;
+  const key = b.map(function (x) { return x[0] + Math.ceil(x[2] / 60); }).join(); if (hc.buffs === key) return; hc.buffs = key; if (hc.buffN !== b.length) { hc.buffN = b.length; goalObs = null; } // the camera and the arrows keep off them (v168)
   const r = $('buffs'); r.textContent = ''; b.forEach(function (x) { const i = el('i', '', x[0] + (x[2] >= 0 ? ' ' : '')); if (x[2] >= 0) i.appendChild(el('b', '', String(Math.ceil(x[2] / 60)))); i.style.setProperty('--c', x[1]); r.appendChild(i); });
 }
 // Each side's outer tower, inner tower and core, next to its points.

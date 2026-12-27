@@ -14,7 +14,7 @@
 // every drawing of it and the pause holds it still.
 const WXK = { lead: 300, fade: 90, wet: 480, dry: 1500, fall: 14, drop: 32, bolt: 840, wake: 100, tw: 384, th: 192 }; // ticks: it gathers before it starts, comes and goes, puddles fill and dry, a drop falls, falls again, between thunderclaps, how long fog stays parted; the banks' picture
 const WXC = { // the light it is seen by (multiplied), how dark that is for the lamps, and how hard the wind blows
-  rain: { c: [158, 178, 214], dark: 0.62, wind: 0.7 }, sun: { c: [255, 246, 216], dark: 0, wind: 0 }, sand: { c: [252, 216, 152], dark: 0.3, wind: 1.7 }, fog: { c: [218, 228, 244], dark: 0.42, wind: 0 } };
+  rain: { c: [158, 178, 214], dark: 0.62, wind: 0.7 }, sun: { c: [255, 246, 216], dark: 0, wind: 0 }, sand: { c: [255, 236, 200], dark: 0.3, wind: 1.7 }, fog: { c: [218, 228, 244], dark: 0.42, wind: 0 } };
 const WX = { S: null, k: '', a: 0, t: 0, wet: 0, wind: 0, dark: 0, clap: -1, wake: [], gaps: [] };
 let TODL = 0; // how dark it is, by the hour or the weather: what the lamps and lights go by
 function wxH(i, c) { let n = Math.imul(i + 1, 0x9e3779b1) ^ Math.imul(c + 7, 0x85ebca6b); n = Math.imul(n ^ n >>> 15, 0xc2b2ae35); n = Math.imul(n ^ n >>> 13, 0x27d4eb2f); return ((n ^ n >>> 16) >>> 0) / 4294967296; }
@@ -37,7 +37,7 @@ function wxRays() { return WX.k === 'sun' ? 1 + WX.a * 0.2 : 1 - WX.a; } // the 
 // is a low heap of rounded lobes with a body: a bright crest where the light from the upper left strikes it, two flat tones
 // under that, its foot torn into streaks. One picture of them repeats over the ground, under everyone, so whoever stands in
 // it stands out of it. Made a few rows a frame while the weather is on its way.
-const WXR = { fog: [['#ffffff', 255], ['#eef5fc', 226], ['#cfdef0', 196], ['#9fb8d8', 164]], sand: [['#fff2cc', 255], ['#f3d193', 222], ['#d8a75e', 190], ['#a87439', 158]] }; // crest, lit, body, shade: colour and how solid
+const WXR = { fog: [['#ffffff', 255], ['#eef5fc', 226], ['#cfdef0', 196], ['#9fb8d8', 164]], sand: [['#fffae8', 255], ['#f8e6bf', 222], ['#e6c992', 190], ['#c6a06a', 158]] }; // crest, lit, body, shade: colour and how solid
 const WXT = { cv: {}, row: 0, L: null, im: null };
 // The lobes of a bank len to each side and th high about (cx, cy): [x, y, half-width, half-height]
 function wxHeap(L, cx, cy, len, th, seed) { for (let x = -len, i = 0; x <= len; x += 8 + Math.floor(wxH(i, seed) * 5), i++) { const e = Math.pow(1 - x * x / (len * len + 60), 0.7) || 0, r = th * e * (0.72 + 0.5 * wxH(i, seed + 1)); if (r > 2.5) L.push([cx + x, cy - r * 0.35 + Math.floor(wxH(i, seed + 2) * 5) - 2, r * 1.25, r * 0.8]); } return L; }
@@ -108,7 +108,7 @@ function wxHole(r, col) { // a gap r wide to each side: rounded bites, not a com
 }
 // The banks low on the ground, under everyone: fog lies nearly still and parts round whoever walks, sand goes by.
 function wxLow(k, t, ix, iy) {
-  const W = wv.width, H = wv.height, H0 = S.human, a = WX.a; if (k === 'sand') { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 0.6 * a; wxLay(ctx, WXT.cv.sand, ix - t * 1.7, iy - t * 0.22, W, H); ctx.globalAlpha = 1; ctx.setTransform(0.5, 0, 0, 0.5, -ix, -iy); return; }
+  const W = wv.width, H = wv.height, H0 = S.human, a = WX.a; if (k === 'sand') { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 0.55 * a; wxLay(ctx, WXT.cv.sand, ix - t * 1.7, iy - t * 0.22, W, H); ctx.globalAlpha = 1; ctx.setTransform(0.5, 0, 0, 0.5, -ix, -iy); return; }
   if (!WXV) { WXV = document.createElement('canvas'); WXV.g = WXV.getContext('2d'); } const c = WXV, g = c.g; if (c.width !== W || c.height !== H) { c.width = W; c.height = H; } g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.clearRect(0, 0, W, H); wxLay(g, WXT.cv.fog, ix - t * 0.11, iy - t * 0.02, W, H);
   const Q = WX.gaps, w = WX.wake; Q.length = 0; for (let i = 0; i < S.units.length; i++) { const u = S.units[i]; if (u.dead || isStruct(u) || !seen(u.x, u.y, 160) || (u.team !== H0.team && (fogged(u.x, u.y) || hidden(S, H0.team, u)))) continue; Q.push(u.x, u.y, u === H0 ? 34 : u.k === 'mon' ? 24 : 15); if (WX.new && !paused && u.moving && u.k !== 'min' && (t + u.id * 3) % 9 === 0) w.push(u.x, u.y, t); }
   const n = Q.length; while (w.length && (t - w[2] > WXK.wake || w.length > 150 || w[2] > t)) w.splice(0, 3); for (let i = 0; i < w.length; i += 3) { const q = 1 - (t - w[i + 2]) / WXK.wake; Q.push(w[i], w[i + 1], q > 0.75 ? 22 : q > 0.5 ? 18 : q > 0.25 ? 13 : 8); } // where someone has just walked it is slow to close
@@ -143,8 +143,8 @@ function wxSun(t, ix, iy, W, H, a) {
   ctx.fillStyle = '#fff8d8'; for (let i = 0; i < n >> 1; i++) { const T = t + i * 53, c = Math.floor(T / 90), e = T % 90; if (e > 19) continue; const X = wxMod(Math.floor(wxH(i, c + 70) * TW) - ix, TW) - 10, Y = wxMod(Math.floor(wxH(i, c + 80) * TH) - iy, TH) - 10, r = e < 5 ? 0 : e < 9 ? 1 : e < 13 ? 2 : e < 16 ? 1 : 0; ctx.globalAlpha = 0.9 * a; ctx.fillRect(X - r, Y, r * 2 + 1, 1); if (r) ctx.fillRect(X, Y - r, 1, r * 2 + 1); }
 }
 function wxSand(t, ix, iy, W, H, a) {
-  const cv = WXT.cv.sand; ctx.globalAlpha = 0.11 * a; ctx.fillStyle = '#d9a75c'; ctx.fillRect(0, 0, W, H);
-  if (cv && QL < 2) { ctx.globalAlpha = 0.15 * a; wxLay(ctx, cv, ix * 1.2 - t * 3.3 + 90, iy * 1.2 + 64 - t * 0.35, W, H); }
+  const cv = WXT.cv.sand; ctx.globalAlpha = 0.05 * a; ctx.fillStyle = '#e6c488'; ctx.fillRect(0, 0, W, H); // little of it: until v168 the storm lay over everyone so thick that a blue Pokémon went grey-brown
+  if (cv && QL < 2) { ctx.globalAlpha = 0.1 * a; wxLay(ctx, cv, ix * 1.2 - t * 3.3 + 90, iy * 1.2 + 64 - t * 0.35, W, H); }
   const n = wxCount(620), TW = W + 40, TH = H + 20; for (let L = 0; L < 2; L++) { ctx.fillStyle = L ? '#fff3cf' : '#e7bf7c'; ctx.globalAlpha = (L ? 0.85 : 0.7) * Math.min(1, a * 1.5); const v = L ? 7.5 : 4.5; for (let i = L; i < n; i += L ? 3 : 2) { const X = wxMod(Math.floor(wxH(i, 1) * TW + t * v * (0.85 + 0.3 * wxH(i, 3))) - ix, TW) - 20, Y = wxMod(Math.floor(wxH(i, 2) * TH + Math.sin(t * 0.05 + i) * 3 + t * v * 0.07) - iy, TH) - 10; ctx.fillRect(X, Y, L ? 9 : 4, 1); if (L) ctx.fillRect(X - 5, Y - 1, 5, 1); } }
 }
 // A few banks higher up drift over the trees, and give everyone you can see a wide berth.

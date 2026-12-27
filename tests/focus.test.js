@@ -17,7 +17,8 @@ test('the camera moves over for whoever is behind the buttons, and never hides y
 });
 test('a pocket between two buttons is no place for a fight, and you never stand under the banners (v167)', function () {
   const Z = F.fcPock(O, 750, 342); assert.deepStrictEqual(Z, [[537, 120, 750, 342]]); assert.strictEqual(F.fcPock(O, 342, 750), null, 'a phone held upright: the buttons are below'); const at = function (u, q) { return [(u.x - V.x) * V.z - q[0] + V.W / 2, (u.y - V.y) * V.z - q[1] + V.H / 2]; };
-  let was = 0, now = 0; for (let x = 1290; x <= 1420; x += 26) for (let y = 560; y <= 760; y += 40) { const u = { x: x, y: y, w: 1 }, p = at(u, [0, 0]), q = at(u, F.fcBest([u, ME], O, V, [0, 0])); was += p[0] > 537 && p[1] > 120; now += q[0] > 537 && q[1] > 120; } assert.ok(was > 15 && now <= was * 0.15, now + ' of ' + was);
+  let was = 0, now = 0; for (let x = 1290; x <= 1420; x += 26) for (let y = 560; y <= 760; y += 40) { const u = { x: x, y: y, w: 3 }, p = at(u, [0, 0]), q = at(u, F.fcBest([u, ME], O, V, [0, 0])); was += p[0] > 537 && p[1] > 120; now += q[0] > 537 && q[1] > 120; } assert.ok(was > 15 && now <= was * 0.15, now + ' of ' + was);
+  const far = 540, foe2 = { x: 1000 + far * 0.8, y: 600 - far * 0.6, w: F.fcFoe(far) }, near = { x: 1330, y: 640, w: F.fcFoe(332) }; assert.ok(Math.abs(F.fcBest([foe2, ME], O, V, [0, 0])[0]) < V.W * 0.12, 'not for somebody far off (v168)'); assert.ok(F.fcBest([near, ME], O, V, [0, 0])[0] > V.W * 0.1, 'for somebody near it is'); assert.ok(F.fcFoe(100) > 0.9 && F.fcFoe(380) > 0.7 && F.fcFoe(520) < 0.2 && F.fcFoe(560) === 0);
   const low = { x: 1000, y: 600, w: F.FC.me, fl: 280 }, foe = { x: 1000, y: 260, w: 3 }; assert.ok(at(low, F.fcBest([foe, low], O, V, [0, 0]))[1] <= 290, 'for someone far above you, only so far');
 });
 test('it stays put when everyone is in the clear, and doesn\'t hunt about', function () {

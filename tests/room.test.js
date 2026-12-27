@@ -16,6 +16,11 @@ test('room: a heap opens up, you never move, and the match\'s own places come ba
   for (let i = 1; i < L.length; i++) { const cap = L[i].k === 'mon' ? B.R.ROOMK.mon : B.R.ROOMK.min; assert.ok(gap(at[i], was[i]) <= cap + 2, L[i].k + ' ' + gap(at[i], was[i])); assert.ok(gap(at[i], at[0]) > gap(was[i], was[0]) + 8, 'clear of you'); }
   at.slice(1).forEach(function (p, i) { const d = [p[0] - was[i + 1][0], p[1] - was[i + 1][1]]; assert.ok(d[0] % 2 === 0 && d[1] % 2 === 0, 'whole art pixels: ' + d); });
 });
+test('room: two of a size end up clear of each other, and a tall one steps to the side of a small one behind it (v168)', function () {
+  const B = stage(), me = unit('mon', 0, 0), a = unit('mon', 400, 300, { h: 24 }), b = unit('mon', 412, 322, { h: 24 }); B.S.human = me; B.S.units = [me, a, b]; let p = settle(B, 240); const clear = function (i, j, h) { return Math.abs(p[i][0] - p[j][0]) >= 40 || Math.abs(p[i][1] - p[j][1]) >= h * 2 - 8; }; assert.ok(clear(1, 2, 24), JSON.stringify(p));
+  const C = stage(), small = unit('mon', 400, 300, { h: 22 }), tall = unit('mon', 408, 330, { h: 50 }); C.S.human = me; C.S.units = [me, small, tall]; p = settle(C, 240); const dx = p[2][0] - p[1][0], dy = p[2][1] - p[1][1]; assert.ok(dx - 8 > 24 && dx - 8 > 3 * Math.abs(dy - 30), 'to the side: ' + [dx, dy]);
+  assert.ok(C.R.r(50) < 40 && C.R.r(60, true) > 50, 'tall is not wide, a boss is');
+});
 test('room: minions give way before Pokémon, a boss a little, and nobody with room to spare moves', function () {
   const B = stage(), far = unit('mon', 0, 0), m = unit('mon', 300, 300), n = unit('min', 310, 300), b = unit('wild', 700, 300, { h: 60, boss: 1 }), k = unit('mon', 712, 300), alone = unit('mon', 1200, 300), tow = unit('tow', 1204, 300), up = unit('mon', 1201, 301, { air: { k: 'leap' } }); B.S.human = far; B.S.units = [far, m, n, b, k, alone, tow, up];
   const at = settle(B); const d = function (i) { return gap(at[i], [B.S.units[i].x, B.S.units[i].y]); };
