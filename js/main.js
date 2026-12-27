@@ -2540,6 +2540,7 @@ function render() {
   if (bg.grow) for (let i = 0, n = list.length; i < n; i++) { const u = list[i]; if (u.dead || u.air || u.dec || u.vox || u.rk || u.dy || u.pb || u.pf || isStruct(u) || u.top === undefined || terAt(u.x, u.y) !== TE.TALL) continue; // the grass in front of a Pokémon standing in it, drawn over its feet
     list.push({ gf: 1, x: u.x, y: u.y + 1, y0: u.y, w: Math.max(30, (u.r || 14) * 2.6) }); }
   list.sort(function (a, b) { return a.y - b.y; });
+  drawLowSun(list, ix, iy); // everyone's long shadow (js/lowsun.js)
   drawWarns(); // where the next blows will land, on the ground under everyone (js/warn.js)
   for (let i = 0; i < list.length; i++) { const u = list[i]; if (u.vox) drawStk(u, t); else if (u.gf) mdFront(u.x, u.y0, u.w); else if (u.pb || u.pf) pfxItem(u); else if (u.dy) drawDying(u, t); else if (u.rk) drawRock(u); else if (u.dec) drawDecor(u, t); else if (isStruct(u)) drawStruct(u, t); else drawUnit(u, t); }
   xrDraw(list, t); // whoever a tree, a tower or a big body covers shows through it (js/xray.js)

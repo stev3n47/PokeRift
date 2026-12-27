@@ -513,7 +513,7 @@ function culvert(o, box, X, s) {
 }
 // The lanterns at the four corners of each culvert (world units), which js/life.js lights at dusk with the cores' own.
 function roadLamps(M) { if (!M.lamps) { M.lamps = []; if (M.id === 'skirmish') [CULV.x, M.W / 2 - CULV.x].forEach(function (x) { [-1, 1].forEach(function (e) { M.lamps.push({ dec: 'lan', x: (x + e * 21) * 2, y: M.LY - 154 }, { dec: 'lan', x: (x + e * 24) * 2, y: M.LY + 180 }); }); }); else if (M.river) decks(M).forEach(function (d) { [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (q) { const u = q[0] * (d.hu + 9), v = q[1] * (d.hv + 4), x = d.x + d.ux * u - d.uy * v, y = d.y + d.uy * u + d.ux * v; if (!blockedAt(M, x * 2, y * 2)) M.lamps.push({ dec: 'lan', x: Math.round(x) * 2, y: Math.round(y + 4) * 2 }); }); }); } return M.lamps; } // (and at the ends of the Rift's bridges, v160)
-// Beside it: a well and a wayside shrine near the core, rail fences, lanterns at the culvert's corners, a signpost, stores
+// Beside it: a well and a wayside shrine near the core, picket fences, lanterns at the culvert's corners, a signpost, stores
 // behind the front tower, and in front of it barricades and what broke down on the way. Along the brook reeds and stones.
 function roadSide(o) {
   // rope rails along both sides of the bridge, with your team's pennants on your half (v164)

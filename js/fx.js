@@ -25,7 +25,7 @@ function fxFrame() {
   [gA, gL].forEach(function (g) { g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, fW, fH); g.setTransform(1 / PXS, 0, 0, 1 / PXS, -vL / PXS, -vT / PXS); g.lineCap = 'butt'; g.setLineDash([]); });
 }
 // A finished match gives the buffers' memory back (v117): sized to nothing, they are made again at the next match's first frame.
-function fxFree() { if (fxA) { fxA.width = fxA.height = fxL.width = fxL.height = 0; fW = fH = 0; } if (lightC) { lightC.width = lightC.height = 0; lW = lH = 0; } if (typeof TODW !== 'undefined' && TODW) { TODW.width = TODW.height = 0; TODW = null; } }
+function fxFree() { if (fxA) { fxA.width = fxA.height = fxL.width = fxL.height = 0; fW = fH = 0; } if (lightC) { lightC.width = lightC.height = 0; lW = lH = 0; } if (typeof TODW !== 'undefined' && TODW) { TODW.width = TODW.height = 0; TODW = null; } if (typeof sunFree !== 'undefined') sunFree(); }
 function fxBlit(c, op, al) { ctx.globalAlpha = al || 1; ctx.globalCompositeOperation = op || 'source-over'; ctx.drawImage(c, vL, vT, fW * PXS, fH * PXS); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; }
 function light(x, y, r, rgb, a) { if (lightsNext.length < 300) lightsNext.push(x, y, r, rgb, a * BRT); }
 // Lights add into a small buffer (one pixel per 4 world units), on black, which can't pass full brightness however many

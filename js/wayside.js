@@ -22,7 +22,7 @@ function riftPaint(o) {
     for (let i = 0; i < 8; i++) { const p = laneSpot(L, m[1] + war * (0.2 + H(i, n, 176 + t) * 0.55), (H(i, n, 177 + t) - 0.5) * 50), q = riftTurn(t, p.x, p.y); K.arrow(rd(q[0]), rd(q[1]), t ? -1 : 1, 6 + (H(i, n, 178) * 3 | 0), t ? '#d65a4b' : '#3a86da'); } } });
 }
 // What stands beside the lanes: [what, its look, where (from 0 at the inner tower by 1 at the outer to 2 at the river), which
-// side]. A rail fence runs across the picture, so it stands only where the road does; elsewhere old stones take its place.
+// side]. A fence runs across the picture, so it stands only where the road does; elsewhere old stones take its place.
 const WAYSIDE = [['well', 0, 0.16, -1], ['fence', 0, 0.25, -1], ['fence', 2, 0.33, -1], ['shrine', 0, 0.2, 1], ['fence', 2, 0.3, 1], ['fence', 0, 0.38, 1], ['signpost', 0, 0.55, -1], ['crates', 0, 0.8, 1], ['crates', 2, 0.9, -1], ['log', 0, 0.68, 1], ['stakes', 0, 1.22, -1], ['stakes', 2, 1.3, -1], ['stakes', 2, 1.24, 1], ['stakes', 0, 1.42, 1], ['cart', 0, 1.5, -1], ['wheel', 0, 1.56, 1], ['wheel', 2, 0.62, 1]];
 // The jungle's own places, in world units on blue's half: things about a middle, [what, its look, dx, dy] in art pixels.
 const PLACES = [

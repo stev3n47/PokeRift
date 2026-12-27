@@ -4,6 +4,7 @@
 //   sprite-gen pixel-draw --spec tools/props/ruins-spec.json --candidates 2 --effort high --out-dir <dir>
 // and *-1.txt, *-2.txt are its two answers, a letter a pixel, which can be edited by hand. Its gate G6 (every frame the
 // same height) fails them: that is for the frames of an animation, and these are different things on one sheet.
+// The picket fence was drawn over its split rails by hand in v166 (from a way off, posts and rails read as letters).
 // tools/crests/ is the river's crests the same way: a 32-pixel tile of open water in four frames.
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

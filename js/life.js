@@ -12,14 +12,16 @@
 
 // ----- the hour -----
 // A match on the Rift or Skirmish starts by day and ends at dusk, by its clock (S.t of S.end): the first two fifths are
-// plain day, then the light warms to a golden hour and dims to a lavender dusk. The world is multiplied by the hour's
-// colour on the small art canvas (so it costs next to nothing), the low sun glows in from the top left (the side the
-// art is lit from), and from the golden hour on the frame's lights are drawn over the graded world rather than under
+// plain day, then the light warms to a golden hour and dims to a violet dusk. The hour's colour is laid over the world on
+// the small art canvas (so it costs next to nothing) as an 'overlay' (v166): what the light reaches turns gold and brighter,
+// what is dark stays dark, and black outlines and white faces keep. (Before, the world was multiplied by it, which can only
+// darken: the dirt lanes went one flat brown, the grass a dull green.) The low sun glows in from the top left (the side the
+// art is lit from) and throws long shadows (js/lowsun.js), and from the golden hour on the frame's lights are drawn over the graded world rather than under
 // the Pokémon, stronger the darker it is, so lanterns, braziers, crystals and the moves themselves light the evening and
 // whoever stands by them. The moves are drawn after the grade, so they never dim.
 // Settings, Time of day: off, it stays day.
 let TODK = 0, RFN = 0; // the hour: 0 day to 1 dusk, worked out once a frame (todFrame); RFN counts the frames drawn
-const TODC = [[0, 255, 255, 255], [0.42, 255, 236, 204], [0.7, 246, 204, 176], [1, 186, 174, 222]]; // the multiply colour along the way
+const TODC = [[0, 128, 128, 128], [0.35, 158, 136, 104], [0.65, 176, 134, 92], [0.84, 156, 110, 108], [1, 88, 82, 122]]; // the colour along the way, laid over the world: 128 of each changes nothing
 function todOn() { return !!(S && st.tod !== false && MAP.id !== 'arena' && bg); }
 function todFrame() {
   RFN++; if (!todOn() || !S.end) { TODK = 0; wxFrame(); return; }
@@ -36,16 +38,16 @@ function todWash(W, H, a, b, c) {
   const k = W + 'x' + H + a + '|' + b + '|' + c; if (TODW && TODW.k === k) return TODW; if (!TODW) TODW = document.createElement('canvas'); TODW.k = k; TODW.width = W; TODW.height = H; // a new size, or the same: blank
   const g = TODW.getContext('2d', { alpha: false }), gr = g.createLinearGradient(0, 0, W * 0.8, H); gr.addColorStop(0, 'rgb(' + a + ')'); gr.addColorStop(0.55, 'rgb(' + b + ')'); gr.addColorStop(1, 'rgb(' + c + ')'); g.fillStyle = gr; g.fillRect(0, 0, W, H); return TODW;
 }
-// Over the ground, the Pokémon and the trees: after the clouds, before the moves, the shots and the bars. One multiply
-// pass with the hour's colour graded from the top left (where the low sun is: less dimmed, warmer) to the bottom right
-// (the hour's colour, a little deeper); then, past the golden hour, the frame's lights, drawn here instead of under
+// Over the ground, the Pokémon and the trees: after the clouds, before the moves, the shots and the bars. One pass
+// with the hour's colour graded from the top left (where the low sun is: brighter, warmer) to the bottom right (cooler); then, past the golden hour, the frame's lights, drawn here instead of under
 // everyone (fx.js drawLights leaves them for now), stronger, so they light the Pokémon by them too.
 function todGrade() {
   const d = TODK; if (d <= 0.002 && WX.a <= 0) return;
-  const c = wxTint(todCol(d), 1), W = wv.width, H = wv.height, k = Math.min(1, d * 1.6), h = todCol(d), c0 = wxTint([255, Math.round(255 - (255 - h[1]) * 0.35 - 14 * k), Math.round(255 - (255 - h[2]) * 0.35 - 40 * k)], 0.75);
-  const c1 = [Math.round(c[0] * 0.96), Math.round(c[1] * 0.95), Math.round(c[2] * 0.97)];
-  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'multiply';
-  ctx.drawImage(todWash(W, H, c0.join(','), c.join(','), c1.join(',')), 0, 0); ctx.restore();
+  const W = wv.width, H = wv.height; ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
+  if (WX.a > 0) { ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = 'rgb(' + wxTint([255, 255, 255], 1).join(',') + ')'; ctx.fillRect(0, 0, W, H); } // the weather's own
+  if (d > 0.002) { const c = todCol(d), k = Math.min(1, d * 1.6), s = k * clamp((1 - d) / 0.25, 0, 1); // s: how much sun is left
+    ctx.globalCompositeOperation = 'overlay'; ctx.drawImage(todWash(W, H, [Math.round(c[0] + 26 * s), Math.round(c[1] + 18 * s), Math.round(c[2] + 4 * s)].join(','), c.join(','), [Math.round(c[0] - 14 * k), Math.round(c[1] - 12 * k), Math.round(c[2] + 10 * k)].join(',')), 0, 0); }
+  ctx.restore();
   const dk = TODL; if (lightLate) lightsAgain(1 + 0.8 * (dk - LIGHT_LATE) / (1 - LIGHT_LATE));
   // the lanterns by the cores light up, and those at Skirmish's stone crossings (js/ground.js)
   if (dk > 0.3 && MAP.decor) { const k = Math.min(1, (dk - 0.3) / 0.3), R = roadLamps(MAP), n = MAP.decor.length;
