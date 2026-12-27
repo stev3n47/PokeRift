@@ -28,7 +28,7 @@ function menuWarm(map, B) {
 function warmStart() {
   const late = [], add = function (j) { WQ.push(j); }, H = S.human || MAP.bases[0]; vsDrew = false; WQ = []; WQi = 0; WQ.push(padsStart);
   viewJobs(MAP, bg && bg.stk, H.x, H.y, vw / 2 / zoom + 260, vh / 2 / zoom + 340, add, function (j) { late.push(j); });
-  WQn = WQ.length; WQ.push(function () { snapReg(); }); fxWarm(add); ['#ffd23f', '#8fd0ff', '#ff8a8a'].forEach(function (c) { Object.keys(BICO).forEach(function (k) { WQ.push(function () { bico(k, c); }); }); }); // the banners' icons (v130)
+  WQn = WQ.length; WQ.push(function () { snapReg(); }); fxWarm(add); if (S) S.mons.forEach(function (u) { dropWarm(u, add); }); ['#ffd23f', '#8fd0ff', '#ff8a8a'].forEach(function (c) { Object.keys(BICO).forEach(function (k) { WQ.push(function () { bico(k, c); }); }); }); // the banners' icons (v130)
   // every tower's picture, whole and with each stage of its damage, the braziers' fire and the banners' cloth (js/towers.js):
   // each was made as it first came into view, a freeze of 20 to 130 ms on a computer, and the longest single one in a match
   late.forEach(add);

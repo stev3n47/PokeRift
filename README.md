@@ -125,6 +125,7 @@ Left-handed controls, and attacking the weakest Pokémon in reach instead of the
 | `js/mdfx.js` | Each Pokémon move's own Mystery Dungeon effect, and one for each type's basic attacks, near and far: which pictures it plays (a table built by `tools/build-mdfx.py`), fetching them, and playing them on the map |
 | `js/movefx.js` | The pixelfx effect each part of each Pokémon move plays where its own can't be had (`js/main.js` draws them) |
 | `js/ults.js` | Ultimates' own shapes: what a charge wears, what goes round a beam, and what falls |
+| `js/drops.js` | What the crossover fighters call down (bombs, chessmen, a serpent of lightning) and throw (knives, stars, missiles), and the same things on their move buttons |
 | `js/main.js` | Pick screen, controls, the pixel-art renderer and the HUD |
 | `img/` | Effect art cut from free itch.io packs and the menu's pictures of the maps. [img/CREDITS.md](img/CREDITS.md) lists each file's pack and author |
 | `img/pfx/` | The moves' pixel effects, a picture each, baked from pixelfx by `tools/build-pixelfx.mjs` |

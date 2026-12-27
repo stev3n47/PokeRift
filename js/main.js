@@ -1625,9 +1625,10 @@ function xCol(mv, i) { const L = mv && XLOOK[mv.n]; return L && XPAL[L.pal] ? XP
 // of them painted 52 MB in all, and once each match's were never let go): past that the longest unused go and are
 // painted again if needed, and a match starts with none, so what one match painted is not kept through the next.
 const xLuts = Object.create(null), xTints = Object.create(null), X_TINT_MAX = 44e6; let xTintB = 0, xUse = 0;
-function xLut(pal, lt) {
-  const key = pal + (lt ? '+' : ''); if (xLuts[key]) return xLuts[key];
-  const R = XPAL[pal].map(function (c) { const n = parseInt(c.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }), o = new Uint8ClampedArray(768), g0 = typeof PFX_GREY0 !== 'undefined' ? PFX_GREY0 : 0;
+const X_STONE = { slam: 1, punch: 1 }; // the dark of these two is stones thrown up: the ground's colour, whatever the move's (in rose or red they looked like blood)
+function xLut(pal, lt, st) {
+  const key = pal + (lt ? '+' : st ? '~' : ''); if (xLuts[key]) return xLuts[key];
+  const R = (st ? XPAL.earth.slice(0, 4).concat(XPAL[pal].slice(4)) : XPAL[pal]).map(function (c) { const n = parseInt(c.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }), o = new Uint8ClampedArray(768), g0 = typeof PFX_GREY0 !== 'undefined' ? PFX_GREY0 : 0;
   for (let v = 0; v < 256; v++) { const p = clamp(lt ? v / 255 : (v - g0) / (255 - g0), 0, 1) * (R.length - 1), i = Math.min(R.length - 2, Math.floor(p)), f = p - i, m = lt ? v / 255 : 1;
     for (let c = 0; c < 3; c++) o[v * 3 + c] = (R[i][c] * (1 - f) + R[i + 1][c] * f) * m; }
   return (xLuts[key] = o);
@@ -1639,7 +1640,7 @@ function xTint(k, L, pal) {
     const lt = L === 'l', fw = lt ? q[2] / 2 + 1 : q[2], fh = lt ? q[3] / 2 + 1 : q[3];
     c = document.createElement('canvas'); c.width = fw * Math.min(q[4], d.n); c.height = fh * Math.ceil(d.n / q[4]);
     const g = c.getContext('2d'); g.drawImage(pic.bmp || pic, q[0], q[1], c.width, c.height, 0, 0, c.width, c.height);
-    if (PFX_GREY[d.s]) { const im = g.getImageData(0, 0, c.width, c.height), a = im.data, lut = xLut(pal, lt);
+    if (PFX_GREY[d.s]) { const im = g.getImageData(0, 0, c.width, c.height), a = im.data, lut = xLut(pal, lt, !lt && X_STONE[k]);
     for (let i = 0; i < a.length; i += 4) if (a[i + 3]) { const j = a[i] * 3; a[i] = lut[j]; a[i + 1] = lut[j + 1]; a[i + 2] = lut[j + 2]; }
     g.putImageData(im, 0, 0); }
   } catch (er) { c = null; if (PFX_GREY[d.s]) mTintBad = true; } // a page opened from disk may not read pictures back: the moves keep their stand-in effects
@@ -1739,7 +1740,7 @@ function mPreload(S) {
 }
 // The effects one Pokémon's moves play: as the match starts, and again when it evolves or learns a move.
 function mPreMoves(u) {
-  mbWant(u);
+  mbWant(u); dropWarm(u, function (j) { WQ.push(j); });
   (u.mv || []).concat(u.ultMv ? [u.ultMv] : []).forEach(function (m) { if (!m) return; const X = XLOOK[m.n]; if (!X && mdHas(m)) { mdWantMove(m); if (m.ult && pfxOk() && mLook(m.n)) mQueue({ k: 'charge', pal: mLook(m.n).pal }); if (m.drain && pfxOk() && mLook(m.n)) mQueue(mLook(m.n).drain); if (!m.ult || (m.k !== 'rain' && m.k !== 'erupt')) return; } /* its own effect (js/mdfx.js), and not these, unless that can't be had */ if (!pfxOk()) return; const L = mLook(m.n), use = M_ROLES[m.k];
     if (X && PFX[X.k]) xPlays(X.k, m).forEach(function (k) { mQueue({ k: k, pal: X.pal }); });
     if (!L) return; for (const r in L) if (r !== 'pal' && (!use || use.indexOf(r) >= 0)) [L[r]].concat(L[r].and ? [L[r].and] : []).forEach(mQueue);
@@ -2441,6 +2442,7 @@ function drawRock(r) {
 }
 function drawProj(p, t) {
   if (p.mv ? !XLOOK[p.mv.n] && mdShot(p, t) : mbShot(p, t)) return; // Mystery Dungeon's own (js/mdfx.js)
+  if (p.mv && XLOOK[p.mv.n] && dropShot(p, t)) return; // a thing that is thrown (js/drops.js)
   const L = p.mv && (xLook(p.mv.n) || mRole(p.mv.n, 'shot')); if (L && X_SHOT[L.k]) { xShot(p, L, t); return; } // the move's own shot
   if (p.mv && maTracks(p.id)) { gA.globalAlpha = 0.35; gA.fillStyle = TCOL[p.mv.t]; disc(gA, p.x, p.y, Math.max(4, p.r * 0.6)); gA.globalAlpha = 1; return; } // the move's own animation draws it
   if (p.hook && p.src && !p.src.dead) chain(p.src.x, p.src.y - 14, p.x, p.y, xCol(p.mv));
@@ -2472,7 +2474,7 @@ function drawOrbs(t) {
     light(o.x, o.y - z, 34, '143,227,255', 0.22);
   }
 }
-function drawZone(z) { const k = 1 - z.t / z.t0; if (z.k === 'rain' && !XLOOK[z.mv.n] && ultFall(z, k, S.t)) return; if (z.k === 'rain' && k > 0.4) { const h = (1 - k) * 260; gL.fillStyle = TLT[z.mv.t]; disc(gL, z.x, z.y - h, 8); gA.fillStyle = TCOL[z.mv.t]; disc(gA, z.x, z.y - h, 11); } } // what falls; where it lands is js/warn.js's
+function drawZone(z) { const k = 1 - z.t / z.t0; if (z.k === 'rain' && (XLOOK[z.mv.n] ? dropFall : ultFall)(z, k, S.t)) return; if (z.k === 'rain' && k > 0.4) { const h = (1 - k) * 260; gL.fillStyle = TLT[z.mv.t]; disc(gL, z.x, z.y - h, 8); gA.fillStyle = TCOL[z.mv.t]; disc(gA, z.x, z.y - h, 11); } } // what falls; where it lands is js/warn.js's
 // Big moments: the end of a match, crests (multi-KOs, aces, the countdown) and the Ultimate cut-in.
 let endT = 0, endAt = null, crestNow = null, crestNext = null, multi = {}, cdLast = -1;
 // A crest is big pixel text in the middle of the screen. One at a time: a new one replaces the one up when it matters

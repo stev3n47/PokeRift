@@ -19,7 +19,7 @@ function icoLoad() {
 }
 // What a picture shows, in a word: two with the same one look alike, whatever their colours (v144). A fist is a fist, whether
 // it is cut from the archive or from our own.
-function icoShape(P) { if (!P) return ''; const n = P.L ? P.L.map(function (E) { return MDF[E.f].n; }).join('+') : P.k; return /Feint_Hit|Fist|Punch|^punch$/.test(n) ? 'fist' : n; }
+function icoShape(P) { if (!P) return ''; const n = P.n ? P.n.split(':')[1] : P.L ? P.L.map(function (E) { return MDF[E.f].n; }).join('+') : P.k; return /Feint_Hit|Fist|Punch|^punch$/.test(n) ? 'fist' : n; }
 // Other pictures a fighter's move can wear when another of its buttons shows the usual one: the nearest in feel first.
 const ICO_ALT = { punch: ['upper', 'thrust', 'hit', 'slam'], hit: ['thrust', 'clap', 'upper'], upper: ['thrust', 'hit'], orb: ['charge', 'burst', 'pop'], fire: ['breath', 'charge', 'burst'], disc: ['spin', 'whip', 'twist'], bolt: ['lance', 'thrust', 'beam'], lance: ['bolt', 'thrust'], beam: ['breath', 'pillar', 'lance'], breath: ['beam', 'burst'], spin: ['twist', 'sweep', 'whip'], twist: ['spin', 'whip'], slash: ['cleave', 'sweep', 'xslash', 'reap'], xslash: ['claw', 'sweep', 'slash'], claw: ['xslash', 'slash'], thrust: ['lance', 'hit'], strike: ['smite', 'pillar', 'burst'], pop: ['burst', 'slam', 'charge'], burst: ['pop', 'slam', 'charge'], slam: ['hammer', 'burst'], dark: ['burst', 'rune'], pillar: ['smite', 'strike'], charge: ['rune', 'burst'], warpin: ['warpout', 'rune'], warpout: ['warpin', 'rune'] };
 // The picture for mv, clear of the shapes no: cut from the archive, or our own when that has nothing else to show and ours
@@ -35,7 +35,7 @@ function icoClear(c, not) { const no = !not ? [] : Array.isArray(not) ? not : [i
 function icoOf(mv, not) {
   if (!mv || typeof PFX === 'undefined' || typeof XPAL === 'undefined') return null;
   const alts = function (q) { return icoClear([q.k].concat(ICO_ALT[q.k] || []).map(function (k) { return { k: k, pal: q.pal, g: q.g || q.pal }; }), not); }; if (mv.ico) return alts(mv.ico);
-  const X = XLOOK[mv.n]; if (X) return ICO_AT[X.k] === undefined ? null : alts(X);
+  const X = XLOOK[mv.n]; if (X) { const D = ICO_AT[X.k] === undefined ? null : alts(X), w = dropWhat(mv.n); return D && w ? icoClear([{ n: w, k: X.k, pal: X.pal, g: w.split(':')[2] }, D], not) : D; } // what it throws or calls down, where that is a thing (js/drops.js, v169)
   const L = mLook(mv.n); if (!L) return null; const c = [], add = function (r) { const R = L[r]; if (R && ICO_AT[R.k] !== undefined) c.push({ k: R.k, pal: R.pal, g: PFX_GREY[PFX[R.k].s] ? R.pal : L.pal }); };
   let rs = ICO_ROLE[mv.k] || []; if (mv.k === 'dash' && L.dash && L.dash.k === 'charge') rs = ['hit', 'dash']; // most charges wear the same aura: what they do to whoever they hit says more
   rs.forEach(add); if (!c.length) ['hit', 'shot', 'blow', 'area', 'self'].forEach(add);
@@ -49,13 +49,13 @@ function icoBasic(t, far) {
 // An Ultimate's ground (v144): its light breaks into rays, so the big one looks it, and never like the plain move it grew from.
 function icoRay(x, y, w) { return (Math.floor((Math.atan2(y, x) / 3.14159265 + 1) * 6 + 0.25) & 1) ? 0.95 * w : -0.75 * w; }
 function icoPic(I, ult) {
-  const key = I.k + ':' + I.pal + ':' + I.g + (ult ? ':u' : ''); if (icoC[key]) return icoC[key]; if (!icoIm.ok) return null;
-  const N = ICO_PX, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), n = ICO_AT[I.k]; g.drawImage(icoIm.im, (n % ICO_COLS) * N, Math.floor(n / ICO_COLS) * N, N, N, 0, 0, N, N);
+  const key = (I.n || I.k + ':' + I.pal) + ':' + I.g + (ult ? ':u' : ''); if (icoC[key]) return icoC[key]; if (!icoIm.ok) return null;
+  const N = ICO_PX, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), n = ICO_AT[I.k]; if (I.n) dropIcon(g, I.n); else g.drawImage(icoIm.im, (n % ICO_COLS) * N, Math.floor(n / ICO_COLS) * N, N, N, 0, 0, N, N);
   try {
-    const im = g.getImageData(0, 0, N, N), a = im.data, lut = PFX_GREY[PFX[I.k].s] && XPAL[I.pal] ? xLut(I.pal, false) : null, R = (XPAL[I.g] || XPAL.cream || XPAL.white).slice(0, 4).map(function (h) { const v = parseInt(h.slice(1), 16); return [v >> 16, (v >> 8) & 255, v & 255]; }), BY = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+    const im = g.getImageData(0, 0, N, N), a = im.data, lut = !I.n && PFX_GREY[PFX[I.k].s] && XPAL[I.pal] ? xLut(I.pal, false) : null, R = (XPAL[I.g] || XPAL.cream || XPAL.white).slice(0, 4).map(function (h) { const v = parseInt(h.slice(1), 16); return [v >> 16, (v >> 8) & 255, v & 255]; }), BY = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = (y * N + x) * 4, d = hyp(x - 15.5, y - 13) / 21, q = clamp(2.7 - d * 2.7 + (ult ? icoRay(x - 15.5, y - 13, Math.min(1, d * 3)) : 0) + (BY[(y & 3) * 4 + (x & 3)] / 16 - 0.5) * 0.9, 0, 3) | 0, B = R[q], al = a[i + 3] / 255; // the ground: the ramp's dark steps, dithered, lit from the middle
       let r = a[i], gg = a[i + 1], b = a[i + 2]; if (lut) { const j = r * 3; r = lut[j]; gg = lut[j + 1]; b = lut[j + 2]; }
-      a[i] = Math.max(B[0], r) * al + B[0] * (1 - al); a[i + 1] = Math.max(B[1], gg) * al + B[1] * (1 - al); a[i + 2] = Math.max(B[2], b) * al + B[2] * (1 - al); a[i + 3] = 255; }
+      if (!I.n) { r = Math.max(B[0], r); gg = Math.max(B[1], gg); b = Math.max(B[2], b); } a[i] = r * al + B[0] * (1 - al); a[i + 1] = gg * al + B[1] * (1 - al); a[i + 2] = b * al + B[2] * (1 - al); a[i + 3] = 255; }
     g.putImageData(im, 0, 0);
   } catch (e) { return null; } // opened from disk: no icons, the names stay
   return (icoC[key] = c);
